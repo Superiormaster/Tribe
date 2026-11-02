@@ -1,9 +1,15 @@
-"use client";
+// src/components/sports/MatchStats.tsx
 
+import React from "react";
 import {
   BarChart3,
   Target,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 import type {
   Match,
@@ -40,57 +46,71 @@ export default function MatchStats({
   }
 
   return (
-    <section className="w-full">
+    <View className="w-full">
       {/* Header */}
-      <div className="mb-5 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-          <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-        </div>
+      <View className="mb-5 flex-row items-center gap-2">
+        <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
+          <BarChart3
+            size={16}
+            color="#4f46e5"
+          />
+        </View>
 
-        <div>
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
+        <View className="flex-1">
+          <Text className="text-lg font-bold text-gray-900 dark:text-white">
             {title}
-          </h2>
+          </Text>
 
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <Text className="text-sm text-gray-500 dark:text-gray-400">
             Match performance comparison
-          </p>
-        </div>
-      </div>
+          </Text>
+        </View>
+      </View>
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         {/* Teams */}
-        <div className="grid grid-cols-3 items-center border-b border-gray-200 bg-gray-50 px-4 py-4 dark:border-gray-800 dark:bg-gray-800/50 sm:px-6">
-          <Team
-            name={match.homeTeam?.name ?? "Home"}
-            logo={match.homeTeam?.logo}
-            align="left"
-          />
+        <View className="flex-row items-center border-b border-gray-200 bg-gray-50 px-4 py-4 dark:border-gray-800 dark:bg-gray-800/50">
+          <View className="flex-1">
+            <Team
+              name={match.homeTeam?.name ?? "Home"}
+              logo={match.homeTeam?.logo}
+              align="left"
+            />
+          </View>
 
-          <div className="flex justify-center">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950/40">
-              <Target className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            </div>
-          </div>
+          <View className="mx-2 h-9 w-9 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950/40">
+            <Target
+              size={16}
+              color="#4f46e5"
+            />
+          </View>
 
-          <Team
-            name={match.awayTeam?.name ?? "Away"}
-            logo={match.awayTeam?.logo}
-            align="right"
-          />
-        </div>
+          <View className="flex-1">
+            <Team
+              name={match.awayTeam?.name ?? "Away"}
+              logo={match.awayTeam?.logo}
+              align="right"
+            />
+          </View>
+        </View>
 
         {/* Statistics */}
-        <div className="divide-y divide-gray-100 dark:divide-gray-800">
+        <View>
           {stats.map((stat, index) => (
-            <StatRow
+            <View
               key={`${stat.label}-${index}`}
-              stat={stat}
-            />
+              className={
+                index < stats.length - 1
+                  ? "border-b border-gray-100 dark:border-gray-800"
+                  : ""
+              }
+            >
+              <StatRow stat={stat} />
+            </View>
           ))}
-        </div>
-      </div>
-    </section>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -193,33 +213,43 @@ function StatRow({
     );
 
   return (
-    <div className="px-4 py-4 sm:px-6">
-      <div className="grid grid-cols-3 items-center">
-        <span className="text-left text-sm font-bold text-gray-900 dark:text-white">
-          {stat.home}
-        </span>
+    <View className="px-4 py-4">
+      {/* Values and label */}
+      <View className="flex-row items-center">
+        <View className="flex-1">
+          <Text className="text-left text-sm font-bold text-gray-900 dark:text-white">
+            {stat.home}
+          </Text>
+        </View>
 
-        <span className="px-2 text-center text-xs font-medium text-gray-500 dark:text-gray-400">
+        <Text className="px-2 text-center text-xs font-medium text-gray-500 dark:text-gray-400">
           {stat.label}
-        </span>
+        </Text>
 
-        <span className="text-right text-sm font-bold text-gray-900 dark:text-white">
-          {stat.away}
-        </span>
-      </div>
+        <View className="flex-1 items-end">
+          <Text className="text-right text-sm font-bold text-gray-900 dark:text-white">
+            {stat.away}
+          </Text>
+        </View>
+      </View>
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <ProgressBar
-          percentage={homePercentage}
-          align="left"
-        />
+      {/* Progress bars */}
+      <View className="mt-3 flex-row gap-3">
+        <View className="flex-1">
+          <ProgressBar
+            percentage={homePercentage}
+            align="left"
+          />
+        </View>
 
-        <ProgressBar
-          percentage={awayPercentage}
-          align="right"
-        />
-      </div>
-    </div>
+        <View className="flex-1">
+          <ProgressBar
+            percentage={awayPercentage}
+            align="right"
+          />
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -236,20 +266,20 @@ function ProgressBar({
   );
 
   return (
-    <div
+    <View
       className={`h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800 ${
         align === "right"
-          ? "flex justify-end"
-          : ""
+          ? "items-end"
+          : "items-start"
       }`}
     >
-      <div
-        className="h-full rounded-full bg-indigo-600 transition-all duration-500 dark:bg-indigo-500"
+      <View
+        className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
         style={{
           width: `${safePercentage}%`,
         }}
       />
-    </div>
+    </View>
   );
 }
 
@@ -263,8 +293,8 @@ function Team({
   align: "left" | "right";
 }) {
   return (
-    <div
-      className={`flex min-w-0 items-center gap-2 ${
+    <View
+      className={`flex-row items-center gap-2 ${
         align === "right"
           ? "justify-end"
           : "justify-start"
@@ -277,9 +307,16 @@ function Team({
         />
       )}
 
-      <span className="max-w-[100px] truncate text-xs font-bold text-gray-900 dark:text-white sm:max-w-[160px] sm:text-sm">
+      <Text
+        numberOfLines={1}
+        className={`flex-shrink text-xs font-bold text-gray-900 dark:text-white ${
+          align === "right"
+            ? "text-right"
+            : "text-left"
+        }`}
+      >
         {name}
-      </span>
+      </Text>
 
       {align === "right" && (
         <TeamLogo
@@ -287,7 +324,7 @@ function Team({
           name={name}
         />
       )}
-    </div>
+    </View>
   );
 }
 
@@ -299,19 +336,20 @@ function TeamLogo({
   name: string;
 }) {
   return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white dark:bg-gray-900">
+    <View className="h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white dark:bg-gray-900">
       {logo ? (
-        <img
-          src={logo}
-          alt=""
-          className="h-full w-full object-contain"
+        <Image
+          source={{ uri: logo }}
+          accessibilityLabel={name}
+          resizeMode="contain"
+          className="h-full w-full"
         />
       ) : (
-        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+        <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
           {name.charAt(0)}
-        </span>
+        </Text>
       )}
-    </div>
+    </View>
   );
 }
 
@@ -340,56 +378,74 @@ function calculatePercentage(
 
 function LoadingState() {
   return (
-    <section className="w-full">
-      <div className="mb-5 flex items-center gap-2">
-        <div className="h-8 w-8 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
+    <View className="w-full">
+      {/* Header */}
+      <View className="mb-5 flex-row items-center gap-2">
+        <View className="h-8 w-8 rounded-lg bg-gray-200 dark:bg-gray-800" />
 
-        <div className="space-y-2">
-          <div className="h-5 w-36 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-          <div className="h-3 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-        </div>
-      </div>
+        <View className="flex-1">
+          <View className="h-5 w-36 rounded bg-gray-200 dark:bg-gray-800" />
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
-        <div className="h-20 animate-pulse bg-gray-100 dark:bg-gray-800" />
+          <View className="mt-2 h-3 w-48 rounded bg-gray-200 dark:bg-gray-800" />
+        </View>
+      </View>
 
-        <div className="space-y-6 bg-white p-5 dark:bg-gray-900">
+      {/* Card */}
+      <View className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
+        {/* Teams */}
+        <View className="h-20 bg-gray-100 dark:bg-gray-800" />
+
+        {/* Stats */}
+        <View className="bg-white p-5 dark:bg-gray-900">
           {Array.from({ length: 6 }).map(
             (_, index) => (
-              <div key={index}>
-                <div className="mb-3 flex justify-between">
-                  <div className="h-4 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-4 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-                </div>
+              <View
+                key={index}
+                className={
+                  index < 5
+                    ? "mb-6"
+                    : ""
+                }
+              >
+                <View className="mb-3 flex-row items-center justify-between">
+                  <View className="h-4 w-8 rounded bg-gray-200 dark:bg-gray-800" />
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="h-1.5 animate-pulse rounded-full bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-1.5 animate-pulse rounded-full bg-gray-200 dark:bg-gray-800" />
-                </div>
-              </div>
+                  <View className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
+
+                  <View className="h-4 w-8 rounded bg-gray-200 dark:bg-gray-800" />
+                </View>
+
+                <View className="flex-row gap-3">
+                  <View className="h-1.5 flex-1 rounded-full bg-gray-200 dark:bg-gray-800" />
+
+                  <View className="h-1.5 flex-1 rounded-full bg-gray-200 dark:bg-gray-800" />
+                </View>
+              </View>
             )
           )}
-        </div>
-      </div>
-    </section>
+        </View>
+      </View>
+    </View>
   );
 }
 
 function EmptyState() {
   return (
-    <section className="w-full">
-      <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
-        <BarChart3 className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
+    <View className="w-full">
+      <View className="items-center rounded-2xl border border-gray-200 bg-white px-6 py-12 dark:border-gray-800 dark:bg-gray-900">
+        <BarChart3
+          size={40}
+          color="#d1d5db"
+        />
 
-        <h3 className="mt-3 font-semibold text-gray-900 dark:text-white">
+        <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-white">
           No match statistics
-        </h3>
+        </Text>
 
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <Text className="mt-1 text-center text-sm text-gray-500 dark:text-gray-400">
           Match statistics will appear here when available.
-        </p>
-      </div>
-    </section>
+        </Text>
+      </View>
+    </View>
   );
 }

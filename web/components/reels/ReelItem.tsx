@@ -1,13 +1,14 @@
 'use client';
 
 import { useRef, useEffect, useState } from "react";
-import { Heart } from "lucide-react";
+import { Heart, RefreshCw } from "lucide-react";
 import ReelSpinner from "@/components/Spinner";
 import { useSmartPostView } from "@/lib/useSmartPostView";
 import ReelActions from "./ReelActions";
 import ReelControls from "./ReelControls";
 import { useNetwork } from '@/components/networkConnection/NetworkContext';
 import ReelSkeleton from "./ReelSkeleton";
+import { useSmartBoostView } from '@/lib/useSmartBoostView';
 import ReelCaption from "./ReelCaption";
 import ReelMenu from "./ReelMenu";
 import ReelReportModal from "./ReelReportModal";
@@ -71,6 +72,13 @@ export default function ReelItem({
         );
     },
   });
+
+  useSmartBoostView({
+    post: reel,
+    ref: reelVideoRef,
+    mode: 'reel',
+    enabled: true,
+  });
   
   usePostSocket({
     postId: reel.id,
@@ -121,6 +129,32 @@ export default function ReelItem({
   const [playing,setPlaying]=useState(true);
   
   const [showControls,setShowControls]=useState(false);
+  
+  const [showTopBar, setShowTopBar] = useState(true);
+
+  const topBarTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
+  const showTopBarTemporarily = () => {
+    setShowTopBar(true);
+  
+    if (topBarTimeoutRef.current) {
+      clearTimeout(topBarTimeoutRef.current);
+    }
+  
+    topBarTimeoutRef.current = setTimeout(() => {
+      setShowTopBar(false);
+    }, 3000);
+  };
+  
+  useEffect(() => {
+    showTopBarTemporarily();
+  
+    return () => {
+      if (topBarTimeoutRef.current) {
+        clearTimeout(topBarTimeoutRef.current);
+      }
+    };
+  }, [reel.id]);
   
   const [menuOpen,setMenuOpen]=useState(false);
   
@@ -178,6 +212,7 @@ export default function ReelItem({
         "
       onClick={() => {
         handleDoubleTap(reel);
+        showTopBarTemporarily();
     
         setShowControls(true);
     
@@ -337,33 +372,68 @@ export default function ReelItem({
         />
       </div>
   
-      <button
-        onClick={(e) => {
+      <div
+        className={`fixed top-4 left-3 right-3 z-50
+          flex items-center justify-between
+          transition-all duration-300
+          ${
+            showTopBar
+              ? "opacity-100 translate-y-0 pointer-events-auto"
+              : "opacity-0 -translate-y-2 pointer-events-none"
+          }`}
+      >
+        <button
+          onClick={(e) => {
             e.stopPropagation();
             back();
-        }}
-        className="
-            fixed
-            top-4
-            left-3
-            z-50
-            flex
-            items-center
-            gap-2
-            text-white
-            bg-black/40
-            backdrop-blur-md
-            rounded-full
-            px-3
-            py-2
-        "
-      >
-        <span className="text-2xl">←</span>
-    
-        <span className="text-sm font-medium">
+          }}
+          className="flex items-center gap-2 text-white
+            bg-black/40 backdrop-blur-md rounded-full
+            px-3 py-2"
+          aria-label="Go back"
+        >
+          <span className="text-2xl">←</span>
+      
+          <span className="text-sm font-medium">
             Entertainment Reels
-        </span>
-      </button>
+          </span>
+        </button>
+      
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+        
+            if (!reelsState.refreshingFeed) {
+              void reelsState.refreshReels();
+            }
+          }}
+          disabled={reelsState.refreshingFeed}
+          className="flex items-center justify-center
+            h-11 w-11 rounded-full
+            bg-black/40 backdrop-blur-md
+            text-white active:scale-95 transition
+            disabled:opacity-70 disabled:cursor-wait"
+          aria-label={
+            reelsState.refreshingFeed
+              ? "Refreshing reels"
+              : "Refresh reels"
+          }
+          title={
+            reelsState.refreshingFeed
+              ? "Refreshing reels"
+              : "Refresh reels"
+          }
+        >
+          <RefreshCw
+            size={18}
+            className={
+              reelsState.refreshingFeed
+                ? "animate-spin"
+                : ""
+            }
+          />
+        </button>
+      </div>
     
       {showHeart[reel.id] && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

@@ -1,6 +1,6 @@
-'use client';
-
-import { Reply } from "lucide-react";
+import React from "react";
+import { View } from "react-native";
+import { Reply } from "lucide-react-native";
 
 type Props = {
   dragging: boolean;
@@ -17,23 +17,27 @@ export default function ReplyIcon({
 }: Props) {
   if (!dragging || dragX <= 8) return null;
 
+  const opacity = Math.min(1, dragX / trigger);
+  const scale = Math.min(1, 0.7 + dragX / 300);
+
   return (
-    <div
-      className={`
-        absolute top-1/2 -translate-y-1/2
-        ${isCurrentUser ? "-left-8" : "-right-8"}
-        pointer-events-none
-        dark:text-white text-gray-700 text-xs
-      `}
+    <View
+      pointerEvents="none"
+      className={`absolute top-1/2 ${
+        isCurrentUser ? "-left-8" : "-right-8"
+      }`}
       style={{
-        opacity: Math.min(1, dragX / trigger),
-        transform: `
-          translateY(-50%)
-          scale(${Math.min(1, 0.7 + dragX / 300)})
-        `,
+        opacity,
+        transform: [
+          { translateY: -12 },
+          { scale },
+        ],
       }}
     >
-      <Reply />
-    </div>
+      <Reply
+        size={20}
+        color="#6b7280"
+      />
+    </View>
   );
 }

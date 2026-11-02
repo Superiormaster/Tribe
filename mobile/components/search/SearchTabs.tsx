@@ -1,4 +1,5 @@
-"use client";
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 
 type Props = {
   activeTab: string;
@@ -32,51 +33,33 @@ export default function SearchTabs({
   activeTab,
   setActiveTab,
 }: Props) {
-
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+    <View className="flex-row flex-wrap gap-2">
+      {tabs.map((tab) => {
+        const active = activeTab === tab.key;
 
-      {tabs.map((tab) => (
-        <button
-          key={tab.key}
-          onClick={() => setActiveTab(tab.key)}
-          className={`
-            w-full
-            rounded-2xl
-            px-4
-            py-3
-            text-sm
-            font-semibold
-            transition-all
-            duration-200
-            border
-
-            ${
-              activeTab === tab.key
-                ? `
-                  bg-indigo-600
-                  text-white
-                  border-indigo-600
-                  shadow-lg
-                  scale-[0.98]
-                `
-                : `
-                  bg-gray-100
-                  dark:bg-gray-900
-                  text-gray-700
-                  dark:text-gray-300
-                  border-gray-200
-                  dark:border-gray-800
-                  hover:bg-gray-200
-                  dark:hover:bg-gray-800
-                `
-            }
-          `}
-        >
-          {tab.label}
-        </button>
-      ))}
-
-    </div>
+        return (
+          <Pressable
+            key={tab.key}
+            onPress={() => setActiveTab(tab.key)}
+            className={`w-[48%] rounded-2xl border px-4 py-3 ${
+              active
+                ? "border-indigo-600 bg-indigo-600"
+                : "border-gray-200 bg-gray-100 dark:border-gray-800 dark:bg-gray-900"
+            }`}
+          >
+            <Text
+              className={`text-center text-sm font-semibold ${
+                active
+                  ? "text-white"
+                  : "text-gray-700 dark:text-gray-300"
+              }`}
+            >
+              {tab.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }

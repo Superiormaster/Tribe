@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class SportsCacheEntry(models.Model):
@@ -192,3 +193,77 @@ class SportsCacheEntry(models.Model):
         from django.utils import timezone
 
         return timezone.now() >= self.expires_at
+
+class SportsProviderUsage(models.Model):
+    """
+    Persistent daily usage tracking for external sports providers.
+
+    This protects Tribe from exhausting the provider's daily quota.
+    """
+
+    provider = models.CharField(
+        max_length=100,
+        db_index=True,
+    )
+
+    date = models.DateField(
+        db_index=True,
+    )
+
+    request_count = models.PositiveIntegerField(
+        default=0,
+    )
+
+    internal_limit = models.PositiveIntegerField(
+        default=95,
+    )
+
+    provider_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+    )
+
+    last_request_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    last_remaining = models.IntegerField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider", "date"],
+                name="unique_sports_provider_usage_day",
+            )
+        ]
+
+        indexes = [
+            models.Index(
+                fields=["provider", "date"],
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.provider} "
+            f"{self.date} "
+            f"{self.request_count}/"
+            f"{self.internal_limit}"
+        )
+
+    @property
+    def remaining_internal(self):
+        return max(
+            self.internal_limit - self.request_count,
+            0,
+        )
+
+    @property
+    def limit_reached(self):
+        return (
+            self.request_count >= self.internal_limit
+        )

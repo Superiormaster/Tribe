@@ -1,14 +1,11 @@
-"use client";
-
 import type { ReactNode } from "react";
 import {
   BarChart3,
-  ChevronRight,
   Inbox,
   Plus,
-  RefreshCcw,
   Wallet,
-} from "lucide-react";
+} from "lucide-react-native";
+import { Pressable, Text, View } from "react-native";
 
 type EmptyStateVariant =
   | "default"
@@ -105,81 +102,90 @@ export default function EmptyState({
   const finalActionLabel =
     actionLabel ?? config.actionLabel;
 
-  const content = (
-    <div
+  const handleAction = () => {
+    if (onAction) {
+      onAction();
+      return;
+    }
+
+    /*
+     * actionHref is kept for API compatibility.
+     * Navigation should be handled by the parent through
+     * onAction in React Native.
+     */
+    if (actionHref) {
+      // Intentionally no web navigation here.
+      // Pass navigation logic through onAction.
+    }
+  };
+
+  return (
+    <View
       className={[
-        "flex w-full flex-col items-center justify-center",
-        "rounded-2xl border border-white/[0.07]",
-        "bg-[#121212] text-center",
+        "w-full items-center justify-center rounded-2xl",
+        "border border-white/[0.07]",
+        "bg-[#121212]",
         compact ? "px-5 py-8" : "px-6 py-12",
         className,
       ].join(" ")}
     >
       {/* Icon */}
-      <div
+      <View
         className={[
-          "flex items-center justify-center rounded-2xl",
+          "items-center justify-center rounded-2xl",
           "bg-[#FFD84D]/10",
           compact ? "h-12 w-12" : "h-14 w-14",
         ].join(" ")}
       >
         {icon ?? (
           <Icon
-            className={
-              compact
-                ? "h-5 w-5 text-[#FFD84D]"
-                : "h-6 w-6 text-[#FFD84D]"
-            }
+            size={compact ? 20 : 24}
+            color="#FFD84D"
           />
         )}
-      </div>
+      </View>
 
       {/* Title */}
-      <h3
+      <Text
         className={[
-          "font-semibold text-white",
+          "font-semibold text-center text-white",
           compact
             ? "mt-4 text-sm"
             : "mt-5 text-base",
         ].join(" ")}
       >
         {finalTitle}
-      </h3>
+      </Text>
 
       {/* Description */}
-      <p
+      <Text
         className={[
-          "max-w-md leading-6 text-white/40",
+          "max-w-md text-center leading-6 text-white/40",
           compact
             ? "mt-1.5 text-xs"
             : "mt-2 text-sm",
         ].join(" ")}
       >
         {finalDescription}
-      </p>
+      </Text>
 
       {/* Action */}
       {finalActionLabel &&
-        (actionHref ? (
-          <a
-            href={actionHref}
-            className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-[#FFD84D] px-4 text-sm font-semibold text-black transition hover:bg-[#FFE066] active:scale-[0.98]"
+        (onAction || actionHref) && (
+          <Pressable
+            onPress={handleAction}
+            className="mt-5 h-10 flex-row items-center justify-center gap-2 rounded-xl bg-[#FFD84D] px-4 active:bg-[#FFE066]"
           >
-            <Plus className="h-4 w-4" />
-            {finalActionLabel}
-          </a>
-        ) : onAction ? (
-          <button
-            type="button"
-            onClick={onAction}
-            className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-[#FFD84D] px-4 text-sm font-semibold text-black transition hover:bg-[#FFE066] active:scale-[0.98]"
-          >
-            <Plus className="h-4 w-4" />
-            {finalActionLabel}
-          </button>
-        ) : null)}
-    </div>
-  );
+            <Plus
+              size={16}
+              color="#000000"
+            />
 
-  return content;
+            <Text className="text-sm font-semibold text-black">
+              {finalActionLabel}
+            </Text>
+          </Pressable>
+        )}
+    </View>
+  );
 }

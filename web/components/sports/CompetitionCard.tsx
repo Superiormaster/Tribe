@@ -37,9 +37,9 @@ export default function CompetitionCard({
 
         <div className="relative flex items-start justify-between gap-4">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-white p-2 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-            {competition.logo ? (
+            {competition.logo_url ? (
               <img
-                src={competition.logo}
+                src={competition.logo_url}
                 alt={competition.name}
                 className="h-full w-full object-contain"
               />
@@ -61,21 +61,21 @@ export default function CompetitionCard({
             {competition.name}
           </h3>
 
-          {competition.shortName &&
-            competition.shortName !==
+          {competition.short_name &&
+            competition.short_name !==
               competition.name && (
               <p className="mt-1 truncate text-xs font-medium text-gray-500 dark:text-gray-400">
-                {competition.shortName}
+                {competition.short_name}
               </p>
             )}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-500 dark:text-gray-400">
-          {competition.country && (
+          {competition.country?.name && (
             <span className="flex items-center gap-1.5">
               <Globe2 className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
               <span className="truncate">
-                {competition.country}
+                {competition.country.name}
               </span>
             </span>
           )}

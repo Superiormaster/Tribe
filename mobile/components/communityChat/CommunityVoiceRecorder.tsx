@@ -1,6 +1,6 @@
-'use client';
-
-import { Mic, X, Send } from 'lucide-react';
+import React from "react";
+import { Pressable, Text, View } from "react-native";
+import { Mic, X, Send } from "lucide-react-native";
 
 type Props = {
   isRecording: boolean;
@@ -22,35 +22,56 @@ export default function CommunityVoiceRecorder({
   if (!isRecording) return null;
 
   return (
-    <div className="fixed bottom-20 left-0 right-0 md:left-64 bg-gray-900 text-white p-3 flex items-center gap-3 z-50">
-      <Mic className="text-red-500 animate-pulse" />
+    <View className="absolute bottom-20 left-0 right-0 z-50 flex-row items-center gap-3 bg-gray-900 p-3">
+      {/* Microphone */}
+      <View className="items-center justify-center">
+        <Mic size={22} color="#ef4444" />
+      </View>
 
-      <div className="text-sm">
+      {/* Duration */}
+      <Text className="text-sm text-white">
         Recording: {duration}s
-      </div>
+      </Text>
 
-      {/* simple waveform */}
-      <div className="flex gap-[2px] items-end h-6">
+      {/* Simple waveform */}
+      <View className="h-6 flex-1 flex-row items-end gap-[2px] overflow-hidden">
         {waveform.slice(-20).map((h, i) => (
-          <div
+          <View
             key={i}
             className="w-1 bg-green-400"
-            style={{ height: `${h}px` }}
+            style={{
+              height: Math.max(2, h),
+            }}
           />
         ))}
-      </div>
+      </View>
 
-      <button onClick={onCancel} className="ml-auto">
-        <X />
-      </button>
+      {/* Cancel */}
+      <Pressable
+        onPress={onCancel}
+        className="h-9 w-9 items-center justify-center"
+        hitSlop={8}
+      >
+        <X size={22} color="#ffffff" />
+      </Pressable>
 
-      <button onClick={onStop} className="px-3 py-1 bg-yellow-500 rounded">
-        Stop
-      </button>
+      {/* Stop */}
+      <Pressable
+        onPress={onStop}
+        className="rounded bg-yellow-500 px-3 py-1"
+      >
+        <Text className="font-medium text-white">
+          Stop
+        </Text>
+      </Pressable>
 
-      <button onClick={onSend} className="px-3 py-1 bg-green-600 rounded">
-        <Send />
-      </button>
-    </div>
+      {/* Send */}
+      <Pressable
+        onPress={onSend}
+        className="h-9 w-10 items-center justify-center rounded bg-green-600"
+      >
+        <Send size={19} color="#ffffff" />
+      </Pressable>
+    </View>
   );
 }

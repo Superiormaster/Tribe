@@ -1,7 +1,6 @@
 // src/components/sports/MatchStatus.tsx
 
-"use client";
-
+import React from "react";
 import {
   CheckCircle2,
   CircleDot,
@@ -11,7 +10,8 @@ import {
   Play,
   RotateCcw,
   XCircle,
-} from "lucide-react";
+} from "lucide-react-native";
+import { Text, View } from "react-native";
 
 interface MatchStatusProps {
   status?: string;
@@ -48,9 +48,7 @@ export default function MatchStatus({
 }: MatchStatusProps) {
   const normalizedStatus = normalizeStatus(status);
 
-  const config = getStatusConfig(
-    normalizedStatus
-  );
+  const config = getStatusConfig(normalizedStatus);
 
   const displayMinute =
     showMinute &&
@@ -59,42 +57,50 @@ export default function MatchStatus({
       normalizedStatus === "halftime");
 
   return (
-    <span
-      className={`
-        inline-flex items-center gap-1.5 rounded-full font-bold
-        ${getSizeClasses(size)}
-        ${config.containerClass}
-        ${className}
-      `}
-      aria-label={getAriaLabel(
+    <View
+      accessibilityLabel={getAriaLabel(
         normalizedStatus,
         minute
       )}
+      className={[
+        "flex-row items-center self-start rounded-full",
+        getSizeClasses(size),
+        config.containerClass,
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       {showIcon && (
-        <span className="shrink-0">
+        <View className="mr-1.5 shrink-0">
           {config.icon}
-        </span>
+        </View>
       )}
 
-      <span>{config.label}</span>
+      <Text
+        className={`font-bold ${config.textClass}`}
+      >
+        {config.label}
+      </Text>
 
       {displayMinute && (
-        <span className="font-extrabold tabular-nums">
+        <Text
+          className={`ml-1 font-extrabold ${config.textClass}`}
+        >
           {minute}
-          {extraMinute
-            ? `+${extraMinute}`
-            : ""}
-          '
-        </span>
+          {extraMinute ? `+${extraMinute}` : ""}
+          {"'"}
+        </Text>
       )}
 
       {period && normalizedStatus === "live" && (
-        <span className="hidden font-medium opacity-70 sm:inline">
+        <Text
+          className={`ml-1.5 font-medium opacity-70 ${config.textClass}`}
+        >
           {period}
-        </span>
+        </Text>
       )}
-    </span>
+    </View>
   );
 }
 
@@ -165,100 +171,150 @@ function getStatusConfig(
       return {
         label: "LIVE",
         icon: (
-          <CircleDot className="h-3.5 w-3.5 animate-pulse" />
+          <CircleDot
+            size={14}
+            color="#4f46e5"
+          />
         ),
         containerClass:
-          "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400",
+          "bg-indigo-50 dark:bg-indigo-950/40",
+        textClass:
+          "text-indigo-700 dark:text-indigo-400",
       };
 
     case "halftime":
       return {
         label: "HT",
         icon: (
-          <Pause className="h-3.5 w-3.5" />
+          <Pause
+            size={14}
+            color="#374151"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-700 dark:text-gray-300",
       };
 
     case "finished":
       return {
         label: "FT",
         icon: (
-          <CheckCircle2 className="h-3.5 w-3.5" />
+          <CheckCircle2
+            size={14}
+            color="#4b5563"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-600 dark:text-gray-300",
       };
 
     case "scheduled":
       return {
         label: "Upcoming",
         icon: (
-          <Clock className="h-3.5 w-3.5" />
+          <Clock
+            size={14}
+            color="#4f46e5"
+          />
         ),
         containerClass:
-          "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400",
+          "bg-indigo-50 dark:bg-indigo-950/40",
+        textClass:
+          "text-indigo-600 dark:text-indigo-400",
       };
 
     case "postponed":
       return {
         label: "Postponed",
         icon: (
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw
+            size={14}
+            color="#4b5563"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-600 dark:text-gray-300",
       };
 
     case "cancelled":
       return {
         label: "Cancelled",
         icon: (
-          <XCircle className="h-3.5 w-3.5" />
+          <XCircle
+            size={14}
+            color="#4b5563"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-600 dark:text-gray-300",
       };
 
     case "suspended":
       return {
         label: "Suspended",
         icon: (
-          <Pause className="h-3.5 w-3.5" />
+          <Pause
+            size={14}
+            color="#374151"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-700 dark:text-gray-300",
       };
 
     case "abandoned":
       return {
         label: "Abandoned",
         icon: (
-          <Flag className="h-3.5 w-3.5" />
+          <Flag
+            size={14}
+            color="#4b5563"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-600 dark:text-gray-300",
       };
 
     case "delayed":
       return {
         label: "Delayed",
         icon: (
-          <Clock className="h-3.5 w-3.5" />
+          <Clock
+            size={14}
+            color="#4b5563"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-600 dark:text-gray-300",
       };
 
     default:
       return {
         label: "Unknown",
         icon: (
-          <Play className="h-3.5 w-3.5" />
+          <Play
+            size={14}
+            color="#6b7280"
+          />
         ),
         containerClass:
-          "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400",
+          "bg-gray-100 dark:bg-gray-800",
+        textClass:
+          "text-gray-500 dark:text-gray-400",
       };
   }
 }
@@ -268,13 +324,13 @@ function getSizeClasses(
 ) {
   switch (size) {
     case "sm":
-      return "px-2 py-0.5 text-[10px]";
+      return "px-2 py-0.5";
 
     case "lg":
-      return "px-3.5 py-1.5 text-sm";
+      return "px-3.5 py-1.5";
 
     default:
-      return "px-2.5 py-1 text-xs";
+      return "px-2.5 py-1";
   }
 }
 

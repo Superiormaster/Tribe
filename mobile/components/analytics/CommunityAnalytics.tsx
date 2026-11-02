@@ -1,20 +1,30 @@
-"use client";
+import React from "react";
+import {
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
-import { motion } from "framer-motion";
 import {
   Users,
   FileText,
   Activity,
   TrendingUp,
   ChevronRight,
-} from "lucide-react";
-import type { CommunityAnalytics as CommunityAnalyticsData } from "@/hooks/analytics/types";
+} from "lucide-react-native";
+
+import type {
+  CommunityAnalytics as CommunityAnalyticsData,
+} from "@/hooks/analytics/types";
 
 import GrowthBadge from "./GrowthBadge";
 
 interface CommunityAnalyticsProps {
   communities: CommunityAnalyticsData[];
-  onSelect?: (community: CommunityAnalyticsData) => void;
+  onSelect?: (
+    community: CommunityAnalyticsData
+  ) => void;
 }
 
 function formatNumber(value: number) {
@@ -29,143 +39,269 @@ export default function CommunityAnalytics({
   onSelect,
 }: CommunityAnalyticsProps) {
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: .35 }}
-      className="rounded-3xl border border-indigo-300 dark:border-white/10 bg-gray-200 dark:bg-gray-900/70 backdrop-blur-xl p-6"
+    <View
+      className="
+        rounded-3xl
+        border
+        border-indigo-300
+        bg-gray-200
+        p-6
+        dark:border-white/10
+        dark:bg-gray-900/70
+      "
     >
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold">
-            Community Analytics
-          </h2>
+      {/* Header */}
 
-          <p className="mt-1 text-sm text-muted-foreground">
+      <View className="mb-6 flex-row items-center justify-between">
+        <View className="flex-1">
+          <Text
+            className="
+              text-xl
+              font-bold
+              text-gray-900
+              dark:text-white
+            "
+          >
+            Community Analytics
+          </Text>
+
+          <Text
+            className="
+              mt-1
+              text-sm
+              text-gray-500
+              dark:text-gray-400
+            "
+          >
             Track the performance of your communities.
-          </p>
-        </div>
+          </Text>
+        </View>
 
         <TrendingUp
           size={22}
-          className="text-primary"
+          color="#4f46e5"
         />
-      </div>
+      </View>
 
-      <div className="space-y-4">
-        {communities.map((community, index) => (
-          <motion.button
+      {/* Communities */}
+
+      <View className="gap-4">
+        {communities.map((community) => (
+          <Pressable
             key={community.id}
-            type="button"
-            onClick={() => onSelect?.(community)}
-            initial={{
-              opacity: 0,
-              y: 16,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
-            transition={{
-              delay: index * .08,
-            }}
-            whileHover={{
-              scale: 1.01,
-            }}
-            className="w-full rounded-2xl border border-gray-700/15 dark:border-white/10 bg-gray-300 dark:bg-white/[0.03] p-5 text-left transition hover:border-primary/30"
+            onPress={() =>
+              onSelect?.(community)
+            }
+            className="
+              w-full
+              rounded-2xl
+              border
+              border-gray-700/15
+              bg-gray-300
+              p-5
+              active:border-indigo-500/30
+              dark:border-white/10
+              dark:bg-white/[0.03]
+            "
           >
-            <div className="flex items-start justify-between">
+            <View className="flex-row items-start justify-between">
 
-              <div className="flex-1">
+              {/* Main content */}
 
-                <div className="flex items-center gap-3">
+              <View className="min-w-0 flex-1">
 
-                  <div className="h-12 w-12 shrink-0 border border-gray-700/15 dark:border-white/10 overflow-hidden rounded-xl bg-primary/10">
+                {/* Community identity */}
+
+                <View className="flex-row items-center gap-3">
+
+                  <View
+                    className="
+                      h-12
+                      w-12
+                      shrink-0
+                      overflow-hidden
+                      rounded-xl
+                      border
+                      border-gray-700/15
+                      bg-indigo-500/10
+                      dark:border-white/10
+                    "
+                  >
                     {community.cover ? (
-                      <img
-                        src={community.cover}
-                        alt={`${community.name} cover`}
-                        className="h-full w-full object-cover"
+                      <Image
+                        source={{
+                          uri: community.cover,
+                        }}
+                        resizeMode="cover"
+                        className="h-full w-full"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center">
+                      <View className="h-full w-full items-center justify-center">
                         <Users
                           size={22}
-                          className="text-primary"
+                          color="#4f46e5"
                         />
-                      </div>
+                      </View>
                     )}
-                  </div>
+                  </View>
 
-                  <div>
-                    <h3 className="font-semibold">
+                  <View className="min-w-0 flex-1">
+                    <Text
+                      numberOfLines={1}
+                      className="
+                        font-semibold
+                        text-gray-900
+                        dark:text-white
+                      "
+                    >
                       {community.name}
-                    </h3>
+                    </Text>
 
-                    <p className="text-sm text-muted-foreground">
+                    <Text
+                      className="
+                        text-sm
+                        text-gray-500
+                        dark:text-gray-400
+                      "
+                    >
                       {formatNumber(
                         community.members
-                      )} members
-                    </p>
-                  </div>
+                      )}{" "}
+                      members
+                    </Text>
+                  </View>
 
-                </div>
+                </View>
 
-                <div className="mt-5 grid grid-cols-3 gap-4">
+                {/* Metrics */}
 
-                  <div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Users size={15} />
-                      <span className="text-xs">
+                <View className="mt-5 flex-row">
+
+                  {/* Active */}
+
+                  <View className="flex-1">
+                    <View className="flex-row items-center gap-2">
+                      <Users
+                        size={15}
+                        color="#9ca3af"
+                      />
+
+                      <Text
+                        className="
+                          text-xs
+                          text-gray-500
+                          dark:text-gray-400
+                        "
+                      >
                         Active
-                      </span>
-                    </div>
+                      </Text>
+                    </View>
 
-                    <p className="mt-2 text-lg font-semibold">
+                    <Text
+                      className="
+                        mt-2
+                        text-lg
+                        font-semibold
+                        text-gray-900
+                        dark:text-white
+                      "
+                    >
                       {formatNumber(
                         community.activeMembers
                       )}
-                    </p>
-                  </div>
+                    </Text>
+                  </View>
 
-                  <div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <FileText size={15} />
-                      <span className="text-xs">
+                  {/* Posts */}
+
+                  <View className="flex-1">
+                    <View className="flex-row items-center gap-2">
+                      <FileText
+                        size={15}
+                        color="#9ca3af"
+                      />
+
+                      <Text
+                        className="
+                          text-xs
+                          text-gray-500
+                          dark:text-gray-400
+                        "
+                      >
                         Posts
-                      </span>
-                    </div>
+                      </Text>
+                    </View>
 
-                    <p className="mt-2 text-lg font-semibold">
+                    <Text
+                      className="
+                        mt-2
+                        text-lg
+                        font-semibold
+                        text-gray-900
+                        dark:text-white
+                      "
+                    >
                       {formatNumber(
                         community.posts
                       )}
-                    </p>
-                  </div>
+                    </Text>
+                  </View>
 
-                  <div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Activity size={15} />
-                      <span className="text-xs">
+                  {/* Engagement */}
+
+                  <View className="flex-1">
+                    <View className="flex-row items-center gap-2">
+                      <Activity
+                        size={15}
+                        color="#9ca3af"
+                      />
+
+                      <Text
+                        className="
+                          text-xs
+                          text-gray-500
+                          dark:text-gray-400
+                        "
+                      >
                         Engagement
-                      </span>
-                    </div>
+                      </Text>
+                    </View>
 
-                    <p className="mt-2 text-lg font-semibold">
-                      {community.engagement.toFixed(1)}%
-                    </p>
-                    
-                    <p className="text-xs text-muted-foreground">
-                      {formatNumber(community.engagementCount)} interactions
-                    </p>
-                  </div>
+                    <Text
+                      className="
+                        mt-2
+                        text-lg
+                        font-semibold
+                        text-gray-900
+                        dark:text-white
+                      "
+                    >
+                      {community.engagement.toFixed(
+                        1
+                      )}
+                      %
+                    </Text>
 
-                </div>
+                    <Text
+                      className="
+                        text-xs
+                        text-gray-500
+                        dark:text-gray-400
+                      "
+                    >
+                      {formatNumber(
+                        community.engagementCount
+                      )}{" "}
+                      interactions
+                    </Text>
+                  </View>
 
-              </div>
+                </View>
+              </View>
 
-              <div className="ml-6 flex flex-col items-end justify-between">
+              {/* Right side */}
 
+              <View className="ml-4 items-end">
                 <GrowthBadge
                   value={community.engagement}
                   size="sm"
@@ -173,15 +309,17 @@ export default function CommunityAnalytics({
 
                 <ChevronRight
                   size={18}
-                  className="mt-8 text-muted-foreground"
+                  color="#9ca3af"
+                  style={{
+                    marginTop: 32,
+                  }}
                 />
+              </View>
 
-              </div>
-
-            </div>
-          </motion.button>
+            </View>
+          </Pressable>
         ))}
-      </div>
-    </motion.section>
+      </View>
+    </View>
   );
 }

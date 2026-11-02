@@ -12,7 +12,6 @@ import type {
 interface UseWithdrawReturn {
   withdrawing: boolean;
   success: boolean;
-
   error: string | null;
   response: WithdrawalResponse | null;
 
@@ -27,7 +26,6 @@ interface UseWithdrawReturn {
 export function useWithdraw(): UseWithdrawReturn {
   const [withdrawing, setWithdrawing] = useState(false);
   const [success, setSuccess] = useState(false);
-
   const [error, setError] = useState<string | null>(null);
   const [response, setResponse] =
     useState<WithdrawalResponse | null>(null);
@@ -36,13 +34,15 @@ export function useWithdraw(): UseWithdrawReturn {
     async (
       payload: WithdrawalRequest
     ): Promise<WithdrawalResponse | null> => {
+      if (withdrawing) return null;
+
       setWithdrawing(true);
       setSuccess(false);
       setError(null);
       setResponse(null);
 
       try {
-        if (!payload.amount || payload.amount <= 0) {
+        if (!Number.isFinite(payload.amount) || payload.amount <= 0) {
           throw new Error("Enter a valid withdrawal amount.");
         }
 
@@ -75,7 +75,7 @@ export function useWithdraw(): UseWithdrawReturn {
         setWithdrawing(false);
       }
     },
-    []
+    [withdrawing]
   );
 
   const reset = useCallback(() => {
@@ -92,12 +92,9 @@ export function useWithdraw(): UseWithdrawReturn {
   return {
     withdrawing,
     success,
-
     error,
     response,
-
     submitWithdrawal,
-
     reset,
     clearError,
   };

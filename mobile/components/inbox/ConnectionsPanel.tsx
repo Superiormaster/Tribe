@@ -1,17 +1,17 @@
-// components/inbox/ConnectionsPanel.tsx
+import React, { useEffect, useRef } from "react";
+import {
+  Animated,
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
-'use client';
-
-import { AnimatePresence, motion } from "framer-motion";
 import AppLink from "@/components/AppLink";
-import type{ ConnectedUser } from "@/hooks/inbox/useConnectedUsers";
-import type{ JoinedCommunity } from "@/hooks/communityInbox/useJoinedCommunities";
-
-type User = {
-  id: number;
-  username: string;
-  avatar?: string;
-};
+import type { ConnectedUser } from "@/hooks/inbox/useConnectedUsers";
+import type { JoinedCommunity } from "@/hooks/communityInbox/useJoinedCommunities";
 
 type Props = {
   open: boolean;
@@ -22,8 +22,8 @@ type Props = {
   loadingUsers: boolean;
   loadingCommunities: boolean;
 
-  connectionsRef: React.RefObject<HTMLDivElement | null>;
-  communitiesRef: React.RefObject<HTMLDivElement | null>;
+  connectionsRef?: React.RefObject<ScrollView | null>;
+  communitiesRef?: React.RefObject<ScrollView | null>;
 
   onConnectionsScroll: () => void;
   onCommunitiesScroll: () => void;
@@ -42,209 +42,252 @@ export default function ConnectionsPanel({
   loadingCommunities = false,
   connectionsRef,
   communitiesRef,
-  onConnectionsScroll, 
+  onConnectionsScroll,
   onCommunitiesScroll,
   onClose,
   onOpenChat,
   onOpenCommunity,
 }: Props) {
+  const slideX = useRef(new Animated.Value(320)).current;
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (open) {
+      Animated.parallel([
+        Animated.spring(slideX, {
+          toValue: 0,
+          stiffness: 320,
+          damping: 30,
+          mass: 1,
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropOpacity, {
+          toValue: 1,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    } else {
+      Animated.parallel([
+        Animated.timing(slideX, {
+          toValue: 320,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropOpacity, {
+          toValue: 0,
+          duration: 150,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [open, slideX, backdropOpacity]);
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-[1001] flex justify-end bg-black/40"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+    <Modal
+      visible={open}
+      transparent
+      animationType="none"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 flex-row">
+        {/* BACKDROP */}
+        <Animated.View
+          className="absolute inset-0 bg-black/40"
+          style={{
+            opacity: backdropOpacity,
+          }}
         >
-          <motion.div
-            initial={{ x: 320 }}
-            animate={{ x: 0 }}
-            exit={{ x: 320 }}
-            transition={{
-              type: "spring",
-              stiffness: 320,
-              damping: 30,
-            }}
-            className="w-80 h-full bg-white p-4 text-gray-700 dark:text-gray-200 dark:bg-gray-900 flex flex-col"
-          >
-            {/* Header */}
-            <div className="flex items-center border-b justify-between mb-4">
-              <h3 className="font-semibold text-lg">
-                Discover More
-              </h3>
+          <Pressable
+            className="flex-1"
+            onPress={onClose}
+          />
+        </Animated.View>
 
-              <button
-                onClick={onClose}
-                className="text-xl"
-              >
+        {/* PANEL */}
+        <Animated.View
+          className="ml-auto h-full w-[85%] max-w-[320px] bg-white p-4 dark:bg-gray-900"
+          style={{
+            transform: [{ translateX: slideX }],
+          }}
+        >
+          {/* HEADER */}
+          <View className="mb-4 flex-row items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-800">
+            <Text className="text-lg font-semibold text-gray-700 dark:text-gray-200">
+              Discover More
+            </Text>
+
+            <Pressable
+              onPress={onClose}
+              className="h-9 w-9 items-center justify-center"
+              hitSlop={8}
+            >
+              <Text className="text-xl text-gray-700 dark:text-gray-200">
                 ✕
-              </button>
-            </div>
-    
-            {/* Connected section */}
-            <div className="flex flex-col flex-1 min-h-0">
-          
-              <h3 className="px-4 py-2 font-semibold">
-                  Connected Users
-              </h3>
+              </Text>
+            </Pressable>
+          </View>
 
-              {/* Users */}
-              <div
-                ref={connectionsRef}
-                onScroll={onConnectionsScroll}
-                className="flex-1 overflow-y-auto space-y-2"
-              >
-                {users.length === 0 && !loadingUsers && (
-                  <div className="py-12 text-center text-gray-500">
+          {/* CONNECTED USERS */}
+          <View className="min-h-0 flex-1">
+            <Text className="px-4 py-2 font-semibold text-gray-700 dark:text-gray-200">
+              Connected Users
+            </Text>
+
+            <ScrollView
+              ref={connectionsRef}
+              className="flex-1"
+              showsVerticalScrollIndicator={false}
+              onScroll={onConnectionsScroll}
+              scrollEventThrottle={100}
+              nestedScrollEnabled
+            >
+              {users.length === 0 && !loadingUsers && (
+                <View className="py-12">
+                  <Text className="text-center text-gray-500">
                     No connections yet
-                  </div>
-                )}
-  
-                {users.map((user) => (
-                  <div
-                    key={user.id}
-                    onClick={() => onOpenChat(user.id)}
-                    className="
-                      flex
-                      items-center
-                      gap-3
-                      p-3
-                      rounded-lg
-                      cursor-pointer
-                      hover:bg-gray-100
-                      dark:hover:bg-gray-800
-                    "
-                  >
-                    {user.avatar ? (
-                      <img
-                        src={user.avatar}
-                        alt={user.username}
-                        className="w-11 h-11 rounded-full object-cover"
-                      />
-                    ) : (
-                      <div
-                        className="
-                          w-11
-                          h-11
-                          rounded-full
-                          bg-gray-400
-                          text-white
-                          flex
-                          items-center
-                          justify-center
-                          font-bold
-                        "
-                      >
+                  </Text>
+                </View>
+              )}
+
+              {users.map((user) => (
+                <Pressable
+                  key={user.id}
+                  onPress={() => onOpenChat(user.id)}
+                  className="flex-row items-center gap-3 rounded-lg p-3 active:bg-gray-100 dark:active:bg-gray-800"
+                >
+                  {user.avatar ? (
+                    <Image
+                      source={{ uri: user.avatar }}
+                      accessibilityLabel={user.username}
+                      resizeMode="cover"
+                      className="h-11 w-11 rounded-full"
+                    />
+                  ) : (
+                    <View className="h-11 w-11 items-center justify-center rounded-full bg-gray-400">
+                      <Text className="font-bold text-white">
                         {user.username
                           .slice(0, 2)
                           .toUpperCase()}
-                      </div>
-                    )}
-  
-                    <span className="truncate">
-                      {user.username}
-                    </span>
-                  </div>
-                ))}
-  
-                {loadingUsers && (
-                  <div className="py-4 text-center text-gray-500">
-                    Loading...
-                  </div>
-                )}
-              </div>
+                      </Text>
+                    </View>
+                  )}
 
-              {/* Footer */}
-              <div className="pt-4 border-t dark:border-gray-800">
-                <AppLink
-                  href="/main/discover"
-                  prefetch={false}
-                  className="
-                    block
-                    w-full
-                    rounded-lg
-                    bg-indigo-600
-                    py-3
-                    text-center
-                    text-white
-                  "
-                >
-                  Find More People
-                </AppLink>
-              </div>
-            </div>
-
-            {/* Community section */}
-            <div className="flex flex-col flex-1 min-h-0 border-t">
-          
-              <h3 className="px-4 py-2 font-semibold">
-                  Joined Communities
-              </h3>
-
-              <div
-                ref={communitiesRef}
-                onScroll={onCommunitiesScroll}
-                className="flex-1 overflow-y-auto"
-              >
-                {communities.length === 0 && !loadingCommunities && (
-                  <div className="py-12 text-center text-gray-500">
-                    No communities yet
-                  </div>
-                )}
-  
-                {communities.map(c => (
-                  <div
-                      key={c.id}
-                      onClick={() => onOpenCommunity(c.id)}
-                      className="flex items-center gap-3 p-3 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer"
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="flex-1 text-gray-700 dark:text-gray-200"
                   >
-                      {c.cover_image ? (
-                          <img
-                              src={c.cover_image}
-                              className="w-11 h-11 rounded-full object-cover"
-                          />
-                      ) : (
-                          <div className="w-11 h-11 rounded-full bg-gray-400 flex items-center justify-center text-white font-bold">
-                              {c.name.slice(0,2).toUpperCase()}
-                          </div>
-                      )}
-              
-                      <span className="truncate">
-                          {c.name}
-                      </span>
-                  </div>
-                ))}
-  
-                {loadingCommunities && (
-                  <div className="py-4 text-center text-gray-500">
-                    Loading...
-                  </div>
-                )}
-              </div>
+                    {user.username}
+                  </Text>
+                </Pressable>
+              ))}
 
-              {/* Footer */}
-              <div className="pt-4 border-t dark:border-gray-800">
-                <AppLink
-                  href="/main/tribe"
-                  prefetch={false}
-                  className="
-                    block
-                    w-full
-                    rounded-lg
-                    bg-indigo-600
-                    py-3
-                    text-center
-                    text-white
-                  "
+              {loadingUsers && (
+                <View className="py-4">
+                  <Text className="text-center text-gray-500">
+                    Loading...
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+
+            {/* USERS FOOTER */}
+            <View className="border-t border-gray-200 pt-4 dark:border-gray-800">
+              <AppLink
+                href="/main/discover"
+                className="w-full rounded-lg bg-indigo-600 py-3"
+              >
+                <Text className="text-center font-medium text-white">
+                  Find More People
+                </Text>
+              </AppLink>
+            </View>
+          </View>
+
+          {/* COMMUNITIES */}
+          <View className="min-h-0 flex-1 border-t border-gray-200 dark:border-gray-800">
+            <Text className="px-4 py-2 font-semibold text-gray-700 dark:text-gray-200">
+              Joined Communities
+            </Text>
+
+            <ScrollView
+              ref={communitiesRef}
+              className="flex-1"
+              showsVerticalScrollIndicator={false}
+              onScroll={onCommunitiesScroll}
+              scrollEventThrottle={100}
+              nestedScrollEnabled
+            >
+              {communities.length === 0 &&
+                !loadingCommunities && (
+                  <View className="py-12">
+                    <Text className="text-center text-gray-500">
+                      No communities yet
+                    </Text>
+                  </View>
+                )}
+
+              {communities.map((community) => (
+                <Pressable
+                  key={community.id}
+                  onPress={() =>
+                    onOpenCommunity(community.id)
+                  }
+                  className="flex-row items-center gap-3 p-3 active:bg-gray-100 dark:active:bg-gray-800"
                 >
+                  {community.cover_image ? (
+                    <Image
+                      source={{
+                        uri: community.cover_image,
+                      }}
+                      accessibilityLabel={community.name}
+                      resizeMode="cover"
+                      className="h-11 w-11 rounded-full"
+                    />
+                  ) : (
+                    <View className="h-11 w-11 items-center justify-center rounded-full bg-gray-400">
+                      <Text className="font-bold text-white">
+                        {community.name
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="flex-1 text-gray-700 dark:text-gray-200"
+                  >
+                    {community.name}
+                  </Text>
+                </Pressable>
+              ))}
+
+              {loadingCommunities && (
+                <View className="py-4">
+                  <Text className="text-center text-gray-500">
+                    Loading...
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+
+            {/* COMMUNITIES FOOTER */}
+            <View className="border-t border-gray-200 pt-4 dark:border-gray-800">
+              <AppLink
+                href="/main/tribe"
+                className="w-full rounded-lg bg-indigo-600 py-3"
+              >
+                <Text className="text-center font-medium text-white">
                   Discover More Communities
-                </AppLink>
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+                </Text>
+              </AppLink>
+            </View>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
   );
 }

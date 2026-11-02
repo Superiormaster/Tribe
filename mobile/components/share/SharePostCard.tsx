@@ -1,27 +1,35 @@
-'use client';
+import React, { useEffect, useState } from "react";
+import {
+  Alert,
+  Image,
+  Modal,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-import AppLink from '@/components/AppLink';
+import AppLink from "@/components/AppLink";
 import {
   Share2,
   AlarmClock,
   MoreHorizontal,
   Trash2,
   Flag,
-} from 'lucide-react';
-import toast from "react-hot-toast";
-import { useState, useEffect, useRef } from 'react';
+  X,
+} from "lucide-react-native";
 
-import { timeAgo } from '@/utils/timeAgo';
-import { starCreator } from '@/lib/api';
-import PostCard from '@/components/PostCard';
-import { apiRequest } from '@/utils/api';
-import { useNavigation } from '@/utils/useNavigation';
+import { timeAgo } from "@/utils/timeAgo";
+import { starCreator } from "@/lib/api";
+import PostCard from "@/components/PostCard";
+import { apiRequest } from "@/utils/api";
+import { useNavigation } from "@/utils/useNavigation";
 
 type CardContext =
-  | 'feed'
-  | 'profile'
-  | 'community'
-  | 'search';
+  | "feed"
+  | "profile"
+  | "community"
+  | "search";
 
 type ShareCardProps = {
   share: any;
@@ -55,7 +63,7 @@ export default function ShareCard({
   share,
   handlePostAction,
   currentUser,
-  context = 'feed',
+  context = "feed",
 
   canBulkSelect = false,
   isSelected = false,
@@ -70,99 +78,68 @@ export default function ShareCard({
   canModerateShares = false,
   canReport = true,
 }: ShareCardProps) {
-
   const [isStarred, setIsStarred] =
     useState(false);
+
   const [menuOpen, setMenuOpen] =
     useState(false);
+
   const [reportOpen, setReportOpen] =
     useState(false);
+
   const [reportReason, setReportReason] =
-    useState('');
+    useState("");
+
   const [reportDetails, setReportDetails] =
-    useState('');
-  const menuRef =
-    useRef<HTMLDivElement>(null);
+    useState("");
+
   const { push } = useNavigation();
+
   const currentUserId =
     Number(currentUser?.id);
+
   const shareUserId =
     Number(share?.user?.id);
+
   const isOwnProfile =
     currentUserId === shareUserId;
+
   const hideStar =
     hideStarButton ||
     shouldHideStar ||
     isOwnProfile;
 
-  useEffect(() => {
-
-    const handleClickOutside =
-      (e: MouseEvent) => {
-        if (
-          menuRef.current &&
-          !menuRef.current.contains(
-            e.target as Node
-          )
-        ) {
-          setMenuOpen(false)
-        }
-      };
-
-    document.addEventListener(
-      'mousedown',
-      handleClickOutside
-    );
-    return () => {
-      document.removeEventListener(
-        'mousedown',
-        handleClickOutside
-      );
-    };
-  }, []);
-
   const handleStar = async (
     userId: number
   ) => {
-    if (
-      userId === currentUserId
-    ) {
+    if (userId === currentUserId) {
       console.warn(
-        'Cannot star yourself'
+        "Cannot star yourself"
       );
       return;
     }
 
-    const previous =
-      isStarred;
+    const previous = isStarred;
 
-    setIsStarred(
-      !previous
-    );
+    setIsStarred(!previous);
 
     try {
       const starred =
-        await starCreator(
-          userId
-        );
+        await starCreator(userId);
 
-      setIsStarred(
-        starred
-      );
+      setIsStarred(starred);
     } catch (err: any) {
       if (
         err?.data?.error ===
-        'You cannot star yourself'
+        "You cannot star yourself"
       ) {
         console.warn(
-          'Self-star blocked'
+          "Self-star blocked"
         );
         return;
       }
 
-      setIsStarred(
-        previous
-      );
+      setIsStarred(previous);
     }
   };
 
@@ -170,6 +147,7 @@ export default function ShareCard({
     if (!share?.user?.id) {
       return;
     }
+
     setIsStarred(
       starredUserIds.has(
         Number(share.user.id)
@@ -182,22 +160,24 @@ export default function ShareCard({
 
   const handleDeleteShare = () => {
     handlePostAction?.(
-      'delete_share',
+      "delete_share",
       share.id
     );
   };
 
   const handleReport = async () => {
     if (!reportReason) {
-      alert(
-        'Please select a reason'
+      Alert.alert(
+        "Report",
+        "Please select a reason"
       );
       return;
     }
 
     if (!share?.post?.id) {
-      alert(
-        'Unable to report this post'
+      Alert.alert(
+        "Report",
+        "Unable to report this post"
       );
       return;
     }
@@ -206,7 +186,7 @@ export default function ShareCard({
       await apiRequest(
         `api/post/${share.post.id}/report/`,
         {
-          method: 'POST',
+          method: "POST",
           data: {
             reason: reportReason,
             details: reportDetails,
@@ -214,19 +194,19 @@ export default function ShareCard({
         }
       );
 
-      toast.success(
-        'Report submitted!'
+      Alert.alert(
+        "Report submitted",
+        "Thank you for your report."
       );
 
       setReportOpen(false);
-      setReportReason('');
-      setReportDetails('');
-
+      setReportReason("");
+      setReportDetails("");
     } catch (err: any) {
-
-      alert(
+      Alert.alert(
+        "Error",
         err?.data?.message ||
-        'Failed to submit report'
+          "Failed to submit report"
       );
 
       console.error(err);
@@ -241,324 +221,224 @@ export default function ShareCard({
     canModerateShares;
 
   const openShare = () => {
-
     if (!share?.id) {
       return;
     }
 
+    push(`/main/share/${share.id}`);
+  };
+
+  const openProfile = () => {
+    if (!share?.user?.username) {
+      return;
+    }
+
     push(
-      `/main/share/${share.id}`
+      `/main/profile/${share.user.username}`
     );
   };
 
   return (
     <>
-      <div
-        className={`
-          relative
-          block
-          bg-white
-          dark:bg-gray-900
-          border-b-4
-          border-gray-600
-          p-2
-          space-y-3
-          ${
-            canBulkSelect && isSelected
-              ? "ring-2 ring-blue-500 rounded-xl"
-              : ""
-          }
-        `}
-        onContextMenu={(e) => {
-          if (!canBulkSelect) return;
-      
-          e.preventDefault();
-          onLongPress?.();
-        }}
+      <View
+        className={`relative bg-white dark:bg-gray-900 border-b-4 border-gray-600 p-2 ${
+          canBulkSelect && isSelected
+            ? "border-2 border-blue-500 rounded-xl"
+            : ""
+        }`}
       >
-        <div
-          className="
-            flex
-            items-center
-            gap-2
-            mb-2
-            text-gray-500
-          "
-        >
+        {/* HEADER */}
+        <View className="flex-row items-center mb-2">
           {/* AVATAR */}
-          <AppLink
-            href={`/main/profile/${share.user.username}`}
-            prefetch={false}
-            className="flex-shrink-0"
+          <Pressable
+            onPress={openProfile}
+            onLongPress={() => {
+              if (canBulkSelect) {
+                onLongPress?.();
+              }
+            }}
+            className="mr-2"
           >
             {share.user.avatar ? (
-              <img
-                src={share.user.avatar}
-                alt={share.user.username}
-                className="
-                  w-10
-                  h-10
-                  rounded-full
-                  border-2
-                  border-gray-400
-                  dark:border-white
-                  object-cover
-                  cursor-pointer
-                "
+              <Image
+                source={{
+                  uri: share.user.avatar,
+                }}
+                accessibilityLabel={
+                  share.user.username
+                }
+                className="w-10 h-10 rounded-full border-2 border-gray-400 dark:border-white"
+                resizeMode="cover"
               />
             ) : (
-              <div
-                className="
-                  w-10
-                  h-10
-                  rounded-full
-                  bg-gray-400
-                  flex
-                  items-center
-                  justify-center
-                  text-white
-                  font-bold
-                  cursor-pointer
-                "
-              >
-                {share.user.username
-                  ?.slice(0, 2)
-                  .toUpperCase()}
-              </div>
+              <View className="w-10 h-10 rounded-full bg-gray-400 items-center justify-center border-2 border-gray-400 dark:border-white">
+                <Text className="text-white font-bold">
+                  {share.user.username
+                    ?.slice(0, 2)
+                    .toUpperCase()}
+                </Text>
+              </View>
             )}
-          </AppLink>
+          </Pressable>
 
           {/* USERNAME */}
-          <AppLink
-            href={`/main/profile/${share.user.username}`}
-            prefetch={false}
-            className="
-              font-semibold
-              hover:underline
-            "
+          <Pressable
+            onPress={openProfile}
+            className="mr-2"
           >
-            {share.user.username}
-          </AppLink>
+            <Text className="font-semibold text-gray-800 dark:text-gray-200">
+              {share.user.username}
+            </Text>
+          </Pressable>
 
           {/* STAR BUTTON */}
-          {!hideStar && (
-            !isStarred ? (
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
+          {!hideStar &&
+            (!isStarred ? (
+              <Pressable
+                onPress={(event) => {
+                  event.stopPropagation();
+
                   if (
                     !share?.user?.id
                   ) {
                     return;
                   }
+
                   handleStar(
                     Number(
                       share.user.id
                     )
                   );
                 }}
-                className="
-                  text-xs
-                  px-2
-                  py-1
-                  bg-indigo-600
-                  text-white
-                  rounded-md
-                  hover:bg-indigo-700
-                "
+                className="px-2 py-1 bg-indigo-600 rounded-md mr-2 active:bg-indigo-700"
               >
-                Star
-              </button>
+                <Text className="text-xs text-white">
+                  Star
+                </Text>
+              </Pressable>
             ) : (
-              <span
-                className="
-                  text-xs
-                  px-2
-                  py-1
-                  text-white
-                  rounded-md
-                  hover:bg-yellow-600
-                "
-              >
-                ⭐
-              </span>
-            )
-          )}
+              <View className="px-2 py-1 mr-2">
+                <Text className="text-xs text-white">
+                  ⭐
+                </Text>
+              </View>
+            ))}
 
           {/* SHARE LABEL */}
-          <span
-            className="
-              flex
-              items-center
-              gap-1
-            "
-          >
+          <View className="flex-row items-center">
             <Share2
-              className="w-4 h-4"
+              size={15}
+              color="#6b7280"
             />
-            shared
-          </span>
+
+            <Text className="ml-1 text-gray-500">
+              shared
+            </Text>
+          </View>
 
           {/* TIME */}
-          <span
-            className="
-              ml-2
-              flex
-              flex-1
-              items-center
-              text-gray-500
-              text-sm
-            "
-          >
+          <View className="ml-2 flex-1 flex-row items-center">
             <AlarmClock
-              className="text-sm mr-1"
+              size={15}
+              color="#6b7280"
             />
-            {timeAgo(
-              share.created_at
-            )}
-          </span>
 
+            <Text className="ml-1 text-gray-500 text-sm">
+              {timeAgo(
+                share.created_at
+              )}
+            </Text>
+          </View>
+
+          {/* MENU */}
           {(canDeleteShare ||
-            canReport) && (
-            <div
-              className="relative"
-              ref={menuRef}
-            >
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
+            (canReport &&
+              !isShareOwner)) && (
+            <View className="relative">
+              <Pressable
+                onPress={(event) => {
+                  event.stopPropagation();
+
                   setMenuOpen(
-                    !menuOpen
+                    (previous) =>
+                      !previous
                   );
                 }}
-                className="
-                  p-1
-                  rounded-full
-                  hover:bg-gray-200
-                  dark:hover:bg-gray-800
-                "
+                className="p-1 rounded-full active:bg-gray-200 dark:active:bg-gray-800"
               >
                 <MoreHorizontal
-                  className="w-5 h-5"
+                  size={20}
+                  color="#6b7280"
                 />
-              </button>
+              </Pressable>
 
               {menuOpen && (
-                <div
-                  className="
-                    absolute
-                    right-0
-                    top-full
-                    mt-1
-                    w-36
-                    bg-white
-                    dark:bg-gray-800
-                    border
-                    border-gray-300
-                    dark:border-gray-700
-                    rounded-lg
-                    shadow-lg
-                    z-50
-                  "
-                >
+                <View className="absolute right-0 top-9 w-40 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg z-50 overflow-hidden">
                   {/* DELETE */}
                   {canDeleteShare && (
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
+                    <Pressable
+                      onPress={() => {
                         handleDeleteShare();
-                        setMenuOpen(
-                          false
-                        );
+                        setMenuOpen(false);
                       }}
-                      className="
-                        flex
-                        items-center
-                        gap-2
-                        w-full
-                        px-3
-                        py-2
-                        text-red-500
-                        hover:bg-gray-100
-                        dark:hover:bg-gray-700
-                      "
+                      className="flex-row items-center px-3 py-3 active:bg-gray-100 dark:active:bg-gray-700"
                     >
                       <Trash2
-                        className="w-4 h-4"
+                        size={17}
+                        color="#ef4444"
                       />
-                      Delete
-                    </button>
+
+                      <Text className="ml-2 text-red-500">
+                        Delete
+                      </Text>
+                    </Pressable>
                   )}
 
                   {/* REPORT */}
                   {canReport &&
                     !isShareOwner && (
-                    <button
-                      onClick={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setMenuOpen(
-                          false
-                        );
-                        setReportOpen(
-                          true
-                        );
-                      }}
-                      className="
-                        flex
-                        items-center
-                        gap-2
-                        w-full
-                        px-3
-                        py-2
-                        text-left
-                        text-gray-700
-                        dark:text-gray-400
-                        hover:bg-gray-100
-                        dark:hover:bg-gray-700
-                      "
-                    >
-                      <Flag
-                        className="w-4 h-4"
-                      />
-                      Report
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                      <Pressable
+                        onPress={() => {
+                          setMenuOpen(false);
+                          setReportOpen(true);
+                        }}
+                        className="flex-row items-center px-3 py-3 active:bg-gray-100 dark:active:bg-gray-700"
+                      >
+                        <Flag
+                          size={17}
+                          color="#6b7280"
+                        />
 
-        <div
-          onClick={openShare}
+                        <Text className="ml-2 text-gray-700 dark:text-gray-300">
+                          Report
+                        </Text>
+                      </Pressable>
+                    )}
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+
+        {/* SHARE CONTENT */}
+        <Pressable
+          onPress={openShare}
+          onLongPress={() => {
+            if (canBulkSelect) {
+              onLongPress?.();
+            }
+          }}
+          className="active:opacity-90"
         >
           {/* SHARE TEXT */}
           {share.share_text && (
-            <div
-              className="
-                text-gray-800
-                dark:text-gray-200
-                mb-2
-                whitespace-pre-line
-              "
-            >
+            <Text className="text-gray-800 dark:text-gray-200 mb-2">
               {share.share_text}
-            </div>
+            </Text>
           )}
 
-          <div
-            className="
-              border
-              border-gray-300
-              dark:border-gray-700
-              rounded-2xl
-              overflow-hidden
-            "
-          >
+          {/* ORIGINAL POST */}
+          <View className="border border-gray-300 dark:border-gray-700 rounded-2xl overflow-hidden">
             {share.post && (
               <PostCard
                 post={share.post}
@@ -582,205 +462,168 @@ export default function ShareCard({
                 }
               />
             )}
-          </div>
-        </div>
-      </div>
+          </View>
+        </Pressable>
+      </View>
 
-      {reportOpen && (
-        <div
-          className="
-            fixed
-            inset-0
-            z-[100]
-            flex
-            items-center
-            justify-center
-            bg-black/50
-            p-4
-          "
-          onClick={() =>
+      {/* REPORT MODAL */}
+      <Modal
+        visible={reportOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() =>
+          setReportOpen(false)
+        }
+      >
+        <Pressable
+          className="flex-1 bg-black/50 items-center justify-center px-4"
+          onPress={() =>
             setReportOpen(false)
           }
         >
-
-          <div
-            className="
-              w-full
-              max-w-md
-              rounded-xl
-              bg-white
-              dark:bg-gray-900
-              p-5
-              shadow-xl
-            "
-            onClick={(e) =>
-              e.stopPropagation()
+          <Pressable
+            onPress={(event) =>
+              event.stopPropagation()
             }
+            className="w-full max-w-md rounded-xl bg-white dark:bg-gray-900 p-5"
           >
-            <h2
-              className="
-                text-lg
-                font-semibold
-                text-gray-900
-                dark:text-gray-100
-                mb-4
-              "
-            >
-              Report post
-            </h2>
+            {/* HEADER */}
+            <View className="flex-row items-center justify-between mb-4">
+              <Text className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                Report post
+              </Text>
+
+              <Pressable
+                onPress={() =>
+                  setReportOpen(false)
+                }
+                className="p-1"
+              >
+                <X
+                  size={21}
+                  color="#6b7280"
+                />
+              </Pressable>
+            </View>
 
             {/* REASON */}
-            <label
-              className="
-                block
-                text-sm
-                font-medium
-                text-gray-700
-                dark:text-gray-300
-                mb-2
-              "
-            >
+            <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Reason
-            </label>
+            </Text>
 
-            <select
-              value={reportReason}
-              onChange={(e) =>
-                setReportReason(
-                  e.target.value
-                )
-              }
-              className="
-                w-full
-                rounded-lg
-                border
-                border-gray-300
-                dark:border-gray-700
-                bg-white
-                dark:bg-gray-800
-                text-gray-900
-                dark:text-gray-100
-                px-3
-                py-2
-                mb-4
-              "
-            >
-              <option value="">
-                Select a reason
-              </option>
-              <option value="spam">
-                Spam
-              </option>
-              <option value="harassment">
-                Harassment
-              </option>
-              <option value="hate">
-                Hate speech
-              </option>
-              <option value="violence">
-                Violence
-              </option>
-              <option value="nudity">
-                Nudity or sexual content
-              </option>
-              <option value="misinformation">
-                False information
-              </option>
-              <option value="other">
-                Other
-              </option>
-            </select>
+            <View className="mb-4">
+              {[
+                {
+                  value: "spam",
+                  label: "Spam",
+                },
+                {
+                  value: "harassment",
+                  label: "Harassment",
+                },
+                {
+                  value: "hate",
+                  label: "Hate speech",
+                },
+                {
+                  value: "violence",
+                  label: "Violence",
+                },
+                {
+                  value: "nudity",
+                  label:
+                    "Nudity or sexual content",
+                },
+                {
+                  value: "misinformation",
+                  label:
+                    "False information",
+                },
+                {
+                  value: "other",
+                  label: "Other",
+                },
+              ].map((reason) => {
+                const selected =
+                  reportReason ===
+                  reason.value;
+
+                return (
+                  <Pressable
+                    key={reason.value}
+                    onPress={() =>
+                      setReportReason(
+                        reason.value
+                      )
+                    }
+                    className={`flex-row items-center px-3 py-3 mb-2 rounded-lg border ${
+                      selected
+                        ? "border-indigo-600 bg-indigo-50 dark:bg-indigo-950"
+                        : "border-gray-300 dark:border-gray-700"
+                    }`}
+                  >
+                    <View
+                      className={`w-4 h-4 rounded-full border-2 mr-3 items-center justify-center ${
+                        selected
+                          ? "border-indigo-600"
+                          : "border-gray-400"
+                      }`}
+                    >
+                      {selected && (
+                        <View className="w-2 h-2 rounded-full bg-indigo-600" />
+                      )}
+                    </View>
+
+                    <Text className="text-gray-800 dark:text-gray-200">
+                      {reason.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
             {/* DETAILS */}
-            <label
-              className="
-                block
-                text-sm
-                font-medium
-                text-gray-700
-                dark:text-gray-300
-                mb-2
-              "
-            >
+            <Text className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Additional details
-            </label>
+            </Text>
 
-            <textarea
+            <TextInput
               value={reportDetails}
-              onChange={(e) =>
-                setReportDetails(
-                  e.target.value
-                )
-              }
-              rows={4}
+              onChangeText={setReportDetails}
               placeholder="Tell us more..."
-              className="
-                w-full
-                rounded-lg
-                border
-                border-gray-300
-                dark:border-gray-700
-                bg-white
-                dark:bg-gray-800
-                text-gray-900
-                dark:text-gray-100
-                px-3
-                py-2
-                resize-none
-              "
+              placeholderTextColor="#9ca3af"
+              multiline
+              textAlignVertical="top"
+              className="w-full min-h-[100px] rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 px-3 py-3"
             />
 
             {/* BUTTONS */}
-            <div
-              className="
-                flex
-                justify-end
-                gap-2
-                mt-5
-              "
-            >
-              <button
-                onClick={() => {
-                  setReportOpen(
-                    false
-                  );
-                  setReportReason(
-                    ''
-                  );
-                  setReportDetails(
-                    ''
-                  );
+            <View className="flex-row justify-end mt-5">
+              <Pressable
+                onPress={() => {
+                  setReportOpen(false);
+                  setReportReason("");
+                  setReportDetails("");
                 }}
-                className="
-                  px-4
-                  py-2
-                  rounded-lg
-                  bg-gray-200
-                  dark:bg-gray-700
-                  text-gray-800
-                  dark:text-gray-200
-                "
+                className="px-4 py-3 rounded-lg bg-gray-200 dark:bg-gray-700 mr-2 active:bg-gray-300 dark:active:bg-gray-600"
               >
-                Cancel
-              </button>
-  
-              <button
-                onClick={handleReport}
-                className="
-                  px-4
-                  py-2
-                  rounded-lg
-                  bg-red-600
-                  text-white
-                  hover:bg-red-700
-                "
+                <Text className="text-gray-800 dark:text-gray-200">
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleReport}
+                className="px-4 py-3 rounded-lg bg-red-600 active:bg-red-700"
               >
-                Submit report
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                <Text className="text-white font-semibold">
+                  Submit report
+                </Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </>
   );
 }

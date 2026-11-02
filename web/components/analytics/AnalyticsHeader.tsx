@@ -69,13 +69,13 @@ export default function AnalyticsHeader({
             Refresh
           </button>
 
-         {/*} <button
+          <button
             onClick={() => push("/main/monetization")}
             className="flex h-11 items-center justify-center rounded-2xl px-4 gap-2 border border-indigo-700/15 dark:border-white/10 bg-white/5 transition hover:bg-white/10"
           >
             <Wallet size={20} />
             Wallet
-          </button>*/}
+          </button>
 
         </div>
 

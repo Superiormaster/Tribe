@@ -1,22 +1,12 @@
-# wallet/services/transactions.py
-
-from decimal import Decimal
-
 from django.db import transaction as db_transaction
+from django.utils import timezone
 
-from wallets.models import (
-    Wallet,
-    WalletTransaction,
-)
-
+from wallets.models import Wallet, WalletTransaction
 from wallets.utils.currency import (
     quantize_money,
     validate_positive_amount,
 )
-
-from wallets.utils.reference import (
-    generate_transaction_reference,
-)
+from wallets.utils.reference import generate_transaction_reference
 
 
 def create_transaction(
@@ -24,28 +14,32 @@ def create_transaction(
     transaction_type: str,
     amount,
     description: str,
-    status: str = "pending",
+    status="pending",
     currency: str | None = None,
     metadata: dict | None = None,
     reference: str | None = None,
+    direction="credit",
+    withdrawal=None,
 ):
     """
-    Create a wallet transaction ledger entry.
+    Create a wallet transaction.
 
-    This function does NOT modify wallet balances.
-
-    Balance mutations belong to the earnings/withdrawal
-    services.
+    Withdrawal transactions use direction='debit'
+    and are linked to their Withdrawal record.
     """
 
-    amount = validate_positive_amount(
-        amount
+    amount = quantize_money(
+        validate_positive_amount(amount)
     )
 
     currency = (
-        currency
-        or wallet.currency
+        currency or wallet.currency
     ).upper()
+
+    if direction not in ("credit", "debit"):
+        raise ValueError(
+            "Transaction direction must be credit or debit."
+        )
 
     if metadata is None:
         metadata = {}
@@ -56,150 +50,126 @@ def create_transaction(
     return WalletTransaction.objects.create(
         wallet=wallet,
         transaction_type=transaction_type,
+        direction=direction,
         status=status,
         amount=amount,
         currency=currency,
         description=description,
         reference=reference,
+        withdrawal=withdrawal,
         metadata=metadata,
     )
 
 
-def complete_transaction(
-    transaction_id,
-):
-    """
-    Mark a transaction as completed.
-    """
+@db_transaction.atomic
+def complete_transaction(transaction_id):
+    wallet_transaction = (
+        WalletTransaction.objects
+        .select_for_update()
+        .get(id=transaction_id)
+    )
 
-    with db_transaction.atomic():
-        transaction = (
-            WalletTransaction.objects
-            .select_for_update()
-            .get(
-                id=transaction_id,
-            )
+    if wallet_transaction.status == "completed":
+        return wallet_transaction
+
+    if wallet_transaction.status in (
+        "failed",
+        "cancelled",
+        "reversed",
+    ):
+        raise ValueError(
+            "This transaction cannot be completed."
         )
 
-        if transaction.status == "completed":
-            return transaction
+    wallet_transaction.status = "completed"
+    wallet_transaction.completed_at = timezone.now()
 
-        if transaction.status in (
-            "failed",
-            "cancelled",
-        ):
-            raise ValueError(
-                "A failed or cancelled transaction "
-                "cannot be completed."
-            )
+    wallet_transaction.save(
+        update_fields=[
+            "status",
+            "completed_at",
+            "updated_at",
+        ]
+    )
 
-        transaction.status = "completed"
-        transaction.save(
-            update_fields=[
-                "status",
-                "updated_at",
-            ]
+    return wallet_transaction
+
+
+@db_transaction.atomic
+def fail_transaction(transaction_id, reason=None):
+    wallet_transaction = (
+        WalletTransaction.objects
+        .select_for_update()
+        .get(id=transaction_id)
+    )
+
+    if wallet_transaction.status == "failed":
+        return wallet_transaction
+
+    if wallet_transaction.status in (
+        "completed",
+        "cancelled",
+        "reversed",
+    ):
+        raise ValueError(
+            "This transaction can no longer be failed."
         )
 
-        return transaction
+    wallet_transaction.status = "failed"
+
+    metadata = dict(
+        wallet_transaction.metadata or {}
+    )
+
+    if reason:
+        metadata["failure_reason"] = reason
+
+    wallet_transaction.metadata = metadata
+
+    wallet_transaction.save(
+        update_fields=[
+            "status",
+            "metadata",
+            "updated_at",
+        ]
+    )
+
+    return wallet_transaction
 
 
-def fail_transaction(
-    transaction_id,
-    reason: str | None = None,
-):
-    """
-    Mark a transaction as failed.
-    """
+@db_transaction.atomic
+def cancel_transaction(transaction_id, reason=None):
+    wallet_transaction = (
+        WalletTransaction.objects
+        .select_for_update()
+        .get(id=transaction_id)
+    )
 
-    with db_transaction.atomic():
-        transaction = (
-            WalletTransaction.objects
-            .select_for_update()
-            .get(
-                id=transaction_id,
-            )
+    if wallet_transaction.status == "cancelled":
+        return wallet_transaction
+
+    if wallet_transaction.status != "pending":
+        raise ValueError(
+            "Only pending transactions can be cancelled."
         )
 
-        if transaction.status == "completed":
-            raise ValueError(
-                "A completed transaction cannot be failed."
-            )
+    wallet_transaction.status = "cancelled"
 
-        transaction.status = "failed"
+    metadata = dict(
+        wallet_transaction.metadata or {}
+    )
 
-        if reason:
-            metadata = transaction.metadata or {}
+    if reason:
+        metadata["cancellation_reason"] = reason
 
-            metadata["failure_reason"] = reason
+    wallet_transaction.metadata = metadata
 
-            transaction.metadata = metadata
+    wallet_transaction.save(
+        update_fields=[
+            "status",
+            "metadata",
+            "updated_at",
+        ]
+    )
 
-            transaction.save(
-                update_fields=[
-                    "status",
-                    "metadata",
-                    "updated_at",
-                ]
-            )
-
-        else:
-            transaction.save(
-                update_fields=[
-                    "status",
-                    "updated_at",
-                ]
-            )
-
-        return transaction
-
-
-def cancel_transaction(
-    transaction_id,
-    reason: str | None = None,
-):
-    """
-    Cancel a pending transaction.
-    """
-
-    with db_transaction.atomic():
-        transaction = (
-            WalletTransaction.objects
-            .select_for_update()
-            .get(
-                id=transaction_id,
-            )
-        )
-
-        if transaction.status != "pending":
-            raise ValueError(
-                "Only pending transactions "
-                "can be cancelled."
-            )
-
-        transaction.status = "cancelled"
-
-        if reason:
-            metadata = transaction.metadata or {}
-
-            metadata["cancellation_reason"] = reason
-
-            transaction.metadata = metadata
-
-            transaction.save(
-                update_fields=[
-                    "status",
-                    "metadata",
-                    "updated_at",
-                ]
-            )
-
-        else:
-            transaction.save(
-                update_fields=[
-                    "status",
-                    "updated_at",
-                ]
-            )
-
-        return transaction
+    return wallet_transaction

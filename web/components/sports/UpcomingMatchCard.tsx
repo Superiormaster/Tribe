@@ -77,7 +77,7 @@ export default function UpcomingMatchCard({
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            logo={match.homeTeam.logo_url}
             align="right"
           />
 
@@ -98,15 +98,15 @@ export default function UpcomingMatchCard({
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            logo={match.awayTeam.logo_url}
             align="left"
           />
         </div>
 
         {/* Footer */}
-        {(showVenue && match.venue) && (
+        {(showVenue && match.venue_city) && (
           <div className="mt-4 border-t border-gray-100 pt-3 text-[11px] text-gray-400 dark:border-gray-800 dark:text-gray-500">
-            {match.venue}
+            {match.venue_city}
           </div>
         )}
 

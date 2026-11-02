@@ -9,12 +9,15 @@ import {
   LayoutDashboard,
   Users,
   Flag,
-  Settings,
+  Trophy,
   MessageSquare,
   Sun,
   Moon,
   Laptop,
   X,
+  Crown,
+  Wallet,
+  ChartNoAxesCombined,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -57,6 +60,11 @@ export default function Sidebar({
       icon: Flag,
     },
     {
+      name: 'Sports API Usage',
+      path: '/admin/sports-usage',
+      icon: ChartNoAxesCombined,
+    },
+    {
       name: 'Tribes',
       path: '/admin/tribes',
       icon: Users,
@@ -72,9 +80,19 @@ export default function Sidebar({
       icon: MessageSquare,
     },
     {
-      name: 'Settings',
-      path: '/admin/settings',
-      icon: Settings,
+      name: 'Sports News',
+      path: '/admin/sports_news',
+      icon: Trophy,
+    },
+    {
+      name: 'Premium',
+      path: '/admin/premium',
+      icon: Crown,
+    },
+    {
+      name: 'Withdrawals',
+      path: '/admin/withdrawals',
+      icon: Wallet,
     },
   ];
 

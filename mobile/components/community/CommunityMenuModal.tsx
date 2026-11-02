@@ -1,5 +1,6 @@
-'use client';
-import { Info } from 'lucide-react';
+import React from "react";
+import { Modal, Pressable, Text, View } from "react-native";
+import { Info } from "lucide-react-native";
 
 type Props = {
   isOpen: boolean;
@@ -28,67 +29,85 @@ export default function CommunityMenuModal({
   onJoinRequests,
   onInfo,
 }: Props) {
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex">
+    <Modal
+      visible={isOpen}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 bg-black/50">
+        <View className="mt-20 flex-1 rounded-t-2xl bg-white p-4 dark:bg-gray-900">
+          <Pressable onPress={onClose} className="mb-2 self-start px-2 py-2">
+            <Text className="text-gray-500">Close</Text>
+          </Pressable>
 
-      <div className="w-full mt-20 bg-white dark:bg-gray-900 rounded-t-2xl p-4 space-y-3">
+          {isOwner && (
+            <Pressable
+              onPress={onSettings}
+              className="w-full rounded-lg p-3"
+            >
+              <Text className="text-base text-gray-700 dark:text-gray-200">
+                ⚙️ Settings
+              </Text>
+            </Pressable>
+          )}
 
-        <button
-          onClick={onClose}
-          className="text-gray-500"
-        >
-          Close
-        </button>
+          {canManage && (
+            <Pressable
+              onPress={onJoinRequests}
+              className="w-full rounded-lg p-3"
+            >
+              <Text className="text-base text-gray-700 dark:text-gray-200">
+                👥 Join Requests
+              </Text>
+            </Pressable>
+          )}
 
-        {isOwner && (
-          <button
-            onClick={onSettings}
-            className="w-full text-gray-700 dark:text-gray-200 text-left p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
+          {canLeave && (
+            <Pressable
+              onPress={onLeave}
+              className="w-full rounded-lg p-3"
+            >
+              <Text className="text-base text-red-500">
+                🚪 Leave Community
+              </Text>
+            </Pressable>
+          )}
+
+          <Pressable
+            onPress={onInfo}
+            className="w-full flex-row items-center rounded-lg p-3"
           >
-            ⚙️ Settings
-          </button>
-        )}
+            <Info
+              size={20}
+              color="#6b7280"
+            />
 
-        {canManage && (
-          <button
-            onClick={onJoinRequests}
-            className="w-full text-gray-700 dark:text-gray-200 text-left p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
+            <Text className="ml-1 text-base text-gray-700 dark:text-gray-200">
+              Community Info
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onApproved}
+            className="w-full rounded-lg p-3"
           >
-            👥 Join Requests
-          </button>
-        )}
+            <Text className="text-base text-gray-700 dark:text-gray-200">
+              🟢 Approved Posts
+            </Text>
+          </Pressable>
 
-        {canLeave && (
-          <button
-            onClick={onLeave}
-            className="w-full text-left p-3 rounded-lg text-red-500"
+          <Pressable
+            onPress={onRejected}
+            className="w-full rounded-lg p-3"
           >
-            🚪 Leave Community
-          </button>
-        )}
-
-        <button 
-          onClick={onInfo}
-          className="w-full flex text-gray-700 dark:text-gray-200 text-left p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
-           <Info size={20} className="mr-1" />
-           Community Info
-        </button>
-  
-        <button 
-          onClick={onApproved}
-          className="w-full text-gray-700 dark:text-gray-200 text-left p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
-          🟢 Approved Posts
-        </button>
-
-        <button 
-          onClick={onRejected}
-          className="w-full text-gray-700 dark:text-gray-200 text-left p-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800">
-          🔴 Rejected Posts
-        </button>
-
-      </div>
-    </div>
+            <Text className="text-base text-gray-700 dark:text-gray-200">
+              🔴 Rejected Posts
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }

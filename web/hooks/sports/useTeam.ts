@@ -42,7 +42,7 @@ export function useTeam({
 
     try {
       const response = await fetch(
-        `${API_URL}/api/sports/teams/${teamId}/`,
+        `${API_URL}api/sports/teams/${teamId}/`,
         {
           method: "GET",
           credentials: "include",
@@ -59,6 +59,8 @@ export function useTeam({
       }
 
       const result: TeamPageData = await response.json();
+
+      console.log("[SPORTS] Team details:", result);
 
       setData(result);
       setTeam(result.team ?? null);

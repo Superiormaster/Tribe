@@ -7,6 +7,8 @@ from channels.layers import get_channel_layer
 from .tasks import extract_post_topics_task
 from asgiref.sync import async_to_sync
 from django.db.models import Count, F, Exists, OuterRef, Case, When, Q, Max, FloatField, Value, ExpressionWrapper, Prefetch
+from users.services.reputation import ReputationService
+from wallets.utils.rewards import TribeRewardService
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Mod, Random
 from random import randint
@@ -15,10 +17,17 @@ from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.response import Response
 from .services import *
 from .cache import *
+from ai.advertising.models import CampaignAdBookmark
+from ai.advertising.serializers import (
+    CampaignAdBookmarkSerializer,
+)
 from ai.topics import extract_topics
 from .weights import get_user_weights
 from django.utils import timezone
 from datetime import timedelta
+from wallets.constants import (
+    TRBC_MAX_QUALIFIED_VIEWS_PER_USER_PER_POST_PER_DAY,
+)
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import Post, Like, Comment, Feed, PostMedia, CommentLike, Repost, Share, PostView, Bookmark
 from rest_framework.permissions import IsAuthenticated, BasePermission
@@ -26,6 +35,18 @@ from communities.models import Community, Tribe, CommunityMembership
 from users.utils import redis_client
 from notifications.recommendations.interests import (
     update_interests,
+)
+from post.utils.promoted_feed import (
+    get_promoted_feed_items,
+    get_superior_ad_feed_items,
+)
+from .utils.promoted_feed_merge import (
+    merge_promoted_feed_items,
+    merge_promoted_reels,
+    serialize_reels_with_promotions,
+)
+from ai.advertising.boost_rules.services.reservations import (
+    reserve_boost_delivery,
 )
 from notifications.recommendations.scoring import (
     interaction_weight,
@@ -484,6 +505,55 @@ class PostViewSet(viewsets.ModelViewSet):
           flush=True,
       )
   
+      if is_approved:
+          reputation_event = ReputationService.award(
+              user=user,
+              event_type="post_created",
+              post_id=post.id,
+              metadata={
+                  "post_id": post.id,
+                  "community_id": community.id if community else None,
+              },
+          )
+
+          TribeRewardService.record(
+              creator=post.user,
+              event_type="post_created",
+              actor=request.user,
+              post_id=post.id,
+              source_type="post_created",
+              source_id=post.id,
+              metadata={
+                  "post_id": post.id,
+                  "community_id": community.id if community else None,
+              },
+          )
+  
+          if reputation_event:
+              print(
+                  "⭐ REPUTATION AWARDED ⭐",
+                  {
+                      "user_id": user.id,
+                      "post_id": post.id,
+                      "points": reputation_event.points,
+                      "event_type": reputation_event.event_type,
+                  },
+                  flush=True,
+              )
+          else:
+              print(
+                  "=== POST REPUTATION NOT AWARDED ===",
+                  post.id,
+                  flush=True,
+              )
+  
+      else:
+          print(
+              "=== POST PENDING APPROVAL — NO REPUTATION ===",
+              post.id,
+              flush=True,
+          )
+  
       invalidate_profile_cache(user.username)
   
       print(
@@ -590,6 +660,29 @@ class PostViewSet(viewsets.ModelViewSet):
     
         # Update interests only for a real/new share
         if created:
+            if post.user != request.user:
+              ReputationService.award(
+                  user=post.user,
+                  event_type="share_received",
+                  actor=request.user,
+                  post_id=post.id,
+                  metadata={
+                      "platform": platform,
+                  },
+              )
+  
+              TribeRewardService.record(
+                  creator=post.user,
+                  event_type="share_received",
+                  actor=request.user,
+                  post_id=post.id,
+                  source_type="post_share",
+                  source_id=share.id,
+                  metadata={
+                      "platform": platform,
+                  },
+              )
+
             for topic in post.topics:
                 update_interests(
                     request.user,
@@ -788,6 +881,33 @@ class PostViewSet(viewsets.ModelViewSet):
                 else:
                     approved.append(share_data)
     
+                    if original_post.user != request.user:
+                      ReputationService.award(
+                          user=original_post.user,
+                          event_type="share_received",
+                          actor=request.user,
+                          post_id=original_post.id,
+                          metadata={
+                              "type": "community_share",
+                              "community_id": community.id,
+                              "share_id": share.id,
+                          },
+                      )
+
+                      TribeRewardService.record(
+                      creator=original_post.user,
+                      event_type="share_received",
+                      actor=request.user,
+                      post_id=original_post.id,
+                      source_type="community_share",
+                      source_id=share.id,
+                      metadata={
+                          "type": "community_share",
+                          "communities_id": communities.id,
+                          "share_id": share.id,
+                      },
+                    )
+
                 if original_post.user != request.user:
     
                     create_notification(
@@ -800,7 +920,7 @@ class PostViewSet(viewsets.ModelViewSet):
     
         update_interests(
             user=request.user,
-            topics=post.topics or [],
+            topics=original_post.topics or [],
             weight=7,
         )
 
@@ -871,6 +991,32 @@ class PostViewSet(viewsets.ModelViewSet):
             repost_type=repost_type,
             quote_text=quote_text if repost_type == "quote" else None
         )
+  
+        if original_post.user != request.user:
+
+          ReputationService.award(
+              user=original_post.user,
+              event_type="repost_received",
+              actor=request.user,
+              post_id=original_post.id,
+              metadata={
+                  "repost_id": repost.id,
+                  "repost_type": repost_type,
+              },
+          )
+  
+          TribeRewardService.record(
+              creator=original_post.user,
+              event_type="repost_received",
+              actor=request.user,
+              post_id=original_post.id,
+              source_type="post_repost",
+              source_id=repost.id,
+              metadata={
+                  "repost_id": repost.id,
+                  "repost_type": repost_type,
+              },
+          )
 
         update_interests(
             user=request.user,
@@ -936,121 +1082,252 @@ class PostViewSet(viewsets.ModelViewSet):
         })
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def view(self, request, pk=None):
         post = self.get_object()
         user = request.user
+        MIN_QUALIFIED_WATCH_TIME = 3.0
     
-        watch_time = float(request.data.get("watch_time") or 0)
-        completed = request.data.get("completed", False)
-        skipped = request.data.get("skipped", False)
+        # Safely parse incoming values.
+        try:
+            watch_time = max(
+                0.0,
+                float(request.data.get("watch_time") or 0),
+            )
+        except (TypeError, ValueError):
+            watch_time = 0.0
     
-        recent_limit = timezone.now() - timedelta(minutes=30)
+        def parse_bool(value):
+            if isinstance(value, bool):
+                return value
     
-        view = PostView.objects.filter(
-            post=post,
-            user=user,
-            last_viewed_at__gte=recent_limit
-        ).first()
+            if isinstance(value, str):
+                return value.strip().lower() in {
+                    "true", "1", "yes", "on"
+                }
     
-        # 🎯 Define replay safely FIRST
-        is_replay = watch_time > 0 and watch_time < 2.5
+            return value == 1
     
-        # -----------------------------
-        # NEW VIEW
-        # -----------------------------
-        if not view:
+        completed = parse_bool(
+            request.data.get("completed", False)
+        )
+        skipped = parse_bool(
+            request.data.get("skipped", False)
+        )
     
+        now = timezone.now()
+        today = timezone.localdate()
+    
+        recent_limit = now - timedelta(minutes=30)
+    
+        # Find an existing view within the 30-minute tracking window.
+        view = (
+            PostView.objects
+            .select_for_update()
+            .filter(
+                post=post,
+                user=user,
+                last_viewed_at__gte=recent_limit,
+            )
+            .order_by("-last_viewed_at")
+            .first()
+        )
+    
+        is_new_view = view is None
+    
+        # Define replay safely.
+        is_replay = 0 < watch_time < 2.5
+    
+        # --------------------------------------------------
+        # CREATE A NEW TRACKING RECORD
+        # --------------------------------------------------
+        if is_new_view:
             view = PostView.objects.create(
                 post=post,
                 user=user,
                 watch_time=watch_time,
                 completed=completed,
                 skipped=skipped,
-                last_viewed_at=timezone.now(),
-                replay_count=1 if is_replay else 0
+                last_viewed_at=now,
+                monetized=False,
+                replay_count=1 if is_replay else 0,
             )
     
-            # Update post stats
             update_fields = {
-                "views_count": F("views_count") + 1
+                "views_count": F("views_count") + 1,
             }
     
             if is_replay:
-                update_fields["replay_count"] = F("replay_count") + 1
+                update_fields["replay_count"] = (
+                    F("replay_count") + 1
+                )
     
             if skipped:
-                update_fields["skipped_views"] = F("skipped_views") + 1
+                update_fields["skipped_views"] = (
+                    F("skipped_views") + 1
+                )
     
-            Post.objects.filter(id=post.id).update(**update_fields)
+            Post.objects.filter(pk=post.pk).update(
+                **update_fields
+            )
     
-        # -----------------------------
-        # EXISTING VIEW (UPDATE ONLY)
-        # -----------------------------
+        # --------------------------------------------------
+        # UPDATE AN EXISTING TRACKING RECORD
+        # --------------------------------------------------
         else:
-    
             if is_replay:
-                PostView.objects.filter(id=view.id).update(
+                PostView.objects.filter(pk=view.pk).update(
                     replay_count=F("replay_count") + 1
                 )
     
-                Post.objects.filter(id=post.id).update(
+                Post.objects.filter(pk=post.pk).update(
                     replay_count=F("replay_count") + 1
                 )
     
             if skipped:
-                Post.objects.filter(id=post.id).update(
+                Post.objects.filter(pk=post.pk).update(
                     skipped_views=F("skipped_views") + 1
                 )
     
             view.watch_time = max(
                 view.watch_time,
-                watch_time
+                watch_time,
             )
     
-            view.completed = (
-                completed or view.completed
+            view.completed = completed or view.completed
+            view.skipped = skipped or view.skipped
+            view.last_viewed_at = now
+    
+            view.save(
+                update_fields=[
+                    "watch_time",
+                    "completed",
+                    "skipped",
+                    "last_viewed_at",
+                ]
             )
     
-            view.skipped = (
-              skipped or view.skipped
-            )
-    
-            view.last_viewed_at = timezone.now()
-    
-            view.save(update_fields=[
-                "watch_time",
-                "completed",
-                "skipped",
-                "last_viewed_at",
-            ])
-    
+        # Refresh the post statistics.
         post.refresh_from_db()
-
+    
         broadcast_post_stats(post)
     
         record_post_view(
-            user_id=request.user.id,
-            post_id=post.id,
+            user_id=user.pk,
+            post_id=post.pk,
         )
-
+    
+        # --------------------------------------------------
+        # UPDATE THE VIEWER'S INTERESTS
+        # --------------------------------------------------
         if completed:
-          value = 4
+            interest_weight = 4
         elif skipped:
-          value = -3
+            interest_weight = -3
         else:
-          value = 1
+            interest_weight = 1
     
         update_interests(
-          user=request.user,
-          topics=post.topics or [],
-          weight=value,
+            user=user,
+            topics=post.topics or [],
+            weight=interest_weight,
         )
-
+    
+        # --------------------------------------------------
+        # QUALIFIED VIEW CHECK
+        # --------------------------------------------------
+        is_qualified_view = (
+            is_new_view
+            and post.user_id != user.pk
+            and not skipped
+            and watch_time >= MIN_QUALIFIED_WATCH_TIME
+            and getattr(post, "is_approved", False)
+            and not getattr(post, "is_deleted", False)
+        )
+    
+        reputation_awarded = False
+        trbc_contribution_recorded = False
+    
+        if is_qualified_view:
+            day_start = timezone.make_aware(
+                timezone.datetime.combine(
+                    today,
+                    timezone.datetime.min.time(),
+                ),
+                timezone.get_current_timezone(),
+            )
+    
+            day_end = day_start + timedelta(days=1)
+    
+            already_rewarded_today = (
+                TribeRewardContribution.objects.filter(
+                    creator_id=post.user_id,
+                    actor_id=user.pk,
+                    event_type="qualified_view",
+                    source_type="post_view",
+                    post_id=str(post.pk),
+                    created_at__gte=day_start,
+                    created_at__lt=day_end,
+                ).exists()
+            )
+    
+            daily_limit = (
+                TRBC_MAX_QUALIFIED_VIEWS_PER_USER_PER_POST_PER_DAY
+            )
+    
+            if (
+                daily_limit > 0
+                and not already_rewarded_today
+            ):
+                reputation_points = 4 if completed else 1
+    
+                ReputationService.award(
+                    user=post.user,
+                    event_type="qualified_view",
+                    actor=user,
+                    post_id=post.pk,
+                    points=reputation_points,
+                    metadata={
+                        "watch_time": watch_time,
+                        "completed": completed,
+                        "skipped": skipped,
+                    },
+                )
+    
+                reputation_awarded = True
+    
+                contribution = TribeRewardService.record(
+                    creator=post.user,
+                    event_type="qualified_view",
+                    actor=user,
+                    post_id=post.pk,
+                    source_type="post_view",
+                    source_id=(
+                        f"{post.pk}:{user.pk}:{today.isoformat()}"
+                    ),
+                    metadata={
+                        "watch_time": watch_time,
+                        "completed": completed,
+                        "skipped": skipped,
+                        "qualified_date": today.isoformat(),
+                    },
+                )
+    
+                trbc_contribution_recorded = (
+                    contribution is not None
+                )
+    
         return Response({
             "status": "view recorded",
             "views_count": post.views_count,
             "replay_count": post.replay_count,
             "skipped_views": post.skipped_views,
+            "is_new_view": is_new_view,
+            "is_qualified_view": is_qualified_view,
+            "reputation_awarded": reputation_awarded,
+            "trbc_contribution_recorded": (
+                trbc_contribution_recorded
+            ),
         })
 
     # ✅ Reels
@@ -1103,18 +1380,43 @@ class PostViewSet(viewsets.ModelViewSet):
                 reels,
                 user,
             )
+            
+            superior_ad_items = get_superior_ad_feed_items(
+                user=user,
+                placement="reels",
+                limit=5,
+            )
+    
+            boost_items = get_promoted_feed_items(
+                user=user,
+                placement="reels",
+                limit=10,
+                reserve_delivery=reserve_boost_delivery,
+            )
+  
+            # Only short videos can enter the reels response.
+            promoted_items = [
+                item for item in boost_items
+                if item["data"].content_type == "short_video"
+                and item["data"].community_id
+                and item["data"].community.tribe.allow_reels
+            ]
+            
+            reels = merge_promoted_reels(
+                reels,
+                superior_ad_items + promoted_items,
+                interval=3,
+            )
         
             page = self.paginate_queryset(reels)
-        
-            if page is not None:
-                serializer = self.get_serializer(
-                    page,
-                    many=True,
-                    context={"request": request},
-                )
-                return self.get_paginated_response(
-                    serializer.data
-                )
+
+            serialized_reels = serialize_reels_with_promotions(
+                page,
+                request,
+                self.get_serializer_class(),
+            )
+            
+            return self.get_paginated_response(serialized_reels)
 
         # 🔥 REELS SCORING (IMPORTANT)
         qs = annotate_reels_features(qs, joined_communities)
@@ -1131,23 +1433,52 @@ class PostViewSet(viewsets.ModelViewSet):
             user,
         )
   
+        # Cache organic reels only. Never cache ads or Boost deliveries.
         set_cached_reels(
             redis_client,
             user.id,
-            [r.id for r in reels],
+            [reel.id for reel in reels],
             ttl=300,
             tribe_id=tribe_id,
+        )
+
+        superior_ad_items = get_superior_ad_feed_items(
+            user=user,
+            placement="reels",
+            limit=5,
+        )
+
+        boost_items = get_promoted_feed_items(
+            user=user,
+            placement="reels",
+            limit=2,
+            reserve_delivery=reserve_boost_delivery,
+        )
+
+        reels = merge_promoted_reels(
+            reels,
+            superior_ad_items + boost_items,
+            interval=3,
         )
     
         # pagination
         page = self.paginate_queryset(reels)
     
         if page is not None:
-            serializer = self.get_serializer(page, many=True, context={'request': request})
-            return self.get_paginated_response(serializer.data)
-    
-        serializer = self.get_serializer(reels, many=True, context={'request': request})
-        return Response(serializer.data)
+            serialized_reels = serialize_reels_with_promotions(
+                page,
+                request,
+                self.get_serializer_class(),
+            )
+            
+            return self.get_paginated_response(serialized_reels)
+
+        serialized_reels = serialize_reels_with_promotions(
+            page,
+            request,
+            self.get_serializer_class(),
+        )
+        return Response(serialized_reels)
   
     @action(detail=False, methods=["post"])
     def refresh_reels(self, request):
@@ -1944,6 +2275,55 @@ class BookmarkViewSet(viewsets.ModelViewSet):
             .order_by("-created_at")
         )
   
+    def list(self, request, *args, **kwargs):
+        normal_bookmarks = list(
+            self.get_queryset()
+        )
+    
+        ad_bookmarks = list(
+            CampaignAdBookmark.objects
+            .filter(user=request.user)
+            .order_by("-created_at", "-id")
+        )
+    
+        normal_data = BookmarkSerializer(
+            normal_bookmarks,
+            many=True,
+            context=self.get_serializer_context(),
+        ).data
+    
+        ad_data = CampaignAdBookmarkSerializer(
+            ad_bookmarks,
+            many=True,
+            context=self.get_serializer_context(),
+        ).data
+    
+        combined = [
+            *normal_data,
+            *ad_data,
+        ]
+    
+        combined.sort(
+            key=lambda item: (
+                item.get("created_at") or "",
+                item.get("id") or 0,
+            ),
+            reverse=True,
+        )
+    
+        paginator = self.pagination_class()
+    
+        page = paginator.paginate_queryset(
+            combined,
+            request,
+            view=self,
+        )
+    
+        if page is not None:
+            return paginator.get_paginated_response(page)
+    
+        return Response(combined)
+
     @action(
         detail=False,
         methods=["post"],
@@ -2186,81 +2566,147 @@ class FeedViewSet(viewsets.ModelViewSet):
         return Post.objects.none()
 
     def list(self, request, *args, **kwargs):
-      user = request.user
-  
-      two_weeks_ago = (
-          timezone.now() -
-          timedelta(days=14)
-      )
-  
-      joined_communities = CommunityMembership.objects.filter(
-        user=user
-      ).values_list("community_id", flat=True)
-      tribe_id = request.query_params.get("tribe")
-  
-      starred_ids = set(
-            Star.objects.filter(star=user).values_list("starred_user_id", flat=True)
-      )
-  
-      feed_items = build_global_feed(
-          user,
-          joined_communities,
-          starred_ids,
-          two_weeks_ago,
-          tribe_id
-      )
-  
-      results = []
-  
-      for item in feed_items:
+        user = request.user
+    
+        two_weeks_ago = (
+            timezone.now() - timedelta(days=14)
+        )
+    
+        joined_communities = (
+            CommunityMembership.objects
+            .filter(user=user)
+            .values_list("community_id", flat=True)
+        )
+    
+        tribe_id = request.query_params.get("tribe")
+    
+        starred_ids = set(
+            Star.objects
+            .filter(star=user)
+            .values_list("starred_user_id", flat=True)
+        )
+    
+        # 1. Build and finalize the organic feed first.
+        feed_items = build_global_feed(
+            user,
+            joined_communities,
+            starred_ids,
+            two_weeks_ago,
+            tribe_id,
+        )
+    
+        # Select ordinary Superior Ads campaigns.
+        superior_ad_items = get_superior_ad_feed_items(
+            user=user,
+            placement="in_feed",
+            limit=5,
+        )
 
-        if item["type"] == "post":
-    
-            results.append({
-                "type": "post",
-                "data": PostSerializer(
-                    item["data"],
-                    context={"request": request}
-                ).data
-            })
-    
-        elif item["type"] == "repost":
-    
-            results.append({
-                "type": "repost",
-                "data": RepostSerializer(
-                    item["data"],
-                    context={"request": request}
-                ).data
-            })
-    
-        elif item["type"] == "share":
-    
-            results.append({
-                "type": "share",
-                "data": ShareSerializer(
-                    item["data"],
-                    context={"request": request}
-                ).data
-            })
-  
-      page = self.paginate_queryset(results)
+        # Select Tribe Boost posts through the existing delivery path.
+        boost_items = get_promoted_feed_items(
+            user=user,
+            placement="in_feed",
+            limit=2,
+            reserve_delivery=reserve_boost_delivery,
+        )
 
-      response = self.get_paginated_response(page)
+        # Merge sponsored items after organic ranking.
+        sponsored_items = superior_ad_items + boost_items
 
-      response.data["starred_user_ids"] = starred_ids
-      
-      print(
-          "FEED RESPONSE DEBUG:",
-          {
-              "user": user.id,
-              "page": request.query_params.get("page"),
-              "feed_items": len(feed_items),
-              "results": len(results),
-          }
-      )
-  
-      return response
+        feed_items = merge_promoted_feed_items(
+            feed_items,
+            sponsored_items,
+            interval=3,
+        )
+    
+        # 4. Preserve the existing wrapper response format.
+        results = []
+    
+        for item in feed_items:
+            if (
+                isinstance(item, dict)
+                and item.get("type") == "superior_ad"
+            ):
+                ad = item.get("data") or {}
+
+                if not isinstance(ad, dict):
+                    continue
+
+                campaign_id = (
+                    item.get("campaign_id")
+                    or ad.get("campaign_id")
+                    or ad.get("id")
+                )
+
+                if campaign_id is None:
+                    continue
+
+                serialized_ad = dict(ad)
+                serialized_ad.update({
+                    "type": "superior_ad",
+                    "item_type": "superior_ad",
+                    "campaign_id": campaign_id,
+                    "publisher": "tribe",
+                    "campaign_type": "advertising",
+                    "tracking_system": "superior_ads",
+                })
+
+                results.append(serialized_ad)
+
+            elif item["type"] == "post":
+                serialized_post = PostSerializer(
+                    item["data"],
+                    context={"request": request},
+                ).data
+    
+                wrapper = {
+                    "type": "post",
+                    "data": serialized_post,
+                }
+    
+                if item.get("is_promoted"):
+                    wrapper["is_promoted"] = True
+                    wrapper["promotion"] = item["promotion"]
+    
+                results.append(wrapper)
+    
+            elif item["type"] == "repost":
+                results.append({
+                    "type": "repost",
+                    "data": RepostSerializer(
+                        item["data"],
+                        context={"request": request},
+                    ).data,
+                })
+    
+            elif item["type"] == "share":
+                results.append({
+                    "type": "share",
+                    "data": ShareSerializer(
+                        item["data"],
+                        context={"request": request},
+                    ).data,
+                })
+    
+        # 5. Keep pagination after the promotion merge.
+        page = self.paginate_queryset(results)
+        response = self.get_paginated_response(page)
+    
+        response.data["starred_user_ids"] = starred_ids
+    
+        print(
+            "FEED RESPONSE DEBUG:",
+            {
+                "user": user.id,
+                "page": request.query_params.get("page"),
+                "feed_items": len(feed_items),
+                "promoted_items": len(boost_items),
+                "results": len(results),
+            },
+            flush=True,
+        )
+    
+        return response
 
     @action(detail=False, methods=["post"])
     def refresh(self, request):
@@ -2361,6 +2807,30 @@ class LikeViewSet(viewsets.ModelViewSet):
             liked = False
         else:
             liked = True
+  
+            if post.user != user:
+
+                ReputationService.award(
+                    user=post.user,
+                    event_type="like_received",
+                    actor=user,
+                    post_id=post.id,
+                    metadata={
+                        "like_id": like.id,
+                    },
+                )
+  
+                TribeRewardService.record(
+                    creator=post.user,
+                    event_type="like_received",
+                    actor=user,
+                    post_id=post.id,
+                    source_id=post.id,
+                    source_type="post_view",
+                    metadata={
+                        "like_id": like.id,
+                    },
+                )
 
         likes_count = post.likes.count()
   
@@ -2486,6 +2956,32 @@ class CommentViewSet(viewsets.ModelViewSet):
           parent=parent,
           client_id=self.request.data.get("client_id"),
       )
+  
+      if (
+          comment.post.user != self.request.user
+          and len(comment.text.strip()) >= 2
+      ):
+          ReputationService.award(
+              user=comment.post.user,
+              event_type="comment_received",
+              actor=self.request.user,
+              post_id=comment.post.id,
+              metadata={
+                  "comment_id": comment.id,
+              },
+          )
+  
+          TribeRewardService.record(
+              creator=comment.post.user,
+              event_type="comment_received",
+              actor=request.user,
+              post_id=comment.post.id,
+              source_type="post_comment",
+              source_id=comment.post.id,
+              metadata={
+                  "comment_id": comment.id,
+              },
+          )
   
       channel_layer = get_channel_layer()
   

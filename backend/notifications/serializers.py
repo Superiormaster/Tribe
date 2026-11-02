@@ -273,6 +273,9 @@ class NotificationSerializer(serializers.ModelSerializer):
 
         if obj.type == "star":
             return format_text("starred you")
+  
+        if obj.type == "challenges":
+            return format_text("matched you in a challenge")
 
         if obj.type == "bookmark":
             if obj.community:
@@ -376,7 +379,7 @@ class NotificationSerializer(serializers.ModelSerializer):
             return f"{first_actor} requested to join {obj.community.name} community"
   
         if obj.type == "join_approved":
-            return f"Your request to join {obj.community.name} community was approved 🎉"
+            return f"Your request to join {obj.community.name} community was approved"
   
         if obj.type == "join_rejected":
             return f"Your request to join {obj.community.name} community was rejected"
@@ -414,7 +417,7 @@ class NotificationSerializer(serializers.ModelSerializer):
         
             return (
                 f"Your request for the "
-                f"{tribe} tribe has been approved 🎉"
+                f"{tribe} tribe has been approved"
             )
 
         if obj.type == "tribe_request_rejected":

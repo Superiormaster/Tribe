@@ -1,10 +1,14 @@
-'use client';
-
-import ProgressiveImage from '@/components/chat/ProgressiveImage';
+import React from "react";
+import {
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import {
   Play,
   Video,
-} from 'lucide-react';
+} from "lucide-react-native";
 
 type MediaItem = {
   url: string;
@@ -42,23 +46,8 @@ export default function MediaGrid({
       .padStart(2, "0")}`;
   };
 
-  const getGridClass = () => {
-    return "grid-cols-2";
-  };
-
   return (
-    <div
-      className={`
-        grid
-        ${getGridClass()}
-        gap-1
-        rounded-2xl
-        w-full
-        overflow-hidden
-        mb-2
-        aspect-[4/5]
-      `}
-    >
+    <View className="mb-2 aspect-[4/5] w-full flex-row flex-wrap gap-1 overflow-hidden rounded-2xl">
       {visible.map((item, index) => {
         const isVideo =
           item.mediaType === "video";
@@ -72,8 +61,8 @@ export default function MediaGrid({
 
         const itemClass =
           threeItemLayout && index === 0
-            ? "row-span-2"
-            : "";
+            ? "h-[calc(100%-4px)]"
+            : "h-[calc(50%-2px)]";
 
         const handleOpen = () => {
           if (isPlusTile) {
@@ -85,134 +74,79 @@ export default function MediaGrid({
         };
 
         return (
-          <div
+          <Pressable
             key={`${item.url}-${index}`}
-            className={`
-              relative
-              cursor-pointer
-              overflow-hidden
-              min-h-0
-              ${itemClass}
-            `}
-            onClick={handleOpen}
+            onPress={handleOpen}
+            className={`relative min-h-0 w-[calc(50%-2px)] overflow-hidden ${itemClass}`}
           >
             {/* IMAGE */}
             {!isVideo && (
-              <ProgressiveImage
-                src={item.url}
-                thumb={
-                  item.thumb ||
-                  item.url
-                }
-                className="
-                  w-full
-                  h-full
-                  object-cover
-                "
+              <Image
+                source={{
+                  uri:
+                    item.thumb ||
+                    item.url,
+                }}
+                className="h-full w-full"
+                resizeMode="cover"
               />
             )}
 
             {/* VIDEO */}
             {isVideo && (
               <>
-                <video
-                  src={item.url}
-                  poster={
-                    item.thumb ||
-                    undefined
-                  }
-                  muted
-                  playsInline
-                  preload="metadata"
-                  className="
-                    w-full
-                    h-full
-                    object-cover
-                  "
+                <Image
+                  source={{
+                    uri:
+                      item.thumb ||
+                      item.url,
+                  }}
+                  className="h-full w-full"
+                  resizeMode="cover"
                 />
 
-                <div
-                  className="
-                    absolute
-                    inset-0
-                    flex
-                    items-center
-                    justify-center
-                  "
-                >
-                  <div
-                    className="
-                      w-10
-                      h-10
-                      rounded-full
-                      bg-black/50
-                      flex
-                      items-center
-                      justify-center
-                    "
-                  >
+                {/* Play button */}
+                <View className="absolute inset-0 items-center justify-center">
+                  <View className="h-10 w-10 items-center justify-center rounded-full bg-black/50">
                     <Play
                       size={20}
+                      color="white"
                       fill="white"
-                      className="
-                        text-white
-                        ml-1
-                      "
                     />
-                  </div>
-                </div>
+                  </View>
+                </View>
 
+                {/* Duration */}
                 {formatDuration(
                   item.duration
                 ) && (
-                  <div
-                    className="
-                      absolute
-                      bottom-2
-                      left-2
-                      flex
-                      items-center
-                      gap-1
-                      bg-black/60
-                      px-2
-                      py-1
-                      rounded-full
-                      text-white
-                    "
-                  >
-                    <Video size={12} />
+                  <View className="absolute bottom-2 left-2 flex-row items-center gap-1 rounded-full bg-black/60 px-2 py-1">
+                    <Video
+                      size={12}
+                      color="white"
+                    />
 
-                    <span className="text-[10px]">
+                    <Text className="text-[10px] text-white">
                       {formatDuration(
                         item.duration
                       )}
-                    </span>
-                  </div>
+                    </Text>
+                  </View>
                 )}
               </>
             )}
 
             {/* +N */}
             {isPlusTile && (
-              <div
-                className="
-                  absolute
-                  inset-0
-                  bg-black/60
-                  flex
-                  items-center
-                  justify-center
-                  text-white
-                  text-xl
-                  font-bold
-                "
-              >
-                +{remaining}
-              </div>
+              <View className="absolute inset-0 items-center justify-center bg-black/60">
+                <Text className="text-xl font-bold text-white">
+                  +{remaining}
+                </Text>
+              </View>
             )}
-          </div>
+          </Pressable>
         );
       })}
-    </div>
+    </View>
   );
 }

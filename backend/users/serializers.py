@@ -3,7 +3,12 @@ from django.contrib.auth import get_user_model
 from django.db import models
 from django.contrib.auth.password_validation import validate_password
 from django.core.validators import validate_email
+import pycountry
 import ast
+from users.services.reputation import (
+    get_reputation_level,
+    get_next_reputation_level,
+)
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.db import IntegrityError
 from .models import Star, PrivacySettings, BlockedUser, MutedUser
@@ -116,6 +121,12 @@ class ProfileSerializer(AvatarCoverMixin, serializers.ModelSerializer):
     starred_count = serializers.SerializerMethodField()
     avatar_asset_id = serializers.SerializerMethodField()
     cover_asset_id = serializers.SerializerMethodField()
+    reputation_score = serializers.IntegerField(read_only=True)
+    reputation_level = serializers.SerializerMethodField()
+    reputation_level_name = serializers.SerializerMethodField()
+    reputation_next_level = serializers.SerializerMethodField()
+    reputation_next_level_name = serializers.SerializerMethodField()
+    reputation_points_to_next_level = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -131,6 +142,7 @@ class ProfileSerializer(AvatarCoverMixin, serializers.ModelSerializer):
             "bio",
             "city",
             "country",
+            "country_code",
             "website",
             "what_do_you_do",
             "role",
@@ -147,11 +159,50 @@ class ProfileSerializer(AvatarCoverMixin, serializers.ModelSerializer):
             # star stats
             "stars_count",
             "starred_count",
+            "reputation_score",
+            "reputation_level",
+            "reputation_level_name",
+            "reputation_next_level",
+            "reputation_next_level_name",
+            "reputation_points_to_next_level",
             "onboarding_step",
         ]
 
-        read_only_fields = ["email", "avatar", "cover_photo", "avatar_asset_id", "cover_asset_id"]
+        read_only_fields = ["email", "avatar", "cover_photo", "avatar_asset_id", "reputation_score",
+            "reputation_level",
+            "reputation_level_name",
+            "reputation_next_level",
+            "reputation_next_level_name",
+            "reputation_points_to_next_level", "cover_asset_id"]
 
+    def get_reputation_level(self, obj):
+        return get_reputation_level(
+            obj.reputation_score
+        )["key"]
+
+    def get_reputation_level_name(self, obj):
+        return get_reputation_level(
+            obj.reputation_score
+        )["name"]
+
+    def get_reputation_next_level(self, obj):
+        next_level = get_next_reputation_level(
+            obj.reputation_score
+        )
+        return next_level["key"] if next_level else None
+
+    def get_reputation_next_level_name(self, obj):
+        next_level = get_next_reputation_level(
+            obj.reputation_score
+        )
+        return next_level["name"] if next_level else None
+
+    def get_reputation_points_to_next_level(self, obj):
+        next_level = get_next_reputation_level(
+            obj.reputation_score
+        )
+        return next_level["points_remaining"] if next_level else 0
+  
     def get_avatar_asset_id(self, obj):
         return (
             obj.avatar_asset.media_id
@@ -192,6 +243,43 @@ class ProfileSerializer(AvatarCoverMixin, serializers.ModelSerializer):
     def get_starred_count(self, obj):
         return obj.stars_received.count() if hasattr(obj, "stars_received") else 0
 
+    def validate(self, attrs):
+        country = attrs.get("country")
+        country_code = attrs.get("country_code")
+        
+        if country_code:
+            country_code = country_code.strip().upper()
+    
+            country_data = pycountry.countries.get(
+                alpha_2=country_code
+            )
+    
+            if not country_data:
+                raise serializers.ValidationError({
+                    "country_code": "Invalid ISO alpha-2 country code."
+                })
+    
+            if country and country_data.name.casefold() != country.strip().casefold():
+                raise serializers.ValidationError({
+                    "country": "Country name does not match country code."
+                })
+    
+            attrs["country_code"] = country_code
+    
+        elif country:
+            country_data = None
+    
+            try:
+                country_data = pycountry.countries.lookup(country.strip())
+            except LookupError:
+                raise serializers.ValidationError({
+                    "country": "Invalid country name."
+                })
+    
+            attrs["country_code"] = country_data.alpha_2
+    
+        return super().validate(attrs)
+
 class PublicProfileSerializer(AvatarMixin, serializers.ModelSerializer):
     stars_count = serializers.SerializerMethodField()
     starred_count = serializers.SerializerMethodField()
@@ -227,17 +315,20 @@ class MiniUserSerializer(AvatarMixin, serializers.ModelSerializer):
         ]
 
     def get_is_starred_by_user(self, obj):
-        request = self.context.get("request")
+        user = self.context.get("user")
 
-        if (
-            not request or
-            not request.user.is_authenticated
-        ):
+        if user is None:
+            request = self.context.get("request")
+
+            if request and request.user.is_authenticated:
+                user = request.user
+
+        if user is None or not user.is_authenticated:
             return False
 
         return Star.objects.filter(
-            star=request.user,
-            starred_user=obj
+            star=user,
+            starred_user=obj,
         ).exists()
 
 class DiscoveryUserSerializer(AvatarMixin, serializers.ModelSerializer):

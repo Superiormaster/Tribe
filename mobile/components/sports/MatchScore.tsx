@@ -1,14 +1,18 @@
 // src/components/sports/MatchScore.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
+import React from "react";
+import AppLink from "@/components/AppLink";
 import {
   ChevronRight,
   CircleDot,
   Minus,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 interface MatchScoreProps {
   homeTeam: {
@@ -84,153 +88,171 @@ export default function MatchScore({
     awayScore !== null &&
     awayScore !== undefined;
 
+  // Preserve these derived states for component behavior/readability.
+  void isLive;
+  void isFinished;
+
   const content = (
-    <div
-      className={`
-        relative overflow-hidden rounded-3xl border
-        border-gray-200 bg-white
-        dark:border-gray-800 dark:bg-gray-900
-        ${className}
-      `}
+    <View
+      className={[
+        "relative overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
+        className,
+      ].join(" ")}
     >
       {/* Decorative background */}
       {!compact && (
         <>
-          <div className="absolute -right-24 -top-24 h-56 w-56 rounded-full bg-indigo-600/10" />
-          <div className="absolute -bottom-28 -left-20 h-56 w-56 rounded-full bg-gray-200/40 dark:bg-gray-800/40" />
+          <View className="absolute -right-24 -top-24 h-56 w-56 rounded-full bg-indigo-600/10" />
+          <View className="absolute -bottom-28 -left-20 h-56 w-56 rounded-full bg-gray-200/40 dark:bg-gray-800/40" />
         </>
       )}
 
-      <div
-        className={`relative ${
+      <View
+        className={[
+          "relative",
           compact
             ? "p-4"
-            : "px-5 py-6 sm:px-8 sm:py-8"
-        }`}
+            : "px-5 py-6",
+        ].join(" ")}
       >
         {/* Competition */}
-        {showCompetition &&
-          competitionName && (
-            <div className="mb-5 flex items-center justify-center gap-2">
-              {competitionLogo ? (
-                <img
-                  src={competitionLogo}
-                  alt=""
-                  className="h-5 w-5 object-contain"
-                />
-              ) : (
-                <Trophy className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-              )}
+        {showCompetition && competitionName && (
+          <View className="mb-5 flex-row items-center justify-center gap-2">
+            {competitionLogo ? (
+              <Image
+                source={{ uri: competitionLogo }}
+                accessibilityLabel={competitionName}
+                resizeMode="contain"
+                className="h-5 w-5"
+              />
+            ) : (
+              <Trophy
+                size={16}
+                color="#4f46e5"
+              />
+            )}
 
-              <span className="max-w-[220px] truncate text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                {competitionName}
-              </span>
-            </div>
-          )}
+            <Text
+              numberOfLines={1}
+              className="max-w-[220px] text-center text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+            >
+              {competitionName}
+            </Text>
+          </View>
+        )}
 
         {/* Teams + score */}
-        <div
-          className={`grid grid-cols-[1fr_auto_1fr] items-center ${
-            compact
-              ? "gap-3"
-              : "gap-4 sm:gap-8"
-          }`}
+        <View
+          className={[
+            "flex-row items-center",
+            compact ? "gap-3" : "gap-4",
+          ].join(" ")}
         >
-          <Team
-            team={homeTeam}
-            align="right"
-            compact={compact}
-          />
+          <View className="min-w-0 flex-1">
+            <Team
+              team={homeTeam}
+              align="right"
+              compact={compact}
+            />
+          </View>
 
-          <div className="flex min-w-[80px] flex-col items-center sm:min-w-[110px]">
+          <View
+            className={[
+              "flex-col items-center",
+              compact ? "min-w-[70px]" : "min-w-[80px]",
+            ].join(" ")}
+          >
             {isUpcoming ? (
-              <span
-                className={`font-extrabold text-gray-400 ${
-                  compact
-                    ? "text-lg"
-                    : "text-xl sm:text-2xl"
-                }`}
+              <Text
+                className={[
+                  "font-extrabold text-gray-400",
+                  compact ? "text-lg" : "text-2xl",
+                ].join(" ")}
               >
                 VS
-              </span>
+              </Text>
             ) : (
-              <div
-                className={`font-black tabular-nums tracking-tight text-gray-900 dark:text-white ${
-                  compact
-                    ? "text-2xl"
-                    : "text-3xl sm:text-4xl"
-                }`}
+              <Text
+                className={[
+                  "font-black tracking-tight text-gray-900 dark:text-white",
+                  compact ? "text-2xl" : "text-3xl",
+                ].join(" ")}
               >
                 {hasScore
                   ? `${homeScore} - ${awayScore}`
                   : "-"}
-              </div>
+              </Text>
             )}
 
             {/* Status */}
-            <div className="mt-2">
+            <View className="mt-2">
               <ScoreStatus
                 status={normalizedStatus}
                 minute={minute}
                 extraMinute={extraMinute}
               />
-            </div>
+            </View>
 
             {/* Half time */}
             {showHalfTimeScore &&
               homeHalfTimeScore !== null &&
               awayHalfTimeScore !== null && (
-                <span className="mt-2 text-[10px] font-medium text-gray-400 dark:text-gray-500">
-                  HT {homeHalfTimeScore} -{" "}
-                  {awayHalfTimeScore}
-                </span>
+                <Text className="mt-2 text-center text-[10px] font-medium text-gray-400 dark:text-gray-500">
+                  HT {homeHalfTimeScore} - {awayHalfTimeScore}
+                </Text>
               )}
-          </div>
+          </View>
 
-          <Team
-            team={awayTeam}
-            align="left"
-            compact={compact}
-          />
-        </div>
+          <View className="min-w-0 flex-1">
+            <Team
+              team={awayTeam}
+              align="left"
+              compact={compact}
+            />
+          </View>
+        </View>
 
         {/* Match metadata */}
         {!compact &&
           (matchDate || (showVenue && venue)) && (
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-gray-100 pt-5 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+            <View className="mt-6 flex-row flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-gray-100 pt-5 dark:border-gray-800">
               {matchDate && (
-                <span>
+                <Text className="text-xs text-gray-500 dark:text-gray-400">
                   {formatDate(matchDate)}
                   {" · "}
                   {formatTime(matchDate)}
-                </span>
+                </Text>
               )}
 
               {showVenue && venue && (
-                <span className="max-w-[240px] truncate">
+                <Text
+                  numberOfLines={1}
+                  className="max-w-[240px] text-xs text-gray-500 dark:text-gray-400"
+                >
                   {venue}
-                </span>
+                </Text>
               )}
-            </div>
+            </View>
           )}
-      </div>
+      </View>
 
       {/* Mobile/detail arrow */}
       {clickable && !compact && (
-        <div className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-gray-50 text-gray-400 dark:bg-gray-800 dark:text-gray-500">
-          <ChevronRight className="h-4 w-4" />
-        </div>
+        <View className="absolute right-4 top-4 h-8 w-8 items-center justify-center rounded-full bg-gray-50 dark:bg-gray-800">
+          <ChevronRight
+            size={16}
+            color="#9ca3af"
+          />
+        </View>
       )}
-    </div>
+    </View>
   );
 
   if (!clickable) {
     return content;
   }
 
-  const href =
-    matchHref ??
-    undefined;
+  const href = matchHref ?? undefined;
 
   if (!href) {
     return content;
@@ -239,7 +261,7 @@ export default function MatchScore({
   return (
     <AppLink
       href={href}
-      className="group block"
+      className="w-full"
     >
       {content}
     </AppLink>
@@ -256,81 +278,73 @@ function Team({
   compact: boolean;
 }) {
   const logo = (
-    <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-2 shadow-sm dark:border-gray-700 dark:bg-gray-800 ${
+    <View
+      className={[
+        "shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-2 shadow-sm dark:border-gray-700 dark:bg-gray-800",
         compact
           ? "h-10 w-10"
-          : "h-14 w-14 sm:h-16 sm:w-16"
-      }`}
+          : "h-14 w-14",
+      ].join(" ")}
     >
       {team.logo ? (
-        <img
-          src={team.logo}
-          alt={team.name}
-          className="h-full w-full object-contain"
+        <Image
+          source={{ uri: team.logo }}
+          accessibilityLabel={team.name}
+          resizeMode="contain"
+          className="h-full w-full"
         />
       ) : (
-        <span
-          className={`font-extrabold text-indigo-600 dark:text-indigo-400 ${
-            compact ? "text-xs" : "text-sm"
-          }`}
+        <Text
+          className={[
+            "font-extrabold text-indigo-600 dark:text-indigo-400",
+            compact ? "text-xs" : "text-sm",
+          ].join(" ")}
         >
           {team.name.charAt(0)}
-        </span>
+        </Text>
       )}
-    </div>
+    </View>
   );
 
   return (
-    <div
-      className={`flex min-w-0 items-center gap-2 sm:gap-3 ${
+    <View
+      className={[
+        "flex-row items-center gap-2",
         align === "right"
-          ? "justify-end text-right"
-          : "justify-start text-left"
-      }`}
+          ? "justify-end"
+          : "justify-start",
+      ].join(" ")}
     >
       {align === "right" && (
-        <div className="min-w-0">
-          <p
-            className={`truncate font-bold text-gray-900 dark:text-white ${
-              compact
-                ? "text-xs"
-                : "text-sm sm:text-base"
-            }`}
+        <View className="min-w-0 flex-1 items-end">
+          <Text
+            numberOfLines={1}
+            className={[
+              "font-bold text-gray-900 dark:text-white",
+              compact ? "text-xs" : "text-sm",
+            ].join(" ")}
           >
-            <span className="sm:hidden">
-              {team.shortName || team.name}
-            </span>
-
-            <span className="hidden sm:inline">
-              {team.name}
-            </span>
-          </p>
-        </div>
+            {team.shortName || team.name}
+          </Text>
+        </View>
       )}
 
       {logo}
 
       {align === "left" && (
-        <div className="min-w-0">
-          <p
-            className={`truncate font-bold text-gray-900 dark:text-white ${
-              compact
-                ? "text-xs"
-                : "text-sm sm:text-base"
-            }`}
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            className={[
+              "font-bold text-gray-900 dark:text-white",
+              compact ? "text-xs" : "text-sm",
+            ].join(" ")}
           >
-            <span className="sm:hidden">
-              {team.shortName || team.name}
-            </span>
-
-            <span className="hidden sm:inline">
-              {team.name}
-            </span>
-          </p>
-        </div>
+            {team.shortName || team.name}
+          </Text>
+        </View>
       )}
-    </div>
+    </View>
   );
 }
 
@@ -345,61 +359,80 @@ function ScoreStatus({
 }) {
   if (status === "live") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-extrabold uppercase text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400">
-        <CircleDot className="h-3 w-3 animate-pulse" />
+      <View className="flex-row items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 dark:bg-indigo-950/40">
+        <CircleDot
+          size={12}
+          color="#4f46e5"
+        />
 
-        <span>LIVE</span>
+        <Text className="text-[10px] font-extrabold uppercase text-indigo-700 dark:text-indigo-400">
+          LIVE
+        </Text>
 
         {minute !== undefined && (
-          <span>
+          <Text className="text-[10px] font-extrabold text-indigo-700 dark:text-indigo-400">
             {minute}
             {extraMinute
               ? `+${extraMinute}`
               : ""}
             '
-          </span>
+          </Text>
         )}
-      </span>
+      </View>
     );
   }
 
   if (status === "halftime") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-extrabold uppercase text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-        HT
-      </span>
+      <View className="flex-row items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 dark:bg-gray-800">
+        <Text className="text-[10px] font-extrabold uppercase text-gray-600 dark:text-gray-300">
+          HT
+        </Text>
+      </View>
     );
   }
 
   if (status === "finished") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-extrabold uppercase text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-        FT
-      </span>
+      <View className="flex-row items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 dark:bg-gray-800">
+        <Text className="text-[10px] font-extrabold uppercase text-gray-600 dark:text-gray-300">
+          FT
+        </Text>
+      </View>
     );
   }
 
   if (status === "postponed") {
     return (
-      <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-extrabold uppercase text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-        Postponed
-      </span>
+      <View className="rounded-full bg-gray-100 px-2.5 py-1 dark:bg-gray-800">
+        <Text className="text-[10px] font-extrabold uppercase text-gray-600 dark:text-gray-300">
+          Postponed
+        </Text>
+      </View>
     );
   }
 
   if (status === "cancelled") {
     return (
-      <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] font-extrabold uppercase text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-        Cancelled
-      </span>
+      <View className="rounded-full bg-gray-100 px-2.5 py-1 dark:bg-gray-800">
+        <Text className="text-[10px] font-extrabold uppercase text-gray-600 dark:text-gray-300">
+          Cancelled
+        </Text>
+      </View>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-extrabold text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-      <Minus className="h-3 w-3" />
-      Upcoming
-    </span>
+    <View className="flex-row items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 dark:bg-indigo-950/40">
+      <Minus
+        size={12}
+        color="#4f46e5"
+      />
+
+      <Text className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
+        Upcoming
+      </Text>
+    </View>
   );
 }
 

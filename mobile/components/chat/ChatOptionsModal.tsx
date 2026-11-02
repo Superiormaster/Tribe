@@ -1,4 +1,10 @@
-'use client';
+import React from "react";
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 type Props = {
   open: boolean;
@@ -24,92 +30,66 @@ export default function ChatOptionsModal({
   if (!open) return null;
 
   return (
-    <>
-      <div
-        className="fixed inset-0 z-[90]"
-        onClick={onClose}
-      />
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1">
+        {/* BACKDROP */}
+        <Pressable
+          onPress={onClose}
+          className="absolute inset-0 bg-black/20"
+        />
 
-      <div
-        className="
-          absolute
-          right-2
-          top-9
-          mt-2
-          w-36
-          bg-white
-          dark:bg-[#111b21]
-          text-gray-700
-          dark:text-gray-300
-          border
-          border-gray-200
-          dark:border-gray-700
-          rounded-xl
-          shadow-xl
-          z-[100]
-          overflow-hidden
-        "
-      >
-        <button
-          onClick={onProfile}
-          className="
-            w-full
-            text-left
-            px-4
-            py-3
-            hover:bg-gray-100
-            dark:hover:bg-gray-800
-          "
-        >
-          User Info
-        </button>
-  
-        <button
-          onClick={onBlock}
-          className="
-            w-full
-            text-left
-            px-4
-            py-3
-            hover:bg-gray-100
-            dark:hover:bg-gray-800
-          "
-        >
-          {blocked
-            ? "Unblock"
-            : "Block"}
-        </button>
+        {/* MENU */}
+        <View className="absolute right-2 top-12 z-[100] w-36 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#111b21]">
+          {/* USER INFO */}
+          <Pressable
+            onPress={onProfile}
+            className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
+          >
+            <Text className="text-gray-700 dark:text-gray-300">
+              User Info
+            </Text>
+          </Pressable>
 
-        <button
-          onClick={onMute}
-          className="
-            w-full
-            text-left
-            px-4
-            py-3
-            hover:bg-gray-100
-            dark:hover:bg-gray-800
-          "
-        >
-          {muted
-            ? "Unmute"
-            : "Mute"}
-        </button>
-  
-        <button
-          onClick={onReport}
-          className="
-            w-full
-            text-left
-            px-4
-            py-3
-            hover:bg-gray-100
-            dark:hover:bg-gray-800
-          "
-        >
-          Report
-        </button>
-      </div>
-    </>
+          {/* BLOCK */}
+          <Pressable
+            onPress={onBlock}
+            className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
+          >
+            <Text className="text-gray-700 dark:text-gray-300">
+              {blocked
+                ? "Unblock"
+                : "Block"}
+            </Text>
+          </Pressable>
+
+          {/* MUTE */}
+          <Pressable
+            onPress={onMute}
+            className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
+          >
+            <Text className="text-gray-700 dark:text-gray-300">
+              {muted
+                ? "Unmute"
+                : "Mute"}
+            </Text>
+          </Pressable>
+
+          {/* REPORT */}
+          <Pressable
+            onPress={onReport}
+            className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
+          >
+            <Text className="text-gray-700 dark:text-gray-300">
+              Report
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
   );
 }

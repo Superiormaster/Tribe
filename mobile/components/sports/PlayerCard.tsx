@@ -1,14 +1,18 @@
 // src/components/sports/PlayerCard.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
+import React from "react";
+import AppLink from "@/components/AppLink";
 import {
   ArrowRight,
   Goal,
   Shield,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 import type { PlayerStats as PlayerStatsType } from "@/utils/sports/types/sports";
 
@@ -31,75 +35,113 @@ export default function PlayerCard({
   return (
     <AppLink
       href={playerHref}
-      className={`group block overflow-hidden rounded-2xl border border-gray-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-indigo-600 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500 ${className}`}
+      className={`overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${className}`}
     >
       {/* Player image */}
-      <div className="relative aspect-[4/3] overflow-hidden bg-gray-100 dark:bg-gray-800">
+      <View className="relative h-48 w-full overflow-hidden bg-gray-100 dark:bg-gray-800">
         {profile.photo ? (
-          <img
-            src={profile.photo}
-            alt={profile.name}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          <Image
+            source={{ uri: profile.photo }}
+            accessibilityLabel={profile.name}
+            resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gray-100 dark:bg-gray-800">
-            <span className="text-5xl font-black text-indigo-600 dark:text-indigo-400">
+          <View className="h-full w-full items-center justify-center bg-gray-100 dark:bg-gray-800">
+            <Text className="text-5xl font-black text-indigo-600 dark:text-indigo-400">
               {profile.name.charAt(0)}
-            </span>
-          </div>
+            </Text>
+          </View>
         )}
 
         {/* Position */}
         {profile.position && (
-          <span className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
-            {profile.position}
-          </span>
+          <View className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1">
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-white">
+              {profile.position}
+            </Text>
+          </View>
         )}
 
         {/* Rating */}
         {player.rating !== undefined &&
           player.rating !== null && (
-            <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-gray-900 shadow-sm dark:bg-gray-900/95 dark:text-white">
-              <Trophy className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
-              {Number(player.rating).toFixed(1)}
-            </div>
+            <View className="absolute right-3 top-3 flex-row items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 dark:bg-gray-900/95">
+              <Trophy
+                size={12}
+                color="#4f46e5"
+              />
+
+              <Text className="text-xs font-bold text-gray-900 dark:text-white">
+                {Number(player.rating).toFixed(1)}
+              </Text>
+            </View>
           )}
-      </div>
+      </View>
 
       {/* Content */}
-      <div className="p-4">
-        <h3 className="truncate text-base font-bold text-gray-900 transition group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+      <View className="p-4">
+        <Text
+          numberOfLines={1}
+          className="text-base font-bold text-gray-900 dark:text-white"
+        >
           {profile.name}
-        </h3>
+        </Text>
 
         {/* Stats */}
-        <div className="mt-4 grid grid-cols-3 divide-x divide-gray-200 rounded-xl bg-gray-50 py-3 dark:divide-gray-700 dark:bg-gray-800/70">
-          <Stat
-            icon={<Goal className="h-3.5 w-3.5" />}
-            value={player.goals ?? 0}
-            label="Goals"
-          />
+        <View className="mt-4 flex-row rounded-xl bg-gray-50 py-3 dark:bg-gray-800/70">
+          <View className="flex-1 border-r border-gray-200 dark:border-gray-700">
+            <Stat
+              icon={
+                <Goal
+                  size={14}
+                  color="#4f46e5"
+                />
+              }
+              value={player.goals ?? 0}
+              label="Goals"
+            />
+          </View>
 
-          <Stat
-            icon={<Shield className="h-3.5 w-3.5" />}
-            value={player.assists ?? 0}
-            label="Assists"
-          />
+          <View className="flex-1 border-r border-gray-200 dark:border-gray-700">
+            <Stat
+              icon={
+                <Shield
+                  size={14}
+                  color="#4f46e5"
+                />
+              }
+              value={player.assists ?? 0}
+              label="Assists"
+            />
+          </View>
 
-          <Stat
-            icon={<Trophy className="h-3.5 w-3.5" />}
-            value={player.appearances ?? 0}
-            label="Apps"
-          />
-        </div>
+          <View className="flex-1">
+            <Stat
+              icon={
+                <Trophy
+                  size={14}
+                  color="#4f46e5"
+                />
+              }
+              value={player.appearances ?? 0}
+              label="Apps"
+            />
+          </View>
+        </View>
 
         {/* View profile */}
-        <div className="mt-4 flex items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-          <span>View profile</span>
+        <View className="mt-4 flex-row items-center justify-between">
+          <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+            View profile
+          </Text>
 
-          <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
-        </div>
-      </div>
+          <ArrowRight
+            size={16}
+            color="#4f46e5"
+          />
+        </View>
+      </View>
     </AppLink>
   );
 }
@@ -114,18 +156,18 @@ function Stat({
   label: string;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center">
-      <div className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
+    <View className="items-center justify-center">
+      <View className="flex-row items-center gap-1">
         {icon}
 
-        <span className="text-sm font-bold text-gray-900 dark:text-white">
+        <Text className="text-sm font-bold text-gray-900 dark:text-white">
           {value}
-        </span>
-      </div>
+        </Text>
+      </View>
 
-      <span className="mt-0.5 text-[10px] text-gray-400 dark:text-gray-500">
+      <Text className="mt-0.5 text-[10px] text-gray-400 dark:text-gray-500">
         {label}
-      </span>
-    </div>
+      </Text>
+    </View>
   );
 }

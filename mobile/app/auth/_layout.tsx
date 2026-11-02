@@ -1,75 +1,90 @@
-// app/auth/_layout.tsx
-
 import React from "react";
 import { StyleSheet, View } from "react-native";
 import { Stack } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { BlurView } from "expo-blur";
+import { useColorScheme } from "nativewind";
 
 export default function AuthLayout() {
+  const { colorScheme } = useColorScheme();
+
+  const isDark = colorScheme === "dark";
+
   return (
-    <View style={styles.container}>
-      {/* Animated/Gradient Background */}
+    <View
+      style={[
+        styles.container,
+        isDark
+          ? styles.containerDark
+          : styles.containerLight,
+      ]}
+    >
       <LinearGradient
-        colors={[
-          "#F3F4F6",
-          "#EEF2FF",
-          "#E0E7FF",
-        ]}
-        start={{
-          x: 0,
-          y: 0,
-        }}
-        end={{
-          x: 1,
-          y: 1,
-        }}
+        colors={
+          isDark
+            ? [
+                "#020617",
+                "#0F172A",
+                "#111827",
+              ]
+            : [
+                "#F3F4F6",
+                "#EEF2FF",
+                "#E0E7FF",
+              ]
+        }
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
 
-      {/* Soft Floating Blobs */}
+      {/* Floating blobs */}
       <View
         style={[
           styles.blob,
-          styles.blobOne,
+          isDark
+            ? styles.blobOneDark
+            : styles.blobOne,
         ]}
       />
 
       <View
         style={[
           styles.blob,
-          styles.blobTwo,
+          isDark
+            ? styles.blobTwoDark
+            : styles.blobTwo,
         ]}
       />
 
       <View
         style={[
           styles.blob,
-          styles.blobThree,
+          isDark
+            ? styles.blobThreeDark
+            : styles.blobThree,
         ]}
       />
 
-      {/* Auth Content */}
+      {/* Auth content */}
       <View style={styles.content}>
-        <BlurView
-          intensity={80}
-          tint="light"
-          style={styles.card}
+        <View
+          style={[
+            styles.card,
+            isDark
+              ? styles.cardDark
+              : styles.cardLight,
+          ]}
         >
-          <View style={styles.cardContent}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation:
-                  "slide_from_right",
-                contentStyle: {
-                  backgroundColor:
-                    "transparent",
-                },
-              }}
-            />
-          </View>
-        </BlurView>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: "slide_from_right",
+              contentStyle: {
+                backgroundColor: "transparent",
+              },
+            }}
+          />
+        </View>
       </View>
     </View>
   );
@@ -78,30 +93,40 @@ export default function AuthLayout() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
-    justifyContent: "center",
-    alignItems: "center",
     overflow: "hidden",
+  },
+
+  containerLight: {
+    backgroundColor: "#F3F4F6",
+  },
+
+  containerDark: {
+    backgroundColor: "#020617",
   },
 
   content: {
+    flex: 1,
     width: "100%",
     maxWidth: 448,
+    alignSelf: "center",
     paddingHorizontal: 12,
-    zIndex: 10,
   },
 
   card: {
-    borderRadius: 24,
+    flex: 1,
     overflow: "hidden",
+    borderRadius: 24,
     borderWidth: 1,
+  },
+
+  cardLight: {
+    backgroundColor: "rgba(255,255,255,0.70)",
     borderColor: "rgba(255,255,255,0.25)",
   },
 
-  cardContent: {
-    padding: 12,
-    backgroundColor:
-      "rgba(255,255,255,0.70)",
+  cardDark: {
+    backgroundColor: "rgba(15,23,42,0.82)",
+    borderColor: "rgba(255,255,255,0.10)",
   },
 
   blob: {
@@ -132,5 +157,32 @@ const styles = StyleSheet.create({
     backgroundColor: "#A5B4FC",
     top: "40%",
     right: -70,
+  },
+
+  blobOneDark: {
+    width: 220,
+    height: 220,
+    backgroundColor: "#4338CA",
+    top: -70,
+    left: -70,
+    opacity: 0.30,
+  },
+
+  blobTwoDark: {
+    width: 260,
+    height: 260,
+    backgroundColor: "#4F46E5",
+    bottom: -100,
+    right: -80,
+    opacity: 0.25,
+  },
+
+  blobThreeDark: {
+    width: 160,
+    height: 160,
+    backgroundColor: "#6366F1",
+    top: "40%",
+    right: -70,
+    opacity: 0.20,
   },
 });

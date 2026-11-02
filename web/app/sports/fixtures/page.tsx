@@ -2,7 +2,12 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+} from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -19,7 +24,7 @@ import UpcomingMatchCard from "@/components/sports/UpcomingMatchCard";
 import SportsAd from "@/components/sports/SportsAd";
 import { useMatches } from "@/hooks/sports/useMatches";
 
-type DateFilter = "yesterday" | "today" | "tomorrow";
+type DateFilter = "today" | "tomorrow";
 
 export default function FixturesPage() {
   const [selectedDate, setSelectedDate] =
@@ -27,40 +32,178 @@ export default function FixturesPage() {
 
   const date = useMemo(() => {
     const value = new Date();
-
-    if (selectedDate === "yesterday") {
-      value.setDate(value.getDate() - 1);
-    }
-
+  
     if (selectedDate === "tomorrow") {
       value.setDate(value.getDate() + 1);
     }
-
+  
     return formatApiDate(value);
   }, [selectedDate]);
 
   const {
     matches,
     loading: isLoading,
+    loadingMore,
     error,
+    hasMore,
+    loadMore,
     refetch,
   } = useMatches({
     date,
   });
+  
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const loadingMoreRef = useRef(false);
+  
+  useEffect(() => {
+    loadingMoreRef.current = loadingMore;
+  
+  }, [loadingMore]);
+  
+  useEffect(() => {
+    const element = loadMoreRef.current;
+  
+    if (
+      !element ||
+      !hasMore ||
+      isLoading ||
+      loadingMore
+    ) {
+      return;
+    }
+  
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+  
+        if (
+          entry?.isIntersecting &&
+          !loadingMoreRef.current
+        ) {
+          loadingMoreRef.current = true;
+          void loadMore();
+        }
+      },
+      {
+        root: null,
+        rootMargin: "400px",
+        threshold: 0,
+      }
+    );
+  
+    observer.observe(element);
+  
+    return () => {
+      observer.disconnect();
+    };
+  }, [
+    hasMore,
+    isLoading,
+    loadingMore,
+    loadMore,
+    date,
+  ]);
 
   const fixtures = useMemo(() => {
     return (matches ?? []).filter((match) => {
-      const status =
-        match.status?.toLowerCase();
-
-      return (
-        status !== "finished" &&
-        status !== "ft" &&
-        status !== "cancelled" &&
-        status !== "postponed"
-      );
+      const statuses = [
+        match.status,
+        match.status_short,
+        match.status_long,
+      ]
+        .filter(Boolean)
+        .map((value) => value!.toLowerCase().trim());
+  
+      const isLive =
+        match.is_live === true ||
+        statuses.some((status) =>
+          [
+            "live",
+            "1h",
+            "2h",
+            "ht",
+            "et",
+            "bt",
+            "p",
+            "pen",
+            "penalty",
+            "halftime",
+            "extra_time",
+            "first_half",
+            "second_half",
+          ].includes(status)
+        );
+  
+      const isFinished =
+        match.is_finished === true ||
+        statuses.some((status) =>
+          [
+            "finished",
+            "ft",
+            "aet",
+            "pens",
+            "full_time",
+            "match finished",
+            "awarded",
+          ].includes(status)
+        );
+  
+      const isUnavailable =
+        match.is_postponed === true ||
+        statuses.some((status) =>
+          [
+            "cancelled",
+            "canceled",
+            "postponed",
+            "abandoned",
+            "suspended",
+            "susp",
+            "int",
+          ].includes(status)
+        );
+  
+      return !isLive && !isFinished && !isUnavailable;
     });
   }, [matches]);
+  
+  const groupedFixtures = useMemo(() => {
+    return groupFixturesByCompetition(fixtures);
+  }, [fixtures]);
+  
+  const groupedFixturesWithAds = useMemo(() => {
+    const items: React.ReactNode[] = [];
+  
+    groupedFixtures.forEach((group, index) => {
+      items.push(
+        <FixtureGroup
+          key={`competition-${group.key}`}
+          name={group.name}
+          logo={group.logo}
+          country={group.country}
+          matches={group.matches}
+        />
+      );
+  
+      const isEveryFourthGroup =
+        (index + 1) % 4 === 0;
+  
+      const hasMoreGroups =
+        index + 1 < groupedFixtures.length;
+  
+      if (isEveryFourthGroup && hasMoreGroups) {
+        items.push(
+          <div
+            key={`sports-ad-${index + 1}`}
+            className="col-span-full"
+          >
+            <SportsAd />
+          </div>
+        );
+      }
+    });
+  
+    return items;
+  }, [groupedFixtures]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -117,47 +260,28 @@ export default function FixturesPage() {
               <div className="flex items-center">
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedDate("yesterday")
-                  }
-                  className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-4 text-xs font-bold transition sm:px-5 ${
-                    selectedDate === "yesterday"
-                      ? "bg-indigo-600 text-white"
-                      : "text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-                  }`}
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Yesterday
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedDate("today")
-                  }
-                  className={`flex flex-1 items-center justify-center gap-1.5 border-x border-gray-200 px-3 py-4 text-xs font-bold transition dark:border-gray-800 sm:px-5 ${
+                  onClick={() => setSelectedDate("today")}
+                  className={`flex flex-1 items-center justify-center gap-2 px-4 py-4 text-sm font-bold transition ${
                     selectedDate === "today"
                       ? "bg-indigo-600 text-white"
                       : "text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
                   }`}
                 >
-                  <CalendarDays className="h-3.5 w-3.5" />
+                  <CalendarDays className="h-4 w-4" />
                   Today
                 </button>
-
+            
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedDate("tomorrow")
-                  }
-                  className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-4 text-xs font-bold transition sm:px-5 ${
+                  onClick={() => setSelectedDate("tomorrow")}
+                  className={`flex flex-1 items-center justify-center gap-2 border-l border-gray-200 px-4 py-4 text-sm font-bold transition dark:border-gray-800 ${
                     selectedDate === "tomorrow"
                       ? "bg-indigo-600 text-white"
                       : "text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
                   }`}
                 >
                   Tomorrow
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
@@ -170,24 +294,53 @@ export default function FixturesPage() {
             {/* Results */}
             {isLoading ? (
               <LoadingState />
-            ) : error ? (
-              <ErrorState
-                onRetry={() => refetch?.()}
-              />
+            ) : error && fixtures.length === 0 ? (
+              <ErrorState onRetry={() => refetch?.()} />
             ) : fixtures.length === 0 ? (
               <EmptyState />
             ) : (
               <div className="space-y-6">
-                {groupFixturesByCompetition(
-                  fixtures
-                ).map((group) => (
-                  <FixtureGroup
-                    key={group.key}
-                    name={group.name}
-                    logo={group.logo}
-                    matches={group.matches}
-                  />
-                ))}
+                <div className="space-y-6">
+                  {groupedFixturesWithAds}
+                </div>
+            
+                {/* Infinite scroll trigger */}
+                {hasMore && (
+                  <div
+                    ref={loadMoreRef}
+                    className="flex min-h-16 items-center justify-center py-6"
+                  >
+                    {loadingMore && (
+                      <div className="flex items-center gap-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                        Loading more fixtures...
+                      </div>
+                    )}
+                  </div>
+                )}
+            
+                {/* Additional page loading error */}
+                {error && fixtures.length > 0 && (
+                  <div className="mt-6 text-center">
+                    <p className="mb-3 text-sm text-red-500">
+                      Unable to load more fixtures.
+                    </p>
+            
+                    <button
+                      type="button"
+                      onClick={() => loadMore()}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+            
+                {!hasMore && fixtures.length > 0 && (
+                  <p className="py-8 text-center text-xs text-gray-400 dark:text-gray-500">
+                    You've reached the end of the fixtures.
+                  </p>
+                )}
               </div>
             )}
           </section>
@@ -200,10 +353,12 @@ export default function FixturesPage() {
 function FixtureGroup({
   name,
   logo,
+  country,
   matches,
 }: {
   name: string;
   logo?: string;
+  country?: string;
   matches: any[];
 }) {
   return (
@@ -227,6 +382,11 @@ function FixtureGroup({
             <h2 className="truncate text-sm font-extrabold text-gray-900 dark:text-white">
               {name}
             </h2>
+            {country && (
+              <p className="mt-0.5 truncate text-[11px] text-gray-500 dark:text-gray-400">
+                {country}
+              </p>
+            )}
 
             <p className="text-[11px] text-gray-400 dark:text-gray-500">
               {matches.length}{" "}
@@ -349,13 +509,13 @@ function groupFixturesByCompetition(
       key: string;
       name: string;
       logo?: string;
+      country?: string;
       matches: any[];
     }
   >();
 
   matches.forEach((match) => {
-    const competition =
-      match.competition;
+    const competition = match.competition;
 
     const key =
       competition?.id?.toString() ??
@@ -368,7 +528,16 @@ function groupFixturesByCompetition(
         name:
           competition?.name ??
           "Other Fixtures",
-        logo: competition?.logo,
+
+        logo:
+          competition?.logo_url ??
+          competition?.logo,
+
+        country:
+          typeof competition?.country === "string"
+            ? competition.country
+            : competition?.country?.name,
+
         matches: [],
       });
     }

@@ -1,43 +1,82 @@
-"use client";
+import React, {
+  useEffect,
+  useState,
+} from "react";
+import {
+  Alert,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+import {
+  Trash2,
+} from "lucide-react-native";
 
-import { useEffect, useState } from "react";
 import { apiRequest } from "@/utils/api";
-import { Trash2 } from "lucide-react";
 import Skeleton from "@/components/Skeleton";
 import { timeAgo } from "@/utils/timeAgo";
 
+type SupportRequest = {
+  id: number;
+  subject: string;
+  status: string;
+  category: string;
+  message: string;
+  created_at: string;
+};
+
 export default function MySupportRequests() {
-  const [loading,setLoading]=useState(true);
+  const [loading, setLoading] =
+    useState(true);
 
-  const [requests,setRequests]=useState([]);
+  const [requests, setRequests] =
+    useState<SupportRequest[]>([]);
 
-  useEffect(()=>{
+  useEffect(() => {
     load();
-  },[]);
+  }, []);
 
-  async function load(){
-
-    try{
-
-      const data=await apiRequest(
+  async function load() {
+    try {
+      const data = await apiRequest(
         "api/feedback/support/my/"
       );
 
-      setRequests(data);
-
-    }finally{
+      setRequests(
+        Array.isArray(data) ? data : []
+      );
+    } catch (error) {
+      console.error(
+        "Failed to load support requests:",
+        error
+      );
+    } finally {
       setLoading(false);
     }
-
   }
-  
-  async function deleteRequest(id: number) {
-    const ok = window.confirm(
-      "Delete this support request?"
+
+  function deleteRequest(id: number) {
+    Alert.alert(
+      "Delete support request?",
+      "This support request will be permanently deleted.",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () =>
+            performDeleteRequest(id),
+        },
+      ]
     );
-  
-    if (!ok) return;
-  
+  }
+
+  async function performDeleteRequest(
+    id: number
+  ) {
     try {
       await apiRequest(
         `api/feedback/support/${id}/delete/`,
@@ -45,98 +84,210 @@ export default function MySupportRequests() {
           method: "DELETE",
         }
       );
-  
+
       setRequests((prev) =>
-        prev.filter((item: any) => item.id !== id)
+        prev.filter(
+          (item) => item.id !== id
+        )
       );
-    } catch (err) {
-      console.error(err);
+    } catch (error) {
+      console.error(
+        "Failed to delete support request:",
+        error
+      );
+
+      Alert.alert(
+        "Unable to delete",
+        "The support request could not be deleted. Please try again."
+      );
     }
   }
 
-  if(loading){
-    return <Skeleton/>;
+  if (loading) {
+    return <Skeleton />;
   }
 
-  return(
-    <div className="space-y-3">
-
-      <h2 className="text-lg font-semibold">
+  return (
+    <View className="gap-3">
+      <Text className="
+        text-lg
+        font-semibold
+        text-gray-900
+        dark:text-white
+      ">
         My Requests
-      </h2>
+      </Text>
 
-      {requests.length===0 &&(
-
-        <div className="rounded-xl border p-5 text-center text-gray-500">
-
-          No support requests yet.
-
-        </div>
-
+      {requests.length === 0 && (
+        <View className="
+          rounded-xl
+          border
+          border-gray-200
+          dark:border-gray-700
+          p-5
+          items-center
+        ">
+          <Text className="
+            text-gray-500
+            dark:text-gray-400
+            text-center
+          ">
+            No support requests yet.
+          </Text>
+        </View>
       )}
 
-      {requests.map((item:any)=>(
+      {requests.map((item) => {
+        const canDelete = [
+          "resolved",
+          "rejected",
+          "closed",
+        ].includes(item.status);
 
-        <div
-          key={item.id}
-          className="rounded-xl border dark:border-gray-700 p-4 space-y-2"
-        >
+        return (
+          <View
+            key={item.id}
+            className="
+              rounded-xl
+              border
+              border-gray-200
+              dark:border-gray-700
+              p-4
+              gap-2
+            "
+          >
+            {/* Header */}
+            <View className="
+              flex-row
+              items-start
+              justify-between
+              gap-3
+            ">
+              <Text className="
+                flex-1
+                font-semibold
+                text-gray-900
+                dark:text-white
+              ">
+                {item.subject}
+              </Text>
 
-          <div className="flex justify-between">
+              <StatusBadge
+                status={item.status}
+              />
+            </View>
 
-            <h3 className="font-semibold">
-              {item.subject}
-            </h3>
+            {/* Category */}
+            <Text className="
+              text-sm
+              text-gray-500
+              dark:text-gray-400
+            ">
+              {item.category}
+            </Text>
 
-            <span
-              className={`text-xs px-2 py-1 rounded-full ${
-                item.status==="resolved"
-                ? "bg-green-600 text-white"
-                : item.status==="pending"
-                ? "bg-yellow-500 text-white"
-                : item.status==="rejected"
-                ? "bg-red-600 text-white"
-                : "bg-blue-600 text-white"
-              }`}
-            >
-              {item.status}
-            </span>
+            {/* Message */}
+            <Text className="
+              text-gray-700
+              dark:text-gray-300
+              text-sm
+              leading-5
+            ">
+              {item.message}
+            </Text>
 
-          {["resolved", "rejected", "closed"].includes(item.status) && (
-              <div className="flex justify-end">
-                <button
-                  onClick={() => deleteRequest(item.id)}
-                  className="flex items-center gap-1 text-red-500 hover:text-red-600 text-sm"
+            {/* Date */}
+            <Text className="
+              text-xs
+              text-gray-500
+              dark:text-gray-400
+            ">
+              {timeAgo(item.created_at)}
+            </Text>
+
+            {/* Delete */}
+            {canDelete && (
+              <View className="
+                flex-row
+                justify-end
+                mt-1
+              ">
+                <Pressable
+                  onPress={() =>
+                    deleteRequest(item.id)
+                  }
+                  className="
+                    flex-row
+                    items-center
+                    gap-1
+                    px-2
+                    py-1
+                  "
+                  android_ripple={{
+                    color:
+                      "rgba(239, 68, 68, 0.1)",
+                  }}
                 >
-                  <Trash2 size={16} />
-                  Delete
-                </button>
-              </div>
+                  <Trash2
+                    size={16}
+                    color="#ef4444"
+                  />
+
+                  <Text className="
+                    text-sm
+                    text-red-500
+                  ">
+                    Delete
+                  </Text>
+                </Pressable>
+              </View>
             )}
-          </div>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
-          <div className="text-sm text-gray-500">
+function StatusBadge({
+  status,
+}: {
+  status: string;
+}) {
+  const normalized =
+    status?.toLowerCase();
 
-            {item.category}
+  let className =
+    "bg-blue-600";
 
-          </div>
+  if (normalized === "resolved") {
+    className = "bg-green-600";
+  } else if (
+    normalized === "pending"
+  ) {
+    className = "bg-yellow-500";
+  } else if (
+    normalized === "rejected"
+  ) {
+    className = "bg-red-600";
+  }
 
-          <p className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-
-            {item.message}
-
-          </p>
-
-          <div className="text-xs text-gray-500">
-
-            {timeAgo(item.created_at)}
-
-          </div>
-
-        </div>
-
-      ))}
-
-    </div>
+  return (
+    <View
+      className={`
+        ${className}
+        rounded-full
+        px-2
+        py-1
+      `}
+    >
+      <Text className="
+        text-white
+        text-xs
+        font-medium
+      ">
+        {status}
+      </Text>
+    </View>
   );
 }

@@ -128,4 +128,3 @@ class UserRecommendation(models.Model):
             f"{self.recommended_user_id} "
             f"({self.score})"
         )
-

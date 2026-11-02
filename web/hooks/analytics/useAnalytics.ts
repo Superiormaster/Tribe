@@ -94,17 +94,18 @@ export default function useAnalytics({
 
   const query = useQuery({
     queryKey,
-
-    queryFn: () =>
-      fetchAnalytics(range),
-
+  
+    queryFn: () => fetchAnalytics(range),
+  
     enabled,
-
+  
     staleTime,
     gcTime,
-
+  
     retry: 2,
-
+  
+    networkMode: "always",
+  
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     refetchOnMount: true,
@@ -141,7 +142,21 @@ export default function useAnalytics({
   };
 
   const refresh = async () => {
-    await query.refetch();
+    const result = await query.refetch();
+  
+    if (result.isError) {
+      console.error(
+        "❌ Analytics retry failed:",
+        result.error
+      );
+    } else {
+      console.log(
+        "✅ Analytics retry succeeded:",
+        result.data
+      );
+    }
+  
+    return result;
   };
 
   return {

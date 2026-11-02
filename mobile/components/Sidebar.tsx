@@ -31,8 +31,12 @@ Repeat,
 Handshake,
 ChevronDown,
 Bookmark,
+Target,
 Trophy,
 Mail,
+Store,
+Sparkles,
+Crown,
 } from "lucide-react-native";
 
 import { tribe2 } from "@/assets";
@@ -62,6 +66,29 @@ const [invites, setInvites] = useState<any[]>([]);
 
 const [tribes, setTribes] = useState<any[]>([]);
 const [tribeOpen, setTribeOpen] = useState(false);
+
+const [hasPremium, setHasPremium] = useState(false);
+
+  useEffect(() => {
+    const loadPremiumStatus = async () => {
+      try {
+        const data = await apiRequest(
+          "api/wallets/premium/subscription/"
+        );
+
+        setHasPremium(data?.has_premium === true);
+      } catch (error) {
+        console.error(
+          "Failed to load premium subscription status:",
+          error
+        );
+
+        setHasPremium(false);
+      }
+    };
+
+    loadPremiumStatus();
+  }, []);
 
 if (!context) return null;
 
@@ -124,9 +151,9 @@ push(path);
 };
 
 return (
-<View className="flex-1 bg-white dark:bg-gray-950">
+<View className="flex-1 mt-10 bg-white dark:bg-gray-900">
 {/* Header */}
-<View className="h-16 shrink-0 flex-row items-center justify-between border-b border-gray-200 px-4 dark:border-gray-800">
+<View className="h-20 shrink-0 flex-row items-center justify-between border-b border-gray-200 px-4 dark:border-gray-800">
 <View className="flex-row items-center gap-3">
 <View className="h-14 w-14 overflow-hidden rounded-full">
 <Image
@@ -339,6 +366,78 @@ className="h-full w-full"
           </AppLink>
         );
       })}
+  
+      {/* Premium */}
+      <AppLink
+        href="/main/premium/tribe"
+        prefetch={false}
+        onClick={closeMenu}
+        className={`${navItem} ${
+          isActive("/main/premium") &&
+          !isActive("/main/premium/creator")
+            ? "bg-indigo-600 text-white"
+            : ""
+        }`}
+      >
+        <Crown size={20} />
+        <Text
+          className={
+            isActive("/main/premium/tribe")
+              ? "text-white"
+              : "text-gray-900 dark:text-gray-100"
+          }
+        >
+          Premium
+        </Text>
+      </AppLink>
+
+      {/* Creator Premium */}
+      {hasPremium && (
+        <AppLink
+          href="/main/premium/creator"
+          prefetch={false}
+          onClick={closeMenu}
+          className={`${navItem} ${
+            isActive("/main/premium/creator")
+              ? "bg-indigo-600 text-white"
+              : ""
+          }`}
+        >
+          <Sparkles size={20} />
+          <Text
+            className={
+              isActive("/main/premium/creator")
+                ? "text-white"
+                : "text-gray-900 dark:text-gray-100"
+            }
+          >
+            Creator Premium
+          </Text>
+        </AppLink>
+      )}
+  
+      {/* Market */}
+      <AppLink
+        href="/main/premium/market"
+        prefetch={false}
+        onClick={closeMenu}
+        className={`${navItem} ${
+          isActive("/main/premium/market")
+            ? "bg-indigo-600 text-white"
+            : ""
+        }`}
+      >
+        <Store size={20} />
+        <Text
+          className={
+            isActive("/main/premium/market")
+              ? "text-white"
+              : "text-gray-900 dark:text-gray-100"
+          }
+        >
+          Market
+        </span>
+      </AppLink>
 
       {/* Settings */}
       <AppLink
@@ -404,6 +503,21 @@ className="h-full w-full"
         >
           Live Sports
         </Text>
+      </AppLink>
+
+      {/* Challenges */}
+      <AppLink
+        href="/challenges"
+        prefetch={false}
+        onClick={closeMenu}
+        className={`${navItem} ${
+          isActive("/challenges")
+            ? "bg-indigo-600 text-white"
+            : ""
+        }`}
+      >
+        <Sparkles size={20} />
+        <span>Challenges</span>
       </AppLink>
 
       {/* Tribe Dropdown */}

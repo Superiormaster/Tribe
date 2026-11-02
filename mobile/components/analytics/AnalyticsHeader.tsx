@@ -1,8 +1,18 @@
-"use client";
+import React from "react";
 
-import { motion } from "framer-motion";
-import { ArrowLeft, Wallet, RefreshCw } from "lucide-react";
-import { useNavigation } from "@/utils/useNavigation"
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+
+import {
+  Wallet,
+  RefreshCw,
+} from "lucide-react-native";
+
+import { useNavigation } from "@/utils/useNavigation";
 
 interface AnalyticsHeaderProps {
   title?: string;
@@ -20,66 +30,137 @@ export default function AnalyticsHeader({
   const { push } = useNavigation();
 
   return (
-    <motion.header
-      initial={{
-        opacity: 0,
-        y: -20,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      transition={{
-        duration: 0.35,
-      }}
-      className="sticky top-0 z-20 rounded-3xl border border-indigo-500 dark:border-white/10 bg-gray-300 dark:bg-gray-900/70 backdrop-blur-xl"
+    <View
+      className="
+        z-20
+        rounded-3xl
+        border
+        border-indigo-500
+        bg-gray-300
+        dark:border-white/10
+        dark:bg-gray-900/70
+      "
     >
-      <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+      <View className="flex-row flex-wrap items-center justify-between gap-4 p-5">
 
-        <div className="flex items-center gap-4">
+        {/* Title */}
 
-          <div>
-            <h1 className="text-2xl font-bold">
-              {title}
-            </h1>
-
-            <p className="mt-1 text-sm text-muted-foreground">
-              {subtitle}
-            </p>
-          </div>
-
-        </div>
-
-        <div className="flex items-center gap-3">
-
-          <button
-            onClick={onRefresh}
-            disabled={loading}
-            className="flex h-11 items-center gap-2 rounded-2xl border border-indigo-700/15 dark:border-white/10 bg-white/5 px-4 text-sm font-medium transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
+        <View className="min-w-0 flex-1">
+          <Text
+            className="
+              text-2xl
+              font-bold
+              text-gray-900
+              dark:text-white
+            "
           >
-            <RefreshCw
-              size={18}
-              className={
+            {title}
+          </Text>
+
+          <Text
+            className="
+              mt-1
+              text-sm
+              text-gray-600
+              dark:text-gray-400
+            "
+          >
+            {subtitle}
+          </Text>
+        </View>
+
+        {/* Actions */}
+
+        <View className="flex-row items-center gap-3">
+
+          {/* Refresh */}
+
+          <Pressable
+            onPress={onRefresh}
+            disabled={loading}
+            className={`
+              h-11
+              flex-row
+              items-center
+              justify-center
+              gap-2
+              rounded-2xl
+              border
+              border-indigo-700/15
+              bg-white/5
+              px-4
+              dark:border-white/10
+              ${
                 loading
-                  ? "animate-spin"
-                  : ""
+                  ? "opacity-60"
+                  : "active:bg-white/10"
               }
+            `}
+          >
+            {loading ? (
+              <ActivityIndicator
+                size="small"
+                color="#4f46e5"
+              />
+            ) : (
+              <RefreshCw
+                size={18}
+                color="#4f46e5"
+              />
+            )}
+
+            <Text
+              className="
+                text-sm
+                font-medium
+                text-gray-900
+                dark:text-white
+              "
+            >
+              Refresh
+            </Text>
+          </Pressable>
+
+          {/* Wallet */}
+
+          <Pressable
+            onPress={() =>
+              push("/main/monetization")
+            }
+            className="
+              h-11
+              flex-row
+              items-center
+              justify-center
+              gap-2
+              rounded-2xl
+              border
+              border-indigo-700/15
+              bg-white/5
+              px-4
+              active:bg-white/10
+              dark:border-white/10
+            "
+          >
+            <Wallet
+              size={20}
+              color="#4f46e5"
             />
 
-            Refresh
-          </button>
+            <Text
+              className="
+                text-sm
+                font-medium
+                text-gray-900
+                dark:text-white
+              "
+            >
+              Wallet
+            </Text>
+          </Pressable>
 
-         {/*} <button
-            onClick={() => push("/main/monetization")}
-            className="flex h-11 items-center justify-center rounded-2xl px-4 gap-2 border border-indigo-700/15 dark:border-white/10 bg-white/5 transition hover:bg-white/10"
-          >
-            <Wallet size={20} />
-            Wallet
-          </button>*/}
-
-        </div>
-
-      </div>
-    </motion.header>
+        </View>
+      </View>
+    </View>
   );
 }

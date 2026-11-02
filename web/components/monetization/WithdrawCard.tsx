@@ -32,7 +32,10 @@ interface WithdrawCardProps {
   error?: string | null;
   success?: string | null;
 
-  onWithdraw?: (amount: number) => void;
+  onWithdraw?: (
+    amount: number,
+    bankAccountId: number
+  ) => void;
   onAddBankAccount?: () => void;
   onSelectBankAccount?: (
     account: BankAccount
@@ -68,7 +71,7 @@ function getAccountName(
   account: BankAccount
 ) {
   return (
-    account.accountName ||
+    account.account_name ||
     ""
   );
 }
@@ -85,7 +88,7 @@ function getAccountNumber(
 export default function WithdrawCard({
   availableBalance,
   currency = "NGN",
-  minimumWithdrawal = 1000,
+  minimumWithdrawal = 0,
   bankAccounts = [],
   selectedBankAccount = null,
   loading = false,
@@ -172,19 +175,27 @@ export default function WithdrawCard({
   };
 
   const handleWithdraw = () => {
-    if (!canWithdraw || !onWithdraw) {
+    if (
+      !canWithdraw ||
+      !onWithdraw ||
+      !selectedAccount
+    ) {
       return;
     }
-
-    onWithdraw(numericAmount);
+  
+    onWithdraw(
+      numericAmount,
+      selectedAccount.id
+    );
   };
 
   return (
     <section
       className={[
         "relative w-full overflow-hidden",
-        "rounded-2xl border border-white/[0.08]",
-        "bg-[#121212]",
+        "rounded-2xl border",
+        "border-gray-200 bg-white",
+        "dark:border-white/[0.08] dark:bg-[#121212]",
         className,
       ].join(" ")}
     >
@@ -193,27 +204,27 @@ export default function WithdrawCard({
 
       <div className="relative">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-4 py-4 sm:px-5">
+        <div className="flex items-start justify-between gap-4 border-b border-gray-200 px-4 py-4 dark:border-white/[0.07] sm:px-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <Wallet className="h-5 w-5 text-[#FFD84D]" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+              <Wallet className="h-5 w-5 text-yellow-600 dark:text-[#FFD84D]" />
             </div>
 
             <div>
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-base font-semibold text-gray-800 dark:text-white">
                 Withdraw earnings
               </h2>
 
-              <p className="mt-1 text-xs text-white/40">
+              <p className="mt-1 text-xs text-gray-500 dark:text-white/40">
                 Transfer your available Tribe earnings
               </p>
             </div>
           </div>
 
-          <div className="hidden items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5 sm:flex">
-            <LockKeyhole className="h-3.5 w-3.5 text-white/30" />
+          <div className="hidden items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1.5 sm:flex dark:bg-white/[0.04]">
+            <LockKeyhole className="h-3.5 w-3.5 text-gray-400 dark:text-white/30" />
 
-            <span className="text-[10px] font-medium text-white/35">
+            <span className="text-[10px] font-medium text-gray-500 dark:text-white/35">
               Secure payout
             </span>
           </div>
@@ -221,14 +232,14 @@ export default function WithdrawCard({
 
         <div className="p-4 sm:p-5">
           {/* Balance */}
-          <div className="rounded-2xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.04] p-4">
+          <div className="rounded-2xl border border-yellow-200 bg-yellow-50 p-4 dark:border-[#FFD84D]/10 dark:bg-[#FFD84D]/[0.04]">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="text-xs text-white/40">
+                <p className="text-xs text-gray-500 dark:text-white/40">
                   Available balance
                 </p>
 
-                <p className="mt-1.5 text-2xl font-bold tracking-tight text-white">
+                <p className="mt-1.5 text-2xl font-bold tracking-tight text-gray-800 dark:text-white">
                   {formatCurrency(
                     availableBalance,
                     currency
@@ -236,9 +247,53 @@ export default function WithdrawCard({
                 </p>
               </div>
 
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                <CreditCard className="h-5 w-5 text-[#FFD84D]" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-yellow-100 dark:bg-[#FFD84D]/10">
+                <CreditCard className="h-5 w-5 text-yellow-600 dark:text-[#FFD84D]" />
               </div>
+            </div>
+          </div>
+          
+          {/* Withdrawal processing and exchange-rate notices */}
+
+          <div className="mt-3 space-y-3">
+            <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-400/15 dark:bg-blue-400/[0.05]">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-400/10">
+                <LockKeyhole className="h-4 w-4 text-blue-600 dark:text-blue-300" />
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold text-blue-800 dark:text-blue-200">
+                  Withdrawal processing: up to 7 days
+                </p>
+              
+                <p className="mt-1 text-[11px] leading-5 text-blue-700 dark:text-blue-200/70">
+                  Tribe will respond to your withdrawal request within seven days.
+                  Requests are reviewed before processing. Submitting a request
+                  does not guarantee immediate payment or mean the funds have
+                  already reached your bank account.
+                </p>
+              </div>
+          
+            </div>  
+  
+            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-400/15 dark:bg-amber-400/[0.04]">
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-400/10">
+                <CreditCard className="h-4 w-4 text-amber-700 dark:text-amber-300" />
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                  Exchange-rate notice
+                </p>
+              
+                <p className="mt-1 text-[11px] leading-5 text-amber-700 dark:text-amber-200/70">
+                  Your displayed available balance may change when the applicable
+                  exchange rate changes. If currency conversion applies to your
+                  payout, the final amount received may differ from the estimate
+                  shown when you submit your request.
+                </p>
+              </div>
+          
             </div>
           </div>
 
@@ -247,7 +302,7 @@ export default function WithdrawCard({
             <div className="mb-2 flex items-center justify-between gap-3">
               <label
                 htmlFor="withdraw-amount"
-                className="text-xs font-medium text-white/55"
+                className="text-xs font-medium text-gray-600 dark:text-white/55"
               >
                 Withdrawal amount
               </label>
@@ -259,7 +314,7 @@ export default function WithdrawCard({
                   availableBalance <= 0 ||
                   submitting
                 }
-                className="text-[11px] font-semibold text-[#FFD84D] transition hover:text-[#FFE066] disabled:cursor-not-allowed disabled:opacity-30"
+                className="text-[11px] font-semibold text-yellow-600 transition hover:text-yellow-700 disabled:cursor-not-allowed disabled:opacity-30 dark:text-[#FFD84D] dark:hover:text-[#FFE066]"
               >
                 Max
               </button>
@@ -268,16 +323,16 @@ export default function WithdrawCard({
             <div
               className={[
                 "flex h-14 items-center rounded-xl",
-                "border bg-white/[0.025]",
+                "border bg-gray-50 dark:bg-white/[0.025]",
                 amountError
-                  ? "border-red-400/30"
-                  : "border-white/[0.08]",
-                "focus-within:border-[#FFD84D]/30",
-                "focus-within:ring-2 focus-within:ring-[#FFD84D]/10",
+                  ? "border-red-300 dark:border-red-400/30"
+                  : "border-gray-200 dark:border-white/[0.08]",
+                "focus-within:border-yellow-300 dark:focus-within:border-[#FFD84D]/30",
+                "focus-within:ring-2 focus-within:ring-yellow-100 dark:focus-within:ring-[#FFD84D]/10",
                 "transition",
               ].join(" ")}
             >
-              <span className="pl-4 text-sm font-semibold text-white/40">
+              <span className="pl-4 text-sm font-semibold text-gray-400 dark:text-white/40">
                 {currency}
               </span>
 
@@ -296,19 +351,19 @@ export default function WithdrawCard({
                 disabled={
                   loading || submitting
                 }
-                className="h-full min-w-0 flex-1 bg-transparent px-3 text-lg font-semibold text-white outline-none placeholder:text-white/15 disabled:cursor-not-allowed"
+                className="h-full min-w-0 flex-1 bg-transparent px-3 text-lg font-semibold text-gray-800 outline-none placeholder:text-gray-300 disabled:cursor-not-allowed dark:text-white dark:placeholder:text-white/15"
               />
             </div>
 
             <div className="mt-2 flex items-start justify-between gap-3">
               <div className="min-h-4">
                 {amountError ? (
-                  <p className="flex items-center gap-1.5 text-[11px] text-red-400">
+                  <p className="flex items-center gap-1.5 text-[11px] text-red-500 dark:text-red-400">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                     {amountError}
                   </p>
                 ) : (
-                  <p className="text-[11px] text-white/30">
+                  <p className="text-[11px] text-gray-400 dark:text-white/30">
                     Minimum withdrawal:{" "}
                     {formatCurrency(
                       minimumWithdrawal,
@@ -320,7 +375,7 @@ export default function WithdrawCard({
 
               {numericAmount > 0 &&
                 !amountError && (
-                  <p className="text-[11px] text-white/30">
+                  <p className="text-[11px] text-gray-400 dark:text-white/30">
                     Remaining:{" "}
                     {formatCurrency(
                       Math.max(
@@ -338,7 +393,7 @@ export default function WithdrawCard({
           {/* Bank account */}
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between gap-3">
-              <label className="text-xs font-medium text-white/55">
+              <label className="text-xs font-medium text-gray-600 dark:text-white/55">
                 Payout account
               </label>
 
@@ -347,7 +402,7 @@ export default function WithdrawCard({
                   type="button"
                   onClick={onAddBankAccount}
                   disabled={submitting}
-                  className="text-[11px] font-semibold text-[#FFD84D] transition hover:text-[#FFE066] disabled:opacity-30"
+                  className="text-[11px] font-semibold text-yellow-600 transition hover:text-yellow-700 disabled:opacity-30 dark:text-[#FFD84D] dark:hover:text-[#FFE066]"
                 >
                   Add account
                 </button>
@@ -362,24 +417,24 @@ export default function WithdrawCard({
                   !onAddBankAccount ||
                   submitting
                 }
-                className="flex w-full items-center gap-3 rounded-xl border border-dashed border-white/[0.12] bg-white/[0.02] p-4 text-left transition hover:border-[#FFD84D]/25 hover:bg-[#FFD84D]/[0.03] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full items-center gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 text-left transition hover:border-yellow-300 hover:bg-yellow-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.12] dark:bg-white/[0.02] dark:hover:border-[#FFD84D]/25 dark:hover:bg-[#FFD84D]/[0.03]"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05]">
-                  <Building2 className="h-4 w-4 text-white/40" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/[0.05]">
+                  <Building2 className="h-4 w-4 text-gray-400 dark:text-white/40" />
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-white">
+                  <p className="text-sm font-medium text-gray-800 dark:text-white">
                     Add a bank account
                   </p>
 
-                  <p className="mt-1 text-xs text-white/35">
+                  <p className="mt-1 text-xs text-gray-500 dark:text-white/35">
                     Add your payout details to withdraw
                     your earnings.
                   </p>
                 </div>
 
-                <ArrowRight className="h-4 w-4 text-white/25" />
+                <ArrowRight className="h-4 w-4 text-gray-400 dark:text-white/25" />
               </button>
             ) : (
               <div className="relative">
@@ -391,14 +446,14 @@ export default function WithdrawCard({
                     )
                   }
                   disabled={submitting}
-                  className="flex w-full items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5 text-left transition hover:border-[#FFD84D]/25 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5 text-left transition hover:border-yellow-300 disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.08] dark:bg-white/[0.025] dark:hover:border-[#FFD84D]/25"
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                    <Building2 className="h-4 w-4 text-[#FFD84D]" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+                    <Building2 className="h-4 w-4 text-yellow-600 dark:text-[#FFD84D]" />
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-white">
+                    <p className="truncate text-sm font-medium text-gray-800 dark:text-white">
                       {selectedAccount
                         ? getBankName(
                             selectedAccount
@@ -407,7 +462,7 @@ export default function WithdrawCard({
                     </p>
 
                     {selectedAccount && (
-                      <p className="mt-1 truncate text-xs text-white/35">
+                      <p className="mt-1 truncate text-xs text-gray-500 dark:text-white/35">
                         {getAccountName(
                           selectedAccount
                         )}
@@ -427,7 +482,7 @@ export default function WithdrawCard({
 
                   <ChevronDown
                     className={[
-                      "h-4 w-4 shrink-0 text-white/30 transition-transform",
+                      "h-4 w-4 shrink-0 text-gray-400 transition-transform dark:text-white/30",
                       accountOpen
                         ? "rotate-180"
                         : "",
@@ -436,65 +491,62 @@ export default function WithdrawCard({
                 </button>
 
                 {accountOpen && (
-                  <div className="absolute left-0 right-0 z-20 mt-2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#171717] p-1.5 shadow-2xl">
-                    {bankAccounts.map(
-                      (account) => {
-                        const selected =
-                          selectedAccount?.id ===
-                          account.id;
-
-                        return (
-                          <button
-                            key={account.id}
-                            type="button"
-                            onClick={() => {
-                              onSelectBankAccount?.(
-                                account
-                              );
-                              setAccountOpen(false);
-                            }}
-                            className={[
-                              "flex w-full items-center gap-3 rounded-lg p-3 text-left transition",
-                              selected
-                                ? "bg-[#FFD84D]/10"
-                                : "hover:bg-white/[0.05]",
-                            ].join(" ")}
-                          >
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.05]">
-                              <Building2 className="h-4 w-4 text-white/50" />
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-medium text-white">
-                                {getBankName(
-                                  account
-                                )}
-                              </p>
-
-                              <p className="mt-1 truncate text-[11px] text-white/30">
-                                {getAccountName(
-                                  account
-                                )}
-                                {getAccountName(
-                                  account
-                                )
-                                  ? " • "
-                                  : ""}
-                                {maskAccountNumber(
-                                  getAccountNumber(
-                                    account
-                                  )
-                                )}
-                              </p>
-                            </div>
-
-                            {selected && (
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FFD84D]" />
-                            )}
-                          </button>
+                  <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-32 overflow-y-auto overscroll-contain rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-white/[0.08] dark:bg-[#171717] dark:shadow-2xl [webkit-overflow-scrolling:touch]">
+                    {bankAccounts.map((account) => {
+                      const selected =
+                        String(selectedAccount?.id) === Number(account.id);
+                      
+                      const bankName =
+                        account.bankName ||
+                        (account as any).bank_name ||
+                        "Bank";
+                      
+                      const lastFour =
+                        (account as any).last4 ||
+                        account.accountNumber?.slice(-4) ||
+                        (account as any).account_number?.slice(-4) ||
+                        "";
+                      
+                      return (
+                        <button
+                        key={account.id}
+                        type="button"
+                        onClick={() => {
+                        onSelectBankAccount?.(account);
+                        setAccountOpen(false);
+                        }}
+                        className={[
+                        "flex w-full items-center gap-3 rounded-lg p-3 text-left transition",
+                        selected
+                        ? "bg-yellow-50 dark:bg-[#FFD84D]/10"
+                        : "hover:bg-gray-50 dark:hover:bg-white/[0.05]",
+                        ].join(" ")}
+                        >
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-white/[0.05]">
+                        <Building2 className="h-4 w-4 text-gray-500 dark:text-white/50" />
+                        </div>
+                        
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-gray-800 dark:text-white">
+                              {bankName}
+                            </p>
+                        
+                            <p className="mt-1 truncate text-xs text-gray-500 dark:text-white/40">
+                              {getAccountName(account) || "Account holder"}
+                            </p>
+                        
+                            <p className="mt-1 text-[11px] text-gray-500 dark:text-white/30">
+                              •••• {lastFour}
+                            </p>
+                          </div>
+                        
+                          {selected && (
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-yellow-600 dark:text-[#FFD84D]" />
+                          )}
+                        </button>
+                        
                         );
-                      }
-                    )}
+                      })}
                   </div>
                 )}
               </div>
@@ -503,20 +555,20 @@ export default function WithdrawCard({
 
           {/* Messages */}
           {error && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-400/10 bg-red-400/[0.05] p-3">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-400/10 dark:bg-red-400/[0.05]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500 dark:text-red-400" />
 
-              <p className="text-xs leading-5 text-red-300">
+              <p className="text-xs leading-5 text-red-600 dark:text-red-300">
                 {error}
               </p>
             </div>
           )}
 
           {success && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.05] p-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-400/10 dark:bg-emerald-400/[0.05]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
 
-              <p className="text-xs leading-5 text-emerald-300">
+              <p className="text-xs leading-5 text-emerald-600 dark:text-emerald-300">
                 {success}
               </p>
             </div>
@@ -533,7 +585,7 @@ export default function WithdrawCard({
               "transition-all duration-200",
               canWithdraw
                 ? "bg-[#FFD84D] text-black hover:bg-[#FFE066] active:scale-[0.99]"
-                : "cursor-not-allowed bg-white/[0.06] text-white/25",
+                : "cursor-not-allowed bg-gray-100 text-gray-400 dark:bg-white/[0.06] dark:text-white/25",
             ].join(" ")}
           >
             {submitting ? (
@@ -560,7 +612,7 @@ export default function WithdrawCard({
           </button>
 
           {/* Security note */}
-          <div className="mt-4 flex items-start gap-2 text-[10px] leading-4 text-white/25">
+          <div className="mt-4 flex items-start gap-2 text-[10px] leading-4 text-gray-400 dark:text-white/25">
             <LockKeyhole className="mt-0.5 h-3 w-3 shrink-0" />
 
             <p>

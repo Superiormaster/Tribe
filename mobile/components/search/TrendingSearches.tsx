@@ -1,4 +1,5 @@
-"use client";
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 
 type TrendingItem = {
   query: string;
@@ -15,38 +16,37 @@ export default function TrendingSearches({
   trending,
   onSelect,
 }: Props) {
-  
   if (!trending || trending.length === 0) {
     return null;
   }
 
   return (
-    <div className="mt-6">
-
-      <p className="text-gray-500 mb-2">
+    <View className="mt-6">
+      <Text className="mb-2 text-gray-500">
         🔥 Trending Searches
-      </p>
+      </Text>
 
-      <div className="flex flex-wrap gap-2">
-
-        {trending?.map((t, index) => (
-          <button
+      <View className="flex-row flex-wrap gap-2">
+        {trending.map((t, index) => (
+          <Pressable
             key={`${t.query}-${index}`}
-            onClick={() => onSelect(t.query)}
-            className="px-3 py-1 bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-full text-sm"
+            onPress={() => onSelect(t.query)}
+            className="flex-row items-center rounded-full bg-gray-200 px-3 py-1 dark:bg-gray-800"
           >
-            {t.query}
-            <span className="ml-1 text-xs text-gray-400">
+            <Text className="text-sm text-gray-700 dark:text-gray-300">
+              {t.query}
+            </Text>
+
+            <Text className="ml-1 text-xs text-gray-400">
               ({t.count})
-            </span>
-            <span className="ml-1 text-xs text-gray-400">
+            </Text>
+
+            <Text className="ml-1 text-xs text-gray-400">
               {t.unique_users} people
-            </span>
-          </button>
+            </Text>
+          </Pressable>
         ))}
-
-      </div>
-
-    </div>
+      </View>
+    </View>
   );
 }

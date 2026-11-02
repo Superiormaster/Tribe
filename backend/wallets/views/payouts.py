@@ -84,3 +84,37 @@ class PayoutListView(APIView):
         return paginator.get_paginated_response(
             serializer.data
         )
+
+class PayoutDetailView(APIView):
+    """
+    Retrieve one payout belonging to the authenticated user.
+
+    GET /api/wallets/payouts/<payout_id>/
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, payout_id):
+        payout = (
+            Payout.objects
+            .filter(
+                id=payout_id,
+                wallet__user=request.user,
+            )
+            .select_related(
+                "wallet",
+                "withdrawal",
+                "withdrawal__bank_account",
+            )
+            .first()
+        )
+
+        if payout is None:
+            return Response(
+                {"detail": "Payout not found."},
+                status=404,
+            )
+
+        serializer = PayoutSerializer(payout)
+
+        return Response(serializer.data)

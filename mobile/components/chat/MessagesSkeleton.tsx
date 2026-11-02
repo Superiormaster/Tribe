@@ -1,57 +1,33 @@
-'use client';
+import React from "react";
+import { View } from "react-native";
 
 export default function MessagesSkeleton() {
   return (
-    <div className="flex flex-col my-14 h-full p-4">
-      <div className="h-8 w-32 bg-gray-200 dark:bg-gray-800 rounded animate-pulse mb-6" />
+    <View className="my-14 h-full flex-1 p-4">
+      {/* Header */}
+      <View className="mb-6 h-8 w-32 rounded bg-gray-200 dark:bg-gray-800" />
 
-      <div className="space-y-4">
+      <View className="gap-4">
         {[...Array(8)].map((_, i) => (
-          <div
+          <View
             key={i}
-            className="flex items-center gap-3"
+            className="flex-row items-center gap-3"
           >
             {/* Avatar */}
-            <div
-              className="
-                w-12 h-12 rounded-full
-                bg-gray-200 dark:bg-gray-800
-                animate-pulse
-                shrink-0
-              "
-            />
+            <View className="h-12 w-12 shrink-0 rounded-full bg-gray-200 dark:bg-gray-800" />
 
             {/* Text */}
-            <div className="flex-1">
-              <div
-                className="
-                  h-4 w-32 rounded
-                  bg-gray-200 dark:bg-gray-800
-                  animate-pulse
-                  mb-2
-                "
-              />
+            <View className="flex-1">
+              <View className="mb-2 h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
 
-              <div
-                className="
-                  h-3 w-52 rounded
-                  bg-gray-200 dark:bg-gray-800
-                  animate-pulse
-                "
-              />
-            </div>
+              <View className="h-3 w-52 rounded bg-gray-200 dark:bg-gray-800" />
+            </View>
 
             {/* Time */}
-            <div
-              className="
-                h-3 w-10 rounded
-                bg-gray-200 dark:bg-gray-800
-                animate-pulse
-              "
-            />
-          </div>
+            <View className="h-3 w-10 rounded bg-gray-200 dark:bg-gray-800" />
+          </View>
         ))}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }

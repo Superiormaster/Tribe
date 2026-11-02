@@ -1,16 +1,21 @@
-'use client';
+import React, {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  DeviceEventEmitter,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import {
   WifiOff,
   RotateCw,
   Signal,
-} from "lucide-react";
-
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+} from "lucide-react-native";
 
 import { useNetwork } from "./NetworkContext";
 
@@ -32,6 +37,9 @@ export default function NetworkBanner() {
     useRef(false);
 
   const hadFailure =
+    useRef(false);
+
+  const slowShown =
     useRef(false);
 
   useEffect(() => {
@@ -63,6 +71,41 @@ export default function NetworkBanner() {
       return;
     }
 
+    /*
+     * Slow/poor network warning.
+     *
+     * Only show it once while the connection
+     * remains slow so the banner doesn't keep
+     * resetting on every render.
+     */
+    const slow =
+      networkStatus === "slow" ||
+      networkStatus === "poor";
+
+    if (slow) {
+      if (!slowShown.current) {
+        slowShown.current = true;
+
+        setMessage(
+          networkStatus === "poor"
+            ? "Network is very slow"
+            : "Slow network"
+        );
+
+        setVisible(true);
+      }
+
+      return;
+    }
+
+    /*
+     * Network has recovered from slow/poor
+     * without necessarily going offline.
+     */
+    if (!slow) {
+      slowShown.current = false;
+    }
+
     if (
       isOnline &&
       serverReachable &&
@@ -85,37 +128,72 @@ export default function NetworkBanner() {
   }, [
     isOnline,
     serverReachable,
+    networkStatus,
   ]);
 
   useEffect(() => {
-    const handler = (
-      event: Event
-    ) => {
-      const customEvent =
-        event as CustomEvent<string>;
+    const subscription =
+      DeviceEventEmitter.addListener(
+        "network-error",
+        (event?: {
+          message?: string;
+        }) => {
+          hadFailure.current = true;
 
-      hadFailure.current = true;
+          setMessage(
+            event?.message ||
+              "Network unavailable"
+          );
 
-      setMessage(
-        customEvent.detail ||
-        "Network unavailable"
+          setVisible(true);
+        }
       );
-
-      setVisible(true);
-    };
-
-    window.addEventListener(
-      "network-error",
-      handler
-    );
 
     return () => {
-      window.removeEventListener(
-        "network-error",
-        handler
-      );
+      subscription.remove();
     };
   }, []);
+
+  /*
+   * Also react immediately to an explicit
+   * network-offline event.
+   */
+  useEffect(() => {
+    const subscription =
+      DeviceEventEmitter.addListener(
+        "network-offline",
+        () => {
+          hadFailure.current = true;
+          slowShown.current = false;
+
+          setMessage("You're offline");
+          setVisible(true);
+        }
+      );
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+  /*
+   * Hide the slow-network banner after the
+   * connection becomes good again.
+   */
+  useEffect(() => {
+    if (
+      networkStatus === "good" &&
+      isOnline &&
+      serverReachable &&
+      !hadFailure.current
+    ) {
+      slowShown.current = false;
+    }
+  }, [
+    networkStatus,
+    isOnline,
+    serverReachable,
+  ]);
 
   const slow =
     networkStatus === "slow" ||
@@ -136,46 +214,20 @@ export default function NetworkBanner() {
   }
 
   return (
-    <div
-      className="
-        fixed
-        bottom-32
-        left-1/2
-        -translate-x-1/2
-        z-[99999]
-        pointer-events-none
-      "
+    <View
+      pointerEvents="none"
+      className="absolute bottom-32 left-0 right-0 z-[99999] items-center"
     >
-      <div
-        className="
-          flex
-          items-center
-          gap-2
-          rounded-full
-          bg-black/65
-          backdrop-blur-xl
-          border
-          border-white/10
-          px-3
-          py-2
-          text-white
-          shadow-xl
-          whitespace-nowrap
-        "
-      >
+      <View className="flex-row items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3 py-2 shadow-xl">
         <Icon
           size={15}
-          className={
-            reconnectingNow
-              ? "animate-spin"
-              : ""
-          }
+          color="#ffffff"
         />
 
-        <span className="text-xs font-semibold">
+        <Text className="text-xs font-semibold text-white">
           {message}
-        </span>
-      </div>
-    </div>
+        </Text>
+      </View>
+    </View>
   );
 }

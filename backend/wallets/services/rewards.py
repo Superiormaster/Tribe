@@ -28,6 +28,7 @@ def create_reward(
     amount,
     description="",
     currency="NGN",
+    reward_type="coin",
 ):
     """
     Create an audience reward.
@@ -37,10 +38,23 @@ def create_reward(
         amount
     )
 
+    valid_types = {
+        choice[0]
+        for choice in AudienceReward.TYPE_CHOICES
+    }
+
+    reward_type = reward_type.lower()
+
+    if reward_type not in valid_types:
+        raise RewardError(
+            "Invalid audience reward type."
+        )
+
     return AudienceReward.objects.create(
         user=user,
         name=name,
         description=description,
+        reward_type=reward_type,
         amount=amount,
         currency=currency.upper(),
     )
@@ -66,10 +80,10 @@ def claim_reward(
         )
     )
 
-    if reward.is_claimed:
-        raise RewardError(
-            "This reward has already been claimed."
-        )
+    if reward.status == "claimed":
+      raise RewardError(
+          "This reward has already been claimed."
+      )
 
     if reward.amount <= 0:
         raise RewardError(
@@ -96,12 +110,12 @@ def claim_reward(
         },
     )
 
-    reward.is_claimed = True
+    reward.status = "claimed"
     reward.claimed_at = timezone.now()
 
     reward.save(
         update_fields=[
-            "is_claimed",
+            "status",
             "claimed_at",
         ]
     )
@@ -122,20 +136,12 @@ def claim_reward(
     }
 
 
-def get_claimable_rewards(
-    user,
-):
-    """
-    Return rewards that have not yet been claimed.
-    """
-
+def get_claimable_rewards(user):
     return (
         AudienceReward.objects
         .filter(
             user=user,
-            is_claimed=False,
+            status="available",
         )
-        .order_by(
-            "-created_at"
-        )
+        .order_by("-created_at")
     )

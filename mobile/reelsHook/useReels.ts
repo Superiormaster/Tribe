@@ -9,7 +9,6 @@ import { apiRequest } from '@/utils/api';
 import { deletePostEverywhere } from "@/utils/deletePost";
 import { useReelBuffer } from '@/reelsHook/useReelBuffer';
 import { useNavigation } from "@/utils/useNavigation";
-import toast from 'react-hot-toast';
 
 type Reel = {
   id: number;
@@ -100,10 +99,6 @@ export function useReels(reelId?: number) {
   const loadingRef =
     useRef(false);
 
-  // =====================================================
-  // CURRENT USER
-  // =====================================================
-
   const fetchCurrentUser =
     async () => {
       try {
@@ -117,10 +112,6 @@ export function useReels(reelId?: number) {
         console.error(err);
       }
     };
-
-  // =====================================================
-  // STARRED USERS
-  // =====================================================
 
   const fetchStarred =
     async () => {
@@ -139,10 +130,6 @@ export function useReels(reelId?: number) {
         console.error(err);
       }
     };
-
-  // =====================================================
-  // NORMALIZE REEL
-  // =====================================================
 
   const normalizeReel = (
     reel: Reel
@@ -192,10 +179,6 @@ export function useReels(reelId?: number) {
         ),
     };
   };
-
-  // =====================================================
-  // INITIAL REELS
-  // =====================================================
 
   const fetchInitialReels =
     async () => {
@@ -288,10 +271,6 @@ export function useReels(reelId?: number) {
       }
     };
 
-  // =====================================================
-  // FIRST FETCH
-  // =====================================================
-
   useEffect(() => {
     if (!canLoadReels) {
       setWaitingForNetwork(true);
@@ -309,10 +288,6 @@ export function useReels(reelId?: number) {
 
     fetchInitialReels();
   }, [canLoadReels]);
-
-  // =====================================================
-  // NETWORK RECONNECT
-  // =====================================================
 
   useEffect(() => {
     const handleReconnect =
@@ -346,10 +321,6 @@ export function useReels(reelId?: number) {
     reels.length,
     hasNext,
   ]);
-
-  // =====================================================
-  // INITIALIZATION
-  // =====================================================
 
   useEffect(() => {
     if (!canLoadReels) {
@@ -422,10 +393,6 @@ export function useReels(reelId?: number) {
     init();
 
   }, [canLoadReels]);
-
-  // =====================================================
-  // LOAD MORE
-  // =====================================================
 
   const loadMore =
     async () => {
@@ -520,10 +487,6 @@ export function useReels(reelId?: number) {
         setLoadingMore(false);
       }
     };
-
-  // =====================================================
-  // LIKE
-  // =====================================================
 
   const handleLike =
     async (
@@ -629,7 +592,8 @@ export function useReels(reelId?: number) {
           err
         );
 
-        toast.error(
+        Alert.alert(
+          "Like failed",
           "Couldn't update like. Check your connection."
         );
       }
@@ -739,7 +703,8 @@ export function useReels(reelId?: number) {
           error
         );
 
-        toast.error(
+        Alert.alert(
+          "Bookmark failed",
           "Failed to update bookmark"
         );
       }
@@ -823,15 +788,12 @@ export function useReels(reelId?: number) {
           err
         );
 
-        toast.error(
+        Alert.alert(
+          "Star failed",
           "Failed to update star"
         );
       }
     };
-
-  // =====================================================
-  // MUTE
-  // =====================================================
 
   const handleMute =
     async (
@@ -849,7 +811,8 @@ export function useReels(reelId?: number) {
           }
         );
 
-        toast.success(
+        Alert.alert(
+          "User muted",
           "User muted"
         );
 
@@ -859,7 +822,8 @@ export function useReels(reelId?: number) {
           err
         );
 
-        toast.error(
+        Alert.alert(
+          "Muted failed",
           "Failed to mute user"
         );
       }
@@ -919,7 +883,8 @@ export function useReels(reelId?: number) {
                       )
                   );
 
-                  toast.success(
+                  Alert.alert(
+                    "Blocked failed",
                     "User blocked"
                   );
 
@@ -929,7 +894,8 @@ export function useReels(reelId?: number) {
                     err
                   );
 
-                  toast.error(
+                  Alert.alert(
+                    "Block failed",
                     "Failed to block user"
                   );
                 }
@@ -938,10 +904,6 @@ export function useReels(reelId?: number) {
         ]
       );
     };
-
-  // =====================================================
-  // REPORT
-  // =====================================================
 
   const handleReport =
     async (
@@ -965,10 +927,6 @@ export function useReels(reelId?: number) {
       return res;
     };
 
-  // =====================================================
-  // DELETE
-  // =====================================================
-
   const handleDelete =
     async (
       postId: number
@@ -988,22 +946,20 @@ export function useReels(reelId?: number) {
             )
         );
 
-        toast.success(
+        Alert.alert(
+          "Reel deleted",
           "Reel deleted"
         );
 
       } catch (err) {
         console.error(err);
 
-        toast.error(
+        Alert.alert(
+          "Delete failed",
           "Failed to delete reel"
         );
       }
     };
-
-  // =====================================================
-  // EDIT
-  // =====================================================
 
   const handleEdit =
     (
@@ -1013,10 +969,6 @@ export function useReels(reelId?: number) {
         `/main/create-post?edit=true&postId=${postId}`
       );
     };
-
-  // =====================================================
-  // RETURN
-  // =====================================================
 
   return {
     reels,

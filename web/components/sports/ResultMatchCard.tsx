@@ -35,13 +35,13 @@ export default function ResultMatchCard({
     "Away";
 
   const homeLogo =
-    homeTeam?.logo ??
+    homeTeam?.logo_url ??
     homeTeam?.image ??
     homeTeam?.crest ??
     null;
 
   const awayLogo =
-    awayTeam?.logo ??
+    awayTeam?.logo_url ??
     awayTeam?.image ??
     awayTeam?.crest ??
     null;
@@ -62,7 +62,7 @@ export default function ResultMatchCard({
     match?.date ??
     match?.match_date ??
     match?.start_time ??
-    match?.kickoff;
+    match?.kickoff_at;
 
   const formattedDate = dateValue
     ? new Date(dateValue).toLocaleDateString(

@@ -5,7 +5,7 @@ import "./global.css";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { UserProvider } from "@/components/loading/UserContext";
+import { UserProvider } from "@/components/UserContext";
 import GlobalError from "@/components/GlobalError";
 import { NetworkProvider } from "@/components/networkConnection/NetworkContext";
 import NetworkBannerWrapper from "@/components/networkConnection/NetworkBannerWrapper";

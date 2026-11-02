@@ -9,47 +9,71 @@ import {
   NetworkProvider,
 } from "@/components/networkConnection/NetworkContext";
 import GlobalSocketProvider from "@/components/GlobalSocketProvider";
-import { apiRequest } from "@/utils/api";
+import { CurrencyProvider } from "@/components/CurrencyProvider";
+import ReferralCapture from "@/components/ReferralCapture";
 import { useEffect } from "react";
 
-function AppContent({ children }: { children: React.ReactNode }) {
- 
+function AppContent({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   useEffect(() => {
-
     const handler = (event: ErrorEvent) => {
-  
       if (
-        event?.message?.includes?.("media resource was aborted")
+        event?.message?.includes?.(
+          "media resource was aborted"
+        )
       ) {
         event.preventDefault();
       }
     };
-  
-    window.addEventListener("error", handler);
-  
+
+    window.addEventListener(
+      "error",
+      handler
+    );
+
     return () => {
-      window.removeEventListener("error", handler);
+      window.removeEventListener(
+        "error",
+        handler
+      );
     };
-  
   }, []);
 
-  return <main className="flex-1">{children}</main>;
+  return (
+    <main className="flex-1">
+      {children}
+    </main>
+  );
 }
 
-export default function ClientWrapper({ children }: { children: React.ReactNode }) {
+export default function ClientWrapper({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <>
+      <ReferralCapture />
       <NProgressInit />
       <RouteLoader />
 
       <ThemeProvider attribute="class">
         <NetworkProvider>
           <NetworkBannerWrapper />
-          <UserProvider>
-            <GlobalSocketProvider>
-              <AppContent>{children}</AppContent>
-            </GlobalSocketProvider>
-          </UserProvider>
+
+          <CurrencyProvider>
+            <UserProvider>
+              <GlobalSocketProvider>
+                <AppContent>
+                  {children}
+                </AppContent>
+              </GlobalSocketProvider>
+            </UserProvider>
+          </CurrencyProvider>
+
         </NetworkProvider>
       </ThemeProvider>
     </>

@@ -27,7 +27,10 @@ export default function LeagueTable({
   showViewAll = true,
   viewAllHref = "/sports/standings",
 }: LeagueTableProps) {
-  const visibleStandings = standings.slice(0, limit);
+  const visibleStandings =
+    limit > 0
+      ? standings.slice(0, limit)
+      : standings;
 
   return (
     <section className="w-full">
@@ -94,6 +97,12 @@ export default function LeagueTable({
                   </th>
 
                   <th className="px-3 py-3 text-center">
+                    GF
+                  </th>
+                  <th className="px-3 py-3 text-center">
+                    GA
+                  </th>
+                  <th className="px-3 py-3 text-center">
                     GD
                   </th>
 
@@ -136,7 +145,7 @@ function StandingRowItem({
 }: {
   standing: StandingRow;
 }) {
-  const position = standing.position;
+  const position = standing.rank;
 
   return (
     <tr className="group transition hover:bg-gray-50 dark:hover:bg-gray-800/50">
@@ -152,13 +161,13 @@ function StandingRowItem({
 
       <td className="px-2 py-3">
         <AppLink
-          href={`/sports/teams/${standing.team.id}`}
+          href={`/sports/teams/${standing.team.provider_id}`}
           className="flex min-w-0 items-center gap-3"
         >
           <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-            {standing.team.logo ? (
+            {standing.team.logo_url ? (
               <img
-                src={standing.team.logo}
+                src={standing.team.logo_url}
                 alt=""
                 className="h-full w-full object-contain"
               />
@@ -193,16 +202,44 @@ function StandingRowItem({
 
       <td
         className={`px-3 py-3 text-center text-sm font-medium ${
-          standing.goalDifference > 0
+          standing.goals_for > 0
             ? "text-green-600 dark:text-green-400"
-            : standing.goalDifference < 0
+            : standing.goals_for < 0
               ? "text-red-600 dark:text-red-400"
               : "text-gray-500 dark:text-gray-400"
         }`}
       >
-        {standing.goalDifference > 0
-          ? `+${standing.goalDifference}`
-          : standing.goalDifference}
+        {standing.goals_for > 0
+          ? `+${standing.goals_for}`
+          : standing.goals_for}
+      </td>
+  
+      <td
+        className={`px-3 py-3 text-center text-sm font-medium ${
+          standing.goals_against > 0
+            ? "text-green-600 dark:text-green-400"
+            : standing.goals_against < 0
+              ? "text-red-600 dark:text-red-400"
+              : "text-gray-500 dark:text-gray-400"
+        }`}
+      >
+        {standing.goals_against > 0
+          ? `-${standing.goals_against}`
+          : standing.goals_against}
+      </td>
+  
+      <td
+        className={`px-3 py-3 text-center text-sm font-medium ${
+          standing.goal_difference > 0
+            ? "text-green-600 dark:text-green-400"
+            : standing.goal_difference < 0
+              ? "text-red-600 dark:text-red-400"
+              : "text-gray-500 dark:text-gray-400"
+        }`}
+      >
+        {standing.goal_difference > 0
+          ? `+${standing.goal_difference}`
+          : standing.goal_difference}
       </td>
 
       <td className="px-4 py-3 text-center text-sm font-extrabold text-gray-900 dark:text-white">

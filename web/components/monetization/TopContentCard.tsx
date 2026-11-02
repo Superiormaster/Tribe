@@ -110,11 +110,12 @@ export default function TopContentCard({
     <article
       className={[
         "group relative overflow-hidden",
-        "rounded-2xl border border-white/[0.08]",
-        "bg-[#121212]",
+        "rounded-2xl border",
+        "border-gray-200 bg-white",
+        "dark:border-white/[0.08] dark:bg-[#121212]",
         "transition-all duration-200",
-        "hover:border-[#FFD84D]/25",
-        "hover:bg-[#161616]",
+        "hover:border-yellow-200 hover:bg-gray-50",
+        "dark:hover:border-[#FFD84D]/25 dark:hover:bg-[#161616]",
         onClick ? "cursor-pointer" : "",
         className,
       ].join(" ")}
@@ -136,7 +137,7 @@ export default function TopContentCard({
       }
     >
       {/* Thumbnail */}
-      <div className="relative aspect-[16/9] overflow-hidden bg-[#0D0D0D]">
+      <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-[#0D0D0D]">
         {thumbnail ? (
           <Image
             src={thumbnail}
@@ -146,8 +147,8 @@ export default function TopContentCard({
             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-white/[0.03]">
-            <TrendingUp className="h-8 w-8 text-white/15" />
+          <div className="flex h-full w-full items-center justify-center bg-gray-100 dark:bg-white/[0.03]">
+            <TrendingUp className="h-8 w-8 text-gray-300 dark:text-white/15" />
           </div>
         )}
 
@@ -189,18 +190,18 @@ export default function TopContentCard({
         {/* Title */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-white">
+            <h3 className="line-clamp-2 text-sm font-semibold leading-5 text-gray-800 dark:text-white">
               {content.title || "Untitled content"}
             </h3>
 
             {content.createdAt && (
-              <p className="mt-1 text-xs text-white/30">
+              <p className="mt-1 text-xs text-gray-500 dark:text-white/30">
                 {formatDate(content.createdAt)}
               </p>
             )}
           </div>
 
-          <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-white/20 transition-colors group-hover:text-[#FFD84D]" />
+          <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-gray-300 transition-colors group-hover:text-yellow-600 dark:text-white/20 dark:group-hover:text-[#FFD84D]" />
         </div>
 
         {/* Stats */}
@@ -233,23 +234,23 @@ export default function TopContentCard({
         </div>
 
         {/* Footer */}
-        <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3">
+        <div className="mt-4 flex items-center justify-between border-t border-gray-200 pt-3 dark:border-white/[0.06]">
           <div>
-            <p className="text-[10px] uppercase tracking-wide text-white/25">
+            <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/25">
               Engagement
             </p>
 
-            <p className="mt-0.5 text-xs font-semibold text-white/70">
+            <p className="mt-0.5 text-xs font-semibold text-gray-700 dark:text-white/70">
               {formatNumber(engagement)}
             </p>
           </div>
 
           <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wide text-white/25">
+            <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/25">
               Earned
             </p>
 
-            <p className="mt-0.5 text-xs font-semibold text-[#FFD84D]">
+            <p className="mt-0.5 text-xs font-semibold text-yellow-600 dark:text-[#FFD84D]">
               {formatCurrency(
                 content.revenue,
                 content.currency
@@ -275,14 +276,15 @@ function Stat({
 }: StatProps) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1 text-white/30">
+      <div className="flex items-center gap-1 text-gray-400 dark:text-white/30">
         {icon}
+
         <span className="truncate text-[10px]">
           {label}
         </span>
       </div>
 
-      <p className="mt-1 truncate text-xs font-semibold text-white/75">
+      <p className="mt-1 truncate text-xs font-semibold text-gray-700 dark:text-white/75">
         {value}
       </p>
     </div>

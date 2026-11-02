@@ -7,6 +7,7 @@ from feedback.models import (
     SupportRequest,
     ContactMessage,
 )
+from wallets.premium.models import PremiumPlan
 from communities.models import Tribe, TribeRequest
 from django.contrib.auth import get_user_model
 
@@ -369,3 +370,37 @@ class ContactMessageSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+class AdminPremiumPlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PremiumPlan
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "description",
+            "price",
+            "currency",
+            "billing_period",
+            "features",
+            "is_active",
+        ]
+        read_only_fields = ["id"]
+
+    def validate_price(self, value):
+        if value < 0:
+            raise serializers.ValidationError(
+                "Price cannot be negative."
+            )
+        return value
+  
+  
+    def validate_currency(self, value):
+      value = value.upper()
+  
+      if value not in {"NGN", "USD", "GBP", "EUR"}:
+          raise serializers.ValidationError(
+              "Unsupported currency."
+          )
+  
+      return value

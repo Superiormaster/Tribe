@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import AppLink from '@/components/AppLink';
 import {
   Search,
@@ -23,36 +29,115 @@ export default function CompetitionsPage() {
   const {
     competitions,
     loading: isLoading,
+    loadingMore,
+    hasMore,
     error,
+    loadMore,
     refetch,
   } = useCompetitions();
 
   const filteredCompetitions = useMemo(() => {
     const items = competitions ?? [];
-
+  
     if (!search.trim()) {
       return items;
     }
-
-    const query = search
-      .trim()
-      .toLowerCase();
-
+  
+    const query = search.trim().toLowerCase();
+  
     return items.filter((competition: any) => {
       const name =
-        competition.name?.toLowerCase() ?? "";
-
-      const country =
-        competition.country?.name?.toLowerCase() ??
-        competition.country?.toLowerCase() ??
-        "";
-
+        typeof competition.name === "string"
+          ? competition.name.toLowerCase()
+          : "";
+  
+      let country = "";
+  
+      if (typeof competition.country === "string") {
+        country = competition.country.toLowerCase();
+      } else if (
+        competition.country &&
+        typeof competition.country.name === "string"
+      ) {
+        country = competition.country.name.toLowerCase();
+      }
+  
       return (
         name.includes(query) ||
         country.includes(query)
       );
     });
   }, [competitions, search]);
+  
+  const competitionsWithAds = useMemo(() => {
+    const items: React.ReactNode[] = [];
+  
+    filteredCompetitions.forEach((competition, index) => {
+      items.push(
+        <CompetitionCard
+          key={`competition-${competition.id}`}
+          competition={competition}
+        />
+      );
+  
+      const isEveryFourthItem =
+        (index + 1) % 4 === 0;
+  
+      const hasMoreItems =
+        index + 1 < filteredCompetitions.length;
+  
+      if (isEveryFourthItem && hasMoreItems) {
+        items.push(
+          <div
+            key={`ad-${index + 1}`}
+            className="col-span-full"
+          >
+            <SportsAd />
+          </div>
+        );
+      }
+    });
+  
+    return items;
+  }, [filteredCompetitions]);
+  
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const handleLoadMore = useCallback(() => {
+    void loadMore();
+  }, [loadMore]);
+  
+  useEffect(() => {
+    const element = loadMoreRef.current;
+  
+    if (!element || !hasMore || isLoading) {
+      return;
+    }
+  
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          handleLoadMore();
+        }
+      },
+      {
+        root: null,
+        rootMargin: "300px",
+        threshold: 0,
+      }
+    );
+  
+    observer.observe(element);
+  
+    return () => {
+      observer.disconnect();
+    };
+  }, [
+    hasMore,
+    isLoading,
+    handleLoadMore,
+    competitions.length,
+  ]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -129,12 +214,9 @@ export default function CompetitionsPage() {
             {/* Content */}
             {isLoading ? (
               <LoadingState />
-            ) : error ? (
-              <ErrorState
-                onRetry={() => refetch?.()}
-              />
-            ) : filteredCompetitions.length ===
-              0 ? (
+            ) : error && competitions.length === 0 ? (
+              <ErrorState onRetry={() => refetch()} />
+            ) : filteredCompetitions.length === 0 ? (
               <EmptyState search={search} />
             ) : (
               <>
@@ -143,24 +225,54 @@ export default function CompetitionsPage() {
                     <h2 className="text-sm font-extrabold text-gray-900 dark:text-white">
                       Popular Competitions
                     </h2>
-
+            
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {filteredCompetitions.length}{" "}
-                      competitions
+                      {filteredCompetitions.length} competitions
                     </p>
                   </div>
                 </div>
-
+    
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {filteredCompetitions.map(
-                    (competition: any) => (
-                      <CompetitionCard
-                        key={competition.id}
-                        competition={competition}
-                      />
-                    )
-                  )}
+                  {competitionsWithAds}
                 </div>
+            
+                {/* Infinite scroll trigger */}
+                {hasMore && !search.trim() && (
+                  <div
+                    ref={loadMoreRef}
+                    className="flex justify-center py-8"
+                  >
+                    {loadingMore && (
+                      <div className="flex items-center gap-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+                        <RefreshCw className="h-4 w-4 animate-spin" />
+                        Loading more competitions...
+                      </div>
+                    )}
+                  </div>
+                )}
+            
+                {/* Additional page loading error */}
+                {error && competitions.length > 0 && (
+                  <div className="mt-6 text-center">
+                    <p className="mb-3 text-sm text-red-500">
+                      Unable to load more competitions.
+                    </p>
+            
+                    <button
+                      type="button"
+                      onClick={() => loadMore()}
+                      className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
+            
+                {!hasMore && competitions.length > 0 && (
+                  <p className="py-8 text-center text-xs text-gray-400">
+                    You've reached the end of the competitions.
+                  </p>
+                )}
               </>
             )}
           </section>

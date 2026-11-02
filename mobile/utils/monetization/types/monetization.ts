@@ -23,6 +23,141 @@ export type GrowthDirection =
   | "down"
   | "neutral";
 
+export type TribeCoinWithdrawalLimits = {
+  currency: string;
+  minimum: string;
+};
+
+export type TribeCoinBalance = {
+  id: number;
+  reward_balance: string;
+  purchased_balance: string;
+  total_balance: string;
+  withdrawable_balance: string;
+  lifetime_rewarded: string;
+  lifetime_purchased: string;
+  lifetime_spent: string;
+  lifetime_withdrawn: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TribeCoinTransaction = {
+  id: number;
+
+  transaction_type: string;
+  transaction_type_display: string;
+
+  source: string;
+  source_display: string;
+  counterparty_name?: string | null;
+  counterparty_username?: string | null;
+  gift_message?: string | null;
+
+  balance_type: string;
+  balance_type_display: string;
+
+  direction: string;
+  direction_display: string;
+
+  amount: string;
+  description: string;
+  reference: string;
+
+  source_type: string;
+  source_id: string;
+
+  metadata: Record<string, unknown>;
+
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CoinConversionRate = {
+  id: number;
+
+  currency: string;
+  currency_display: string;
+
+  coins: string;
+  fiat_amount: string;
+
+  is_active: boolean;
+
+  effective_from: string | null;
+  effective_until: string | null;
+
+  created_at: string;
+  updated_at: string;
+};
+
+export type CoinRewardPool = {
+  id: number;
+
+  name: string;
+
+  period_type: string;
+  period_type_display: string;
+
+  total_coins: string;
+  distributed_coins: string;
+  remaining_coins: string;
+
+  status: string;
+  status_display: string;
+
+  starts_at: string;
+  ends_at: string;
+  distributed_at: string | null;
+
+  created_at: string;
+};
+
+export type TribeCoinSpendRequest = {
+  amount: string | number;
+  source: "boost" | "gift" | "premium" | "challenge";
+  description?: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type TribeCoinSpendResponse = {
+  transactions: TribeCoinTransaction[];
+};
+
+export type TribeCoinWithdrawal = {
+  id: number;
+
+  reference: string;
+
+  trbc_amount: string;
+  trbc_rate_usd: string;
+
+  usd_amount: string;
+  usd_ngn_rate: string;
+
+  wallet_amount: string;
+  wallet_currency: MonetizationCurrency;
+
+  status:
+    | "pending"
+    | "processing"
+    | "completed"
+    | "failed"
+    | "cancelled";
+
+  created_at: string;
+  completed_at: string | null;
+};
+
+export type TribeCoinWithdrawalResponse = {
+  success: boolean;
+
+  message: string;
+
+  withdrawal: TribeCoinWithdrawal;
+};
+
 export interface Growth {
   value: number;
   percentage: number;
@@ -134,11 +269,10 @@ export type RevenueSourceKey =
   | "ads"
   | "subscriptions"
   | "tips"
-  | "tribe_premium"
-  | "gifts"
-  | "sponsored_posts"
-  | "affiliate"
-  | "marketplace";
+  | "rewards"
+  | "sponsorship"
+  | "content"
+  | "other";
 
 export interface RevenueSource {
   id?: string;
@@ -179,28 +313,25 @@ export interface Wallet {
 }
 
 export interface BankAccount {
-  id: string;
+  id: number;
 
-  bankName: string;
+  bank_name: string;
+  account_name: string;
+  account_number: string;
 
-  /**
-   * Usually masked by the backend.
-   * Example: "****1234"
-   */
-  accountNumber: string;
+  masked_account_number?: string;
 
-  accountName: string;
+  bank_code?: string;
 
-  bankCode?: string;
+  is_verified: boolean;
+  is_default: boolean;
 
-  isDefault: boolean;
-
-  verified: boolean;
+  created_at?: string;
 }
 
 export interface WithdrawalRequest {
   amount: number;
-  bankAccountId: string;
+  bankAccountId: number;
 }
 
 export interface WithdrawalResponse {
@@ -275,26 +406,44 @@ export type PayoutStatus =
 
 export interface Payout {
   id: string;
-
   reference: string;
 
   amount: number;
+  currency: MonetizationCurrency;
 
   fee?: number;
-
   netAmount?: number;
-
-  currency: MonetizationCurrency;
 
   status: PayoutStatus;
 
   bankAccount?: BankAccount | null;
 
   createdAt: string;
-
   processedAt?: string | null;
-
+  completedAt?: string | null;
   estimatedArrival?: string | null;
+
+  // Additional payout details
+  sourceAmount?: number | null;
+  sourceCurrency?: MonetizationCurrency;
+  exchangeRate?: number | null;
+
+  provider?: string | null;
+  providerReference?: string | null;
+  failureReason?: string | null;
+
+  withdrawal?: {
+    id?: string | number;
+    reference?: string;
+    amount?: number;
+    currency?: MonetizationCurrency;
+    payoutCurrency?: MonetizationCurrency;
+    status?: string;
+    requestedAt?: string | null;
+    processedAt?: string | null;
+    completedAt?: string | null;
+    bankAccount?: BankAccount | null;
+  } | null;
 }
 
 export interface PayoutsResponse {
@@ -401,7 +550,7 @@ export interface CreatorGoal {
 
   startDate: string;
 
-  endDate: string;
+  endDate: string | null;
 
   completed: boolean;
 }
@@ -569,4 +718,164 @@ export interface PaginationMeta {
 export interface MonetizationListResponse<T>
   extends PaginationMeta {
   results: T[];
+}
+
+export type TribeCoinPurchasePackage = {
+  id: string;
+  coins: string;
+  reference_currency: "USD";
+  reference_price: string;
+};
+
+export type TribeCoinPackagesResponse = {
+  currency: "TRBC";
+  packages: TribeCoinPurchasePackage[];
+};
+
+export type TribeCoinPurchaseRequest = {
+  package_id: string;
+  payment_currency?: MonetizationCurrency;
+  redirect_url: string;
+};
+
+export type TribeCoinPurchaseResponse = {
+  purchase_id: number;
+  reference: string;
+
+  package_id: string;
+
+  coins: string;
+
+  payment_amount: string;
+  payment_currency: MonetizationCurrency;
+
+  exchange_rate: string;
+
+  checkout_url: string;
+
+  status: "pending" | "completed" | "failed";
+};
+
+export type TribeCoinPurchaseVerifyRequest = {
+  purchase_id: number;
+  transaction_id: string | number;
+};
+
+export type TribeCoinPurchaseVerifyResponse = {
+  success: boolean;
+
+  already_processed: boolean;
+
+  purchase: {
+    id: number;
+    reference: string;
+    status: "pending" | "completed" | "failed";
+
+    coins: string;
+
+    payment_amount: string;
+    payment_currency: MonetizationCurrency;
+  };
+
+  balance: {
+    reward: string;
+    purchased: string;
+    total: string;
+  };
+};
+
+export interface MonetizationApplicationResponse {
+  detail: string;
+  status: string;
+  applicationSubmittedAt?: string;
+}
+
+export interface MonetizationProgressMetric {
+  current: number;
+  required: number;
+  percentage?: number;
+  met?: boolean;
+}
+
+export interface MonetizationEngagementProgress
+  extends MonetizationProgressMetric {
+  rate: number;
+  requiredRate: number;
+  views: number;
+  likes: number;
+  comments: number;
+  shares: number;
+}
+
+export interface MonetizationAccountAgeProgress {
+  current: number;
+  required: number;
+  met: boolean;
+}
+
+export interface MonetizationProgressResponse {
+  period: {
+    type: "calendar_month";
+    startsAt: string;
+    endsAt: string;
+    daysRemaining: number;
+  };
+
+  level: {
+    number: number;
+    name: string;
+    nextViewsTarget: number | null;
+  };
+
+  status:
+    | "not_eligible"
+    | "eligible"
+    | "active"
+    | "suspended";
+
+  isEligible: boolean;
+  isMonetized: boolean;
+
+  progress: {
+    views: MonetizationProgressMetric;
+    posts: MonetizationProgressMetric;
+
+    engagement: MonetizationEngagementProgress;
+  };
+  
+  canApply: boolean;
+
+  reputation: {
+    current: number;
+    applicationRequired: number;
+    activationRequired: number;
+    applicationMet: boolean;
+    activationMet: boolean;
+  };
+
+  criteria: Record<string, boolean>;
+
+  eligibilityProgress: {
+    accountAge: MonetizationAccountAgeProgress;
+    views: MonetizationProgressMetric;
+    posts: MonetizationProgressMetric;
+
+    engagement: {
+      current: number;
+      required: number;
+      rate: number;
+      requiredRate: number;
+      met: boolean;
+    };
+  };
+
+  requirements: {
+    minimumAccountAgeDays: number;
+    minimumViews: number;
+    viewPeriodDays: number;
+    minimumPosts: number;
+    postPeriodDays: number;
+    minimumEngagements: number;
+    minimumEngagementRate: number;
+  };
 }

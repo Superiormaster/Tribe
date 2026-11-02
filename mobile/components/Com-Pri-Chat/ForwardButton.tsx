@@ -1,8 +1,10 @@
-import { Forward } from "lucide-react";
+import React from "react";
+import { Pressable } from "react-native";
+import { Forward } from "lucide-react-native";
 
 type Props = {
   isCurrentUser: boolean;
-  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onClick?: () => void;
 };
 
 export default function ForwardButton({
@@ -10,33 +12,16 @@ export default function ForwardButton({
   onClick,
 }: Props) {
   return (
-    <button
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick?.(e);
-      }}
-      onPointerDown={(e) => {
-        e.stopPropagation();
-      }}
-      onPointerUp={(e) => {
-        e.stopPropagation();
-      }}
-      onTouchStart={(e) => {
-        e.stopPropagation();
-      }}
-      onTouchEnd={(e) => {
-        e.stopPropagation();
-      }}
-      className={`
-        absolute top-1/2 -translate-y-1/2
-        ${isCurrentUser ? "-left-10" : "-right-10"}
-        z-20
-        p-2 rounded-full
-        bg-black/40 text-white
-      `}
+    <Pressable
+      onPress={onClick}
+      className={`absolute top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/40 p-2 ${
+        isCurrentUser ? "-left-10" : "-right-10"
+      }`}
     >
-      <Forward size={18} />
-    </button>
+      <Forward
+        size={18}
+        color="#ffffff"
+      />
+    </Pressable>
   );
 }

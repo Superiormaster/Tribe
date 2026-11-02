@@ -9,6 +9,7 @@ from sports.models import (
     CompetitionSeason,
     Standing,
     Team,
+    TeamCompetition,
 )
 
 from sports.services.provider import (
@@ -147,16 +148,6 @@ class StandingService:
 
         results: list[Standing] = []
 
-        # API-Football commonly wraps each table
-        # inside another list:
-        #
-        # standings = [
-        #     [
-        #         {...},
-        #         {...}
-        #     ]
-        # ]
-
         groups: list[list[dict[str, Any]]] = []
 
         if standings_data:
@@ -191,7 +182,7 @@ class StandingService:
                             ]
                         )
 
-        for group_index, group in enumerate(
+        for group_name, group in enumerate(
             groups,
             start=1,
         ):
@@ -207,7 +198,6 @@ class StandingService:
                         competition=competition,
                         season=season,
                         data=item,
-                        group_index=group_index,
                         group_name=group_name,
                     )
                 )
@@ -226,250 +216,160 @@ class StandingService:
         competition: Competition,
         season: CompetitionSeason,
         data: dict[str, Any],
-        group_index: int,
         group_name: str | None,
     ) -> Standing | None:
         """
         Synchronize one team's position.
+    
+        Saves:
+        - Main league statistics
+        - Home statistics
+        - Away statistics
+        - Form
+        - Qualification/relegation description
+        - Complete original provider response
+    
+        Also links the team to its competition and season.
         """
-
-        team_data = (
-            data.get("team")
-            or {}
-        )
-
-        if not isinstance(
-            team_data,
-            dict,
-        ):
+    
+        team_data = data.get("team") or {}
+    
+        if not isinstance(team_data, dict):
             return None
-
+    
         provider_team_id = self._to_int(
             team_data.get("id")
         )
-
+    
         if not provider_team_id:
             return None
-
+    
         team = Team.objects.filter(
             provider_id=provider_team_id
         ).first()
-
+    
         if not team:
-            # Do not create incomplete teams here.
-            # TeamService is responsible for that.
             return None
-
+    
         rank = self._to_int(
             data.get("rank")
         )
-
+    
         if not rank:
             return None
-
-        all_played = (
-            data.get("all")
-            or {}
-        )
-
-        home_played = (
-            data.get("home")
-            or {}
-        )
-
-        away_played = (
-            data.get("away")
-            or {}
-        )
-
-        if not isinstance(
-            all_played,
-            dict,
-        ):
-            all_played = {}
-
-        if not isinstance(
-            home_played,
-            dict,
-        ):
-            home_played = {}
-
-        if not isinstance(
-            away_played,
-            dict,
-        ):
-            away_played = {}
-
+    
+        all_stats = data.get("all") or {}
+        home_stats = data.get("home") or {}
+        away_stats = data.get("away") or {}
+    
+        if not isinstance(all_stats, dict):
+            all_stats = {}
+    
+        if not isinstance(home_stats, dict):
+            home_stats = {}
+    
+        if not isinstance(away_stats, dict):
+            away_stats = {}
+    
+        all_goals = all_stats.get("goals") or {}
+    
+        if not isinstance(all_goals, dict):
+            all_goals = {}
+    
         description = self._clean_string(
             data.get("description")
         )
-
+    
         form = self._clean_string(
             data.get("form")
         )
-
+    
         played = self._to_int(
-            all_played.get("played")
+            all_stats.get("played")
         )
-
+    
         wins = self._to_int(
-            all_played.get("win")
+            all_stats.get("win")
         )
-
+    
         draws = self._to_int(
-            all_played.get("draw")
+            all_stats.get("draw")
         )
-
+    
         losses = self._to_int(
-            all_played.get("lose")
+            all_stats.get("lose")
         )
-
+    
         goals_for = self._to_int(
-            all_played.get("goals", {}).get(
-                "for"
-            )
-            if isinstance(
-                all_played.get("goals"),
-                dict,
-            )
-            else None
+            all_goals.get("for")
         )
-
+    
         goals_against = self._to_int(
-            all_played.get("goals", {}).get(
-                "against"
-            )
-            if isinstance(
-                all_played.get("goals"),
-                dict,
-            )
-            else None
+            all_goals.get("against")
         )
-
+    
         goal_difference = None
-
+    
         if (
             goals_for is not None
             and goals_against is not None
         ):
             goal_difference = (
-                goals_for
-                - goals_against
+                goals_for - goals_against
             )
-
+    
         points = self._to_int(
             data.get("points")
         )
-
-        goals_for_home = self._extract_goal_value(
-            home_played,
-            "for",
+    
+        # Explicitly link the team to this competition and season.
+        TeamCompetition.objects.update_or_create(
+            team=team,
+            competition=competition,
+            season=season,
+            defaults={
+                "group_name": group_name,
+                "is_active": True,
+                "provider_data": data,
+            },
         )
-
-        goals_against_home = (
-            self._extract_goal_value(
-                home_played,
-                "against",
-            )
-        )
-
-        goals_for_away = (
-            self._extract_goal_value(
-                away_played,
-                "for",
-            )
-        )
-
-        goals_against_away = (
-            self._extract_goal_value(
-                away_played,
-                "against",
-            )
-        )
-
+    
         defaults = {
             "rank": rank,
             "team": team,
-
+    
             "played": played or 0,
             "wins": wins or 0,
             "draws": draws or 0,
             "losses": losses or 0,
-
+    
             "goals_for": goals_for or 0,
             "goals_against": goals_against or 0,
+    
             "goal_difference": (
                 goal_difference or 0
             ),
-
+    
             "points": points or 0,
-
-            "home_played": self._to_int(
-                home_played.get("played")
-            ) or 0,
-
-            "home_wins": self._to_int(
-                home_played.get("win")
-            ) or 0,
-
-            "home_draws": self._to_int(
-                home_played.get("draw")
-            ) or 0,
-
-            "home_losses": self._to_int(
-                home_played.get("lose")
-            ) or 0,
-
-            "away_played": self._to_int(
-                away_played.get("played")
-            ) or 0,
-
-            "away_wins": self._to_int(
-                away_played.get("win")
-            ) or 0,
-
-            "away_draws": self._to_int(
-                away_played.get("draw")
-            ) or 0,
-
-            "away_losses": self._to_int(
-                away_played.get("lose")
-            ) or 0,
-
-            "goals_for_home": (
-                goals_for_home or 0
-            ),
-
-            "goals_against_home": (
-                goals_against_home or 0
-            ),
-
-            "goals_for_away": (
-                goals_for_away or 0
-            ),
-
-            "goals_against_away": (
-                goals_against_away or 0
-            ),
-
+    
             "form": form,
-            "description": description,
-            "group_name": group_name,
-            "group_index": group_index,
-
+    
+            # Your model uses status, not description.
+            "status": description,
+    
+            # Preserve the complete original API-Football
+            # standing object, including home and away stats.
             "provider_data": data,
         }
-
-        standing, _ = (
-            Standing.objects.update_or_create(
-                competition=competition,
-                season=season,
-                team=team,
-                group_index=group_index,
-                defaults=defaults,
-            )
+    
+        standing, _ = Standing.objects.update_or_create(
+            competition=competition,
+            season=season,
+            team=team,
+            group_name=group_name,
+            defaults=defaults,
         )
-
+    
         return standing
 
     def get_standings(
@@ -477,7 +377,7 @@ class StandingService:
         *,
         competition_id: int,
         season: int,
-        group_index: int | None = None,
+        group_name: str | None,
     ):
         """
         Read standings from PostgreSQL.
@@ -501,14 +401,14 @@ class StandingService:
                 "season",
             )
             .order_by(
-                "group_index",
+                "group_name",
                 "rank",
             )
         )
 
-        if group_index is not None:
+        if group_name is not None:
             queryset = queryset.filter(
-                group_index=group_index
+                group_name=group_name
             )
 
         return queryset
@@ -539,7 +439,7 @@ class StandingService:
                 "season",
             )
             .order_by(
-                "group_index",
+                "group_name",
                 "rank",
             )
             .first()
@@ -573,64 +473,39 @@ class StandingService:
         return count
 
     @staticmethod
-    def _extract_rows(
-        response: ProviderResponse,
-    ) -> list[dict[str, Any]]:
+    def _extract_rows(response):
         data = response.data
-
-        if isinstance(
-            data,
-            dict,
-        ):
-
-            rows = data.get(
-                "response"
-            )
-
-            if isinstance(
-                rows,
-                list,
-            ):
-                return [
-                    row
-                    for row in rows
-                    if isinstance(
-                        row,
-                        dict,
-                    )
-                ]
-
-            rows = data.get(
-                "data"
-            )
-
-            if isinstance(
-                rows,
-                list,
-            ):
-                return [
-                    row
-                    for row in rows
-                    if isinstance(
-                        row,
-                        dict,
-                    )
-                ]
-
-        if isinstance(
-            data,
-            list,
-        ):
-            return [
-                row
-                for row in data
-                if isinstance(
-                    row,
-                    dict,
-                )
-            ]
-
-        return []
+    
+        if not isinstance(data, dict):
+            return []
+    
+        rows = data.get("response")
+    
+        if not isinstance(rows, list):
+            return []
+    
+        extracted = []
+    
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+    
+            league_data = row.get("league")
+    
+            if isinstance(league_data, dict):
+                standings = league_data.get("standings")
+    
+                if isinstance(standings, list):
+                    extracted.append({
+                        "league": league_data,
+                        "standings": standings,
+                    })
+    
+            # Also support an already-normalized response.
+            elif isinstance(row.get("standings"), list):
+                extracted.append(row)
+    
+        return extracted
 
     @staticmethod
     def _extract_group_name(
@@ -741,7 +616,7 @@ def get_standings(
     *,
     competition_id: int,
     season: int,
-    group_index: int | None = None,
+    group_name: str | None,
 ):
     """
     Read the cached/database version of the table.
@@ -752,7 +627,7 @@ def get_standings(
     return service.get_standings(
         competition_id=competition_id,
         season=season,
-        group_index=group_index,
+        group_name=group_name,
     )
 
 

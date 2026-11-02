@@ -1,15 +1,14 @@
-'use client';
+import React from "react";
+import { View } from "react-native";
+import useSearch from "@/lib/useSearch";
 
-import useSearch from '@/lib/useSearch';
-
-import SearchInput from './SearchInput';
-import SearchTabs from './SearchTabs';
-import SearchResults from './SearchResults';
-import SearchHistory from './SearchHistory';
-import TrendingSearches from './TrendingSearches';
+import SearchInput from "./SearchInput";
+import SearchTabs from "./SearchTabs";
+import SearchResults from "./SearchResults";
+import SearchHistory from "./SearchHistory";
+import TrendingSearches from "./TrendingSearches";
 
 export default function GlobalSearch() {
-
   const {
     query,
     setQuery,
@@ -28,8 +27,7 @@ export default function GlobalSearch() {
   } = useSearch();
 
   return (
-    <div className="space-y-4 my-20 w-full overflow-x-hidden">
-
+    <View className="my-20 w-full gap-4">
       <SearchInput
         value={query}
         onChange={setQuery}
@@ -63,7 +61,6 @@ export default function GlobalSearch() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
       />
-
-    </div>
+    </View>
   );
 }

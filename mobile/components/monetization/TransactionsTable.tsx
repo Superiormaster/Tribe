@@ -1,10 +1,9 @@
-"use client";
-
 import {
   ArrowDownLeft,
   ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -13,7 +12,7 @@ import {
   MoreHorizontal,
   Search,
   XCircle,
-} from "lucide-react";
+} from "lucide-react-native";
 import { useMemo, useState } from "react";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
@@ -23,6 +22,14 @@ import type {
   TransactionStatus,
   TransactionType,
 } from "@/utils/monetization/types/monetization";
+
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 interface TransactionsTableProps {
   transactions: Transaction[];
@@ -53,41 +60,42 @@ const STATUS_CONFIG: Record<
     label: string;
     icon: typeof CheckCircle2;
     className: string;
+    iconColor: string;
   }
 > = {
   completed: {
     label: "Completed",
     icon: CheckCircle2,
-    className:
-      "bg-emerald-400/10 text-emerald-400",
+    className: "bg-emerald-400/10",
+    iconColor: "#34d399",
   },
 
   pending: {
     label: "Pending",
     icon: Clock3,
-    className:
-      "bg-amber-400/10 text-amber-400",
+    className: "bg-amber-400/10",
+    iconColor: "#fbbf24",
   },
 
   processing: {
     label: "Processing",
     icon: Loader2,
-    className:
-      "bg-blue-400/10 text-blue-400",
+    className: "bg-blue-400/10",
+    iconColor: "#60a5fa",
   },
 
   failed: {
     label: "Failed",
     icon: XCircle,
-    className:
-      "bg-red-400/10 text-red-400",
+    className: "bg-red-400/10",
+    iconColor: "#f87171",
   },
 
   cancelled: {
     label: "Cancelled",
     icon: XCircle,
-    className:
-      "bg-white/[0.06] text-white/40",
+    className: "bg-white/[0.06]",
+    iconColor: "rgba(255,255,255,0.4)",
   },
 };
 
@@ -123,6 +131,17 @@ const TYPE_CONFIG: Record<
     icon: ArrowDownLeft,
   },
 };
+
+const STATUS_OPTIONS: Array<
+  "all" | TransactionStatus
+> = [
+  "all",
+  "completed",
+  "pending",
+  "processing",
+  "failed",
+  "cancelled",
+];
 
 function formatDate(date?: string | null) {
   if (!date) return "—";
@@ -182,25 +201,42 @@ function StatusBadge({
   const Icon = config.icon;
 
   return (
-    <span
+    <View
       className={[
-        "inline-flex items-center gap-1.5",
+        "flex-row items-center gap-1.5 self-start",
         "rounded-lg px-2.5 py-1",
-        "text-[11px] font-medium",
         config.className,
       ].join(" ")}
     >
-      <Icon
-        className={[
-          "h-3.5 w-3.5",
-          status === "processing"
-            ? "animate-spin"
-            : "",
-        ].join(" ")}
-      />
+      {status === "processing" ? (
+        <ActivityIndicator
+          size="small"
+          color={config.iconColor}
+        />
+      ) : (
+        <Icon
+          size={14}
+          color={config.iconColor}
+        />
+      )}
 
-      {config.label}
-    </span>
+      <Text
+        className={[
+          "text-[11px] font-medium",
+          status === "completed"
+            ? "text-emerald-400"
+            : status === "pending"
+              ? "text-amber-400"
+              : status === "processing"
+                ? "text-blue-400"
+                : status === "failed"
+                  ? "text-red-400"
+                  : "text-white/40",
+        ].join(" ")}
+      >
+        {config.label}
+      </Text>
+    </View>
   );
 }
 
@@ -215,33 +251,39 @@ function TypeIcon({
   const outgoing = type === "withdrawal";
 
   return (
-    <div
+    <View
       className={[
-        "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+        "h-9 w-9 shrink-0 items-center justify-center rounded-xl",
         outgoing
-          ? "bg-white/[0.05] text-white/50"
-          : "bg-[#FFD84D]/10 text-[#FFD84D]",
+          ? "bg-white/[0.05]"
+          : "bg-[#FFD84D]/10",
       ].join(" ")}
     >
-      <Icon className="h-4 w-4" />
-    </div>
+      <Icon
+        size={16}
+        color={
+          outgoing
+            ? "rgba(255,255,255,0.5)"
+            : "#FFD84D"
+        }
+      />
+    </View>
   );
 }
 
 function TransactionSkeleton() {
   return (
-    <div className="flex items-center gap-4 px-5 py-4">
-      <div className="h-9 w-9 animate-pulse rounded-xl bg-white/[0.06]" />
+    <View className="flex-row items-center gap-4 px-4 py-4">
+      <View className="h-9 w-9 rounded-xl bg-white/[0.06]" />
 
-      <div className="min-w-0 flex-1">
-        <div className="h-3 w-28 animate-pulse rounded bg-white/[0.07]" />
-        <div className="mt-2 h-2.5 w-40 animate-pulse rounded bg-white/[0.05]" />
-      </div>
+      <View className="min-w-0 flex-1">
+        <View className="h-3 w-28 rounded bg-white/[0.07]" />
 
-      <div className="hidden h-3 w-20 animate-pulse rounded bg-white/[0.06] md:block" />
+        <View className="mt-2 h-2.5 w-40 rounded bg-white/[0.05]" />
+      </View>
 
-      <div className="h-3 w-20 animate-pulse rounded bg-white/[0.07]" />
-    </div>
+      <View className="h-3 w-20 rounded bg-white/[0.07]" />
+    </View>
   );
 }
 
@@ -261,34 +303,43 @@ export default function TransactionsTable({
   className = "",
 }: TransactionsTableProps) {
   const [search, setSearch] = useState("");
+
   const [statusFilter, setStatusFilter] =
     useState<"all" | TransactionStatus>("all");
 
+  const [filterOpen, setFilterOpen] =
+    useState(false);
+
   const filteredTransactions = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = search
+      .trim()
+      .toLowerCase();
 
-    return transactions.filter((transaction) => {
-      const matchesSearch =
-        !query ||
-        transaction.reference
-          ?.toLowerCase()
-          .includes(query) ||
-        transaction.description
-          ?.toLowerCase()
-          .includes(query) ||
-        transaction.type
-          ?.toLowerCase()
-          .includes(query);
+    return transactions.filter(
+      (transaction) => {
+        const matchesSearch =
+          !query ||
+          transaction.reference
+            ?.toLowerCase()
+            .includes(query) ||
+          transaction.description
+            ?.toLowerCase()
+            .includes(query) ||
+          transaction.type
+            ?.toLowerCase()
+            .includes(query);
 
-      const matchesStatus =
-        statusFilter === "all" ||
-        transaction.status === statusFilter;
+        const matchesStatus =
+          statusFilter === "all" ||
+          transaction.status ===
+            statusFilter;
 
-      return (
-        matchesSearch &&
-        matchesStatus
-      );
-    });
+        return (
+          matchesSearch &&
+          matchesStatus
+        );
+      }
+    );
   }, [
     transactions,
     search,
@@ -305,8 +356,15 @@ export default function TransactionsTable({
     count
   );
 
+  const selectedStatusLabel =
+    statusFilter === "all"
+      ? "All statuses"
+      : getTransactionStatus(
+          statusFilter
+        ).label;
+
   return (
-    <section
+    <View
       className={[
         "w-full overflow-hidden",
         "rounded-2xl border border-white/[0.08]",
@@ -315,497 +373,474 @@ export default function TransactionsTable({
       ].join(" ")}
     >
       {/* Header */}
-      <div className="border-b border-white/[0.07] px-4 py-4 sm:px-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-white">
+      <View className="border-b border-white/[0.07] px-4 py-4">
+        <View className="gap-4">
+          <View>
+            <Text className="text-base font-semibold text-white">
               Transactions
-            </h2>
+            </Text>
 
-            <p className="mt-1 text-xs text-white/40">
-              Your Tribe earnings, rewards and payouts
-            </p>
-          </div>
+            <Text className="mt-1 text-xs text-white/40">
+              Your Tribe earnings, rewards and
+              payouts
+            </Text>
+          </View>
 
           {/* Filters */}
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/25" />
+          <View className="gap-2">
+            {/* Search */}
+            <View className="relative">
+              <View className="absolute left-3 top-0 bottom-0 z-10 justify-center">
+                <Search
+                  size={16}
+                  color="rgba(255,255,255,0.25)"
+                />
+              </View>
 
-              <input
-                type="search"
+              <TextInput
                 value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
+                onChangeText={setSearch}
                 placeholder="Search transactions"
+                placeholderTextColor="rgba(255,255,255,0.25)"
+                returnKeyType="search"
                 className={[
-                  "h-9 w-full rounded-xl",
+                  "h-10 w-full rounded-xl",
                   "border border-white/[0.08]",
                   "bg-white/[0.03]",
                   "pl-9 pr-3",
                   "text-xs text-white",
-                  "placeholder:text-white/25",
-                  "outline-none",
-                  "transition",
-                  "focus:border-[#FFD84D]/30",
-                  "focus:ring-2 focus:ring-[#FFD84D]/10",
-                  "sm:w-52",
                 ].join(" ")}
               />
-            </div>
+            </View>
 
-            <div className="relative">
-              <Filter className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
-
-              <select
-                value={statusFilter}
-                onChange={(event) =>
-                  setStatusFilter(
-                    event.target.value as
-                      | "all"
-                      | TransactionStatus
+            {/* Status filter */}
+            <View className="relative">
+              <Pressable
+                onPress={() =>
+                  setFilterOpen(
+                    (current) => !current
                   )
                 }
                 className={[
-                  "h-9 w-full appearance-none rounded-xl",
+                  "h-10 flex-row items-center",
+                  "rounded-xl",
                   "border border-white/[0.08]",
                   "bg-[#121212]",
-                  "pl-9 pr-8",
-                  "text-xs text-white/70",
-                  "outline-none",
-                  "focus:border-[#FFD84D]/30",
-                  "sm:w-36",
+                  "px-3",
                 ].join(" ")}
               >
-                <option value="all">
-                  All statuses
-                </option>
-                <option value="completed">
-                  Completed
-                </option>
-                <option value="pending">
-                  Pending
-                </option>
-                <option value="processing">
-                  Processing
-                </option>
-                <option value="failed">
-                  Failed
-                </option>
-                <option value="cancelled">
-                  Cancelled
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
+                <Filter
+                  size={14}
+                  color="rgba(255,255,255,0.3)"
+                />
+
+                <Text className="ml-2 flex-1 text-xs text-white/70">
+                  {selectedStatusLabel}
+                </Text>
+
+                <ChevronDown
+                  size={15}
+                  color="rgba(255,255,255,0.4)"
+                  style={{
+                    transform: [
+                      {
+                        rotate: filterOpen
+                          ? "180deg"
+                          : "0deg",
+                      },
+                    ],
+                  }}
+                />
+              </Pressable>
+
+              {filterOpen && (
+                <View className="absolute left-0 right-0 top-12 z-50 overflow-hidden rounded-xl border border-white/[0.08] bg-[#181818] p-1.5">
+                  {STATUS_OPTIONS.map(
+                    (status) => {
+                      const label =
+                        status === "all"
+                          ? "All statuses"
+                          : getTransactionStatus(
+                              status
+                            ).label;
+
+                      const selected =
+                        status ===
+                        statusFilter;
+
+                      return (
+                        <Pressable
+                          key={status}
+                          onPress={() => {
+                            setStatusFilter(
+                              status
+                            );
+                            setFilterOpen(
+                              false
+                            );
+                          }}
+                          className={[
+                            "rounded-lg px-3 py-2.5",
+                            selected
+                              ? "bg-[#FFD84D]/10"
+                              : "bg-transparent",
+                          ].join(" ")}
+                        >
+                          <Text
+                            className={[
+                              "text-xs font-medium",
+                              selected
+                                ? "text-[#FFD84D]"
+                                : "text-white/70",
+                            ].join(" ")}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    }
+                  )}
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+      </View>
 
       {/* Error */}
       {error && !loading && (
-        <div className="flex flex-col items-center justify-center px-5 py-12 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-400/10">
-            <XCircle className="h-5 w-5 text-red-400" />
-          </div>
+        <View className="items-center justify-center px-5 py-12">
+          <View className="h-12 w-12 items-center justify-center rounded-2xl bg-red-400/10">
+            <XCircle
+              size={20}
+              color="#f87171"
+            />
+          </View>
 
-          <h3 className="mt-4 text-sm font-semibold text-white">
+          <Text className="mt-4 text-center text-sm font-semibold text-white">
             Unable to load transactions
-          </h3>
+          </Text>
 
-          <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/40">
+          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
             {error}
-          </p>
+          </Text>
 
           {onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="mt-4 rounded-xl bg-[#FFD84D] px-4 py-2 text-xs font-semibold text-black transition hover:bg-[#FFE066]"
+            <Pressable
+              onPress={onRetry}
+              className="mt-4 rounded-xl bg-[#FFD84D] px-4 py-2"
             >
-              Try again
-            </button>
+              <Text className="text-xs font-semibold text-black">
+                Try again
+              </Text>
+            </Pressable>
           )}
-        </div>
+        </View>
       )}
 
       {/* Loading */}
       {loading && (
-        <div className="divide-y divide-white/[0.05]">
+        <View>
           {Array.from({ length: 6 }).map(
             (_, index) => (
-              <TransactionSkeleton
+              <View
                 key={index}
-              />
+                className={[
+                  "border-b border-white/[0.05]",
+                  index === 5
+                    ? "border-b-0"
+                    : "",
+                ].join(" ")}
+              >
+                <TransactionSkeleton />
+              </View>
             )
           )}
-        </div>
+        </View>
       )}
 
       {/* Empty */}
       {!loading &&
         !error &&
-        filteredTransactions.length === 0 && (
-          <div className="flex flex-col items-center justify-center px-5 py-14 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
-              <ArrowDownLeft className="h-6 w-6 text-[#FFD84D]" />
-            </div>
+        filteredTransactions.length ===
+          0 && (
+          <View className="items-center justify-center px-5 py-14">
+            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
+              <ArrowDownLeft
+                size={24}
+                color="#FFD84D"
+              />
+            </View>
 
-            <h3 className="mt-4 text-sm font-semibold text-white">
-              {search || statusFilter !== "all"
+            <Text className="mt-4 text-center text-sm font-semibold text-white">
+              {search ||
+              statusFilter !== "all"
                 ? "No matching transactions"
                 : "No transactions yet"}
-            </h3>
+            </Text>
 
-            <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/40">
+            <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
               {search ||
               statusFilter !== "all"
                 ? "Try changing your search or filter."
                 : "Your Tribe earnings, rewards and payouts will appear here."}
-            </p>
-          </div>
+            </Text>
+          </View>
         )}
 
-      {/* Desktop */}
+      {/* Transactions */}
       {!loading &&
         !error &&
-        filteredTransactions.length > 0 && (
-          <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="border-b border-white/[0.05] text-left">
-                    <th className="px-5 py-3 text-[10px] font-medium uppercase tracking-wider text-white/30">
-                      Transaction
-                    </th>
+        filteredTransactions.length >
+          0 && (
+          <View>
+            {filteredTransactions.map(
+              (transaction, index) => {
+                const typeConfig =
+                  getTransactionType(
+                    transaction.type
+                  );
 
-                    <th className="px-5 py-3 text-[10px] font-medium uppercase tracking-wider text-white/30">
-                      Date
-                    </th>
+                const incoming =
+                  transaction.type !==
+                  "withdrawal";
 
-                    <th className="px-5 py-3 text-[10px] font-medium uppercase tracking-wider text-white/30">
-                      Type
-                    </th>
+                const isLast =
+                  index ===
+                  filteredTransactions.length -
+                    1;
 
-                    <th className="px-5 py-3 text-[10px] font-medium uppercase tracking-wider text-white/30">
-                      Status
-                    </th>
+                const handleView =
+                  () => {
+                    onViewTransaction?.(
+                      transaction
+                    );
+                  };
 
-                    <th className="px-5 py-3 text-right text-[10px] font-medium uppercase tracking-wider text-white/30">
-                      Amount
-                    </th>
-
-                    {onViewTransaction && (
-                      <th className="w-12 px-3" />
-                    )}
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-white/[0.05]">
-                  {filteredTransactions.map(
-                    (transaction) => {
-                      const typeConfig =
-                        getTransactionType(
-                          transaction.type
-                        );
-
-                      const incoming =
-                        transaction.type !== "withdrawal";
-
-                      return (
-                        <tr
-                          key={transaction.id}
-                          className={[
-                            "group transition-colors",
-                            onViewTransaction
-                              ? "cursor-pointer hover:bg-white/[0.025]"
-                              : "",
-                          ].join(" ")}
-                          onClick={() =>
-                            onViewTransaction?.(
-                              transaction
-                            )
+                return (
+                  <View
+                    key={transaction.id}
+                    className={[
+                      "border-b border-white/[0.05]",
+                      isLast
+                        ? "border-b-0"
+                        : "",
+                    ].join(" ")}
+                  >
+                    <Pressable
+                      disabled={
+                        !onViewTransaction
+                      }
+                      onPress={
+                        handleView
+                      }
+                      className={[
+                        "w-full px-4 py-4",
+                        onViewTransaction
+                          ? "active:bg-white/[0.025]"
+                          : "",
+                      ].join(" ")}
+                    >
+                      <View className="flex-row items-start gap-3">
+                        <TypeIcon
+                          type={
+                            transaction.type
                           }
-                        >
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-3">
-                              <TypeIcon
-                                type={
-                                  transaction.type
+                        />
+
+                        <View className="min-w-0 flex-1">
+                          {/* Top row */}
+                          <View className="flex-row items-start gap-3">
+                            <View className="min-w-0 flex-1">
+                              <Text
+                                numberOfLines={
+                                  1
                                 }
-                              />
+                                className="text-sm font-medium text-white"
+                              >
+                                {transaction.description ||
+                                  typeConfig.label}
+                              </Text>
 
-                              <div className="min-w-0">
-                                <p className="max-w-[280px] truncate text-sm font-medium text-white">
-                                  {transaction.description ||
-                                    typeConfig.label}
-                                </p>
+                              <Text
+                                numberOfLines={
+                                  1
+                                }
+                                className="mt-0.5 text-[11px] text-white/30"
+                              >
+                                {
+                                  transaction.reference
+                                }
+                              </Text>
+                            </View>
 
-                                <p className="mt-0.5 max-w-[280px] truncate text-[11px] text-white/30">
-                                  {transaction.reference}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
+                            <View className="items-end">
+                              <Text
+                                className={[
+                                  "text-sm font-semibold",
+                                  incoming
+                                    ? "text-emerald-400"
+                                    : "text-white",
+                                ].join(
+                                  " "
+                                )}
+                              >
+                                {incoming
+                                  ? "+"
+                                  : "-"}
+                                {formatCurrency(
+                                  Math.abs(
+                                    Number(
+                                      transaction.amount
+                                    )
+                                  ),
+                                  transaction.currency
+                                )}
+                              </Text>
 
-                          <td className="px-5 py-4">
-                            <p className="text-sm text-white/65">
-                              {formatDate(
-                                transaction.createdAt
-                              )}
-                            </p>
+                              {transaction.fee ? (
+                                <Text className="mt-0.5 text-[10px] text-white/25">
+                                  Fee{" "}
+                                  {formatCurrency(
+                                    transaction.fee,
+                                    transaction.currency
+                                  )}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
 
-                            <p className="mt-0.5 text-[11px] text-white/25">
-                              {formatTime(
-                                transaction.createdAt
-                              )}
-                            </p>
-                          </td>
-
-                          <td className="px-5 py-4">
-                            <span className="text-xs text-white/50">
-                              {typeConfig.label}
-                            </span>
-                          </td>
-
-                          <td className="px-5 py-4">
+                          {/* Metadata */}
+                          <View className="mt-3 flex-row flex-wrap items-center gap-2">
                             <StatusBadge
                               status={
                                 transaction.status
                               }
                             />
-                          </td>
 
-                          <td className="px-5 py-4 text-right">
-                            <p
-                              className={[
-                                "text-sm font-semibold",
-                                incoming
-                                  ? "text-emerald-400"
-                                  : "text-white",
-                              ].join(" ")}
-                            >
-                              {incoming
-                                ? "+"
-                                : "-"}
-                              {formatCurrency(
-                                Math.abs(
-                                  Number(
-                                    transaction.amount
-                                  )
-                                ),
-                                transaction.currency
+                            <Text className="text-[11px] text-white/25">
+                              {formatDate(
+                                transaction.createdAt
                               )}
-                            </p>
+                            </Text>
 
-                            {transaction.fee ? (
-                              <p className="mt-0.5 text-[10px] text-white/25">
-                                Fee{" "}
-                                {formatCurrency(
-                                  transaction.fee,
-                                  transaction.currency
-                                )}
-                              </p>
-                            ) : null}
-                          </td>
+                            <Text className="text-[11px] text-white/20">
+                              •
+                            </Text>
 
-                          {onViewTransaction && (
-                            <td className="px-3 py-4">
-                              <button
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
+                            <Text className="text-[11px] text-white/30">
+                              {
+                                typeConfig.label
+                              }
+                            </Text>
+                          </View>
 
-                                  onViewTransaction(
-                                    transaction
-                                  );
-                                }}
-                                className="flex h-8 w-8 items-center justify-center rounded-lg text-white/25 transition hover:bg-white/[0.06] hover:text-white"
-                                aria-label="View transaction"
-                              >
-                                <MoreHorizontal className="h-4 w-4" />
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    }
-                  )}
-                </tbody>
-              </table>
-            </div>
+                          {/* Time + view indicator */}
+                          <View className="mt-2 flex-row items-center justify-between">
+                            <Text className="text-[11px] text-white/20">
+                              {formatTime(
+                                transaction.createdAt
+                              )}
+                            </Text>
 
-            {/* Mobile */}
-            <div className="divide-y divide-white/[0.05] md:hidden">
-              {filteredTransactions.map(
-                (transaction) => {
-                  const typeConfig =
-                    getTransactionType(
-                      transaction.type
-                    );
-
-                  const incoming =
-                    transaction.type !== "withdrawal";
-
-                  return (
-                    <button
-                      key={transaction.id}
-                      type="button"
-                      disabled={
-                        !onViewTransaction
-                      }
-                      onClick={() =>
-                        onViewTransaction?.(
-                          transaction
-                        )
-                      }
-                      className={[
-                        "flex w-full items-start gap-3 p-4 text-left",
-                        onViewTransaction
-                          ? "transition-colors hover:bg-white/[0.025]"
-                          : "",
-                      ].join(" ")}
-                    >
-                      <TypeIcon
-                        type={transaction.type}
-                      />
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-white">
-                              {transaction.description ||
-                                typeConfig.label}
-                            </p>
-
-                            <p className="mt-0.5 truncate text-[11px] text-white/30">
-                              {transaction.reference}
-                            </p>
-                          </div>
-
-                          <p
-                            className={[
-                              "shrink-0 text-sm font-semibold",
-                              incoming
-                                ? "text-emerald-400"
-                                : "text-white",
-                            ].join(" ")}
-                          >
-                            {incoming ? "+" : "-"}
-                            {formatCurrency(
-                              Math.abs(
-                                Number(
-                                  transaction.amount
-                                )
-                              ),
-                              transaction.currency
+                            {onViewTransaction && (
+                              <View className="h-8 w-8 items-center justify-center rounded-lg bg-white/[0.03]">
+                                <MoreHorizontal
+                                  size={16}
+                                  color="rgba(255,255,255,0.35)"
+                                />
+                              </View>
                             )}
-                          </p>
-                        </div>
-
-                        <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <StatusBadge
-                            status={
-                              transaction.status
-                            }
-                          />
-
-                          <span className="text-[11px] text-white/25">
-                            {formatDate(
-                              transaction.createdAt
-                            )}
-                          </span>
-
-                          <span className="text-[11px] text-white/20">
-                            •
-                          </span>
-
-                          <span className="text-[11px] text-white/30">
-                            {typeConfig.label}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                }
-              )}
-            </div>
-          </>
+                          </View>
+                        </View>
+                      </View>
+                    </Pressable>
+                  </View>
+                );
+              }
+            )}
+          </View>
         )}
 
       {/* Pagination */}
       {!loading &&
         !error &&
         count > 0 && (
-          <div className="flex flex-col gap-3 border-t border-white/[0.06] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <p className="text-xs text-white/30">
-              Showing{" "}
-              <span className="text-white/60">
-                {start}
-              </span>
-              {"–"}
-              <span className="text-white/60">
-                {end}
-              </span>{" "}
-              of{" "}
-              <span className="text-white/60">
-                {count}
-              </span>{" "}
-              transactions
-            </p>
+          <View className="border-t border-white/[0.06] px-4 py-3">
+            <View className="gap-3">
+              <Text className="text-center text-xs text-white/30">
+                Showing{" "}
+                <Text className="text-white/60">
+                  {start}
+                </Text>
+                {"–"}
+                <Text className="text-white/60">
+                  {end}
+                </Text>{" "}
+                of{" "}
+                <Text className="text-white/60">
+                  {count}
+                </Text>{" "}
+                transactions
+              </Text>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={
-                  !hasPrevious ||
-                  !onPreviousPage
-                }
-                onClick={onPreviousPage}
-                className={[
-                  "flex h-9 w-9 items-center justify-center rounded-xl",
-                  "border border-white/[0.08]",
-                  "bg-white/[0.02]",
-                  "text-white/50",
-                  "transition",
-                  hasPrevious &&
-                  onPreviousPage
-                    ? "hover:border-[#FFD84D]/30 hover:text-white"
-                    : "cursor-not-allowed opacity-30",
-                ].join(" ")}
-                aria-label="Previous page"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
+              <View className="flex-row items-center justify-center gap-1.5">
+                <Pressable
+                  disabled={
+                    !hasPrevious ||
+                    !onPreviousPage
+                  }
+                  onPress={
+                    onPreviousPage
+                  }
+                  className={[
+                    "h-9 w-9 items-center justify-center rounded-xl",
+                    "border border-white/[0.08]",
+                    "bg-white/[0.02]",
+                    hasPrevious &&
+                    onPreviousPage
+                      ? "active:border-[#FFD84D]/30"
+                      : "opacity-30",
+                  ].join(" ")}
+                  accessibilityLabel="Previous page"
+                >
+                  <ChevronLeft
+                    size={16}
+                    color="rgba(255,255,255,0.5)"
+                  />
+                </Pressable>
 
-              <span className="flex h-9 min-w-9 items-center justify-center rounded-xl bg-[#FFD84D]/10 px-3 text-xs font-semibold text-[#FFD84D]">
-                {page}
-              </span>
+                <View className="h-9 min-w-9 items-center justify-center rounded-xl bg-[#FFD84D]/10 px-3">
+                  <Text className="text-xs font-semibold text-[#FFD84D]">
+                    {page}
+                  </Text>
+                </View>
 
-              <button
-                type="button"
-                disabled={
-                  !hasNext ||
-                  !onNextPage
-                }
-                onClick={onNextPage}
-                className={[
-                  "flex h-9 w-9 items-center justify-center rounded-xl",
-                  "border border-white/[0.08]",
-                  "bg-white/[0.02]",
-                  "text-white/50",
-                  "transition",
-                  hasNext && onNextPage
-                    ? "hover:border-[#FFD84D]/30 hover:text-white"
-                    : "cursor-not-allowed opacity-30",
-                ].join(" ")}
-                aria-label="Next page"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+                <Pressable
+                  disabled={
+                    !hasNext ||
+                    !onNextPage
+                  }
+                  onPress={onNextPage}
+                  className={[
+                    "h-9 w-9 items-center justify-center rounded-xl",
+                    "border border-white/[0.08]",
+                    "bg-white/[0.02]",
+                    hasNext && onNextPage
+                      ? "active:border-[#FFD84D]/30"
+                      : "opacity-30",
+                  ].join(" ")}
+                  accessibilityLabel="Next page"
+                >
+                  <ChevronRight
+                    size={16}
+                    color="rgba(255,255,255,0.5)"
+                  />
+                </Pressable>
+              </View>
+            </View>
+          </View>
         )}
-    </section>
+    </View>
   );
 }

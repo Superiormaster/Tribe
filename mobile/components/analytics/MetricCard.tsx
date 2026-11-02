@@ -1,7 +1,10 @@
-"use client";
+import React from "react";
+import { Pressable, Text, View } from "react-native";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+} from "lucide-react-native";
 
-import { motion } from "framer-motion";
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { MetricCard as MetricCardType } from "@/hooks/analytics/types";
 
 interface Props {
@@ -16,48 +19,39 @@ export default function MetricCard({
   onClick,
 }: Props) {
   return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        delay: index * 0.08,
-        duration: 0.35,
-      }}
-      whileHover={{
-        y: -4,
-        scale: 1.02,
-      }}
-      whileTap={{ scale: 0.98 }}
-      className="w-full rounded-3xl border border-indigo-300 dark:border-white/10 bg-gray-200 dark:bg-gray-900/70 backdrop-blur-xl p-5 text-left transition-all hover:border-primary/30 hover:shadow-xl"
+    <Pressable
+      onPress={onClick}
+      className="w-full rounded-3xl border border-indigo-300 bg-gray-200 p-5 dark:border-white/10 dark:bg-gray-900/70"
     >
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-muted-foreground">
+      {/* Header */}
+      <View className="flex-row items-center justify-between">
+        <Text className="text-sm font-medium text-gray-600 dark:text-gray-400">
           {metric.title}
-        </h3>
+        </Text>
 
         {metric.icon}
-      </div>
+      </View>
 
-      <h2 className="mt-5 text-3xl font-bold">
+      {/* Value */}
+      <Text className="mt-5 text-3xl font-bold text-gray-900 dark:text-white">
         {metric.formattedValue}
-      </h2>
+      </Text>
 
-      <div className="mt-4 flex items-center gap-2">
+      {/* Growth */}
+      <View className="mt-4 flex-row items-center gap-2">
         {metric.positive ? (
           <ArrowUpRight
             size={18}
-            className="text-green-500"
+            color="#22c55e"
           />
         ) : (
           <ArrowDownRight
             size={18}
-            className="text-red-500"
+            color="#ef4444"
           />
         )}
 
-        <span
+        <Text
           className={
             metric.positive
               ? "text-sm font-semibold text-green-500"
@@ -65,12 +59,12 @@ export default function MetricCard({
           }
         >
           {metric.growth}%
-        </span>
+        </Text>
 
-        <span className="text-xs text-muted-foreground">
+        <Text className="text-xs text-gray-600 dark:text-gray-400">
           vs previous period
-        </span>
-      </div>
-    </motion.button>
+        </Text>
+      </View>
+    </Pressable>
   );
 }

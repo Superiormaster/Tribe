@@ -1,25 +1,29 @@
-"use client";
+import React from "react";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import {
   ThumbsUp,
   MessageCircle,
   Share2,
-  Repeat,
   ChartNoAxesColumn,
-} from "lucide-react";
+} from "lucide-react-native";
 
 import { formatCount } from "@/utils/formatCount";
 
-interface Props{
-  liked:boolean;
-  likes:number;
-  comments:number;
-  views:number;
+interface Props {
+  liked: boolean;
+  likes: number;
+  comments: number;
+  views: number;
 
-  onLike:()=>void;
-  onComment:()=>void;
-  onShare:()=>void;
-  onRepost:()=>void;
+  onLike: () => void;
+  onComment: () => void;
+  onShare: () => void;
+  onRepost: () => void;
 }
 
 export default function MediaActions({
@@ -31,43 +35,70 @@ export default function MediaActions({
   onComment,
   onShare,
   onRepost,
-}:Props){
-
-  return(
-
-    <div className="flex items-center justify-around text-gray-500 p-4 border-t border-gray-600 dark:border-gray-800">
-
-      <button
-        onClick={onLike}
-        className={`flex items-center gap-1 ${
-          liked ? "text-blue-600":""
-        }`}
+}: Props) {
+  return (
+    <View className="flex-row items-center justify-around border-t border-gray-600 p-4 dark:border-gray-800">
+      {/* Like */}
+      <Pressable
+        onPress={onLike}
+        className="flex-row items-center gap-1"
       >
-        <ThumbsUp size={20}/>
-        {likes>0 && formatCount(likes)}
-      </button>
+        <ThumbsUp
+          size={20}
+          color={liked ? "#2563eb" : "#6b7280"}
+          fill={liked ? "#2563eb" : "transparent"}
+        />
 
-      <button
-        onClick={onComment}
-        className="flex items-center gap-1"
+        {likes > 0 && (
+          <Text
+            className={
+              liked
+                ? "text-sm text-blue-600"
+                : "text-sm text-gray-500"
+            }
+          >
+            {formatCount(likes)}
+          </Text>
+        )}
+      </Pressable>
+
+      {/* Comments */}
+      <Pressable
+        onPress={onComment}
+        className="flex-row items-center gap-1"
       >
-        <MessageCircle size={20}/>
-        {formatCount(comments)}
-      </button>
+        <MessageCircle
+          size={20}
+          color="#6b7280"
+        />
 
-      <button
-        onClick={onShare}
-        className="flex items-center gap-1"
+        <Text className="text-sm text-gray-500">
+          {formatCount(comments)}
+        </Text>
+      </Pressable>
+
+      {/* Share */}
+      <Pressable
+        onPress={onShare}
+        className="flex-row items-center gap-1"
       >
-        <Share2 size={20}/>
-      </button>
+        <Share2
+          size={20}
+          color="#6b7280"
+        />
+      </Pressable>
 
-      <div className="flex items-center gap-1">
-        <ChartNoAxesColumn size={20}/>
-        {formatCount(views)}
-      </div>
+      {/* Views */}
+      <View className="flex-row items-center gap-1">
+        <ChartNoAxesColumn
+          size={20}
+          color="#6b7280"
+        />
 
-    </div>
-
+        <Text className="text-sm text-gray-500">
+          {formatCount(views)}
+        </Text>
+      </View>
+    </View>
   );
 }

@@ -5,6 +5,7 @@ import NetworkBannerWrapper from "@/components/networkConnection/NetworkBannerWr
 import {
   NetworkProvider,
 } from "@/components/networkConnection/NetworkContext";
+import { CurrencyProvider } from "@/components/CurrencyProvider";
 import GlobalSocketProvider from "@/components/GlobalSocketProvider";
 import { apiRequest } from "@/utils/api";
 import { useEffect } from "react";
@@ -69,13 +70,16 @@ export default function ClientWrapper({
       <NetworkProvider>
         <NetworkBannerWrapper />
 
-        <UserProvider>
-          <GlobalSocketProvider>
-            <AppContent>
-              {children}
-            </AppContent>
-          </GlobalSocketProvider>
-        </UserProvider>
+        <CurrencyProvider>
+
+          <UserProvider>
+            <GlobalSocketProvider>
+              <AppContent>
+                {children}
+              </AppContent>
+            </GlobalSocketProvider>
+          </UserProvider>
+        </CurrencyProvider>
       </NetworkProvider>
     </View>
   );

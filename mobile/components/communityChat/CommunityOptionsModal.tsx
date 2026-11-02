@@ -1,4 +1,5 @@
-'use client';
+import React from "react";
+import { Modal, Pressable, Text, View } from "react-native";
 
 type Props = {
   open: boolean;
@@ -30,141 +31,101 @@ export default function CommunityOptionsModal({
   if (!open) return null;
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-[90]"
-        onClick={onClose}
-      />
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1">
+        {/* Backdrop */}
+        <Pressable
+          onPress={onClose}
+          className="absolute inset-0 bg-black/10"
+        />
 
-      {/* Menu */}
-      <div
-        className="
-          absolute
-          right-2
-          top-9
-          mt-2
-          w-52
-          bg-white
-          dark:bg-[#111b21]
-          text-gray-700
-          dark:text-gray-300
-          border
-          border-gray-200
-          dark:border-gray-700
-          rounded-xl
-          shadow-xl
-          z-[100]
-          overflow-hidden
-        "
-      >
-        {/* Community Info */}
-        <button
-          onClick={onInfo}
-          className="
-            w-full
-            text-left
-            px-4
-            py-3
-            hover:bg-gray-100
-            dark:hover:bg-gray-800
-          "
-        >
-          Community Info
-        </button>
-
-        {/* Search */}
-        {/*}<button
-          onClick={onSearch}
-          className="
-            w-full
-            text-left
-            px-4
-            py-3
-            hover:bg-gray-100
-            dark:hover:bg-gray-800
-          "
-        >
-          Search Messages
-        </button>*/}
-
-        {/* Mute */}
-        {!isOwner && (
-          <button
-            onClick={onMute}
-            className="
-              w-full
-              text-left
-              px-4
-              py-3
-              hover:bg-gray-100
-              dark:hover:bg-gray-800
-            "
+        {/* Menu */}
+        <View className="absolute right-2 top-9 mt-2 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#111b21]">
+          {/* Community Info */}
+          <Pressable
+            onPress={onInfo}
+            className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
           >
-            {muted ? 'Unmute Notifications' : 'Mute Notifications'}
-          </button>
-        )}
+            <Text className="text-gray-700 dark:text-gray-300">
+              Community Info
+            </Text>
+          </Pressable>
 
-        {/* Manage Community */}
-        {canManage && (
-          <button
-            onClick={onManage}
-            className="
-              w-full
-              text-left
-              px-4
-              py-3
-              hover:bg-gray-100
-              dark:hover:bg-gray-800
-            "
+          {/* Search Messages */}
+          {/*
+          <Pressable
+            onPress={onSearch}
+            className="w-full px-4 py-3"
           >
-            Manage Community
-          </button>
-        )}
+            <Text className="text-gray-700 dark:text-gray-300">
+              Search Messages
+            </Text>
+          </Pressable>
+          */}
 
-        {/* Divider */}
-        <div className="border-t border-gray-200 dark:border-gray-700" />
-
-        {/* Report */}
-        {!canManage && (
-          <button
-            onClick={onReport}
-            className="
-              w-full
-              text-left
-              px-4
-              py-3
-              hover:bg-gray-100
-              dark:hover:bg-gray-800
-            "
-          >
-            Report Community
-          </button>
-        )}
-
-        {/* Leave — OWNER MUST NOT SEE THIS */}
-        {!isOwner && (
-          <>
-            <div className="border-t border-gray-200 dark:border-gray-700" />
-
-            <button
-              onClick={onLeave}
-              className="
-                w-full
-                text-left
-                px-4
-                py-3
-                text-red-600
-                dark:text-red-400
-                hover:bg-red-50
-                dark:hover:bg-red-950/30
-              "
+          {/* Mute */}
+          {!isOwner && (
+            <Pressable
+              onPress={onMute}
+              className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
             >
-              Leave Community
-            </button>
-          </>
-        )}
-      </div>
-    </>
+              <Text className="text-gray-700 dark:text-gray-300">
+                {muted
+                  ? "Unmute Notifications"
+                  : "Mute Notifications"}
+              </Text>
+            </Pressable>
+          )}
+
+          {/* Manage Community */}
+          {canManage && (
+            <Pressable
+              onPress={onManage}
+              className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
+            >
+              <Text className="text-gray-700 dark:text-gray-300">
+                Manage Community
+              </Text>
+            </Pressable>
+          )}
+
+          {/* Divider */}
+          <View className="h-px bg-gray-200 dark:bg-gray-700" />
+
+          {/* Report */}
+          {!canManage && (
+            <Pressable
+              onPress={onReport}
+              className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
+            >
+              <Text className="text-gray-700 dark:text-gray-300">
+                Report Community
+              </Text>
+            </Pressable>
+          )}
+
+          {/* Leave — OWNER MUST NOT SEE THIS */}
+          {!isOwner && (
+            <>
+              <View className="h-px bg-gray-200 dark:bg-gray-700" />
+
+              <Pressable
+                onPress={onLeave}
+                className="w-full px-4 py-3 active:bg-red-50 dark:active:bg-red-950/30"
+              >
+                <Text className="text-red-600 dark:text-red-400">
+                  Leave Community
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
   );
 }

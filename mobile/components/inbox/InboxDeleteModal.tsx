@@ -1,4 +1,10 @@
-'use client';
+import React from "react";
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 type Props = {
   open: boolean;
@@ -13,57 +19,49 @@ export default function InboxDeleteModal({
   onClose,
   onDeleteChat,
 }: Props) {
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center"
-      onClick={onClose}
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
     >
-      <div
-        className="
-          w-full
-          max-w-md
-          dark:bg-[#202c33]
-          bg-gray-400
-          rounded-2xl
-          p-4
-        "
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-white">
-          {count === 1
-            ? "Delete this chat?"
-            : `Delete ${count} chats?`}
-        </h3>
+      <View className="flex-1 items-center justify-center bg-black/50 px-5">
+        <Pressable
+          className="absolute inset-0"
+          onPress={onClose}
+        />
 
-        <div className="flex flex-col">
-          <button
-            onClick={onDeleteChat}
-            className="
-              text-left
-              py-4
-              text-gray-900
-              dark:text-white
-              border-b border-gray-700
-            "
-          >
-            Delete
-          </button>
+        <View className="w-full max-w-md overflow-hidden rounded-2xl bg-gray-400 p-4 dark:bg-[#202c33]">
+          {/* TITLE */}
+          <Text className="mb-2 text-lg font-semibold text-gray-800 dark:text-white">
+            {count === 1
+              ? "Delete this chat?"
+              : `Delete ${count} chats?`}
+          </Text>
 
-          <button
-            onClick={onClose}
-            className="
-              text-left
-              py-4
-              text-gray-800
-              dark:text-gray-400
-            "
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-    </div>
+          {/* ACTIONS */}
+          <View className="flex-col">
+            <Pressable
+              onPress={onDeleteChat}
+              className="border-b border-gray-700 py-4"
+            >
+              <Text className="text-gray-900 dark:text-white">
+                Delete
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onClose}
+              className="py-4"
+            >
+              <Text className="text-gray-800 dark:text-gray-400">
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }

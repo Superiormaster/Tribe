@@ -41,7 +41,8 @@ def build_base_queryset(user):
     return Post.objects.filter(
         is_deleted=False,
         is_approved=True,
-        is_rejected=False
+        is_rejected=False,
+        is_premium=False,
     ).exclude(
         user_id__in=muted_ids
     ).exclude(
@@ -94,6 +95,7 @@ def build_share_queryset(
         post__is_deleted=False,
         post__is_approved=True,
         post__is_rejected=False,
+        post__is_premium=False,
     ).exclude(
         user_id__in=muted_ids
     ).exclude(
@@ -248,6 +250,7 @@ def build_global_feed(
                     post__is_deleted=False,
                     post__is_approved=True,
                     post__is_rejected=False,
+                    post__is_premium=False,
                 )
                 .select_related(
                     "user",
@@ -313,6 +316,7 @@ def build_global_feed(
                     is_deleted=False,
                     post__is_approved=True,
                     post__is_deleted=False,
+                    post__is_premium=False,
                 )
                 .exclude(
                     post__user_id__in=muted_ids
@@ -521,6 +525,7 @@ def build_global_feed(
         is_deleted=False,
         post__is_deleted=False,
         post__is_approved=True,
+        post__is_premium=False,
     ).select_related(
         "user",
         "post",
@@ -1029,6 +1034,7 @@ def build_reels_queryset(user):
             content_type="short_video",
             is_deleted=False,
             is_approved=True,
+            is_premium=False,
             community__tribe__allow_reels=True,
         )
         .exclude(user_id__in=muted_ids)

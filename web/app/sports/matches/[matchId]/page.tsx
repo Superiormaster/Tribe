@@ -10,7 +10,6 @@ import {
   Clock3,
   MapPin,
   RefreshCw,
-  Share2,
   Trophy,
 } from "lucide-react";
 
@@ -26,7 +25,7 @@ import MatchEvents from "@/components/sports/MatchEvents";
 import MatchStats from "@/components/sports/MatchStats";
 import MatchLineups from "@/components/sports/MatchLineups";
 
-import { useMatches } from "@/hooks/sports/useMatches";
+import { useMatch } from "@/hooks/sports/useMatch";
 
 interface MatchPageProps {
   params: {
@@ -43,23 +42,16 @@ type Tab =
 export default function MatchPage({
   params,
 }: MatchPageProps) {
+  const { matchId } = params;
   const [activeTab, setActiveTab] =
     useState<Tab>("overview");
 
   const {
-    matches,
+    match,
     loading: isLoading,
     error,
     refetch,
-  } = useMatches();
-
-  const match = useMemo(() => {
-    return (matches ?? []).find(
-      (item) =>
-        String(item.id) ===
-        String(params.matchId)
-    );
-  }, [matches, params.matchId]);
+  } = useMatch(matchId);
 
   if (isLoading) {
     return <LoadingPage />;
@@ -129,26 +121,15 @@ export default function MatchPage({
                     }`}
                   />
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleShare(match)
-                  }
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 transition hover:border-indigo-600 hover:text-indigo-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:text-indigo-400"
-                  aria-label="Share match"
-                >
-                  <Share2 className="h-4 w-4" />
-                </button>
               </div>
             </div>
 
             {/* Competition */}
             {match.competition && (
               <div className="mb-4 flex items-center justify-center gap-2">
-                {match.competition.logo ? (
+                {match.competition.logo_url ? (
                   <img
-                    src={match.competition.logo}
+                    src={match.competition.logo_url}
                     alt=""
                     className="h-6 w-6 object-contain"
                   />
@@ -188,39 +169,30 @@ export default function MatchPage({
               competitionLogo={
                 match.competition?.logo
               }
-              matchDate={match.date}
-              venue={match.venue}
+              matchDate={match.kickoff_at ?? match.date}
+              venue={match.venue_name}
+              venueCity={match.venue_city}
               showCompetition={false}
-              showVenue={false}
+              showVenue={true}
               clickable={false}
             />
 
             {/* Match information */}
             <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
               <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs text-gray-500 dark:text-gray-400">
-                {match.date && (
+                {(match.kickoff_at ?? match.date) && (
                   <div className="flex items-center gap-1.5">
                     <CalendarDays className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                     <span>
-                      {formatDate(match.date)}
+                      {formatDate(match.kickoff_at ?? match.date)}
                     </span>
                   </div>
                 )}
-
-                {match.date && (
+                {match.round_name && (
                   <div className="flex items-center gap-1.5">
-                    <Clock3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                    <CalendarDays className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                     <span>
-                      {formatTime(match.date)}
-                    </span>
-                  </div>
-                )}
-
-                {match.venue && (
-                  <div className="flex max-w-full items-center gap-1.5">
-                    <MapPin className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                    <span className="truncate">
-                      {match.venue}
+                      {match.round_name}
                     </span>
                   </div>
                 )}
@@ -229,14 +201,14 @@ export default function MatchPage({
 
             {/* Upcoming countdown */}
             {isUpcoming &&
-              match.date && (
+              (match.kickoff_at ?? match.date) && (
                 <div className="mt-4">
                   <MatchCountdown
-                    matchDate={match.date}
+                    matchDate={match.kickoff_at ?? match.date}
                     homeTeamName={match.homeTeam?.name}
                     awayTeamName={match.awayTeam?.name}
-                    homeTeamLogo={match.homeTeam?.logo}
-                    awayTeamLogo={match.awayTeam?.logo}
+                    homeTeamLogo={match.homeTeam?.logo_url}
+                    awayTeamLogo={match.awayTeam?.logo_url}
                     competitionName={match.competition?.name}
                     status={match.status}
                   />
@@ -321,7 +293,7 @@ export default function MatchPage({
 
               {activeTab === "lineups" && (
                 <MatchLineups
-                  match={match}
+                  match={match.lineups}
                 />
               )}
             </div>
@@ -337,9 +309,29 @@ function Overview({
 }: {
   match: any;
 }) {
-  const hasScore =
-    match.score?.home !== undefined &&
-    match.score?.away !== undefined;
+  const homeScore = getValidScore(
+    match.score?.home ?? match.home_score
+  );
+
+  const awayScore = getValidScore(
+    match.score?.away ?? match.away_score
+  );
+
+  const homeHalfScore = getValidScore(
+    match.score?.halftimeHome ?? match.home_half_score
+  );
+
+  const awayHalfScore = getValidScore(
+    match.score?.halftimeAway ?? match.away_half_score
+  );
+
+  const hasFullTimeScore =
+    homeScore !== undefined &&
+    awayScore !== undefined;
+
+  const hasHalfTimeScore =
+    homeHalfScore !== undefined &&
+    awayHalfScore !== undefined;
 
   return (
     <div className="space-y-5">
@@ -360,34 +352,29 @@ function Overview({
         <div className="grid grid-cols-2 gap-3">
           <InfoBox
             label="Home"
-            value={match.homeTeam.name}
+            value={match.homeTeam?.name ?? "Home"}
           />
 
           <InfoBox
             label="Away"
-            value={match.awayTeam.name}
+            value={match.awayTeam?.name ?? "Away"}
           />
 
-          {hasScore && (
-            <>
-              <InfoBox
-                label="Half time"
-                value={
-                  match.score?.halftimeHome !==
-                    undefined &&
-                  match.score?.halftimeAway !==
-                    undefined
-                    ? `${match.score.halftimeHome} - ${match.score.halftimeAway}`
-                    : "—"
-                }
-              />
-
-              <InfoBox
-                label="Full time"
-                value={`${match.score.home} - ${match.score.away}`}
-              />
-            </>
+          {hasHalfTimeScore && (
+            <InfoBox
+              label="Half time"
+              value={`${homeHalfScore} - ${awayHalfScore}`}
+            />
           )}
+
+          <InfoBox
+            label="Score"
+            value={
+              hasFullTimeScore
+                ? `${homeScore} - ${awayScore}`
+                : "—"
+            }
+          />
         </div>
       </section>
 
@@ -649,6 +636,16 @@ function getExtraMinute(match: any) {
   );
 }
 
+function getValidScore(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "") {
+    return undefined;
+  }
+
+  const score = Number(value);
+
+  return Number.isFinite(score) ? score : undefined;
+}
+
 function formatDate(date?: string) {
   if (!date) return "";
 
@@ -695,44 +692,4 @@ function formatStatus(status?: string) {
     .replace(/\b\w/g, (char) =>
       char.toUpperCase()
     );
-}
-
-async function handleShare(match: any) {
-  const url =
-    typeof window !== "undefined"
-      ? window.location.href
-      : "";
-
-  const title = `${match.homeTeam.name} vs ${match.awayTeam.name}`;
-
-  if (
-    typeof navigator !== "undefined" &&
-    navigator.share
-  ) {
-    try {
-      await navigator.share({
-        title,
-        text: `Follow ${title} on Tribe Sports`,
-        url,
-      });
-    } catch {
-      // User cancelled the share dialog.
-    }
-
-    return;
-  }
-
-  if (
-    typeof navigator !== "undefined" &&
-    navigator.clipboard &&
-    url
-  ) {
-    try {
-      await navigator.clipboard.writeText(
-        url
-      );
-    } catch {
-      // Clipboard may be unavailable.
-    }
-  }
 }

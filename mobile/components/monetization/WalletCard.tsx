@@ -1,5 +1,3 @@
-"use client";
-
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -9,8 +7,14 @@ import {
   LockKeyhole,
   Plus,
   Wallet,
-} from "lucide-react";
+} from "lucide-react-native";
 import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
@@ -48,7 +52,7 @@ export default function WalletCard({
 
   if (loading) {
     return (
-      <section
+      <View
         className={[
           "relative overflow-hidden rounded-2xl",
           "border border-white/[0.08]",
@@ -57,22 +61,25 @@ export default function WalletCard({
           className,
         ].join(" ")}
       >
-        <div className="animate-pulse">
-          <div className="flex items-center justify-between">
-            <div className="h-3 w-24 rounded bg-white/[0.07]" />
-            <div className="h-9 w-9 rounded-xl bg-white/[0.06]" />
-          </div>
+        <View className="opacity-70">
+          <View className="flex-row items-center justify-between">
+            <View className="h-3 w-24 rounded bg-white/[0.07]" />
 
-          <div className="mt-5 h-9 w-44 rounded bg-white/[0.07]" />
+            <View className="h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06]">
+              <ActivityIndicator size="small" color="#FFD84D" />
+            </View>
+          </View>
 
-          <div className="mt-6 grid grid-cols-2 gap-3">
-            <div className="h-16 rounded-xl bg-white/[0.05]" />
-            <div className="h-16 rounded-xl bg-white/[0.05]" />
-          </div>
+          <View className="mt-5 h-9 w-44 rounded bg-white/[0.07]" />
 
-          <div className="mt-5 h-11 rounded-xl bg-white/[0.06]" />
-        </div>
-      </section>
+          <View className="mt-6 flex-row gap-3">
+            <View className="h-16 flex-1 rounded-xl bg-white/[0.05]" />
+            <View className="h-16 flex-1 rounded-xl bg-white/[0.05]" />
+          </View>
+
+          <View className="mt-5 h-11 rounded-xl bg-white/[0.06]" />
+        </View>
+      </View>
     );
   }
 
@@ -91,8 +98,11 @@ export default function WalletCard({
     currency
   );
 
+  const canWithdraw =
+    availableBalance > 0 && !!onWithdraw;
+
   return (
-    <section
+    <View
       className={[
         "relative overflow-hidden rounded-2xl",
         "border border-[#FFD84D]/15",
@@ -101,157 +111,207 @@ export default function WalletCard({
       ].join(" ")}
     >
       {/* Tribe glow */}
-      <div className="pointer-events-none absolute -right-20 -top-20 h-48 w-48 rounded-full bg-[#FFD84D]/10 blur-3xl" />
+      <View
+        pointerEvents="none"
+        className="absolute -right-20 -top-20 h-48 w-48 rounded-full bg-[#FFD84D]/10"
+      />
 
-      <div className="pointer-events-none absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-[#FFD84D]/[0.04] blur-3xl" />
+      <View
+        pointerEvents="none"
+        className="absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-[#FFD84D]/[0.04]"
+      />
 
-      <div className="relative p-5 sm:p-6">
+      <View className="relative p-5">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <Wallet className="h-5 w-5 text-[#FFD84D]" />
-            </div>
+        <View className="flex-row items-start justify-between gap-4">
+          <View className="flex-row items-center gap-3">
+            <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+              <Wallet size={20} color="#FFD84D" />
+            </View>
 
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-white/35">
+            <View>
+              <Text className="text-xs font-medium uppercase tracking-wide text-white/35">
                 Tribe wallet
-              </p>
+              </Text>
 
-              <p className="mt-1 text-sm font-medium text-white">
+              <Text className="mt-1 text-sm font-medium text-white">
                 Creator earnings
-              </p>
-            </div>
-          </div>
+              </Text>
+            </View>
+          </View>
 
-          <button
-            type="button"
-            onClick={() => setVisible((value) => !value)}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-white/35 transition hover:bg-white/[0.05] hover:text-white"
-            aria-label={
+          <Pressable
+            onPress={() => setVisible((value) => !value)}
+            accessibilityRole="button"
+            accessibilityLabel={
               visible
                 ? "Hide wallet balance"
                 : "Show wallet balance"
             }
+            className="h-9 w-9 items-center justify-center rounded-xl active:bg-white/[0.05]"
           >
             {visible ? (
-              <EyeOff className="h-4 w-4" />
+              <EyeOff size={16} color="rgba(255,255,255,0.35)" />
             ) : (
-              <Eye className="h-4 w-4" />
+              <Eye size={16} color="rgba(255,255,255,0.35)" />
             )}
-          </button>
-        </div>
+          </Pressable>
+        </View>
 
         {/* Main balance */}
-        <div className="mt-6">
-          <div className="flex items-center gap-2">
-            <p className="text-xs text-white/35">
+        <View className="mt-6">
+          <View className="flex-row items-center gap-2">
+            <Text className="text-xs text-white/35">
               Available balance
-            </p>
+            </Text>
 
-            <LockKeyhole className="h-3 w-3 text-white/20" />
-          </div>
+            <LockKeyhole
+              size={12}
+              color="rgba(255,255,255,0.20)"
+            />
+          </View>
 
-          <p className="mt-1.5 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <Text className="mt-1.5 text-3xl font-bold tracking-tight text-white">
             {visible ? formattedAvailable : "••••••"}
-          </p>
-        </div>
+          </Text>
+        </View>
 
         {/* Secondary balances */}
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-400/10">
-                <History className="h-3.5 w-3.5 text-amber-400" />
-              </div>
+        <View className="mt-6 flex-row gap-3">
+          {/* Pending */}
+          <View className="flex-1 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+            <View className="flex-row items-center gap-2">
+              <View className="h-7 w-7 items-center justify-center rounded-lg bg-amber-400/10">
+                <History size={14} color="#FBBF24" />
+              </View>
 
-              <span className="text-[10px] font-medium uppercase tracking-wide text-white/30">
+              <Text className="text-[10px] font-medium uppercase tracking-wide text-white/30">
                 Pending
-              </span>
-            </div>
+              </Text>
+            </View>
 
-            <p className="mt-3 truncate text-sm font-semibold text-white/80">
-              {visible
-                ? formattedPending
-                : "••••••"}
-            </p>
-          </div>
+            <Text
+              numberOfLines={1}
+              className="mt-3 text-sm font-semibold text-white/80"
+            >
+              {visible ? formattedPending : "••••••"}
+            </Text>
+          </View>
 
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-400/10">
-                <ArrowUpRight className="h-3.5 w-3.5 text-emerald-400" />
-              </div>
+          {/* Total earned */}
+          <View className="flex-1 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+            <View className="flex-row items-center gap-2">
+              <View className="h-7 w-7 items-center justify-center rounded-lg bg-emerald-400/10">
+                <ArrowUpRight
+                  size={14}
+                  color="#34D399"
+                />
+              </View>
 
-              <span className="text-[10px] font-medium uppercase tracking-wide text-white/30">
+              <Text className="text-[10px] font-medium uppercase tracking-wide text-white/30">
                 Total earned
-              </span>
-            </div>
+              </Text>
+            </View>
 
-            <p className="mt-3 truncate text-sm font-semibold text-white/80">
-              {visible
-                ? formattedTotal
-                : "••••••"}
-            </p>
-          </div>
-        </div>
+            <Text
+              numberOfLines={1}
+              className="mt-3 text-sm font-semibold text-white/80"
+            >
+              {visible ? formattedTotal : "••••••"}
+            </Text>
+          </View>
+        </View>
 
         {/* Actions */}
         {showActions && (
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={onWithdraw}
-              disabled={
-                !onWithdraw ||
-                availableBalance <= 0
-              }
+          <View className="mt-5 gap-2">
+            {/* Withdraw */}
+            <Pressable
+              onPress={onWithdraw}
+              disabled={!canWithdraw}
+              accessibilityRole="button"
+              accessibilityLabel="Withdraw"
               className={[
-                "flex h-11 items-center justify-center gap-2 rounded-xl",
-                "text-xs font-semibold",
-                "transition-all",
-                availableBalance > 0 && onWithdraw
-                  ? "bg-[#FFD84D] text-black hover:bg-[#FFE066] active:scale-[0.99]"
-                  : "cursor-not-allowed bg-white/[0.06] text-white/25",
+                "h-11 flex-row items-center justify-center gap-2 rounded-xl",
+                canWithdraw
+                  ? "bg-[#FFD84D] active:bg-[#FFE066]"
+                  : "bg-white/[0.06] opacity-50",
               ].join(" ")}
             >
-              <ArrowDownToLine className="h-4 w-4" />
-              Withdraw
-            </button>
+              <ArrowDownToLine
+                size={16}
+                color={canWithdraw ? "#000000" : "rgba(255,255,255,0.25)"}
+              />
 
-            <button
-              type="button"
-              onClick={onViewTransactions}
+              <Text
+                className={[
+                  "text-xs font-semibold",
+                  canWithdraw
+                    ? "text-black"
+                    : "text-white/25",
+                ].join(" ")}
+              >
+                Withdraw
+              </Text>
+            </Pressable>
+
+            {/* Transactions */}
+            <Pressable
+              onPress={onViewTransactions}
               disabled={!onViewTransactions}
+              accessibilityRole="button"
+              accessibilityLabel="Transactions"
               className={[
-                "flex h-11 items-center justify-center gap-2 rounded-xl",
+                "h-11 flex-row items-center justify-center gap-2 rounded-xl",
                 "border border-white/[0.08]",
                 "bg-white/[0.025]",
-                "text-xs font-semibold text-white/65",
-                "transition",
                 onViewTransactions
-                  ? "hover:border-[#FFD84D]/25 hover:bg-white/[0.04] hover:text-white"
-                  : "cursor-not-allowed opacity-40",
+                  ? "active:border-[#FFD84D]/25 active:bg-white/[0.04]"
+                  : "opacity-40",
               ].join(" ")}
             >
-              <History className="h-4 w-4" />
-              Transactions
-            </button>
-          </div>
+              <History
+                size={16}
+                color={
+                  onViewTransactions
+                    ? "rgba(255,255,255,0.65)"
+                    : "rgba(255,255,255,0.25)"
+                }
+              />
+
+              <Text
+                className={[
+                  "text-xs font-semibold",
+                  onViewTransactions
+                    ? "text-white/65"
+                    : "text-white/25",
+                ].join(" ")}
+              >
+                Transactions
+              </Text>
+            </Pressable>
+          </View>
         )}
 
         {/* Optional add funds */}
         {onAddFunds && (
-          <button
-            type="button"
-            onClick={onAddFunds}
-            className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-[11px] font-semibold text-white/30 transition hover:bg-white/[0.03] hover:text-[#FFD84D]"
+          <Pressable
+            onPress={onAddFunds}
+            accessibilityRole="button"
+            accessibilityLabel="Add funds"
+            className="mt-3 flex-row items-center justify-center gap-1.5 rounded-xl py-2 active:bg-white/[0.03]"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Add funds
-          </button>
+            <Plus
+              size={14}
+              color="rgba(255,255,255,0.30)"
+            />
+
+            <Text className="text-[11px] font-semibold text-white/30">
+              Add funds
+            </Text>
+          </Pressable>
         )}
-      </div>
-    </section>
+      </View>
+    </View>
   );
 }

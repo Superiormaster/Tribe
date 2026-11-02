@@ -1,7 +1,17 @@
-"use client";
+import React, { useState } from "react";
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
-import { motion } from "framer-motion";
-import { BarChart3, CalendarDays, LineChart } from "lucide-react";
+import {
+  BarChart3,
+  CalendarDays,
+  ChevronDown,
+  LineChart,
+} from "lucide-react-native";
 
 import {
   CHART_TYPES,
@@ -25,39 +35,166 @@ interface AnalyticsFiltersProps {
   onIntervalChange: (interval: Interval) => void;
 }
 
+interface SelectProps {
+  value: string;
+  onChange: (value: string) => void;
+  children: React.ReactNode;
+}
+
 function Select({
   value,
   onChange,
   children,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  children: React.ReactNode;
-}) {
+}: SelectProps) {
+  const [open, setOpen] = useState(false);
+
+  const options = React.Children.toArray(children);
+
+  const selectedOption = options.find((child: any) => {
+    return child?.props?.value === value;
+  }) as any;
+
+  const selectedLabel =
+    selectedOption?.props?.children ?? value;
+
+  const handleSelect = (nextValue: string) => {
+    onChange(nextValue);
+    setOpen(false);
+  };
+
   return (
-    <select
-      value={value}
-      onChange={(e) =>
-        onChange(e.target.value)
-      }
-      className="
-        h-11
-        w-full
-        rounded-xl
-        border
-        border-indigo-700/15
-        dark:border-white/10
-        bg-white/5
-        px-4
-        text-sm
-        outline-none
-        backdrop-blur-md
-        transition
-        focus:border-primary
-      "
-    >
-      {children}
-    </select>
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        className="
+          h-11
+          w-full
+          flex-row
+          items-center
+          justify-between
+          rounded-xl
+          border
+          border-indigo-700/15
+          bg-white/5
+          px-4
+          dark:border-white/10
+        "
+      >
+        <Text
+          numberOfLines={1}
+          className="
+            flex-1
+            text-sm
+            text-gray-900
+            dark:text-white
+          "
+        >
+          {selectedLabel}
+        </Text>
+
+        <ChevronDown
+          size={18}
+          color="#9CA3AF"
+        />
+      </Pressable>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable
+          onPress={() => setOpen(false)}
+          className="
+            flex-1
+            items-center
+            justify-center
+            bg-black/50
+            px-5
+          "
+        >
+          <Pressable
+            onPress={(event) =>
+              event.stopPropagation()
+            }
+            className="
+              w-full
+              max-w-md
+              overflow-hidden
+              rounded-2xl
+              border
+              border-gray-200
+              bg-white
+              dark:border-white/10
+              dark:bg-gray-900
+            "
+          >
+            <View className="border-b border-gray-200 px-4 py-4 dark:border-white/10">
+              <Text className="text-base font-semibold text-gray-900 dark:text-white">
+                Select option
+              </Text>
+            </View>
+
+            {options.map(
+              (child: any, index) => {
+                const optionValue =
+                  child?.props?.value;
+
+                const optionLabel =
+                  child?.props?.children;
+
+                if (
+                  optionValue === undefined
+                ) {
+                  return null;
+                }
+
+                const selected =
+                  optionValue === value;
+
+                return (
+                  <Pressable
+                    key={
+                      String(optionValue) ||
+                      String(index)
+                    }
+                    onPress={() =>
+                      handleSelect(
+                        String(optionValue)
+                      )
+                    }
+                    className={`
+                      w-full
+                      px-4
+                      py-4
+                      ${
+                        selected
+                          ? "bg-indigo-50 dark:bg-indigo-500/15"
+                          : ""
+                      }
+                    `}
+                  >
+                    <Text
+                      className={`
+                        text-sm
+                        ${
+                          selected
+                            ? "font-semibold text-indigo-600 dark:text-indigo-400"
+                            : "text-gray-700 dark:text-gray-300"
+                        }
+                      `}
+                    >
+                      {optionLabel}
+                    </Text>
+                  </Pressable>
+                );
+              }
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -70,45 +207,32 @@ export default function AnalyticsFilters({
   onIntervalChange,
 }: AnalyticsFiltersProps) {
   return (
-    <motion.section
-      initial={{
-        opacity: 0,
-        y: 15,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      transition={{
-        duration: .35,
-      }}
+    <View
       className="
         rounded-3xl
         border
-        border-indigo-300 
-        dark:border-white/10 
+        border-indigo-300
         bg-gray-200
-        dark:bg-gray-900/70
         p-5
-        backdrop-blur-xl
+        dark:border-white/10
+        dark:bg-gray-900/70
       "
     >
-      <div className="grid gap-4 md:grid-cols-3">
+      <View className="gap-5">
 
         {/* Metric */}
 
-        <div className="space-y-2">
-
-          <label className="flex items-center gap-2 text-sm font-medium">
-
+        <View className="gap-2">
+          <View className="flex-row items-center gap-2">
             <BarChart3
               size={16}
-              className="text-primary"
+              color="#4f46e5"
             />
 
-            Metric
-
-          </label>
+            <Text className="text-sm font-medium text-gray-900 dark:text-white">
+              Metric
+            </Text>
+          </View>
 
           <Select
             value={metric}
@@ -129,23 +253,21 @@ export default function AnalyticsFilters({
               )
             )}
           </Select>
-
-        </div>
+        </View>
 
         {/* Chart */}
 
-        <div className="space-y-2">
-
-          <label className="flex items-center gap-2 text-sm font-medium">
-
+        <View className="gap-2">
+          <View className="flex-row items-center gap-2">
             <LineChart
               size={16}
-              className="text-primary"
+              color="#4f46e5"
             />
 
-            Chart Type
-
-          </label>
+            <Text className="text-sm font-medium text-gray-900 dark:text-white">
+              Chart Type
+            </Text>
+          </View>
 
           <Select
             value={chartType}
@@ -166,23 +288,21 @@ export default function AnalyticsFilters({
               )
             )}
           </Select>
-
-        </div>
+        </View>
 
         {/* Interval */}
 
-        <div className="space-y-2">
-
-          <label className="flex items-center gap-2 text-sm font-medium">
-
+        <View className="gap-2">
+          <View className="flex-row items-center gap-2">
             <CalendarDays
               size={16}
-              className="text-primary"
+              color="#4f46e5"
             />
 
-            Interval
-
-          </label>
+            <Text className="text-sm font-medium text-gray-900 dark:text-white">
+              Interval
+            </Text>
+          </View>
 
           <Select
             value={interval}
@@ -203,10 +323,9 @@ export default function AnalyticsFilters({
               )
             )}
           </Select>
+        </View>
 
-        </div>
-
-      </div>
-    </motion.section>
+      </View>
+    </View>
   );
 }

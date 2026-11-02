@@ -1,9 +1,20 @@
-"use client";
+import React, {
+  createContext,
+  useContext,
+  useState,
+} from "react";
 
-import { createContext, useContext, useState } from "react";
 import AccountSwitcherModal from "@/components/AccountSwitcherModal";
 
-const AccountSwitcherContext = createContext<any>(null);
+type AccountSwitcherContextType = {
+  openSwitcher: () => void;
+  closeSwitcher: () => void;
+};
+
+const AccountSwitcherContext =
+  createContext<AccountSwitcherContextType | null>(
+    null
+  );
 
 export function AccountSwitcherProvider({
   children,
@@ -12,31 +23,42 @@ export function AccountSwitcherProvider({
 }) {
   const [open, setOpen] = useState(false);
 
+  const openSwitcher = () => {
+    setOpen(true);
+  };
+
+  const closeSwitcher = () => {
+    setOpen(false);
+  };
+
   return (
     <AccountSwitcherContext.Provider
       value={{
-        openSwitcher: () => setOpen(true),
-        closeSwitcher: () => setOpen(false),
+        openSwitcher,
+        closeSwitcher,
       }}
     >
       {children}
 
       <AccountSwitcherModal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeSwitcher}
       />
     </AccountSwitcherContext.Provider>
   );
 }
 
-export const useAccountSwitcher = () => {
-  const context = useContext(AccountSwitcherContext);
-
-  if (!context) {
-    throw new Error(
-      "useAccountSwitcher must be used inside AccountSwitcherProvider"
+export const useAccountSwitcher =
+  (): AccountSwitcherContextType => {
+    const context = useContext(
+      AccountSwitcherContext
     );
-  }
 
-  return context;
-};
+    if (!context) {
+      throw new Error(
+        "useAccountSwitcher must be used inside AccountSwitcherProvider"
+      );
+    }
+
+    return context;
+  };

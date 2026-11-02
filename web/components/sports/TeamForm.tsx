@@ -79,8 +79,8 @@ export default function TeamForm({
         <div
           className={
             compact
-              ? "flex items-center gap-1.5"
-              : "rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
+              ? "flex w-max min-w-full flex-row items-center gap-2"
+              : "flex flex-row items-center gap-2 overflow-x-auto rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
           }
         >
           {visibleForm.map((result, index) => (
@@ -206,19 +206,7 @@ function getResultClasses(
 function getResultIcon(
   result: "W" | "D" | "L" | "U"
 ) {
-  switch (result) {
-    case "W":
-      return <Check className="h-4 w-4" />;
-
-    case "L":
-      return <X className="h-4 w-4" />;
-
-    case "D":
-      return <Minus className="h-4 w-4" />;
-
-    default:
-      return "?";
-  }
+  return result;
 }
 
 function LoadingState({

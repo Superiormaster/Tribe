@@ -1,7 +1,8 @@
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from sports.models import Player
+from sports.models import Player, PlayerSeasonStatistic
+from sports.pagination import FixturesPagination
 
 from sports.serializers import (
     PlayerListSerializer,
@@ -10,46 +11,83 @@ from sports.serializers import (
 
 from sports.services.cache import SportsCache
 
+from django.db.models import Prefetch, Q
+from rest_framework.generics import ListAPIView
 
-class PlayerListView(APIView):
+
+class PlayerListView(ListAPIView):
     """
     GET /api/sports/players/
 
-    Optional:
-
-        ?search=Mbappe
+    Optional query parameters:
+        ?search=Danjuma
+        ?year=2023
+        ?page=2
+        ?page_size=20
     """
 
-    def get(self, request):
+    serializer_class = PlayerListSerializer
+    pagination_class = FixturesPagination
 
+    def get_queryset(self):
         queryset = (
             Player.objects
-            .filter(
-                is_active=True
+            .all()
+            .prefetch_related(
+                Prefetch(
+                    "season_statistics",
+                    queryset=(
+                        PlayerSeasonStatistic.objects
+                        .select_related(
+                            "team",
+                            "competition_season__competition",
+                        )
+                    ),
+                )
             )
-            .order_by(
-                "name"
-            )
+            .order_by("name", "id")
         )
 
-        search = request.query_params.get(
-            "search"
-        )
+        search = self.request.query_params.get("search", "").strip()
+        year = self.request.query_params.get("year", "").strip()
 
         if search:
             queryset = queryset.filter(
-                name__icontains=search
+                Q(name__icontains=search)
+                | Q(season_statistics__team__name__icontains=search)
+                | Q(
+                    season_statistics__competition_season__competition__name__icontains=search
+                )
+                | Q(
+                    season_statistics__competition_season__season__icontains=search
+                )
             )
 
-        data = PlayerListSerializer(
-            queryset,
-            many=True,
-        ).data
+        if year:
+            if year.isdigit():
+                queryset = queryset.filter(
+                    season_statistics__competition_season__season=int(year)
+                )
+            else:
+                queryset = queryset.none()
+        team_id = self.request.query_params.get("team", "").strip()
+        competition_id = self.request.query_params.get(
+            "competition", ""
+        ).strip()
+  
+        if team_id.isdigit():
+            queryset = queryset.filter(
+                season_statistics__team__id=int(team_id)
+            )
+  
+        if competition_id.isdigit():
+            queryset = queryset.filter(
+                season_statistics__competition_season__competition__id=int(
+                    competition_id
+                )
+            )
 
-        return Response({
-            "count": len(data),
-            "results": data,
-        })
+        return queryset.distinct()
 
 
 class PlayerDetailView(APIView):
@@ -75,8 +113,18 @@ class PlayerDetailView(APIView):
 
         player = (
             Player.objects
-            .filter(
-                provider_id=player_id
+            .filter(id=player_id)
+            .prefetch_related(
+                Prefetch(
+                    "season_statistics",
+                    queryset=(
+                        PlayerSeasonStatistic.objects
+                        .select_related(
+                            "team",
+                            "competition_season__competition",
+                        )
+                    ),
+                )
             )
             .first()
         )

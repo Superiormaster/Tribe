@@ -25,6 +25,14 @@ const isBlobUrl = (value: unknown): boolean =>
   typeof value === "string" &&
   value.startsWith("blob:");
 
+function createAbortError(
+  message = "Upload cancelled."
+): Error {
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
 export type ChatUploadNetwork = {
   networkStatus:
     | "offline"
@@ -155,9 +163,8 @@ export async function uploadMediaFiles(
     );
 
     if (signal?.aborted) {
-      throw new DOMException(
-        "Upload cancelled.",
-        "AbortError"
+      throw createAbortError(
+        "Upload cancelled."
       );
     }
 
@@ -406,9 +413,8 @@ export async function uploadMediaFiles(
      * Check cancellation again before upload.
      */
     if (signal?.aborted) {
-      throw new DOMException(
-        "Upload cancelled.",
-        "AbortError"
+      throw createAbortError(
+        "Upload cancelled."
       );
     }
 
@@ -578,7 +584,7 @@ export async function uploadMediaFiles(
       }
 
       if (
-        error instanceof DOMException &&
+        error instanceof Error &&
         error.name ===
           "AbortError"
       ) {

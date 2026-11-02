@@ -1,11 +1,10 @@
-"use client";
-
-import { motion } from "framer-motion";
+import React from "react";
+import { Text, View } from "react-native";
 import {
   ArrowUpRight,
   ArrowDownRight,
   Minus,
-} from "lucide-react";
+} from "lucide-react-native";
 
 interface GrowthBadgeProps {
   value: number;
@@ -28,46 +27,69 @@ export default function GrowthBadge({
 
   const styles = {
     sm: {
-      wrapper: "px-2 py-1 text-xs",
+      wrapper: "px-2 py-1",
+      text: "text-xs",
       icon: 12,
     },
     md: {
-      wrapper: "px-3 py-1.5 text-sm",
+      wrapper: "px-3 py-1.5",
+      text: "text-sm",
       icon: 16,
     },
     lg: {
-      wrapper: "px-4 py-2 text-base",
+      wrapper: "px-4 py-2",
+      text: "text-base",
       icon: 18,
     },
   };
 
   const colors = neutral
-    ? "bg-gray-500/10 text-gray-400 border-gray-500/20"
+    ? "bg-gray-500/10 border-gray-500/20"
     : positive
-    ? "bg-green-500/10 text-green-500 border-green-500/20"
-    : "bg-red-500/10 text-red-500 border-red-500/20";
+    ? "bg-green-500/10 border-green-500/20"
+    : "bg-red-500/10 border-red-500/20";
+
+  const textColor = neutral
+    ? "text-gray-400"
+    : positive
+    ? "text-green-500"
+    : "text-red-500";
+
+  const iconColor = neutral
+    ? "#9ca3af"
+    : positive
+    ? "#22c55e"
+    : "#ef4444";
 
   return (
-    <motion.div
-      initial={{ scale: 0.85, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ duration: 0.25 }}
-      className={`inline-flex items-center gap-1 rounded-full border backdrop-blur-md ${colors} ${styles[size].wrapper}`}
+    <View
+      className={`flex-row items-center gap-1 self-start rounded-full border ${colors} ${styles[size].wrapper}`}
     >
       {showIcon &&
         (neutral ? (
-          <Minus size={styles[size].icon} />
+          <Minus
+            size={styles[size].icon}
+            color={iconColor}
+          />
         ) : positive ? (
-          <ArrowUpRight size={styles[size].icon} />
+          <ArrowUpRight
+            size={styles[size].icon}
+            color={iconColor}
+          />
         ) : (
-          <ArrowDownRight size={styles[size].icon} />
+          <ArrowDownRight
+            size={styles[size].icon}
+            color={iconColor}
+          />
         ))}
 
-      <span className="font-semibold">
+      <Text
+        className={`font-semibold ${textColor} ${styles[size].text}`}
+      >
         {prefix}
         {Math.abs(value)}
         {suffix}
-      </span>
-    </motion.div>
+      </Text>
+    </View>
   );
 }

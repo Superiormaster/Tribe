@@ -1,4 +1,11 @@
-"use client";
+import React from "react";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 type MentionMember = {
   id: number;
@@ -24,159 +31,109 @@ export default function MentionDropdown({
   mentionAll,
 }: Props) {
   return (
-    <div
-      className="
-        w-full
-        max-h-56
-        overflow-y-auto
-        overscroll-contain
-        rounded-xl
-        border
-        border-gray-200
-        dark:border-gray-700
-        bg-white
-        dark:bg-[#202c33]
-        shadow-2xl
-      "
-    >
-      {/* @everyone */}
-      {mentionAll && (
-        <button
-          type="button"
-          onClick={() =>
-            onSelect({
-              id: -1,
-              username: "all",
-            })
-          }
-          className="
-            w-full
-            flex
-            items-center
-            gap-3
-            px-4
-            py-3
-            text-left
-            hover:bg-gray-100
-            dark:hover:bg-[#2a3942]
-          "
-        >
-          <div
-            className="
-              w-9
-              h-9
-              shrink-0
-              rounded-full
-              bg-indigo-600
-              flex
-              items-center
-              justify-center
-              text-white
-              font-bold
-            "
+    <View className="w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-[#202c33]">
+      <ScrollView
+        className="max-h-56"
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* @everyone */}
+        {mentionAll && (
+          <Pressable
+            onPress={() =>
+              onSelect({
+                id: -1,
+                username: "all",
+              })
+            }
+            className="w-full flex-row items-center gap-3 px-4 py-3 active:bg-gray-100 dark:active:bg-[#2a3942]"
           >
-            @
-          </div>
+            <View className="h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600">
+              <Text className="font-bold text-white">
+                @
+              </Text>
+            </View>
 
-          <div className="min-w-0">
-            <p className="font-medium text-gray-900 dark:text-white">
-              Everyone
-            </p>
+            <View className="min-w-0 flex-1">
+              <Text className="font-medium text-gray-900 dark:text-white">
+                Everyone
+              </Text>
 
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Mention all community members
-            </p>
-          </div>
-        </button>
-      )}
+              <Text className="text-xs text-gray-500 dark:text-gray-400">
+                Mention all community members
+              </Text>
+            </View>
+          </Pressable>
+        )}
 
-      {/* Members */}
-      {!mentionAll &&
-        members.map((member) => (
-          <button
-            key={member.id}
-            type="button"
-            onClick={() => onSelect(member)}
-            className="
-              w-full
-              flex
-              items-center
-              gap-3
-              px-4
-              py-3
-              text-left
-              hover:bg-gray-100
-              dark:hover:bg-[#2a3942]
-            "
-          >
-            {member.avatar ? (
-              <img
-                src={member.avatar}
-                alt=""
-                className="
-                  w-9
-                  h-9
-                  shrink-0
-                  rounded-full
-                  object-cover
-                "
-              />
-            ) : (
-              <div
-                className="
-                  w-9
-                  h-9
-                  shrink-0
-                  rounded-full
-                  bg-gray-500
-                  flex
-                  items-center
-                  justify-center
-                  text-white
-                  font-medium
-                "
+        {/* Members */}
+        {!mentionAll &&
+          members.map((member) => (
+            <Pressable
+              key={member.id}
+              onPress={() => onSelect(member)}
+              className="w-full flex-row items-center gap-3 px-4 py-3 active:bg-gray-100 dark:active:bg-[#2a3942]"
+            >
+              {member.avatar ? (
+                <Image
+                  source={{
+                    uri: member.avatar,
+                  }}
+                  className="h-9 w-9 shrink-0 rounded-full"
+                  resizeMode="cover"
+                />
+              ) : (
+                <View className="h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-500">
+                  <Text className="font-medium text-white">
+                    {member.username[0]?.toUpperCase()}
+                  </Text>
+                </View>
+              )}
+
+              <Text
+                numberOfLines={1}
+                className="flex-1 text-sm text-gray-900 dark:text-white"
               >
-                {member.username[0]?.toUpperCase()}
-              </div>
-            )}
+                @{member.username}
+              </Text>
+            </Pressable>
+          ))}
 
-            <span className="text-sm text-gray-900 dark:text-white truncate">
-              @{member.username}
-            </span>
-          </button>
-        ))}
+        {/* Loading */}
+        {loading && (
+          <View className="px-4 py-3">
+            <Text className="text-sm text-gray-500 dark:text-gray-400">
+              Searching members...
+            </Text>
+          </View>
+        )}
 
-      {/* Loading */}
-      {loading && (
-        <div className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
-          Searching members...
-        </div>
-      )}
+        {/* Load more */}
+        {!loading &&
+          hasNext &&
+          !mentionAll && (
+            <Pressable
+              onPress={onLoadMore}
+              className="w-full items-center py-3 active:bg-gray-100 dark:active:bg-[#2a3942]"
+            >
+              <Text className="text-sm text-indigo-500">
+                Load more
+              </Text>
+            </Pressable>
+          )}
 
-      {/* Load more */}
-      {!loading && hasNext && !mentionAll && (
-        <button
-          type="button"
-          onClick={onLoadMore}
-          className="
-            w-full
-            py-3
-            text-sm
-            text-indigo-500
-            hover:bg-gray-100
-            dark:hover:bg-[#2a3942]
-          "
-        >
-          Load more
-        </button>
-      )}
-
-      {/* Empty */}
-      {!loading && !mentionAll && members.length === 0 && (
-        <div className="px-4 py-4 text-sm text-gray-500 dark:text-gray-400">
-          No members found
-        </div>
-      )}
-    </div>
+        {/* Empty */}
+        {!loading &&
+          !mentionAll &&
+          members.length === 0 && (
+            <View className="px-4 py-4">
+              <Text className="text-sm text-gray-500 dark:text-gray-400">
+                No members found
+              </Text>
+            </View>
+          )}
+      </ScrollView>
+    </View>
   );
 }

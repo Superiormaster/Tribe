@@ -1,6 +1,15 @@
-'use client';
-
-import { useEffect, useState } from 'react';
+import React, {
+  useEffect,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 type Props = {
   query: string;
@@ -12,7 +21,7 @@ export default function StickerSection({
   onStickerSelect,
 }: Props) {
   const GIPHY_KEY =
-    process.env.NEXT_PUBLIC_GIPHY_KEY!;
+    process.env.EXPO_PUBLIC_GIPHY_KEY!;
 
   const [stickers, setStickers] =
     useState<any[]>([]);
@@ -21,23 +30,34 @@ export default function StickerSection({
     useState(false);
 
   const fetchStickers = async (
-    search = 'funny'
+    search = "funny"
   ) => {
     try {
       setLoading(true);
 
       const endpoint =
-        search === 'trending'
+        search === "trending"
           ? `https://api.giphy.com/v1/stickers/trending?api_key=${GIPHY_KEY}&limit=24`
-          : `https://api.giphy.com/v1/stickers/search?api_key=${GIPHY_KEY}&q=${search}&limit=24`;
+          : `https://api.giphy.com/v1/stickers/search?api_key=${GIPHY_KEY}&q=${encodeURIComponent(search)}&limit=24`;
 
       const res = await fetch(endpoint);
+
+      if (!res.ok) {
+        throw new Error(
+          `GIPHY request failed: ${res.status}`
+        );
+      }
 
       const data = await res.json();
 
       setStickers(data.data || []);
     } catch (err) {
-      console.log(err);
+      console.log(
+        "[StickerSection] Failed to fetch stickers:",
+        err
+      );
+
+      setStickers([]);
     } finally {
       setLoading(false);
     }
@@ -45,40 +65,74 @@ export default function StickerSection({
 
   useEffect(() => {
     if (query.trim().length > 1) {
-      fetchStickers(query);
+      fetchStickers(query.trim());
     } else {
-      fetchStickers('trending');
+      fetchStickers("trending");
     }
   }, [query]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full text-sm text-gray-400">
-        Loading Stickers...
-      </div>
+      <View className="flex-1 items-center justify-center">
+        <ActivityIndicator
+          size="small"
+          color="#9ca3af"
+        />
+
+        <Text className="mt-2 text-sm text-gray-400">
+          Loading Stickers...
+        </Text>
+      </View>
     );
   }
 
   return (
-    <div className="h-full overflow-y-auto pr-2">
-      <div className="grid grid-cols-3 gap-3">
-        {stickers.map((sticker) => (
-          <img
-            key={sticker.id}
-            src={sticker.images.fixed_width.url}
-            alt={sticker.title}
-            className="
-              rounded-xl
-              cursor-pointer
-              hover:scale-105
-              transition
-            "
-            onClick={() =>
+    <FlatList
+      data={stickers}
+      keyExtractor={(sticker) =>
+        String(sticker.id)
+      }
+      numColumns={3}
+      showsVerticalScrollIndicator={false}
+      contentContainerClassName="p-1"
+      columnWrapperClassName="gap-3"
+      ItemSeparatorComponent={() => (
+        <View className="h-3" />
+      )}
+      renderItem={({ item: sticker }) => {
+        const imageUrl =
+          sticker?.images?.fixed_width?.url;
+
+        if (!imageUrl) {
+          return (
+            <View className="flex-1" />
+          );
+        }
+
+        return (
+          <Pressable
+            onPress={() =>
               onStickerSelect(sticker)
             }
-          />
-        ))}
-      </div>
-    </div>
+            className="
+              flex-1
+              overflow-hidden
+              rounded-xl
+            "
+          >
+            <Image
+              source={{
+                uri: imageUrl,
+              }}
+              resizeMode="contain"
+              className="
+                h-28
+                w-full
+              "
+            />
+          </Pressable>
+        );
+      }}
+    />
   );
 }

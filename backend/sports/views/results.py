@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from sports.models import Match
 from sports.serializers import MatchListSerializer
 from sports.services.cache import SportsCache
+from datetime import date
 
 
 class ResultsView(APIView):
@@ -20,19 +21,30 @@ class ResultsView(APIView):
 
     def get(self, request):
 
-        date = request.query_params.get(
-            "date"
-        )
+        date_param = request.query_params.get("date")
 
         competition_id = request.query_params.get(
             "competition"
         )
 
-        if not date:
-            date = str(
+        if not date_param:
+            date_param = str(
                 timezone.localdate()
             )
 
+        if date:
+          try:
+              requested_date = date_param(
+                  date
+              )
+          except ValueError:
+              return Response(
+                  {
+                      "detail": "Invalid date."
+                  },
+                  status=400,
+              )
+  
         competition = None
 
         if (
@@ -63,7 +75,7 @@ class ResultsView(APIView):
         queryset = (
             Match.objects
             .filter(
-                scheduled_at__date=date,
+                kickoff_at__date=date,
             )
             .exclude(
                 status_short__in=[
@@ -78,7 +90,7 @@ class ResultsView(APIView):
                 "season",
             )
             .order_by(
-                "-scheduled_at"
+                "-kickoff_at"
             )
         )
 

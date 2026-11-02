@@ -1,8 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from "react";
 import { Eye, EyeOff } from 'lucide-react'
 import { useNavigation } from "@/utils/useNavigation"
+import {
+  captureReferralCode,
+  getPendingReferralCode,
+  clearPendingReferralCode,
+} from "@/lib/referrals";
 import { apiRequest } from '@/utils/api'
 
 export default function RegisterPage() {
@@ -10,6 +15,7 @@ export default function RegisterPage() {
   const { push } = useNavigation()
 
   const [username,setUsername] = useState('')
+  const [referralCode, setReferralCode] = useState<string | null>(null);
   const [message, setMessage] = useState('')
   const [email,setEmail] = useState('')
   const [password,setPassword] = useState('')
@@ -21,6 +27,11 @@ export default function RegisterPage() {
   const [loading,setLoading] = useState(false)
   const [error,setError] = useState('')
 
+  useEffect(() => {
+    const code = captureReferralCode();
+    setReferralCode(code);
+  }, []);
+  
   function validatePassword(password: string) {
 
     if (password.length < 8) {
@@ -62,16 +73,26 @@ export default function RegisterPage() {
 
     try{
 
-      const data = await apiRequest('api/users/register/',{
-        method:'POST',
+      const pendingCode =
+        referralCode || getPendingReferralCode();
+
+      const data = await apiRequest("api/users/register/", {
+        method: "POST",
         data: {
           username,
           email,
-          password
+          password,
+          ...(pendingCode
+            ? { referral_code: pendingCode }
+            : {}),
         },
-      })
+      });
 
-      push(`/auth/verify-email?email=${encodeURIComponent(email)}`)
+      if (pendingCode) {
+        clearPendingReferralCode();
+      }
+
+      push(`/auth/verify-email?email=${encodeURIComponent(email)}`);
 
     } catch (err: any) {
       console.log(err);

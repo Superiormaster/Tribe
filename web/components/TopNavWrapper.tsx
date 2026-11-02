@@ -53,6 +53,9 @@ export default function TopNavWrapper() {
     /^\/main\/community\/\d+\/info/.test(pathname) ||
     /^\/main\/reels\/\d+/.test(pathname) ||
     /^\/main\/reels/.test(pathname) ||
+    /^\/main\/coins/.test(pathname) ||
+    /^\/main\/referrals/.test(pathname) ||
+    /^\/main\/premium/.test(pathname) ||
     /^\/main\/monetization/.test(pathname) ||
     selectionMode ||
     mediaViewerOpen;

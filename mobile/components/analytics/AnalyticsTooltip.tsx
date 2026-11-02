@@ -1,7 +1,14 @@
-"use client";
+import React from "react";
+import {
+  Text,
+  View,
+} from "react-native";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import {
+  TrendingUp,
+  TrendingDown,
+  Minus,
+} from "lucide-react-native";
 
 interface AnalyticsTooltipProps {
   active?: boolean;
@@ -34,73 +41,133 @@ export default function AnalyticsTooltip({
   const neutral = (growth ?? 0) === 0;
 
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{
-          opacity: 0,
-          scale: 0.95,
-          y: 8,
-        }}
-        animate={{
-          opacity: 1,
-          scale: 1,
-          y: 0,
-        }}
-        exit={{
-          opacity: 0,
-          scale: 0.95,
-        }}
-        transition={{
-          duration: 0.2,
-        }}
-        className="min-w-[210px] rounded-2xl border border-white/10 bg-background/90 backdrop-blur-xl p-4 shadow-2xl"
+    <View
+      className="
+        min-w-[210px]
+        rounded-2xl
+        border
+        border-white/10
+        bg-white/95
+        p-4
+        shadow-2xl
+        dark:bg-gray-900/95
+      "
+    >
+      {/* Label */}
+
+      <View className="flex-row items-center gap-2">
+        <View
+          className="h-3 w-3 rounded-full"
+          style={{
+            backgroundColor: color,
+          }}
+        />
+
+        <Text
+          className="
+            text-sm
+            font-medium
+            text-gray-500
+            dark:text-gray-400
+          "
+        >
+          {label}
+        </Text>
+      </View>
+
+      {/* Value */}
+
+      <Text
+        className="
+          mt-4
+          text-2xl
+          font-bold
+          text-gray-900
+          dark:text-white
+        "
       >
-        <div className="flex items-center gap-2">
-          <span
-            className="h-3 w-3 rounded-full"
-            style={{
-              backgroundColor: color,
-            }}
-          />
+        {displayValue}
+      </Text>
 
-          <span className="text-sm font-medium text-muted-foreground">
-            {label}
-          </span>
-        </div>
+      {/* Previous value */}
 
-        <h3 className="mt-4 text-2xl font-bold">
-          {displayValue}
-        </h3>
+      {previousValue !== undefined && (
+        <Text
+          className="
+            mt-1
+            text-xs
+            text-gray-500
+            dark:text-gray-400
+          "
+        >
+          Previous:{" "}
+          {formatter
+            ? formatter(previousValue)
+            : previousValue}
+        </Text>
+      )}
 
-        {previousValue !== undefined && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            Previous:{" "}
-            {formatter
-              ? formatter(previousValue)
-              : previousValue}
-          </p>
-        )}
+      {/* Growth */}
 
-        {growth !== undefined && (
-          <div
-            className={`mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold
+      {growth !== undefined && (
+        <View
+          className={`
+            mt-4
+            flex-row
+            self-start
+            items-center
+            gap-2
+            rounded-full
+            px-3
+            py-1.5
+            ${
+              positive
+                ? "bg-green-500/10"
+                : negative
+                ? "bg-red-500/10"
+                : "bg-gray-500/10"
+            }
+          `}
+        >
+          {positive && (
+            <TrendingUp
+              size={16}
+              color="#22c55e"
+            />
+          )}
+
+          {negative && (
+            <TrendingDown
+              size={16}
+              color="#ef4444"
+            />
+          )}
+
+          {neutral && (
+            <Minus
+              size={16}
+              color="#9ca3af"
+            />
+          )}
+
+          <Text
+            className={`
+              text-sm
+              font-semibold
               ${
                 positive
-                  ? "bg-green-500/10 text-green-500"
+                  ? "text-green-500"
                   : negative
-                  ? "bg-red-500/10 text-red-500"
-                  : "bg-gray-500/10 text-gray-400"
-              }`}
+                  ? "text-red-500"
+                  : "text-gray-400"
+              }
+            `}
           >
-            {positive && <TrendingUp size={16} />}
-            {negative && <TrendingDown size={16} />}
-            {neutral && <Minus size={16} />}
-
             {positive && "+"}
             {growth}%
-          </div>
-        )}
-      </motion.div>
-    </AnimatePresence>
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }

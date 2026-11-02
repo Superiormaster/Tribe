@@ -14,10 +14,11 @@ import SportsMobileNav from "@/components/sports/SportsMobileNav";
 import SportsAd from "@/components/sports/SportsAd";
 
 import TeamHeader from "@/components/sports/TeamHeader";
-import LeagueTable from "@/components/sports/LeagueTable";
+import TeamLeagueTable from "@/components/sports/TeamLeagueTable";
 
 import { useTeam } from "@/hooks/sports/useTeam";
-import { useStandings } from "@/hooks/sports/useStandings";
+import { useTeamMatches } from "@/hooks/sports/useTeamMatches";
+import { useTeamStandings } from "@/hooks/sports/useTeamStandings";
 
 interface TeamTablePageProps {
   params: {
@@ -37,49 +38,27 @@ export default function TeamTablePage({
     teamId: params.teamId,
   });
 
-  const competitionId =
-    team?.competition?.id;
-
   const {
-    standings,
-    competition: standingsCompetition,
+    standing: teamStanding,
+    competitionName,
+    season,
     loading: standingsLoading,
     error: standingsError,
     refetch: refetchStandings,
-  } = useStandings({
-    competitionId: competitionId
-      ? String(competitionId)
-      : undefined,
-    enabled: Boolean(competitionId),
+  } = useTeamStandings({
+    teamId: params.teamId,
+    enabled: Boolean(team),
+  });
+  
+  const {
+    matches,
+  } = useTeamMatches({
+    teamId: params.teamId,
   });
 
-  const teamStanding = useMemo(() => {
-    if (!standings.length || !team) {
-      return null;
-    }
-
-    return standings.find((standing: any) => {
-      const standingTeam =
-        standing.team ??
-        standing.teams ??
-        standing;
-
-      return (
-        String(
-          standingTeam?.id ??
-            standingTeam?.team_id
-        ) === String(team.id)
-      );
-    });
-  }, [standings, team]);
-
   const competition = useMemo(() => {
-    return (
-      standingsCompetition ??
-      team?.competition ??
-      null
-    );
-  }, [standingsCompetition, team]);
+    return team?.competition ?? null;
+  }, [team]);
 
   const loading =
     teamLoading || standingsLoading;
@@ -91,6 +70,33 @@ export default function TeamTablePage({
     void refetchTeam();
     void refetchStandings();
   };
+  
+  const matchCountry = useMemo(() => {
+    for (const match of matches) {
+      const country =
+        match.competition?.country ??
+        match.competition_country ??
+        match.competition?.country_data;
+  
+      if (country?.name || country?.flag_url) {
+        return country;
+      }
+    }
+  
+    return null;
+  }, [matches]);
+  
+  const teamCountry = useMemo(() => {
+    const country = team?.country;
+  
+    return {
+      name: country?.name ?? matchCountry?.name ?? null,
+      flag_url:
+        country?.flag_url ??
+        matchCountry?.flag_url ??
+        null,
+    };
+  }, [team, matchCountry]);
 
   if (loading) {
     return <LoadingState />;
@@ -150,7 +156,11 @@ export default function TeamTablePage({
             </div>
 
             {/* Team header */}
-            <TeamHeader team={team} />
+            <TeamHeader
+              team={team}
+              teamId={params.teamId}
+              country={teamCountry}
+            />
 
             {/* Ad */}
             <div className="my-6">
@@ -170,27 +180,52 @@ export default function TeamTablePage({
                   </h1>
 
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {competition?.name ??
-                      team.competition?.name ??
-                      "Current standings"}
+                    {competitionName ?? "Current standings"}
+                    {season ? ` · Season ${season}` : ""}
                   </p>
                 </div>
               </div>
             </div>
 
             {/* Team position summary */}
-            {teamStanding && (
-              <TeamPositionCard
-                standing={teamStanding}
-              />
+            {standingsLoading ? (
+              <div className="mt-6 h-32 animate-pulse rounded-2xl bg-gray-200 dark:bg-gray-800" />
+            ) : standingsError ? (
+              <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-950/30">
+                <p className="text-sm text-red-700 dark:text-red-400">
+                  {standingsError}
+                </p>
+            
+                <button
+                  type="button"
+                  onClick={() => void refetchStandings()}
+                  className="mt-3 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : teamStanding ? (
+              <div className="mt-6">
+                <TeamPositionCard standing={teamStanding} />
+              </div>
+            ) : (
+              <div className="mt-6 rounded-xl border border-gray-200 bg-white p-6 text-center dark:border-gray-800 dark:bg-gray-900">
+                <h2 className="font-semibold text-gray-900 dark:text-white">
+                  Standing unavailable
+                </h2>
+            
+                <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                  This team does not currently have a standing in an active competition.
+                </p>
+              </div>
             )}
 
             {/* League table */}
             <div className="mt-6">
-              <LeagueTable
-                standings={standings}
+              {/* Team-specific league standing */}
+              <TeamLeagueTable
+                standing={teamStanding}
                 loading={standingsLoading}
-                showViewAll={false}
               />
             </div>
           </section>

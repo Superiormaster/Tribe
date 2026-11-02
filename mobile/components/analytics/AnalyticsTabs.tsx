@@ -1,12 +1,16 @@
-"use client";
+import React from "react";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
-import { motion } from "framer-motion";
 import {
   LayoutDashboard,
   FileText,
   Users,
   UsersRound,
-} from "lucide-react";
+} from "lucide-react-native";
 
 import { ANALYTICS_TABS } from "@/hooks/analytics/constants";
 import { AnalyticsTab } from "@/hooks/analytics/types";
@@ -16,14 +20,40 @@ interface AnalyticsTabsProps {
   onChange: (tab: AnalyticsTab) => void;
 }
 
-const icons: Record<AnalyticsTab, React.ReactNode> = {
-  overview: <LayoutDashboard size={18} />,
-  content: <FileText size={18} />,
-  audience: <Users size={18} />,
-  communities: <UsersRound size={18} />,
+const icons: Record<
+  AnalyticsTab,
+  React.ReactNode
+> = {
+  overview: (
+    <LayoutDashboard
+      size={18}
+      color="#4f46e5"
+    />
+  ),
+  content: (
+    <FileText
+      size={18}
+      color="#4f46e5"
+    />
+  ),
+  audience: (
+    <Users
+      size={18}
+      color="#4f46e5"
+    />
+  ),
+  communities: (
+    <UsersRound
+      size={18}
+      color="#4f46e5"
+    />
+  ),
 };
 
-const labels: Record<AnalyticsTab, string> = {
+const labels: Record<
+  AnalyticsTab,
+  string
+> = {
   overview: "Overview",
   content: "Content",
   audience: "Audience",
@@ -35,72 +65,61 @@ export default function AnalyticsTabs({
   onChange,
 }: AnalyticsTabsProps) {
   return (
-    <motion.section
-      initial={{
-        opacity: 0,
-        y: 16,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      transition={{
-        duration: 0.35,
-      }}
-      className="rounded-3xl border border-indigo-300 dark:border-white/10 bg-gray-200 dark:bg-gray-900/70 backdrop-blur-xl p-2"
+    <View
+      className="
+        rounded-3xl
+        border
+        border-indigo-300
+        bg-gray-200
+        p-2
+        dark:border-white/10
+        dark:bg-gray-900/70
+      "
     >
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <View className="flex-row flex-wrap gap-2">
         {ANALYTICS_TABS.map((tab) => {
           const active = value === tab;
 
           return (
-            <motion.button
+            <Pressable
               key={tab}
-              whileHover={{
-                scale: 1.02,
-              }}
-              whileTap={{
-                scale: 0.98,
-              }}
-              onClick={() => onChange(tab)}
+              onPress={() => onChange(tab)}
               className={`
-                relative
-                flex
+                min-h-[48px]
+                flex-1
+                flex-row
                 items-center
                 justify-center
                 gap-2
                 rounded-2xl
-                px-4
+                px-3
                 py-3
-                text-sm
-                font-semibold
-                transition-all
                 ${
                   active
-                    ? "bg-primary text-gray-700 dark:text-white shadow-lg shadow-primary/30"
-                    : "text-muted-foreground hover:bg-gray-500 dark:hover:bg-white/5"
+                    ? "bg-gray-300 dark:bg-gray-800"
+                    : "active:bg-gray-300/60 dark:active:bg-white/5"
                 }
               `}
             >
-              {active && (
-                <motion.div
-                  layoutId="analytics-tab"
-                  className="absolute inset-0 rounded-2xl bg-gray-300 dark:bg-gray-800 -z-10"
-                  transition={{
-                    type: "spring",
-                    stiffness: 350,
-                    damping: 28,
-                  }}
-                />
-              )}
-
               {icons[tab]}
 
-              <span>{labels[tab]}</span>
-            </motion.button>
+              <Text
+                className={`
+                  text-sm
+                  font-semibold
+                  ${
+                    active
+                      ? "text-gray-900 dark:text-white"
+                      : "text-gray-500 dark:text-gray-400"
+                  }
+                `}
+              >
+                {labels[tab]}
+              </Text>
+            </Pressable>
           );
         })}
-      </div>
-    </motion.section>
+      </View>
+    </View>
   );
 }

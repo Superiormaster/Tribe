@@ -49,12 +49,6 @@ export default function Navbar() {
   const profileActive =
     pathname.startsWith("/main/profile");
 
-  /*
-   * ---------------------------------------------------------
-   * NAVIGATION ITEMS
-   * ---------------------------------------------------------
-   */
-
   const navItems = [
     {
       name: "Home",
@@ -81,12 +75,6 @@ export default function Navbar() {
     },
   ];
 
-  /*
-   * ---------------------------------------------------------
-   * NOTIFICATION READ
-   * ---------------------------------------------------------
-   */
-
   const handleNotificationPress =
     async () => {
       setCount?.(0);
@@ -104,12 +92,6 @@ export default function Navbar() {
         );
       }
     };
-
-  /*
-   * ---------------------------------------------------------
-   * PROFILE
-   * ---------------------------------------------------------
-   */
 
   const renderProfile = (
     size: number,
@@ -177,11 +159,7 @@ export default function Navbar() {
 
   return (
     <>
-      {/* =====================================================
-          NAVBAR
-          ===================================================== */}
-
-      <View className="absolute left-0 right-0 top-0 z-40 h-16 flex-row items-center justify-between bg-white px-2 shadow-md dark:bg-gray-900">
+      <View className="absolute left-0 right-0 top-0 z-40 h-20 mt-10 flex-row border-b items-center justify-between bg-white px-2 shadow-md dark:bg-gray-900">
         {/* MENU */}
         <Pressable
           onPress={() =>
@@ -204,10 +182,6 @@ export default function Navbar() {
             resizeMode="contain"
           />
         </View>
-
-        {/* =================================================
-            CENTER NAVIGATION
-            ================================================= */}
 
         <View className="hidden flex-row items-center gap-3">
           {navItems.map(
@@ -297,10 +271,6 @@ export default function Navbar() {
             </Text>
           </View>
         </View>
-
-        {/* =================================================
-            MOBILE RIGHT SIDE
-            ================================================= */}
 
         <View className="flex-row items-center gap-3">
           {mobileNavItems.map(

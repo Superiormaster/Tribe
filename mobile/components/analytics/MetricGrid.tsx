@@ -1,4 +1,5 @@
-"use client";
+import React from "react";
+import { View } from "react-native";
 
 import MetricCard from "./MetricCard";
 import { MetricCard as MetricCardType } from "@/hooks/analytics/types";
@@ -15,15 +16,19 @@ export default function MetricGrid({
   if (!metrics.length) return null;
 
   return (
-    <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <View className="flex-row flex-wrap gap-4">
       {metrics.map((metric, index) => (
-        <MetricCard
+        <View
           key={metric.id}
-          metric={metric}
-          index={index}
-          onClick={() => onSelect?.(metric)}
-        />
+          className="w-[47%]"
+        >
+          <MetricCard
+            metric={metric}
+            index={index}
+            onClick={() => onSelect?.(metric)}
+          />
+        </View>
       ))}
-    </section>
+    </View>
   );
 }

@@ -18,7 +18,13 @@ from wallets.constants import (
     PERIOD_DAYS,
 )
 from wallets.models import Revenue
+from wallets.services.exchange_rates import (
+    convert_amount,
+)
 
+from wallets.utils.currency import (
+    validate_currency,
+)
 
 def get_user_revenue(
     user,
@@ -139,15 +145,11 @@ def get_revenue_by_source(
     user,
     period: str = PERIOD_30D,
     status: str = "confirmed",
+    currency: str | None = None,
 ):
     """
-    Aggregate revenue by monetization source.
-
-    Example result:
-
-        ads           50000
-        tips          20000
-        subscriptions 10000
+    Return revenue source breakdown converted
+    to the requested display currency.
     """
 
     queryset = get_revenue_by_period(
@@ -156,7 +158,11 @@ def get_revenue_by_source(
         status=status,
     )
 
-    return (
+    target_currency = validate_currency(
+        currency
+    )
+
+    rows = (
         queryset
         .values(
             "source",
@@ -170,6 +176,55 @@ def get_revenue_by_source(
             "-total",
         )
     )
+
+    converted_rows = []
+
+    grand_total = 0.0
+
+    for row in rows:
+
+        source_currency = validate_currency(
+            row["currency"]
+        )
+
+        amount = convert_amount(
+            row["total"] or 0,
+            source_currency,
+            target_currency,
+        )
+
+        amount_float = float(amount)
+
+        grand_total += amount_float
+
+        converted_rows.append({
+            "id": row["source"],
+            "key": row["source"],
+            "name": row["source"].replace(
+                "_",
+                " ",
+            ).title(),
+            "source": row["source"],
+            "amount": amount_float,
+            "currency": target_currency,
+            "transactionCount": (
+                row["count"] or 0
+            ),
+        })
+
+    for row in converted_rows:
+        row["percentage"] = round(
+            (
+                row["amount"]
+                / grand_total
+                * 100
+            )
+            if grand_total
+            else 0.0,
+            2,
+        )
+
+    return converted_rows
 
 
 def get_revenue_source_totals(
@@ -200,11 +255,11 @@ def get_revenue_chart(
     user,
     period: str = PERIOD_30D,
     status: str = "confirmed",
+    currency: str | None = None,
 ):
     """
-    Return daily revenue totals.
-
-    Designed for the frontend RevenueChart component.
+    Return daily revenue totals converted
+    to the requested display currency.
     """
 
     queryset = get_revenue_by_period(
@@ -213,7 +268,11 @@ def get_revenue_chart(
         status=status,
     )
 
-    return (
+    target_currency = validate_currency(
+        currency
+    )
+
+    rows = (
         queryset
         .annotate(
             date=TruncDate(
@@ -231,6 +290,28 @@ def get_revenue_chart(
             "date",
         )
     )
+
+    results = []
+
+    for row in rows:
+
+        source_currency = validate_currency(
+            row["currency"]
+        )
+
+        amount = convert_amount(
+            row["amount"] or 0,
+            source_currency,
+            target_currency,
+        )
+
+        results.append({
+            "date": row["date"],
+            "amount": float(amount),
+            "currency": target_currency,
+        })
+
+    return results
 
 
 def get_total_revenue(
@@ -291,12 +372,16 @@ def get_revenue_data(
     user,
     period: str = PERIOD_30D,
     source: str | None = None,
+    currency: str | None = None,
 ):
     """
     Build the complete response consumed by
     RevenueView.
 
-    This combines:
+    All monetary values are converted to the
+    requested display currency.
+
+    Includes:
 
         - revenue total
         - revenue count
@@ -308,6 +393,7 @@ def get_revenue_data(
     revenue_queryset = get_revenue_by_period(
         user=user,
         period=period,
+        status="confirmed",
     )
 
     if source:
@@ -315,16 +401,45 @@ def get_revenue_data(
             source=source,
         )
 
-    total = (
-        revenue_queryset
-        .aggregate(
-            total=Sum("amount"),
-        )
-        .get("total")
-        or 0
+    target_currency = validate_currency(
+        currency
     )
 
     count = revenue_queryset.count()
+
+    # --------------------------------------------------
+    # TOTAL REVENUE
+    # --------------------------------------------------
+
+    total = 0.0
+
+    total_rows = (
+        revenue_queryset
+        .values("currency")
+        .annotate(
+            total=Sum("amount"),
+        )
+    )
+
+    for row in total_rows:
+
+        source_currency = validate_currency(
+            row["currency"]
+        )
+
+        converted_amount = convert_amount(
+            row["total"] or 0,
+            source_currency,
+            target_currency,
+        )
+
+        total += float(
+            converted_amount
+        )
+
+    # --------------------------------------------------
+    # SOURCE BREAKDOWN
+    # --------------------------------------------------
 
     source_rows = (
         revenue_queryset
@@ -340,6 +455,51 @@ def get_revenue_data(
             "-total",
         )
     )
+
+    sources = []
+
+    for row in source_rows:
+
+        source_currency = validate_currency(
+            row["currency"]
+        )
+
+        amount = convert_amount(
+            row["total"] or 0,
+            source_currency,
+            target_currency,
+        )
+
+        amount_float = float(amount)
+
+        percentage = (
+            amount_float / total * 100
+            if total
+            else 0.0
+        )
+
+        sources.append({
+            "id": row["source"],
+            "key": row["source"],
+            "name": row["source"].replace(
+                "_",
+                " ",
+            ).title(),
+            "source": row["source"],
+            "amount": amount_float,
+            "percentage": round(
+                percentage,
+                2,
+            ),
+            "currency": target_currency,
+            "transactionCount": (
+                row["count"] or 0
+            ),
+        })
+
+    # --------------------------------------------------
+    # DAILY CHART
+    # --------------------------------------------------
 
     chart_rows = (
         revenue_queryset
@@ -360,57 +520,36 @@ def get_revenue_data(
         )
     )
 
-    sources = []
+    chart = []
 
-    for row in source_rows:
+    for row in chart_rows:
 
-        amount = row["total"] or 0
-
-        percentage = (
-            float(amount) / float(total) * 100
-            if total
-            else 0
+        source_currency = validate_currency(
+            row["currency"]
         )
 
-        sources.append({
-            "id": row["source"],
-            "name": row["source"].replace(
-                "_",
-                " ",
-            ).title(),
-            "source": row["source"],
-            "amount": amount,
-            "percentage": round(
-                percentage,
-                2,
-            ),
-            "currency": row["currency"],
-            "transaction_count": row["count"],
+        amount = convert_amount(
+            row["amount"] or 0,
+            source_currency,
+            target_currency,
+        )
+
+        chart.append({
+            "date": row["date"],
+            "amount": float(amount),
+            "currency": target_currency,
         })
 
-    chart = [
-        {
-            "date": row["date"],
-            "amount": row["amount"] or 0,
-            "currency": row["currency"],
-        }
-        for row in chart_rows
-    ]
+    # --------------------------------------------------
+    # RESPONSE
+    # --------------------------------------------------
 
     return {
         "period": period,
         "source": source,
         "total": total,
         "count": count,
-        "currency": (
-            revenue_queryset
-            .values_list(
-                "currency",
-                flat=True,
-            )
-            .first()
-            or "NGN"
-        ),
+        "currency": target_currency,
         "sources": sources,
         "chart": chart,
     }

@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 import requests
 from django.conf import settings
 from sports.services.cache import SportsCache
+from sports.services.provider_quota import (
+    SportsProviderQuotaService,
+)
 
 class SportsProviderError(Exception):
     """Base exception for sports provider errors."""
@@ -83,6 +89,10 @@ class BaseSportsProvider(ABC):
     @abstractmethod
     def get_matches(self, **params) -> ProviderResponse:
         pass
+  
+    @abstractmethod
+    def get_countries(self, **params) -> ProviderResponse:
+        pass
 
     @abstractmethod
     def get_match(self, match_id: int, **params) -> ProviderResponse:
@@ -103,6 +113,14 @@ class BaseSportsProvider(ABC):
     @abstractmethod
     def get_standings(self, **params) -> ProviderResponse:
         pass
+  
+    @abstractmethod
+    def get_top_scorers(self, **params) -> ProviderResponse:
+        pass
+
+    @abstractmethod
+    def get_top_assists(self, **params) -> ProviderResponse:
+        pass
 
 class HTTPBasedSportsProvider(BaseSportsProvider):
     """
@@ -115,7 +133,7 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
     name = "http"
 
     base_url: str = ""
-    timeout: int = 10
+    timeout: int = 30
 
     def __init__(
         self,
@@ -135,7 +153,40 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
             self.timeout = timeout
     
         self.session = requests.Session()
-    
+
+        # Retry temporary provider/network failures.
+        retry_strategy = Retry(
+            total=3,
+            connect=3,
+            read=2,
+            status=3,
+            backoff_factor=1,
+            status_forcelist=[
+                429,
+                500,
+                502,
+                503,
+                504,
+            ],
+            allowed_methods=frozenset(["GET"]),
+            respect_retry_after_header=True,
+            raise_on_status=False,
+        )
+  
+        adapter = HTTPAdapter(
+            max_retries=retry_strategy,
+        )
+  
+        self.session.mount(
+            "https://",
+            adapter,
+        )
+
+        self.session.mount(
+            "http://",
+            adapter,
+        )
+  
         self.session.headers.update(
             {
                 "Accept": "application/json",
@@ -155,65 +206,297 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
         endpoint: str,
         params: dict[str, Any] | None = None,
         method: str = "GET",
+        priority="normal",
     ) -> ProviderResponse:
-
+    
         if not self.base_url:
             raise SportsProviderConfigurationError(
                 "Sports provider base URL is not configured."
             )
-
+    
         params = params or {}
-
-        url = f"{self.base_url}/{endpoint.lstrip('/')}"
-
-        try:
-            response = self.session.request(
-                method=method,
-                url=url,
-                params=params,
-                timeout=self.timeout,
-            )
-        
-        except requests.Timeout as exc:
-            raise SportsProviderRequestError(
-                f"Sports provider timeout: {endpoint}"
-            ) from exc
-        
-        except requests.RequestException as exc:
-            raise SportsProviderRequestError(
-                f"Sports provider request failed: {endpoint}"
-            ) from exc
-        
-        self._update_rate_limits(response)
-        
-        try:
-            data = response.json()
-        
-        except ValueError as exc:
-            raise SportsProviderResponseError(
-                f"Provider returned invalid JSON: {endpoint}"
-            ) from exc
-        
-        if not response.ok:
-            raise SportsProviderRequestError(
-                self._build_error_message(
-                    endpoint=endpoint,
-                    status_code=response.status_code,
-                    data=data,
+    
+        url = (
+            f"{self.base_url}/"
+            f"{endpoint.lstrip('/')}"
+        )
+    
+        max_attempts = 3
+    
+        for attempt in range(1, max_attempts + 1):
+    
+            reserved = (
+                SportsProviderQuotaService
+                .reserve_request(
+                    self.name,
+                    priority=priority,
                 )
             )
-        
-        return ProviderResponse(
-            data=data,
-            status_code=response.status_code,
-            endpoint=endpoint,
-            params=params,
-        
-            requests_remaining=self.requests_remaining,
-            requests_limit=self.requests_limit,
-        
-            rate_limit_remaining=self.rate_limit_remaining,
-            rate_limit_limit=self.rate_limit_limit,
+    
+            if not reserved:
+
+              raise SportsProviderRequestError(
+                  "Daily internal sports provider "
+                  "quota has been reached."
+              )
+    
+            try:
+    
+                response = self.session.request(
+                    method=method,
+                    url=url,
+                    params=params,
+                    timeout=self.timeout,
+                )
+    
+            except requests.Timeout as exc:
+    
+                raise SportsProviderRequestError(
+                    f"Sports provider timeout: "
+                    f"{endpoint}"
+                ) from exc
+    
+            except requests.RequestException as exc:
+    
+                raise SportsProviderRequestError(
+                    f"Sports provider request failed: "
+                    f"{endpoint}"
+                ) from exc
+    
+            if response.status_code == 429:
+    
+                if attempt >= max_attempts:
+    
+                    try:
+                        data = response.json()
+                    except ValueError:
+                        data = None
+    
+                    raise SportsProviderRequestError(
+                        self._build_error_message(
+                            endpoint=endpoint,
+                            status_code=429,
+                            data=data,
+                        )
+                    )
+    
+                retry_after = (
+                    response.headers.get(
+                        "Retry-After"
+                    )
+                )
+    
+                try:
+                    retry_after = int(
+                        retry_after
+                    )
+                except (
+                    TypeError,
+                    ValueError,
+                ):
+                    retry_after = 5
+    
+                retry_after = max(
+                    1,
+                    min(
+                        retry_after,
+                        60,
+                    ),
+                )
+    
+                print(
+                    "\n⚠️ SPORTS PROVIDER RATE LIMIT"
+                )
+    
+                print(
+                    f"Provider: {self.name}"
+                )
+    
+                print(
+                    f"Endpoint: {endpoint}"
+                )
+    
+                print(
+                    f"Attempt: "
+                    f"{attempt}/{max_attempts}"
+                )
+    
+                print(
+                    f"Retrying in "
+                    f"{retry_after} seconds..."
+                )
+    
+                time.sleep(
+                    retry_after
+                )
+    
+                continue
+    
+            self._update_rate_limits(
+                response
+            )
+    
+            print(
+                "\n" + "=" * 70
+            )
+    
+            print(
+                "🏟️ SPORTS PROVIDER REQUEST"
+            )
+    
+            print(
+                f"Provider: {self.name}"
+            )
+    
+            print(
+                f"URL: {url}"
+            )
+    
+            print(
+                f"Params: {params}"
+            )
+    
+            print(
+                f"HTTP Status: "
+                f"{response.status_code}"
+            )
+    
+            print(
+                f"Quota Remaining: "
+                f"{self.requests_remaining}"
+            )
+    
+            print(
+                f"Quota Limit: "
+                f"{self.requests_limit}"
+            )
+    
+            print(
+                f"Minute Remaining: "
+                f"{self.rate_limit_remaining}"
+            )
+    
+            print(
+                f"Minute Limit: "
+                f"{self.rate_limit_limit}"
+            )
+    
+            print(
+                "=" * 70
+            )
+    
+            try:
+    
+                data = response.json()
+    
+                print(
+                    "\n📦 API-FOOTBALL RESPONSE"
+                )
+    
+                if isinstance(data, dict):
+    
+                    print(
+                        f"Results: "
+                        f"{data.get('results')}"
+                    )
+    
+                    print(
+                        f"Errors: "
+                        f"{data.get('errors')}"
+                    )
+    
+                    print(
+                        f"Paging: "
+                        f"{data.get('paging')}"
+                    )
+    
+                    response_data = (
+                        data.get("response")
+                    )
+    
+                    if isinstance(
+                        response_data,
+                        list,
+                    ):
+    
+                        print(
+                            f"Response items: "
+                            f"{len(response_data)}"
+                        )
+    
+                        if response_data:
+    
+                            print(
+                                "First item:"
+                            )
+    
+                            print(
+                                response_data[0]
+                            )
+    
+                    else:
+    
+                        print(
+                            f"Response: "
+                            f"{response_data}"
+                        )
+    
+                else:
+    
+                    print(
+                        "Response type: "
+                        f"{type(data).__name__}"
+                    )
+    
+                    print(data)
+    
+                print(
+                    "=" * 70 + "\n"
+                )
+    
+            except ValueError as exc:
+    
+                raise SportsProviderResponseError(
+                    "Provider returned invalid JSON: "
+                    f"{endpoint}"
+                ) from exc
+    
+            if not response.ok:
+    
+                raise SportsProviderRequestError(
+                    self._build_error_message(
+                        endpoint=endpoint,
+                        status_code=response.status_code,
+                        data=data,
+                    )
+                )
+    
+            return ProviderResponse(
+                data=data,
+                status_code=response.status_code,
+                endpoint=endpoint,
+                params=params,
+    
+                requests_remaining=(
+                    self.requests_remaining
+                ),
+    
+                requests_limit=(
+                    self.requests_limit
+                ),
+    
+                rate_limit_remaining=(
+                    self.rate_limit_remaining
+                ),
+    
+                rate_limit_limit=(
+                    self.rate_limit_limit
+                ),
+            )
+    
+        raise SportsProviderRequestError(
+            f"Sports provider request failed: "
+            f"{endpoint}"
         )
 
     def _update_rate_limits(
@@ -273,43 +556,86 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
         except (TypeError, ValueError):
             self.rate_limit_limit = None
     
-        # Persist quota in Redis
+        # Persist provider quota information.
+        SportsProviderQuotaService.update_provider_quota(
+            self.name,
+            provider_remaining=(
+                self.requests_remaining
+            ),
+            provider_limit=(
+                self.requests_limit
+            ),
+        )
+    
+        # Persist fast-access provider quota data.
         SportsCache.set_provider_quota(
             remaining=self.requests_remaining,
             limit=self.requests_limit,
-            minute_remaining=self.rate_limit_remaining,
-            minute_limit=self.rate_limit_limit,
+            minute_remaining=(
+                self.rate_limit_remaining
+            ),
+            minute_limit=(
+                self.rate_limit_limit
+            ),
         )
 
     def can_make_request(
-      self,
-      priority: str = "normal",
-  ) -> bool:
-  
-      quota = SportsCache.get_provider_quota() or {}
-  
-      remaining = quota.get("remaining")
-  
-      # First request / quota unknown
-      if remaining is None:
-          return True
-  
-      if priority == "critical":
-          return remaining > 0
-  
-      if priority == "live":
-          return remaining >= 5
-  
-      if priority == "essential":
-          return remaining >= 10
-  
-      if priority == "normal":
-          return remaining >= 20
-  
-      if priority == "low":
-          return remaining >= 30
-  
-      return False
+        self,
+        priority: str = "normal",
+    ) -> bool:
+    
+        if priority not in (
+            "critical",
+            "live",
+            "essential",
+            "normal",
+            "low",
+        ):
+            return False
+    
+        if not SportsProviderQuotaService.can_request(
+            self.name,
+            priority=priority,
+        ):
+            return False
+    
+        minute_count = (
+            SportsProviderQuotaService
+            .get_provider_request_count(
+                self.name
+            )
+        )
+    
+        minute_limit = (
+            SportsProviderQuotaService
+            .get_provider_per_minute_limit()
+        )
+    
+        if minute_count >= minute_limit:
+            return False
+    
+        quota = (
+            SportsCache.get_provider_quota()
+            or {}
+        )
+    
+        provider_remaining = quota.get(
+            "remaining"
+        )
+    
+        if provider_remaining is None:
+            return True
+    
+        reserve = (
+            SportsProviderQuotaService
+            .PRIORITY_RESERVES
+            .get(
+                priority,
+                20,
+            )
+        )
+    
+        return provider_remaining > reserve
 
     @staticmethod
     def _build_error_message(
@@ -344,6 +670,9 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
         competition_id: int,
         **params,
     ) -> ProviderResponse:
+        raise NotImplementedError
+
+    def get_countries(self, **params) -> ProviderResponse:
         raise NotImplementedError
 
     def get_teams(self, **params) -> ProviderResponse:
@@ -400,6 +729,12 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
     def get_standings(self, **params) -> ProviderResponse:
         raise NotImplementedError
 
+    def get_top_scorers(self, **params) -> ProviderResponse:
+        raise NotImplementedError
+
+    def get_top_assists(self, **params) -> ProviderResponse:
+        raise NotImplementedError
+
 class APIFootballProvider(HTTPBasedSportsProvider):
 
     name = "api-football"
@@ -428,23 +763,32 @@ class APIFootballProvider(HTTPBasedSportsProvider):
         )
 
     def get_competitions(self, **params) -> ProviderResponse:
-        return self._request(
-            "/leagues",
-            params=params,
-        )
+      return self._request(
+          "/leagues",
+          params=params,
+          priority="essential",
+      )
 
     def get_competition(
         self,
         competition_id: int,
         **params,
     ) -> ProviderResponse:
-
+    
         return self._request(
             "/leagues",
             params={
                 "id": competition_id,
                 **params,
             },
+            priority="essential",
+        )
+
+    def get_countries(self, **params) -> ProviderResponse:
+        return self._request(
+            "/countries",
+            params=params,
+            priority="essential",
         )
 
     def get_teams(self, **params) -> ProviderResponse:
@@ -467,7 +811,6 @@ class APIFootballProvider(HTTPBasedSportsProvider):
             },
         )
 
-
     def get_players(self, **params) -> ProviderResponse:
         return self._request(
             "/players",
@@ -489,10 +832,14 @@ class APIFootballProvider(HTTPBasedSportsProvider):
         )
 
     def get_matches(self, **params) -> ProviderResponse:
-        return self._request(
-            "/fixtures",
-            params=params,
-        )
+
+      print("\n🔥 APIFOOTBALL get_matches()")
+      print(f"Parameters: {params}")
+  
+      return self._request(
+          "/fixtures",
+          params=params,
+      )
 
     def get_match(
         self,
@@ -556,7 +903,41 @@ class APIFootballProvider(HTTPBasedSportsProvider):
             params=params,
         )
   
+    def get_top_scorers(self, **params) -> ProviderResponse:
+        """
+        Retrieve the top scorers for a competition and season.
+    
+        Required parameters:
+            league: API-Football competition ID
+            season: Season start year
+        """
+    
+        return self._request(
+            "/players/topscorers",
+            params=params,
+            priority="normal",
+        )
+  
+    def get_top_assists(self, **params) -> ProviderResponse:
+        """
+        Retrieve the top assists providers for a competition and season.
+    
+        Required parameters:
+            league: API-Football competition ID
+            season: Season start year
+        """
+    
+        return self._request(
+            "/players/topassists",
+            params=params,
+            priority="normal",
+        )
+  
     def get_live_matches(self, **params) -> ProviderResponse:
+
+      print("\n🔴 APIFOOTBALL get_live_matches()")
+      print(f"Parameters: {params}")
+  
       return self._request(
           "/fixtures",
           params={

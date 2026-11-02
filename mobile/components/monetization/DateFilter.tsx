@@ -1,7 +1,6 @@
-"use client";
-
-import { CalendarDays, ChevronDown, Check } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, Check } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
 import {
   REVENUE_PERIODS,
@@ -23,38 +22,9 @@ export default function DateFilter({
 }: DateFilterProps) {
   const [open, setOpen] = useState(false);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-
   const selectedPeriod =
     REVENUE_PERIODS.find((period) => period.key === value) ??
     REVENUE_PERIODS.find((period) => period.key === "30d")!;
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(
-          event.target as Node
-        )
-      ) {
-        setOpen(false);
-      }
-    };
-
-    if (open) {
-      document.addEventListener(
-        "mousedown",
-        handleClickOutside
-      );
-    }
-
-    return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleClickOutside
-      );
-    };
-  }, [open]);
 
   const handleSelect = (period: RevenuePeriod) => {
     if (disabled) return;
@@ -64,88 +34,91 @@ export default function DateFilter({
   };
 
   return (
-    <div
-      ref={containerRef}
-      className={`relative ${className}`}
-    >
-      <button
-        type="button"
+    <View className={`relative ${className}`}>
+      {/* Selected Period */}
+      <Pressable
         disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
+        onPress={() => setOpen((current) => !current)}
         className={[
-          "inline-flex h-10 items-center gap-2",
+          "h-10 flex-row items-center gap-2",
           "rounded-xl border border-white/[0.08]",
           "bg-[#121212] px-3.5",
-          "text-sm font-medium text-white",
-          "transition-all",
-          "hover:border-[#FFD84D]/30",
-          "hover:bg-[#1A1A1A]",
-          "focus:outline-none",
-          "focus:ring-2 focus:ring-[#FFD84D]/20",
-          disabled
-            ? "cursor-not-allowed opacity-50"
-            : "cursor-pointer",
+          disabled ? "opacity-50" : "",
         ].join(" ")}
       >
-        <CalendarDays className="h-4 w-4 text-[#FFD84D]" />
+        <CalendarDays
+          size={16}
+          color="#FFD84D"
+        />
 
-        <span>{selectedPeriod.label}</span>
+        <Text className="text-sm font-medium text-white">
+          {selectedPeriod.label}
+        </Text>
 
         <ChevronDown
-          className={[
-            "h-4 w-4 text-white/40 transition-transform",
-            open ? "rotate-180" : "",
-          ].join(" ")}
+          size={16}
+          color="rgba(255,255,255,0.4)"
+          style={{
+            transform: [
+              {
+                rotate: open ? "180deg" : "0deg",
+              },
+            ],
+          }}
         />
-      </button>
+      </Pressable>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label="Select date range"
+      {/* Dropdown */}
+      {open && !disabled && (
+        <View
           className={[
-            "absolute right-0 z-50 mt-2 min-w-[150px]",
+            "absolute right-0 top-12 z-50",
+            "min-w-[150px]",
             "overflow-hidden rounded-2xl",
             "border border-white/[0.08]",
             "bg-[#121212]",
             "p-1.5",
-            "shadow-2xl shadow-black/40",
           ].join(" ")}
         >
           {REVENUE_PERIODS.map((period) => {
             const selected = period.key === value;
 
             return (
-              <button
+              <Pressable
                 key={period.key}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                onClick={() =>
+                onPress={() =>
                   handleSelect(period.key)
                 }
                 className={[
-                  "flex w-full items-center justify-between",
+                  "w-full flex-row items-center justify-between",
                   "rounded-xl px-3 py-2.5",
-                  "text-left text-sm",
-                  "transition-colors",
                   selected
-                    ? "bg-[#FFD84D]/10 text-[#FFD84D]"
-                    : "text-white/70 hover:bg-white/[0.05] hover:text-white",
+                    ? "bg-[#FFD84D]/10"
+                    : "active:bg-white/[0.05]",
                 ].join(" ")}
               >
-                <span>{period.label}</span>
+                <Text
+                  className={[
+                    "text-sm",
+                    selected
+                      ? "text-[#FFD84D]"
+                      : "text-white/70",
+                  ].join(" ")}
+                >
+                  {period.label}
+                </Text>
 
                 {selected && (
-                  <Check className="h-4 w-4 text-[#FFD84D]" />
+                  <Check
+                    size={16}
+                    color="#FFD84D"
+                  />
                 )}
-              </button>
+              </Pressable>
             );
           })}
-        </div>
+        </View>
       )}
-    </div>
+    </View>
   );
 }

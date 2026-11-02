@@ -1,37 +1,26 @@
-'use client';
+import React from "react";
+import { View } from "react-native";
 
 export default function InviteSkeleton() {
-
   return (
-    <div className="animate-pulse">
-
-      {[1,2,3,4,5,6].map((i) => (
-
-        <div
+    <View>
+      {[1, 2, 3, 4, 5, 6].map((i) => (
+        <View
           key={i}
-          className="flex items-center justify-between p-3 border-b border-gray-200 dark:border-gray-800"
+          className="flex-row items-center justify-between border-b border-gray-200 p-3 dark:border-gray-800"
         >
+          <View className="flex-row items-center gap-3">
+            <View className="h-12 w-12 rounded-full bg-gray-300 dark:bg-gray-700" />
 
-          <div className="flex items-center gap-3">
+            <View className="gap-2">
+              <View className="h-3 w-28 rounded bg-gray-300 dark:bg-gray-700" />
+              <View className="h-3 w-16 rounded bg-gray-300 dark:bg-gray-700" />
+            </View>
+          </View>
 
-            <div className="w-12 h-12 rounded-full bg-gray-300 dark:bg-gray-700" />
-
-            <div className="space-y-2">
-
-              <div className="h-3 w-28 rounded bg-gray-300 dark:bg-gray-700" />
-
-              <div className="h-3 w-16 rounded bg-gray-300 dark:bg-gray-700" />
-
-            </div>
-
-          </div>
-
-          <div className="h-9 w-20 rounded-xl bg-gray-300 dark:bg-gray-700" />
-
-        </div>
-
+          <View className="h-9 w-20 rounded-xl bg-gray-300 dark:bg-gray-700" />
+        </View>
       ))}
-
-    </div>
+    </View>
   );
 }

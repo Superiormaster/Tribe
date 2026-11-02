@@ -1,5 +1,3 @@
-# wallet/views/transactions.py
-
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,14 +9,18 @@ from wallets.serializers import (
     WalletTransactionSerializer,
 )
 
+from wallets.services.exchange_rates import (
+    convert_amount,
+)
+
+from wallets.utils.currency import (
+    validate_currency,
+)
+
 
 class TransactionPagination(
     PageNumberPagination
 ):
-    """
-    Pagination specifically for wallet transactions.
-    """
-
     page_size = 20
 
     page_size_query_param = "page_size"
@@ -27,18 +29,6 @@ class TransactionPagination(
 
 
 class TransactionListView(APIView):
-    """
-    List the authenticated user's wallet transactions.
-
-    GET /transactions/
-
-    Query parameters:
-
-        ?page=1
-        ?page_size=20
-        ?status=completed
-        ?type=earning
-    """
 
     permission_classes = [
         IsAuthenticated,
@@ -57,8 +47,35 @@ class TransactionListView(APIView):
                 "count": 0,
                 "next": None,
                 "previous": None,
+                "available_balance": "0.00",
+                "currency": "NGN",
                 "results": [],
             })
+
+        requested_currency = (
+            request.query_params.get(
+                "currency",
+                wallet.currency,
+            )
+        )
+
+        try:
+            target_currency = validate_currency(
+                requested_currency
+            )
+        except ValueError:
+            return Response(
+                {
+                    "detail": "Unsupported currency."
+                },
+                status=400,
+            )
+
+        available_balance = convert_amount(
+            wallet.available_balance or 0,
+            wallet.currency,
+            target_currency,
+        )
 
         queryset = (
             WalletTransaction.objects
@@ -75,10 +92,6 @@ class TransactionListView(APIView):
             )
         )
 
-        # ----------------------------------------------------
-        # STATUS FILTER
-        # ----------------------------------------------------
-
         status = request.query_params.get(
             "status"
         )
@@ -88,24 +101,14 @@ class TransactionListView(APIView):
                 status=status
             )
 
-        # ----------------------------------------------------
-        # TYPE FILTER
-        # ----------------------------------------------------
-
         transaction_type = (
-            request.query_params.get(
-                "type"
-            )
+            request.query_params.get("type")
         )
 
         if transaction_type:
             queryset = queryset.filter(
                 transaction_type=transaction_type
             )
-
-        # ----------------------------------------------------
-        # PAGINATION
-        # ----------------------------------------------------
 
         paginator = TransactionPagination()
 
@@ -115,11 +118,39 @@ class TransactionListView(APIView):
             view=self,
         )
 
-        serializer = WalletTransactionSerializer(
+        serialized = WalletTransactionSerializer(
             page,
             many=True,
+        ).data
+
+        results = []
+
+        for item in serialized:
+
+            source_currency = validate_currency(
+                item.get("currency")
+                or wallet.currency
+            )
+
+            amount = convert_amount(
+                item.get("amount") or 0,
+                source_currency,
+                target_currency,
+            )
+
+            item["amount"] = float(amount)
+            item["currency"] = target_currency
+
+            results.append(item)
+
+        response = paginator.get_paginated_response(
+            results
         )
 
-        return paginator.get_paginated_response(
-            serializer.data
+        response.data["available_balance"] = str(
+            available_balance
         )
+
+        response.data["currency"] = target_currency
+
+        return response

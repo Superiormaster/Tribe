@@ -9,11 +9,16 @@ import type {
   StandingRow,
   TeamDetails,
   TeamPageData,
+  Player,
+  PlayerStats,
 } from "@/utils/sports/types/sports";
+import {
+  getAnonymousViewerId
+} from "@/lib/sports/viewer";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
-const SPORTS_API_BASE = `${API_URL}/api/sports`;
+const SPORTS_API_BASE = `${API_URL}api/sports`;
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | undefined>;
@@ -41,6 +46,15 @@ async function request<T>(
     `${SPORTS_API_BASE}${endpoint}` +
     (query ? `?${query}` : "");
 
+  console.log(
+    "[SPORTS API REQUEST]",
+    {
+      method: fetchOptions.method || "GET",
+      url,
+      params,
+    }
+  );
+
   const response = await fetch(url, {
     ...fetchOptions,
     headers: {
@@ -49,26 +63,80 @@ async function request<T>(
     },
   });
 
+  let responseData: unknown = null;
+
+  try {
+    responseData = await response.json();
+  } catch {
+    responseData = null;
+  }
+
+  console.log(
+    "[SPORTS API RESPONSE]",
+    {
+      method: fetchOptions.method || "GET",
+      url,
+      status: response.status,
+      ok: response.ok,
+      data: responseData,
+    }
+  );
+
   if (!response.ok) {
     let message = `Sports API request failed (${response.status})`;
 
-    try {
-      const errorData = await response.json();
+    if (
+      typeof responseData === "object" &&
+      responseData !== null
+    ) {
+      const errorData = responseData as {
+        detail?: unknown;
+        message?: unknown;
+      };
 
-      if (typeof errorData?.detail === "string") {
+      if (typeof errorData.detail === "string") {
         message = errorData.detail;
-      } else if (typeof errorData?.message === "string") {
+      } else if (typeof errorData.message === "string") {
         message = errorData.message;
       }
-    } catch {
-      // Keep the default error message.
     }
 
     throw new Error(message);
   }
 
-  return response.json();
+  return responseData as T;
 }
+
+export const sportsApi = {
+  get: <T = unknown>(
+    endpoint: string,
+    options: RequestOptions = {}
+  ) => {
+    return request<T>(endpoint, {
+      method: "GET",
+      ...options,
+    });
+  },
+
+  post: <T = unknown>(
+    endpoint: string,
+    body?: unknown,
+    options: RequestOptions = {}
+  ) => {
+    return request<T>(endpoint, {
+      method: "POST",
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+      body:
+        body !== undefined
+          ? JSON.stringify(body)
+          : undefined,
+    });
+  },
+};
 
 export async function getMatches(params?: {
   date?: string;
@@ -77,14 +145,16 @@ export async function getMatches(params?: {
   status?: string;
 }): Promise<Match[]> {
   const data = await request<Match[] | { matches: Match[] }>(
-    "/matches/",
+    "/fixtures/",
     {
       params,
       cache: "no-store",
     }
   );
 
-  return Array.isArray(data) ? data : data.matches ?? [];
+  return Array.isArray(data)
+    ? data
+    : data.matches ?? [];
 }
 
 export async function getLiveMatches(): Promise<Match[]> {
@@ -118,6 +188,35 @@ export async function getTeam(
       cache: "no-store",
     }
   );
+}
+
+export async function getPlayers(): Promise<Player[]> {
+  const data = await request<
+    Player[] |
+    {
+      players?: Player[];
+      results?: Player[];
+    }
+  >(
+    "/players/",
+    {
+      cache: "no-store",
+    }
+  );
+
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (Array.isArray(data.players)) {
+    return data.players;
+  }
+
+  if (Array.isArray(data.results)) {
+    return data.results;
+  }
+
+  return [];
 }
 
 export async function getTeamMatches(
@@ -228,15 +327,29 @@ export async function getSportsNews(params?: {
   limit?: number;
 }): Promise<SportsNews[]> {
   const data = await request<
-    SportsNews[] | { news: SportsNews[] }
+    | SportsNews[]
+    | {
+        news?: SportsNews[];
+        results?: SportsNews[];
+      }
   >("/news/", {
     params,
     cache: "no-store",
   });
 
-  return Array.isArray(data)
-    ? data
-    : data.news ?? [];
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (Array.isArray(data.news)) {
+    return data.news;
+  }
+
+  if (Array.isArray(data.results)) {
+    return data.results;
+  }
+
+  return [];
 }
 
 export async function getSportsDashboard(): Promise<{
@@ -250,6 +363,38 @@ export async function getSportsDashboard(): Promise<{
     "/dashboard/",
     {
       cache: "no-store",
+    }
+  );
+}
+
+export async function startLiveMonitor(
+  matchId: string | number
+): Promise<void> {
+  const viewerId = getAnonymousViewerId();
+
+  await sportsApi.post(
+    `/matches/${matchId}/live/monitor/`,
+    undefined,
+    {
+      headers: {
+        "X-Viewer-ID": viewerId,
+      },
+    }
+  );
+}
+
+export async function heartbeatLiveMonitor(
+  matchId: string | number
+): Promise<void> {
+  const viewerId = getAnonymousViewerId();
+
+  await sportsApi.post(
+    `/matches/${matchId}/live/heartbeat/`,
+    undefined,
+    {
+      headers: {
+        "X-Viewer-ID": viewerId,
+      },
     }
   );
 }

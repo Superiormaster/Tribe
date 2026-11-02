@@ -1,5 +1,3 @@
-"use client";
-
 import {
   AlertCircle,
   ArrowRight,
@@ -10,8 +8,15 @@ import {
   Loader2,
   LockKeyhole,
   Wallet,
-} from "lucide-react";
+} from "lucide-react-native";
 import { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
@@ -55,37 +60,22 @@ function maskAccountNumber(
   return `•••• ${value.slice(-4)}`;
 }
 
-function getBankName(
-  account: BankAccount
-) {
-  return (
-    account.bankName ||
-    "Bank account"
-  );
+function getBankName(account: BankAccount) {
+  return account.bankName || "Bank account";
 }
 
-function getAccountName(
-  account: BankAccount
-) {
-  return (
-    account.accountName ||
-    ""
-  );
+function getAccountName(account: BankAccount) {
+  return account.accountName || "";
 }
 
-function getAccountNumber(
-  account: BankAccount
-) {
-  return (
-    account.accountNumber ||
-    ""
-  );
+function getAccountNumber(account: BankAccount) {
+  return account.accountNumber || "";
 }
 
 export default function WithdrawCard({
   availableBalance,
   currency = "NGN",
-  minimumWithdrawal = 1000,
+  minimumWithdrawal = 0,
   bankAccounts = [],
   selectedBankAccount = null,
   loading = false,
@@ -156,9 +146,7 @@ export default function WithdrawCard({
     );
   };
 
-  const handleAmountChange = (
-    value: string
-  ) => {
+  const handleAmountChange = (value: string) => {
     if (value === "") {
       setAmount("");
       return;
@@ -180,7 +168,7 @@ export default function WithdrawCard({
   };
 
   return (
-    <section
+    <View
       className={[
         "relative w-full overflow-hidden",
         "rounded-2xl border border-white/[0.08]",
@@ -189,138 +177,149 @@ export default function WithdrawCard({
       ].join(" ")}
     >
       {/* Tribe accent */}
-      <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#FFD84D]/[0.06] blur-3xl" />
+      <View
+        pointerEvents="none"
+        className="absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#FFD84D]/[0.06]"
+      />
 
-      <div className="relative">
+      <View className="relative">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/[0.07] px-4 py-4 sm:px-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <Wallet className="h-5 w-5 text-[#FFD84D]" />
-            </div>
+        <View className="flex-row items-start justify-between gap-4 border-b border-white/[0.07] px-4 py-4">
+          <View className="flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+              <Wallet size={20} color="#FFD84D" />
+            </View>
 
-            <div>
-              <h2 className="text-base font-semibold text-white">
+            <View className="flex-1">
+              <Text className="text-base font-semibold text-white">
                 Withdraw earnings
-              </h2>
+              </Text>
 
-              <p className="mt-1 text-xs text-white/40">
+              <Text className="mt-1 text-xs text-white/40">
                 Transfer your available Tribe earnings
-              </p>
-            </div>
-          </div>
+              </Text>
+            </View>
+          </View>
 
-          <div className="hidden items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5 sm:flex">
-            <LockKeyhole className="h-3.5 w-3.5 text-white/30" />
+          <View className="hidden flex-row items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5">
+            <LockKeyhole
+              size={14}
+              color="rgba(255,255,255,0.30)"
+            />
 
-            <span className="text-[10px] font-medium text-white/35">
+            <Text className="text-[10px] font-medium text-white/35">
               Secure payout
-            </span>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
 
-        <div className="p-4 sm:p-5">
+        <View className="p-4">
           {/* Balance */}
-          <div className="rounded-2xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.04] p-4">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-xs text-white/40">
+          <View className="rounded-2xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.04] p-4">
+            <View className="flex-row items-center justify-between gap-4">
+              <View className="flex-1">
+                <Text className="text-xs text-white/40">
                   Available balance
-                </p>
+                </Text>
 
-                <p className="mt-1.5 text-2xl font-bold tracking-tight text-white">
+                <Text className="mt-1.5 text-2xl font-bold tracking-tight text-white">
                   {formatCurrency(
                     availableBalance,
                     currency
                   )}
-                </p>
-              </div>
+                </Text>
+              </View>
 
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                <CreditCard className="h-5 w-5 text-[#FFD84D]" />
-              </div>
-            </div>
-          </div>
+              <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+                <CreditCard
+                  size={20}
+                  color="#FFD84D"
+                />
+              </View>
+            </View>
+          </View>
 
           {/* Amount */}
-          <div className="mt-5">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <label
-                htmlFor="withdraw-amount"
-                className="text-xs font-medium text-white/55"
-              >
+          <View className="mt-5">
+            <View className="mb-2 flex-row items-center justify-between gap-3">
+              <Text className="text-xs font-medium text-white/55">
                 Withdrawal amount
-              </label>
+              </Text>
 
-              <button
-                type="button"
-                onClick={setMaxAmount}
+              <Pressable
+                onPress={setMaxAmount}
                 disabled={
                   availableBalance <= 0 ||
                   submitting
                 }
-                className="text-[11px] font-semibold text-[#FFD84D] transition hover:text-[#FFE066] disabled:cursor-not-allowed disabled:opacity-30"
+                className="active:opacity-70"
               >
-                Max
-              </button>
-            </div>
+                <Text
+                  className={[
+                    "text-[11px] font-semibold text-[#FFD84D]",
+                    availableBalance <= 0 ||
+                    submitting
+                      ? "opacity-30"
+                      : "",
+                  ].join(" ")}
+                >
+                  Max
+                </Text>
+              </Pressable>
+            </View>
 
-            <div
+            <View
               className={[
-                "flex h-14 items-center rounded-xl",
+                "h-14 flex-row items-center rounded-xl",
                 "border bg-white/[0.025]",
                 amountError
                   ? "border-red-400/30"
                   : "border-white/[0.08]",
-                "focus-within:border-[#FFD84D]/30",
-                "focus-within:ring-2 focus-within:ring-[#FFD84D]/10",
-                "transition",
               ].join(" ")}
             >
-              <span className="pl-4 text-sm font-semibold text-white/40">
+              <Text className="pl-4 text-sm font-semibold text-white/40">
                 {currency}
-              </span>
+              </Text>
 
-              <input
-                id="withdraw-amount"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
+              <TextInput
                 value={amount}
-                onChange={(event) =>
-                  handleAmountChange(
-                    event.target.value
-                  )
-                }
+                onChangeText={handleAmountChange}
                 placeholder="0.00"
-                disabled={
-                  loading || submitting
-                }
-                className="h-full min-w-0 flex-1 bg-transparent px-3 text-lg font-semibold text-white outline-none placeholder:text-white/15 disabled:cursor-not-allowed"
+                placeholderTextColor="rgba(255,255,255,0.15)"
+                keyboardType="decimal-pad"
+                autoComplete="off"
+                editable={!loading && !submitting}
+                className="h-full min-w-0 flex-1 px-3 text-lg font-semibold text-white"
               />
-            </div>
+            </View>
 
-            <div className="mt-2 flex items-start justify-between gap-3">
-              <div className="min-h-4">
+            <View className="mt-2 flex-row items-start justify-between gap-3">
+              <View className="min-h-4 flex-1">
                 {amountError ? (
-                  <p className="flex items-center gap-1.5 text-[11px] text-red-400">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    {amountError}
-                  </p>
+                  <View className="flex-row items-center gap-1.5">
+                    <AlertCircle
+                      size={14}
+                      color="#F87171"
+                    />
+
+                    <Text className="flex-1 text-[11px] text-red-400">
+                      {amountError}
+                    </Text>
+                  </View>
                 ) : (
-                  <p className="text-[11px] text-white/30">
+                  <Text className="text-[11px] text-white/30">
                     Minimum withdrawal:{" "}
                     {formatCurrency(
                       minimumWithdrawal,
                       currency
                     )}
-                  </p>
+                  </Text>
                 )}
-              </div>
+              </View>
 
               {numericAmount > 0 &&
                 !amountError && (
-                  <p className="text-[11px] text-white/30">
+                  <Text className="text-[11px] text-white/30">
                     Remaining:{" "}
                     {formatCurrency(
                       Math.max(
@@ -330,84 +329,122 @@ export default function WithdrawCard({
                       ),
                       currency
                     )}
-                  </p>
+                  </Text>
                 )}
-            </div>
-          </div>
+            </View>
+          </View>
 
           {/* Bank account */}
-          <div className="mt-5">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <label className="text-xs font-medium text-white/55">
+          <View className="mt-5">
+            <View className="mb-2 flex-row items-center justify-between gap-3">
+              <Text className="text-xs font-medium text-white/55">
                 Payout account
-              </label>
+              </Text>
 
               {onAddBankAccount && (
-                <button
-                  type="button"
-                  onClick={onAddBankAccount}
+                <Pressable
+                  onPress={onAddBankAccount}
                   disabled={submitting}
-                  className="text-[11px] font-semibold text-[#FFD84D] transition hover:text-[#FFE066] disabled:opacity-30"
+                  className="active:opacity-70"
                 >
-                  Add account
-                </button>
+                  <Text
+                    className={[
+                      "text-[11px] font-semibold text-[#FFD84D]",
+                      submitting
+                        ? "opacity-30"
+                        : "",
+                    ].join(" ")}
+                  >
+                    Add account
+                  </Text>
+                </Pressable>
               )}
-            </div>
+            </View>
 
             {bankAccounts.length === 0 ? (
-              <button
-                type="button"
-                onClick={onAddBankAccount}
+              <Pressable
+                onPress={onAddBankAccount}
                 disabled={
                   !onAddBankAccount ||
                   submitting
                 }
-                className="flex w-full items-center gap-3 rounded-xl border border-dashed border-white/[0.12] bg-white/[0.02] p-4 text-left transition hover:border-[#FFD84D]/25 hover:bg-[#FFD84D]/[0.03] disabled:cursor-not-allowed disabled:opacity-50"
+                className={[
+                  "w-full flex-row items-center gap-3 rounded-xl",
+                  "border border-dashed border-white/[0.12]",
+                  "bg-white/[0.02] p-4",
+                  "active:border-[#FFD84D]/25 active:bg-[#FFD84D]/[0.03]",
+                  !onAddBankAccount ||
+                  submitting
+                    ? "opacity-50"
+                    : "",
+                ].join(" ")}
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05]">
-                  <Building2 className="h-4 w-4 text-white/40" />
-                </div>
+                <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/[0.05]">
+                  <Building2
+                    size={16}
+                    color="rgba(255,255,255,0.40)"
+                  />
+                </View>
 
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-white">
+                <View className="min-w-0 flex-1">
+                  <Text className="text-sm font-medium text-white">
                     Add a bank account
-                  </p>
+                  </Text>
 
-                  <p className="mt-1 text-xs text-white/35">
-                    Add your payout details to withdraw
-                    your earnings.
-                  </p>
-                </div>
+                  <Text className="mt-1 text-xs text-white/35">
+                    Add your payout details to
+                    withdraw your earnings.
+                  </Text>
+                </View>
 
-                <ArrowRight className="h-4 w-4 text-white/25" />
-              </button>
+                <ArrowRight
+                  size={16}
+                  color="rgba(255,255,255,0.25)"
+                />
+              </Pressable>
             ) : (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() =>
+              <View className="relative">
+                <Pressable
+                  onPress={() =>
                     setAccountOpen(
                       (value) => !value
                     )
                   }
                   disabled={submitting}
-                  className="flex w-full items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5 text-left transition hover:border-[#FFD84D]/25 disabled:cursor-not-allowed disabled:opacity-60"
+                  className={[
+                    "w-full flex-row items-center gap-3 rounded-xl",
+                    "border border-white/[0.08]",
+                    "bg-white/[0.025] p-3.5",
+                    "active:border-[#FFD84D]/25",
+                    submitting
+                      ? "opacity-60"
+                      : "",
+                  ].join(" ")}
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                    <Building2 className="h-4 w-4 text-[#FFD84D]" />
-                  </div>
+                  <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+                    <Building2
+                      size={16}
+                      color="#FFD84D"
+                    />
+                  </View>
 
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-white">
+                  <View className="min-w-0 flex-1">
+                    <Text
+                      numberOfLines={1}
+                      className="text-sm font-medium text-white"
+                    >
                       {selectedAccount
                         ? getBankName(
                             selectedAccount
                           )
                         : "Select bank account"}
-                    </p>
+                    </Text>
 
                     {selectedAccount && (
-                      <p className="mt-1 truncate text-xs text-white/35">
+                      <Text
+                        numberOfLines={1}
+                        className="mt-1 text-xs text-white/35"
+                      >
                         {getAccountName(
                           selectedAccount
                         )}
@@ -421,22 +458,27 @@ export default function WithdrawCard({
                             selectedAccount
                           )
                         )}
-                      </p>
+                      </Text>
                     )}
-                  </div>
+                  </View>
 
                   <ChevronDown
-                    className={[
-                      "h-4 w-4 shrink-0 text-white/30 transition-transform",
-                      accountOpen
-                        ? "rotate-180"
-                        : "",
-                    ].join(" ")}
+                    size={16}
+                    color="rgba(255,255,255,0.30)"
+                    style={{
+                      transform: [
+                        {
+                          rotate: accountOpen
+                            ? "180deg"
+                            : "0deg",
+                        },
+                      ],
+                    }}
                   />
-                </button>
+                </Pressable>
 
                 {accountOpen && (
-                  <div className="absolute left-0 right-0 z-20 mt-2 overflow-hidden rounded-xl border border-white/[0.08] bg-[#171717] p-1.5 shadow-2xl">
+                  <View className="absolute left-0 right-0 top-14 z-20 overflow-hidden rounded-xl border border-white/[0.08] bg-[#171717] p-1.5">
                     {bankAccounts.map(
                       (account) => {
                         const selected =
@@ -444,34 +486,42 @@ export default function WithdrawCard({
                           account.id;
 
                         return (
-                          <button
+                          <Pressable
                             key={account.id}
-                            type="button"
-                            onClick={() => {
+                            onPress={() => {
                               onSelectBankAccount?.(
                                 account
                               );
                               setAccountOpen(false);
                             }}
                             className={[
-                              "flex w-full items-center gap-3 rounded-lg p-3 text-left transition",
+                              "w-full flex-row items-center gap-3 rounded-lg p-3",
                               selected
                                 ? "bg-[#FFD84D]/10"
-                                : "hover:bg-white/[0.05]",
+                                : "active:bg-white/[0.05]",
                             ].join(" ")}
                           >
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.05]">
-                              <Building2 className="h-4 w-4 text-white/50" />
-                            </div>
+                            <View className="h-9 w-9 items-center justify-center rounded-lg bg-white/[0.05]">
+                              <Building2
+                                size={16}
+                                color="rgba(255,255,255,0.50)"
+                              />
+                            </View>
 
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs font-medium text-white">
+                            <View className="min-w-0 flex-1">
+                              <Text
+                                numberOfLines={1}
+                                className="text-xs font-medium text-white"
+                              >
                                 {getBankName(
                                   account
                                 )}
-                              </p>
+                              </Text>
 
-                              <p className="mt-1 truncate text-[11px] text-white/30">
+                              <Text
+                                numberOfLines={1}
+                                className="mt-1 text-[11px] text-white/30"
+                              >
                                 {getAccountName(
                                   account
                                 )}
@@ -485,92 +535,116 @@ export default function WithdrawCard({
                                     account
                                   )
                                 )}
-                              </p>
-                            </div>
+                              </Text>
+                            </View>
 
                             {selected && (
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#FFD84D]" />
+                              <CheckCircle2
+                                size={16}
+                                color="#FFD84D"
+                              />
                             )}
-                          </button>
+                          </Pressable>
                         );
                       }
                     )}
-                  </div>
+                  </View>
                 )}
-              </div>
+              </View>
             )}
-          </div>
+          </View>
 
-          {/* Messages */}
+          {/* Error */}
           {error && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-400/10 bg-red-400/[0.05] p-3">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+            <View className="mt-4 flex-row items-start gap-2.5 rounded-xl border border-red-400/10 bg-red-400/[0.05] p-3">
+              <AlertCircle
+                size={16}
+                color="#F87171"
+              />
 
-              <p className="text-xs leading-5 text-red-300">
+              <Text className="flex-1 text-xs leading-5 text-red-300">
                 {error}
-              </p>
-            </div>
+              </Text>
+            </View>
           )}
 
+          {/* Success */}
           {success && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.05] p-3">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <View className="mt-4 flex-row items-start gap-2.5 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.05] p-3">
+              <CheckCircle2
+                size={16}
+                color="#34D399"
+              />
 
-              <p className="text-xs leading-5 text-emerald-300">
+              <Text className="flex-1 text-xs leading-5 text-emerald-300">
                 {success}
-              </p>
-            </div>
+              </Text>
+            </View>
           )}
 
           {/* Submit */}
-          <button
-            type="button"
-            onClick={handleWithdraw}
+          <Pressable
+            onPress={handleWithdraw}
             disabled={!canWithdraw}
+            accessibilityRole="button"
+            accessibilityLabel="Withdraw earnings"
             className={[
-              "mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-xl",
-              "text-sm font-semibold",
-              "transition-all duration-200",
+              "mt-5 h-12 w-full flex-row items-center justify-center gap-2 rounded-xl",
               canWithdraw
-                ? "bg-[#FFD84D] text-black hover:bg-[#FFE066] active:scale-[0.99]"
-                : "cursor-not-allowed bg-white/[0.06] text-white/25",
+                ? "bg-[#FFD84D] active:bg-[#FFE066]"
+                : "bg-white/[0.06] opacity-50",
             ].join(" ")}
           >
             {submitting ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Processing withdrawal...
+                <ActivityIndicator
+                  size="small"
+                  color="#000000"
+                />
+
+                <Text className="text-sm font-semibold text-black">
+                  Processing withdrawal...
+                </Text>
               </>
             ) : (
               <>
-                Withdraw
-                {numericAmount > 0 &&
-                  !amountError && (
-                    <>
-                      {" "}
-                      {formatCurrency(
-                        numericAmount,
-                        currency
-                      )}
-                    </>
-                  )}
-                <ArrowRight className="h-4 w-4" />
+                <Text className="text-sm font-semibold text-black">
+                  Withdraw
+                  {numericAmount > 0 &&
+                    !amountError && (
+                      <>
+                        {" "}
+                        {formatCurrency(
+                          numericAmount,
+                          currency
+                        )}
+                      </>
+                    )}
+                </Text>
+
+                <ArrowRight
+                  size={16}
+                  color="#000000"
+                />
               </>
             )}
-          </button>
+          </Pressable>
 
           {/* Security note */}
-          <div className="mt-4 flex items-start gap-2 text-[10px] leading-4 text-white/25">
-            <LockKeyhole className="mt-0.5 h-3 w-3 shrink-0" />
+          <View className="mt-4 flex-row items-start gap-2">
+            <LockKeyhole
+              size={12}
+              color="rgba(255,255,255,0.25)"
+            />
 
-            <p>
+            <Text className="flex-1 text-[10px] leading-4 text-white/25">
               Withdrawals are processed securely. Make
               sure your payout account details are
               correct before confirming.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
   );
 }

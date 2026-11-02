@@ -1,7 +1,7 @@
 import {
-useEffect,
-useRef,
-type RefObject,
+  useEffect,
+  useRef,
+  type RefObject,
 } from 'react';
 
 import type { VideoPlayer } from 'expo-video';
@@ -9,193 +9,290 @@ import type { VideoPlayer } from 'expo-video';
 import { apiRequest } from '@/utils/api';
 
 type ReelViewProps = {
-postId: number;
-videoRef: RefObject<VideoPlayer | null>;
-onViewed?: (views: number) => void;
+  postId: number;
+  videoRef: RefObject<VideoPlayer | null>;
+  onViewed?: (views: number) => void;
 
-/**
-
-* Whether the reel is currently at least 80% visible.
-* 
-* This should be controlled by the parent FlatList/FlashList
-* using itemVisiblePercentThreshold: 80.
-  */
+  /**
+   * Whether the reel is currently at least 80% visible.
+   *
+   * This should be controlled by the parent FlatList/FlashList
+   * using itemVisiblePercentThreshold: 80.
+   */
   isVisible?: boolean;
-  };
+
+  /**
+   * Whether view tracking is enabled.
+   */
+  enabled?: boolean;
+};
 
 export function useReelView({
-postId,
-videoRef,
-onViewed,
-isVisible = false,
+  postId,
+  videoRef,
+  onViewed,
+  isVisible = false,
+  enabled = true,
 }: ReelViewProps) {
+  // Already counted?
+  const viewedRef = useRef(false);
 
-// already counted?
-const viewedRef = useRef(false);
+  // Avoid duplicate requests
+  const sendingRef = useRef(false);
 
-// avoid duplicate requests
-const sendingRef = useRef(false);
+  // Seconds watched
+  const watchTimeRef = useRef(0);
 
-// seconds watched
-const watchTimeRef = useRef(0);
+  // Last currentTime sampled
+  const lastTimeRef = useRef(0);
 
-// last currentTime sampled
-const lastTimeRef = useRef(0);
+  // Currently visible?
+  const visibleRef = useRef(false);
 
-// currently visible?
-const visibleRef = useRef(false);
+  //-----------------------------------
+  // Update visibility
+  //-----------------------------------
 
-useEffect(() => {
-visibleRef.current = isVisible;
+  useEffect(() => {
+    visibleRef.current =
+      enabled && isVisible;
 
-if (!isVisible) {
-  lastTimeRef.current = 0;
-}
+    if (!isVisible || !enabled) {
+      lastTimeRef.current = 0;
+    }
+  }, [isVisible, enabled]);
 
-}, [isVisible]);
+  //-----------------------------------
+  // Reset tracking for a new reel
+  //-----------------------------------
 
-useEffect(() => {
-
-const player = videoRef.current;
-
-if (!player) return;
-
-//-----------------------------------
-// Every 250ms measure watch time
-//-----------------------------------
-
-const interval = setInterval(async () => {
-
-  if (!visibleRef.current) return;
-
-  if (player.playing === false) return;
-
-  const current = player.currentTime;
-
-  if (current < lastTimeRef.current) {
-    lastTimeRef.current = current;
-    return;
-  }
-
-  const delta = Math.max(
-    0,
-    current - lastTimeRef.current
-  );
-
-  lastTimeRef.current = current;
-
-  watchTimeRef.current += delta;
-
-  if (viewedRef.current) return;
-
-  const duration = player.duration;
-
-  if (!duration || !Number.isFinite(duration)) {
-    return;
-  }
-
-  const requiredWatch = Math.min(
-    2,
-    duration * 0.5
-  );
-
-  if (
-    watchTimeRef.current <
-    requiredWatch
-  ) {
-    return;
-  }
-
-  viewedRef.current = true;
-
-  if (sendingRef.current) return;
-
-  sendingRef.current = true;
-
-  try {
-
-    const res = await apiRequest(
-      `api/post/${postId}/view/`,
-      {
-        method: 'POST',
-        data: {
-          watch_time:
-            watchTimeRef.current,
-          completed: false,
-          skipped: false,
-        },
-      }
-    );
-
-    onViewed?.(
-      res.views_count
-    );
+  useEffect(() => {
+    viewedRef.current = false;
+    sendingRef.current = false;
 
     watchTimeRef.current = 0;
 
+    const player = videoRef.current;
+
     lastTimeRef.current =
-      player.currentTime;
+      player?.currentTime ?? 0;
 
-  } catch (err) {
+    visibleRef.current =
+      enabled && isVisible;
+  }, [postId]);
 
-    console.error(err);
+  //-----------------------------------
+  // Measure watch time
+  //-----------------------------------
 
-    viewedRef.current = false;
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
 
-  } finally {
+    const player = videoRef.current;
 
-    sendingRef.current = false;
+    if (!player) {
+      return;
+    }
 
-  }
+    const interval = setInterval(async () => {
+      if (!enabled) return;
 
-}, 250);
+      if (!visibleRef.current) return;
 
-//-----------------------------------
-// Flush watch time on unmount
-//-----------------------------------
+      if (player.playing === false) return;
 
-const flush = async () => {
+      const current =
+        player.currentTime;
 
-  if (viewedRef.current) return;
+      //-----------------------------------
+      // Video looped/restarted
+      //-----------------------------------
 
-  if (watchTimeRef.current <= 0) {
-    return;
-  }
+      if (
+        current <
+        lastTimeRef.current
+      ) {
+        lastTimeRef.current =
+          current;
 
-  try {
-
-    await apiRequest(
-      `api/post/${postId}/view/`,
-      {
-        method: 'POST',
-        data: {
-          watch_time:
-            watchTimeRef.current,
-
-          completed:
-            player.currentTime >=
-            player.duration,
-
-          skipped:
-            player.currentTime <
-            player.duration,
-        },
+        return;
       }
-    );
 
-  } catch {
-    // Ignore flush errors.
-  }
-};
+      //-----------------------------------
+      // Calculate watch time
+      //-----------------------------------
 
-return () => {
+      const delta = Math.max(
+        0,
+        current -
+          lastTimeRef.current
+      );
 
-  clearInterval(interval);
+      lastTimeRef.current =
+        current;
 
-  flush();
+      watchTimeRef.current += delta;
 
-};
+      //-----------------------------------
+      // Already counted
+      //-----------------------------------
 
-}, [postId, videoRef]);
+      if (viewedRef.current) {
+        return;
+      }
 
+      //-----------------------------------
+      // Check duration
+      //-----------------------------------
+
+      const duration =
+        player.duration;
+
+      if (
+        !duration ||
+        !Number.isFinite(duration)
+      ) {
+        return;
+      }
+
+      //-----------------------------------
+      // Required watch:
+      // maximum 2 seconds OR 50%
+      //-----------------------------------
+
+      const requiredWatch =
+        Math.min(
+          2,
+          duration * 0.5
+        );
+
+      if (
+        watchTimeRef.current <
+        requiredWatch
+      ) {
+        return;
+      }
+
+      //-----------------------------------
+      // Prevent duplicate request
+      //-----------------------------------
+
+      if (sendingRef.current) {
+        return;
+      }
+
+      viewedRef.current = true;
+      sendingRef.current = true;
+
+      try {
+        const res =
+          await apiRequest(
+            `api/post/${postId}/view/`,
+            {
+              method: 'POST',
+              data: {
+                watch_time:
+                  watchTimeRef.current,
+                completed: false,
+                skipped: false,
+              },
+            }
+          );
+
+        onViewed?.(
+          res?.views_count ?? 1
+        );
+
+        watchTimeRef.current = 0;
+
+        lastTimeRef.current =
+          player.currentTime;
+      } catch (err) {
+        console.error(err);
+
+        // Allow another attempt if
+        // the request failed.
+        viewedRef.current = false;
+      } finally {
+        sendingRef.current = false;
+      }
+    }, 250);
+
+    //-----------------------------------
+    // Flush watch time
+    //-----------------------------------
+
+    const flush = async () => {
+      if (!enabled) return;
+
+      if (viewedRef.current) {
+        return;
+      }
+
+      if (
+        watchTimeRef.current <= 0
+      ) {
+        return;
+      }
+
+      if (sendingRef.current) {
+        return;
+      }
+
+      const watchTime =
+        watchTimeRef.current;
+
+      watchTimeRef.current = 0;
+
+      const currentTime =
+        player.currentTime;
+
+      const duration =
+        player.duration;
+
+      const completed =
+        Number.isFinite(duration) &&
+        duration > 0 &&
+        currentTime >= duration;
+
+      const skipped =
+        !completed;
+
+      try {
+        await apiRequest(
+          `api/post/${postId}/view/`,
+          {
+            method: 'POST',
+            data: {
+              watch_time: watchTime,
+              completed,
+              skipped,
+            },
+          }
+        );
+      } catch (err) {
+        console.error(
+          'Failed to flush reel view:',
+          err
+        );
+      }
+    };
+
+    //-----------------------------------
+    // Cleanup
+    //-----------------------------------
+
+    return () => {
+      clearInterval(interval);
+
+      flush();
+    };
+  }, [
+    postId,
+    videoRef,
+    enabled,
+    onViewed,
+  ]);
 }

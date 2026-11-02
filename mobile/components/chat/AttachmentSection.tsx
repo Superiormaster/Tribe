@@ -1,9 +1,6 @@
-'use client';
-
-import {
-  Camera,
-  Image,
-} from 'lucide-react';
+import React from "react";
+import { Pressable, Text, View } from "react-native";
+import { Camera, Image } from "lucide-react-native";
 
 type Props = {
   onCamera: () => void;
@@ -15,38 +12,32 @@ export default function AttachmentSection({
   onMedia,
 }: Props) {
   return (
-    <div className="flex items-center justify-center gap-6 py-4">
-      <button
-        onClick={onCamera}
-        className="flex flex-col items-center gap-2"
+    <View className="flex-row items-center justify-center gap-6 py-4">
+      <Pressable
+        onPress={onCamera}
+        className="items-center gap-2"
       >
-        <div className="w-14 h-14 rounded-2xl bg-blue-500/20 flex items-center justify-center">
-          <Camera
-            size={24}
-            className="text-blue-400"
-          />
-        </div>
+        <View className="h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/20">
+          <Camera size={24} color="#60a5fa" />
+        </View>
 
-        <span className="text-xs text-gray-300">
+        <Text className="text-xs text-gray-300">
           Camera
-        </span>
-      </button>
+        </Text>
+      </Pressable>
 
-      <button
-        onClick={onMedia}
-        className="flex flex-col items-center gap-2"
+      <Pressable
+        onPress={onMedia}
+        className="items-center gap-2"
       >
-        <div className="w-14 h-14 rounded-2xl bg-pink-500/20 flex items-center justify-center">
-          <Image
-            size={24}
-            className="text-pink-400"
-          />
-        </div>
+        <View className="h-14 w-14 items-center justify-center rounded-2xl bg-pink-500/20">
+          <Image size={24} color="#f472b6" />
+        </View>
 
-        <span className="text-xs text-gray-300">
+        <Text className="text-xs text-gray-300">
           Gallery
-        </span>
-      </button>
-    </div>
+        </Text>
+      </Pressable>
+    </View>
   );
 }

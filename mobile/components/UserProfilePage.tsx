@@ -35,6 +35,7 @@ Camera,
 Image as ImageIcon,
 Send,
 Video,
+Crown,
 } from "lucide-react-native";
 
 import { websiteToUrl } from "@/utils/normalizeWebsite";
@@ -121,17 +122,19 @@ community_pin_order?: number | null;
 };
 
 type Profile = {
-avatar: string;
-cover_photo: string;
-full_name: string;
-bio: string;
-city: string;
-country: string;
-website: string;
-creatorType: string;
-stars: number;
-posts: number;
-starredBy: number;
+  avatar: string;
+  cover_photo: string;
+  full_name: string;
+  bio: string;
+  city: string;
+  country: string;
+  website: string;
+  creatorType: string;
+  stars: number;
+  posts: number;
+  starredBy: number;
+  reputation_score?: number;
+  reputation_level_name?: string | null;
 };
 
 export default function UserProfilePage({
@@ -167,6 +170,7 @@ useState<number | null>(null);
 
 const [avatarUploading, setAvatarUploading] =
 useState(false);
+const [hasPremium, setHasPremium] = useState(false);
 
 const [avatarProgress, setAvatarProgress] =
 useState(0);
@@ -221,14 +225,6 @@ useState<"all" | "images" | "videos">(
 "all"
 );
 
-/*
-
-* ---
-* ORDER POSTS
-* ---
-
-*/
-
 const orderedPosts = useMemo(() => {
 return [...posts].sort((a, b) => {
 if (
@@ -262,14 +258,6 @@ return -1;
 });
 
 }, [posts]);
-
-/*
-
-* ---
-* FEED SOCKET STATS
-* ---
-
-*/
 
 const handleFeedPostStats = (
 postId: number,
@@ -422,13 +410,26 @@ onCommentUpdated: () => {},
 
 });
 
-/*
+useEffect(() => {
+  const loadPremiumStatus = async () => {
+    try {
+      const data = await apiRequest(
+        "api/wallets/premium/subscription/"
+      );
 
-* ---
-* POST EVENTS
-* ---
+      setHasPremium(data?.has_premium === true);
+    } catch (error) {
+      console.error(
+        "Failed to load premium subscription status:",
+        error
+      );
 
-*/
+      setHasPremium(false);
+    }
+  };
+
+  loadPremiumStatus();
+}, []);
 
 useEffect(() => {
 const handlePostDeleted = (event: any) => {
@@ -774,14 +775,6 @@ try {
 }
 
 };
-
-/*
-
-* ---
-* STARRED USERS
-* ---
-
-*/
 
 const starredUserIds = useMemo(() => {
 return new Set(
@@ -1167,14 +1160,6 @@ await apiRequest(
   }
 };
 
-/*
-
-* ---
-* FETCH POSTS
-* ---
-
-*/
-
 const fetchPosts = async (
 page?: number | string,
 isMe?: boolean
@@ -1255,14 +1240,6 @@ try {
 
 };
 
-/*
-
-* ---
-* INITIAL LOAD
-* ---
-
-*/
-
 useEffect(() => {
 if (!username) {
 return;
@@ -1299,14 +1276,6 @@ return () => {
 };
 
 }, [username]);
-
-/*
-
-* ---
-* IMAGE PICKER
-* ---
-
-*/
 
 const pickImage = async () => {
 const permission =
@@ -1358,14 +1327,6 @@ return {
 };
 
 };
-
-/*
-
-* ---
-* CHANGE AVATAR
-* ---
-
-*/
 
 const handleChangeAvatar =
 async () => {
@@ -1521,14 +1482,6 @@ Alert.alert(
   }
 };
 
-/*
-
-* ---
-* CHANGE COVER
-* ---
-
-*/
-
 const handleChangeCover =
 async () => {
 if (coverUploading) {
@@ -1683,14 +1636,6 @@ Alert.alert(
   }
 };
 
-/*
-
-* ---
-* STAR
-* ---
-
-*/
-
 const handleStar =
 async () => {
 if (!profileUserId) {
@@ -1714,14 +1659,6 @@ return;
     console.error(err);
   }
 };
-
-/*
-
-* ---
-* CONNECT
-* ---
-
-*/
 
 const handleConnect =
 async () => {
@@ -1748,14 +1685,6 @@ return;
   }
 };
 
-/*
-
-* ---
-* CHAT
-* ---
-
-*/
-
 const handleOpenChat =
 async () => {
 if (!profileUserId) {
@@ -1779,27 +1708,11 @@ return;
   }
 };
 
-/*
-
-* ---
-* EDIT PROFILE
-* ---
-
-*/
-
 const handleEditProfile =
 () =>
 push(
 "/main/edit-profile"
 );
-
-/*
-
-* ---
-* POST ACTIONS
-* ---
-
-*/
 
 const handlePostAction =
 async (
@@ -1958,14 +1871,6 @@ break;
   }
 };
 
-/*
-
-* ---
-* WEBSITE
-* ---
-
-*/
-
 const websiteUrl = useMemo(() => {
 if (!profile?.website) {
 return null;
@@ -2003,14 +1908,6 @@ return "";
   }
 }, [websiteUrl]);
 
-/*
-
-* ---
-* PAGINATION
-* ---
-
-*/
-
 const loadNextPage =
 () => {
 if (
@@ -2039,14 +1936,6 @@ return;
     );
   }
 };
-
-/*
-
-* ---
-* LOADING
-* ---
-
-*/
 
 if (loading) {
 return (
@@ -2225,9 +2114,21 @@ Tribe Cover Photo
 
       {/* Profile Details */}
       <View className="min-w-0 flex-1 gap-1">
-        <Text className="text-xl font-medium text-gray-800 dark:text-gray-200">
-          {profile?.full_name}
-        </Text>
+        <View className="flex items-center gap-2">
+          <Text className="text-xl font-medium text-gray-800 dark:text-gray-200">
+            {profile?.full_name}
+          </Text>
+        
+          {hasPremium && (
+            <Text
+              title="Tribe Premium"
+              aria-label="Tribe Premium"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm"
+            >
+              <Crown className="h-3.5 w-3.5" />
+            </Text>
+          )}
+        </View>
 
         <Text className="text-xs font-bold text-gray-800 dark:text-gray-200">
           @{name}
@@ -2318,6 +2219,22 @@ Tribe Cover Photo
               </Text>
             </View>
           )}
+  
+          {/* Reputation */}
+          <View className="flex-1">
+            <Text className="text-sm text-gray-500 dark:text-gray-400">
+              <Text className="font-semibold text-gray-800 dark:text-gray-200">
+                {formatCount(profile?.reputation_score ?? 0)}
+              </Text>{" "}
+              Reputation
+            </Text>
+        
+            {profile?.reputation_level_name ? (
+              <Text className="mt-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                {profile.reputation_level_name}
+              </Text>
+            ) : null}
+          </View>
         </View>
       </View>
     </View>
@@ -2481,6 +2398,17 @@ Tribe Cover Photo
         }
       />
     </Pressable>
+
+    {hasPremium && (
+      <AppLink
+        href={`/main/premium/creator/public/${username}/premium`}
+        className="p-2 rounded-lg text-yellow-500 hover:bg-yellow-50 dark:hover:bg-gray-800 transition"
+        title="Premium products"
+        aria-label="Premium products"
+      >
+        <Crown className="w-5 h-5" />
+      </AppLink>
+    )}
   </View>
 
   {/* Posts */}

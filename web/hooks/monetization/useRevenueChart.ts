@@ -9,11 +9,17 @@ import {
 
 import { getRevenueChart } from "@/utils/monetization/services/monetization";
 
+import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
+
 import type {
   ChartMetric,
   RevenueChartResponse,
   RevenuePeriod,
 } from "@/utils/monetization/types/monetization";
+
+interface UseRevenueChartOptions {
+  currency: CurrencyCode;
+}
 
 interface UseRevenueChartReturn {
   data: RevenueChartResponse | null;
@@ -31,7 +37,9 @@ interface UseRevenueChartReturn {
   clearError: () => void;
 }
 
-export function useRevenueChart(): UseRevenueChartReturn {
+export function useRevenueChart({
+  currency,
+}: UseRevenueChartOptions): UseRevenueChartReturn {
   const [data, setData] =
     useState<RevenueChartResponse | null>(null);
 
@@ -42,6 +50,7 @@ export function useRevenueChart(): UseRevenueChartReturn {
     useState<ChartMetric>(DEFAULT_CHART_METRIC);
 
   const [loading, setLoading] = useState(true);
+
   const [error, setError] =
     useState<string | null>(null);
 
@@ -53,6 +62,7 @@ export function useRevenueChart(): UseRevenueChartReturn {
       const response = await getRevenueChart({
         period,
         metric,
+        currency,
       });
 
       setData(response);
@@ -67,19 +77,16 @@ export function useRevenueChart(): UseRevenueChartReturn {
     } finally {
       setLoading(false);
     }
-  }, [period, metric]);
+  }, [
+    period,
+    metric,
+    currency,
+  ]);
 
-  /**
-   * Load chart whenever the selected
-   * period or metric changes.
-   */
   useEffect(() => {
     void loadChart();
   }, [loadChart]);
 
-  /**
-   * Manually refresh the current chart.
-   */
   const refresh = useCallback(async () => {
     await loadChart();
   }, [loadChart]);

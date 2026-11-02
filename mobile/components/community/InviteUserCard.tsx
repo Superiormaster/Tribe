@@ -1,6 +1,7 @@
-'use client';
+import React from "react";
+import { Image, Pressable, Text, View } from "react-native";
 
-import AppLink from '@/components/AppLink';
+import AppLink from "@/components/AppLink";
 
 type Props = {
   user: any;
@@ -11,74 +12,57 @@ export default function InviteUserCard({
   user,
   onInvite,
 }: Props) {
-
   return (
-    <div className="flex items-center justify-between gap-3 p-3 border-b border-gray-200 dark:border-gray-800">
-
+    <View className="flex-row items-center justify-between gap-3 border-b border-gray-200 p-3 dark:border-gray-800">
       {/* LEFT */}
-      <div className="flex items-center gap-3 min-w-0">
-
+      <View className="min-w-0 flex-1 flex-row items-center gap-3">
         <AppLink
           href={`/main/profile/${user.username}`}
           prefetch={false}
-          className="flex-shrink-0"
+          className="shrink-0"
         >
-
           {user.avatar ? (
-
-            <img
-              src={user.avatar}
-              alt={user.username}
-              className="w-12 h-12 rounded-full object-cover border border-gray-300 dark:border-gray-700"
+            <Image
+              source={{ uri: user.avatar }}
+              className="h-12 w-12 rounded-full border border-gray-300 dark:border-gray-700"
             />
-
           ) : (
-
-            <div className="w-12 h-12 rounded-full bg-gray-400 flex items-center justify-center text-white font-bold">
-              {user.username.slice(0, 2).toUpperCase()}
-            </div>
-
+            <View className="h-12 w-12 items-center justify-center rounded-full bg-gray-400">
+              <Text className="font-bold text-white">
+                {user.username.slice(0, 2).toUpperCase()}
+              </Text>
+            </View>
           )}
-
         </AppLink>
 
-        <div className="min-w-0">
-
+        <View className="min-w-0 flex-1">
           <AppLink
             href={`/main/profile/${user.username}`}
             prefetch={false}
-            className="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate hover:underline"
+            className="shrink"
           >
-            {user.username}
+            <Text
+              numberOfLines={1}
+              className="text-sm font-semibold text-gray-900 dark:text-gray-100"
+            >
+              {user.username}
+            </Text>
           </AppLink>
-
-        </div>
-
-      </div>
+        </View>
+      </View>
 
       {/* RIGHT */}
-      <button
+      <Pressable
         disabled={user.invited}
-        onClick={() => onInvite(user.id)}
-        className={`
-          px-4
-          py-2
-          rounded-xl
-          text-sm
-          font-medium
-          transition
-          whitespace-nowrap
-
-          ${
-            user.invited
-              ? "bg-green-500 text-white cursor-not-allowed"
-              : "bg-indigo-600 hover:bg-indigo-700 text-white"
-          }
-        `}
+        onPress={() => onInvite(user.id)}
+        className={`rounded-xl px-4 py-2 ${
+          user.invited ? "bg-green-500" : "bg-indigo-600"
+        }`}
       >
-        {user.invited ? "Invited ✓" : "Invite"}
-      </button>
-
-    </div>
+        <Text className="whitespace-nowrap text-sm font-medium text-white">
+          {user.invited ? "Invited ✓" : "Invite"}
+        </Text>
+      </Pressable>
+    </View>
   );
 }

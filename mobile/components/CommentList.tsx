@@ -5,7 +5,7 @@ import { timeAgo } from "@/utils/timeAgo";
 import ReportCommentModal from "@/components/ReportCommentModal";
 import { connectCommentsSocket } from "@/lib/comment-socket";
 import { formatCount } from "@/utils/formatCount";
-import { ThumbsUp } from "lucide-react";
+import { ThumbsUp } from "lucide-react-native";
 
 type ReplyTarget = {
   id: number | null;

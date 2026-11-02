@@ -17,34 +17,34 @@ interface UpcomingMatchesProps {
   loading?: boolean;
 }
 
-function formatMatchDate(date: string) {
-  const value = new Date(date);
-
-  if (Number.isNaN(value.getTime())) {
-    return date;
-  }
-
-  return value.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-
-function formatKickoff(date: string, kickoffTime?: string) {
-  if (kickoffTime) {
-    return kickoffTime;
-  }
-
-  const value = new Date(date);
+function formatMatchDate(kickoffAt?: string, fallbackDate?: string) {
+  const value = new Date(kickoffAt || fallbackDate || "");
 
   if (Number.isNaN(value.getTime())) {
     return "";
   }
 
-  return value.toLocaleTimeString(undefined, {
+  return value.toLocaleDateString("en-NG", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Africa/Lagos",
+  });
+}
+
+function formatKickoff(kickoffAt?: string, fallbackDate?: string) {
+  const value = new Date(kickoffAt || fallbackDate || "");
+
+  if (Number.isNaN(value.getTime())) {
+    return "";
+  }
+
+  return value.toLocaleTimeString("en-NG", {
     hour: "2-digit",
     minute: "2-digit",
+    hour12: true,
+    timeZone: "Africa/Lagos",
   });
 }
 
@@ -56,7 +56,27 @@ export default function UpcomingMatches({
   viewAllHref = "/sports/fixtures",
   loading = false,
 }: UpcomingMatchesProps) {
-  const visibleMatches = matches.slice(0, limit);
+  const visibleMatches = matches
+    .filter((match) => {
+      const status = match.status?.toLowerCase();
+  
+      return (
+        match.is_live !== true &&
+        match.is_finished !== true &&
+        ![
+          "live",
+          "halftime",
+          "penalty",
+          "finished",
+          "ft",
+          "full_time",
+          "cancelled",
+          "postponed",
+          "abandoned",
+        ].includes(status)
+      );
+    })
+    .slice(0, limit);
 
   return (
     <section className="w-full">
@@ -125,19 +145,19 @@ function MatchRow({ match }: { match: Match }) {
             <span>•</span>
 
             <span className="shrink-0">
-              {formatMatchDate(match.date)}
+              {formatMatchDate(match.kickoff_at, match.date)}
             </span>
           </div>
 
           <div className="space-y-3">
             <TeamRow
               name={match.homeTeam.name}
-              logo={match.homeTeam.logo}
+              logo={match.homeTeam.logo_url}
             />
 
             <TeamRow
               name={match.awayTeam.name}
-              logo={match.awayTeam.logo}
+              logo={match.awayTeam.logo_url}
             />
           </div>
         </div>
@@ -145,7 +165,7 @@ function MatchRow({ match }: { match: Match }) {
         <div className="flex shrink-0 flex-col items-end gap-2">
           <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">
             <Clock className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            {formatKickoff(match.date, match.kickoffTime)}
+            {formatKickoff(match.kickoff_at, match.date)}
           </div>
 
           <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">

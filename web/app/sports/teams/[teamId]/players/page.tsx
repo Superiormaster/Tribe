@@ -1,12 +1,23 @@
 "use client";
 
-import AppLink from '@/components/AppLink';
-import { useMemo, useState } from "react";
+import AppLink from "@/components/AppLink";
+
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import {
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   RefreshCw,
   Search,
+  Shield,
   Users,
+  UserRound,
 } from "lucide-react";
 
 import SportsHeader from "@/components/sports/SportsHeader";
@@ -15,10 +26,9 @@ import SportsMobileNav from "@/components/sports/SportsMobileNav";
 import SportsAd from "@/components/sports/SportsAd";
 
 import TeamHeader from "@/components/sports/TeamHeader";
-import PlayerCard from "@/components/sports/PlayerCard";
 
 import { useTeam } from "@/hooks/sports/useTeam";
-import type { Player } from "@/utils/sports/types/sports";
+import { useTeamMatches } from "@/hooks/sports/useTeamMatches";
 
 interface TeamPlayersPageProps {
   params: {
@@ -26,113 +36,330 @@ interface TeamPlayersPageProps {
   };
 }
 
+interface TeamPlayer {
+  id: number;
+  player_id: number;
+  name: string;
+  photo_url: string | null;
+  nationality: string | null;
+  age: number | null;
+  injured: boolean;
+  player_position: string | null;
+  position: string | null;
+  shirt_number: number | null;
+  is_current: boolean;
+  season_name: number | null;
+}
+
+interface PaginatedPlayers {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: TeamPlayer[];
+}
+
+type PositionFilter =
+  | "All"
+  | "Goalkeepers"
+  | "Defenders"
+  | "Midfielders"
+  | "Forwards";
+
+const PAGE_SIZE = 20;
+
+const POSITIONS: PositionFilter[] = [
+  "All",
+  "Goalkeepers",
+  "Defenders",
+  "Midfielders",
+  "Forwards",
+];
+
 export default function TeamPlayersPage({
   params,
 }: TeamPlayersPageProps) {
-  const [search, setSearch] = useState("");
-  const [position, setPosition] =
-    useState("all");
-
   const {
     team,
-    data,
     loading: teamLoading,
     error: teamError,
     refetch: refetchTeam,
   } = useTeam({
     teamId: params.teamId,
   });
-
-  const players = useMemo<Player[]>(() => {
-    if (!data?.players) return [];
   
-    return data.players.map((item) => item.player);
-  }, [data]);
+  const {
+    matches,
+  } = useTeamMatches({
+    teamId: params.teamId,
+  });
 
-  const positions = useMemo(() => {
-    const values = new Set<string>();
+  const [players, setPlayers] = useState<TeamPlayer[]>([]);
 
-    players.forEach((player: any) => {
-      const value =
-        player.position ??
-        player.position_name;
+  const [count, setCount] = useState(0);
 
-      if (value) {
-        values.add(String(value));
-      }
-    });
+  const [page, setPage] = useState(1);
 
-    return Array.from(values);
-  }, [players]);
+  const [totalPages, setTotalPages] = useState(1);
 
-  const filteredPlayers = useMemo(() => {
-    let result = players;
+  const [searchInput, setSearchInput] = useState("");
 
-    if (position !== "all") {
-      result = result.filter((player: any) => {
-        const playerPosition =
-          player.position ??
-          player.position_name ??
-          "";
+  const [search, setSearch] = useState("");
 
-        return (
-          String(playerPosition)
-            .toLowerCase() ===
-          position.toLowerCase()
-        );
-      });
-    }
+  const [position, setPosition] =
+    useState<PositionFilter>("All");
 
-    if (search.trim()) {
-      const query = search
+  const [playersLoading, setPlayersLoading] =
+    useState(true);
+
+  const [playersError, setPlayersError] =
+    useState("");
+
+  const [refreshing, setRefreshing] =
+    useState(false);
+
+  const normalizePosition = useCallback(
+    (value: string | null | undefined): PositionFilter => {
+      const normalized = String(value ?? "")
         .trim()
         .toLowerCase();
 
-      result = result.filter((player: any) => {
-        const name =
-          player.name?.toLowerCase() ?? "";
+      if (
+        normalized.includes("goalkeeper") ||
+        normalized === "gk"
+      ) {
+        return "Goalkeepers";
+      }
 
-        const number = String(
-          player.number ?? ""
-        ).toLowerCase();
+      if (
+        normalized.includes("defender") ||
+        normalized === "def"
+      ) {
+        return "Defenders";
+      }
 
-        const playerPosition =
-          player.position?.toLowerCase() ??
-          player.position_name?.toLowerCase() ??
-          "";
+      if (
+        normalized.includes("midfielder") ||
+        normalized === "mid"
+      ) {
+        return "Midfielders";
+      }
 
-        return (
-          name.includes(query) ||
-          number.includes(query) ||
-          playerPosition.includes(query)
+      if (
+        normalized.includes("forward") ||
+        normalized.includes("attacker") ||
+        normalized === "fw" ||
+        normalized === "att"
+      ) {
+        return "Forwards";
+      }
+
+      return "All";
+    },
+    []
+  );
+  
+  const matchCountry = useMemo(() => {
+    for (const match of matches) {
+      const country =
+        match.competition?.country ??
+        match.competition_country ??
+        match.competition?.country_data;
+  
+      if (country?.name || country?.flag_url) {
+        return country;
+      }
+    }
+  
+    return null;
+  }, [matches]);
+  
+  const teamCountry = useMemo(() => {
+    const country = team?.country;
+  
+    return {
+      name: country?.name ?? matchCountry?.name ?? null,
+      flag_url:
+        country?.flag_url ??
+        matchCountry?.flag_url ??
+        null,
+    };
+  }, [team, matchCountry]);
+
+  const fetchPlayers = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!params.teamId) return;
+
+      setPlayersLoading(true);
+      setPlayersError("");
+
+      try {
+        const query = new URLSearchParams({
+          page: String(page),
+          page_size: String(PAGE_SIZE),
+        });
+
+        if (search) {
+          query.set("search", search);
+        }
+
+        if (position !== "All") {
+          query.set(
+            "position",
+            position === "Goalkeepers"
+              ? "Goalkeeper"
+              : position.slice(0, -1)
+          );
+        }
+
+        const apiUrl =
+          process.env.NEXT_PUBLIC_API_URL;
+
+        if (!apiUrl) {
+          throw new Error(
+            "API URL is not configured."
+          );
+        }
+
+        const response = await fetch(
+          `${apiUrl}/api/sports/teams/${params.teamId}/players/?${query.toString()}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+            },
+            credentials: "include",
+            signal,
+          }
         );
-      });
+
+        if (!response.ok) {
+          throw new Error(
+            response.status === 404
+              ? "Team not found."
+              : "Unable to retrieve team players."
+          );
+        }
+
+        const result: PaginatedPlayers =
+          await response.json();
+
+        setPlayers(result.results ?? []);
+
+        setCount(result.count ?? 0);
+
+        setTotalPages(
+          Math.max(
+            1,
+            Math.ceil(
+              (result.count ?? 0) / PAGE_SIZE
+            )
+          )
+        );
+      } catch (error) {
+        if (
+          error instanceof DOMException &&
+          error.name === "AbortError"
+        ) {
+          return;
+        }
+
+        setPlayersError(
+          error instanceof Error
+            ? error.message
+            : "Something went wrong."
+        );
+      } finally {
+        setPlayersLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [
+      params.teamId,
+      page,
+      search,
+      position,
+    ]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchPlayers(controller.signal);
+
+    return () => controller.abort();
+  }, [fetchPlayers]);
+
+  const handleSearch = (
+    event: React.FormEvent<HTMLFormElement>
+  ) => {
+    event.preventDefault();
+
+    setPage(1);
+
+    setSearch(searchInput.trim());
+  };
+
+  const handlePositionChange = (
+    value: PositionFilter
+  ) => {
+    setPosition(value);
+    setPage(1);
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+
+    await Promise.all([
+      refetchTeam?.(),
+      fetchPlayers(),
+    ]);
+  };
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+
+    const start = Math.max(1, page - 2);
+
+    const end = Math.min(
+      totalPages,
+      page + 2
+    );
+
+    for (let index = start; index <= end; index++) {
+      pages.push(index);
     }
 
-    return result;
-  }, [players, search, position]);
+    return pages;
+  }, [page, totalPages]);
 
-  if (teamLoading) {
+  if (teamLoading && !team) {
     return <LoadingState />;
   }
 
   if (teamError) {
     return (
-      <ErrorState
+      <MessageState
+        title="Unable to load team"
+        message="We couldn't retrieve the team information."
         onRetry={() => refetchTeam?.()}
       />
     );
   }
 
   if (!team) {
-    return <NotFoundState />;
+    return (
+      <MessageState
+        title="Team not found"
+        message="We couldn't find the requested team."
+      />
+    );
   }
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
       <SportsHeader
-        title={`${team.name ?? "Team"} Players`}
-        subtitle="Squad and player information"
+        title={`${team.name ?? "Team"} Squad`}
+        subtitle="Players, positions and squad information"
       />
 
       <SportsMobileNav />
@@ -142,7 +369,7 @@ export default function TeamPlayersPage({
           <SportsSidebar />
 
           <section className="min-w-0 flex-1">
-            {/* Back */}
+            {/* Navigation */}
             <div className="mb-5 flex items-center justify-between">
               <AppLink
                 href={`/sports/teams/${params.teamId}`}
@@ -154,102 +381,228 @@ export default function TeamPlayersPage({
 
               <button
                 type="button"
-                onClick={() => refetchTeam?.()}
-                disabled={teamLoading}
-                className="inline-flex h-9 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-500 transition hover:border-indigo-600 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:text-indigo-400"
+                onClick={handleRefresh}
+                disabled={refreshing || playersLoading}
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-500 transition hover:border-indigo-600 hover:text-indigo-600 disabled:opacity-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    refreshing
+                      ? "animate-spin"
+                      : ""
+                  }`}
+                />
                 Refresh
               </button>
             </div>
 
-            {/* Team header */}
-            <TeamHeader team={team} />
+            {/* Team information */}
+            <TeamHeader
+              team={team}
+              teamId={params.teamId}
+              country={teamCountry}
+            />
 
-            {/* Ad */}
             <div className="my-6">
               <SportsAd />
             </div>
 
-            {/* Page title */}
-            <div className="mb-5 flex items-end justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/30 dark:text-indigo-400">
-                    <Users className="h-5 w-5" />
-                  </div>
-
-                  <h1 className="text-xl font-extrabold text-gray-900 dark:text-white">
-                    Squad
-                  </h1>
+            {/* Squad heading */}
+            <div className="mb-5 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/30 dark:text-indigo-400">
+                  <Users className="h-5 w-5" />
                 </div>
 
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {players.length}{" "}
-                  {players.length === 1
-                    ? "player"
-                    : "players"}
-                </p>
+                <div>
+                  <h1 className="text-xl font-extrabold text-gray-900 dark:text-white">
+                    First team squad
+                  </h1>
+
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    {count} registered players
+                  </p>
+                </div>
               </div>
+            </div>
+
+            {/* Squad summary */}
+            <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <SquadSummary
+                label="Total players"
+                value={count}
+              />
+
+              <SquadSummary
+                label="Goalkeepers"
+                value={0}
+              />
+
+              <SquadSummary
+                label="Defenders"
+                value={0}
+              />
+
+              <SquadSummary
+                label="Midfielders"
+                value={0}
+              />
             </div>
 
             {/* Search */}
-            <div className="mb-4">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <form
+              onSubmit={handleSearch}
+              className="mb-5"
+            >
+              <div className="flex gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
 
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) =>
-                    setSearch(event.target.value)
-                  }
-                  placeholder="Search players..."
-                  className="h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-4 text-sm text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-600/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white dark:focus:border-indigo-500"
-                />
+                  <input
+                    type="search"
+                    value={searchInput}
+                    onChange={(event) =>
+                      setSearchInput(event.target.value)
+                    }
+                    placeholder="Search players or nationality..."
+                    className="h-12 w-full rounded-xl border border-gray-200 bg-white pl-11 pr-4 text-sm font-medium text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white transition hover:bg-indigo-700"
+                >
+                  <Search className="h-4 w-4" />
+                  <span className="hidden sm:inline">
+                    Search
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {/* Position filters */}
+            <div className="mb-6 overflow-x-auto">
+              <div className="flex min-w-max gap-2">
+                {POSITIONS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() =>
+                      handlePositionChange(item)
+                    }
+                    className={`rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                      position === item
+                        ? "bg-indigo-600 text-white"
+                        : "border border-gray-200 bg-white text-gray-500 hover:border-indigo-600 hover:text-indigo-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Position filters */}
-            {positions.length > 0 && (
-              <div className="mb-6 overflow-x-auto">
-                <div className="flex min-w-max gap-2">
-                  <PositionButton
-                    label="All"
-                    active={position === "all"}
-                    onClick={() =>
-                      setPosition("all")
-                    }
-                  />
-
-                  {positions.map((item) => (
-                    <PositionButton
-                      key={item}
-                      label={item}
-                      active={
-                        position.toLowerCase() ===
-                        item.toLowerCase()
-                      }
-                      onClick={() =>
-                        setPosition(item)
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-
             {/* Players */}
-            {filteredPlayers.length === 0 ? (
+            {playersLoading ? (
+              <PlayersLoading />
+            ) : playersError ? (
+              <MessageState
+                title="Unable to load squad"
+                message={playersError}
+                onRetry={() => fetchPlayers()}
+              />
+            ) : players.length === 0 ? (
               <EmptyState
-                search={search}
-                position={position}
+                filtered={Boolean(search || position !== "All")}
               />
             ) : (
-              <PlayersGrid
-                players={filteredPlayers}
-              />
+              <>
+                <div className="mb-4 flex items-center justify-between">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    Showing {players.length} of {count} players
+                  </p>
+
+                  <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    Page {page} of {totalPages}
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {players.map((player, index) => {
+                    const isEveryFourthPlayer = (index + 1) % 4 === 0;
+                    const isNotLastPlayer = index + 1 < players.length;
+                
+                    return (
+                      <React.Fragment key={`player-item-${player.id}`}>
+                        <PlayerCard player={player} />
+                
+                        {isEveryFourthPlayer && isNotLastPlayer && (
+                          <div className="col-span-full">
+                            <SportsAd />
+                          </div>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+
+                {/* Pagination */}
+                {totalPages > 1 && (
+                  <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() =>
+                        setPage((current) =>
+                          Math.max(1, current - 1)
+                        )
+                      }
+                      className="inline-flex h-10 items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Previous
+                    </button>
+
+                    {pageNumbers.map((number) => (
+                      <button
+                        key={number}
+                        type="button"
+                        onClick={() => setPage(number)}
+                        className={`h-10 min-w-10 rounded-xl px-3 text-xs font-bold transition ${
+                          page === number
+                            ? "bg-indigo-600 text-white"
+                            : "border border-gray-200 bg-white text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
+                        }`}
+                      >
+                        {number}
+                      </button>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() =>
+                        setPage((current) =>
+                          Math.min(
+                            totalPages,
+                            current + 1
+                          )
+                        )
+                      }
+                      className="inline-flex h-10 items-center gap-1 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold text-gray-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
+                    >
+                      Next
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </>
             )}
+
+            <div className="mt-8">
+              <SportsAd />
+            </div>
           </section>
         </div>
       </main>
@@ -257,191 +610,106 @@ export default function TeamPlayersPage({
   );
 }
 
-function PlayersGrid({
-  players,
+function PlayerCard({
+  player,
 }: {
-  players: any[];
+  player: TeamPlayer;
+}) {
+  const position =
+    player.position ||
+    player.player_position ||
+    "Position unavailable";
+
+  return (
+    <AppLink
+      href={`/sports/players/${player.player_id}`}
+      className="group flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-sm dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-800"
+    >
+      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gray-100 dark:bg-gray-800">
+        {player.photo_url ? (
+          <img
+            src={player.photo_url}
+            alt={player.name}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <UserRound className="h-8 w-8 text-gray-400" />
+        )}
+
+        {player.shirt_number !== null && (
+          <span className="absolute bottom-0 right-0 rounded-tl-lg bg-indigo-600 px-2 py-0.5 text-[10px] font-black text-white">
+            {player.shirt_number}
+          </span>
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-sm font-extrabold text-gray-900 transition group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+          {player.name}
+        </h3>
+
+        <p className="mt-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+          {position}
+        </p>
+
+        <p className="mt-1 truncate text-[11px] text-gray-500 dark:text-gray-400">
+          {player.nationality || "Nationality unavailable"}
+        </p>
+      </div>
+    </AppLink>
+  );
+}
+
+function SquadSummary({
+  label,
+  value,
+}: {
+  label: string;
+  value: number;
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {players.map((player) => (
-        <PlayerCard
-          key={player.id}
-          player={player}
-        />
+    <div className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">
+        {label}
+      </p>
+
+      <p className="mt-2 text-2xl font-black text-gray-900 dark:text-white">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function PlayersLoading() {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div
+          key={index}
+          className="animate-pulse rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
+        >
+          <div className="flex items-center gap-4">
+            <div className="h-16 w-16 rounded-2xl bg-gray-200 dark:bg-gray-800" />
+
+            <div className="flex-1 space-y-3">
+              <div className="h-3 w-28 rounded bg-gray-200 dark:bg-gray-800" />
+              <div className="h-3 w-20 rounded bg-gray-100 dark:bg-gray-800" />
+            </div>
+          </div>
+        </div>
       ))}
     </div>
   );
 }
 
-function PositionButton({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-xl px-4 py-2.5 text-xs font-bold transition ${
-        active
-          ? "bg-indigo-600 text-white shadow-sm"
-          : "border border-gray-200 bg-white text-gray-500 hover:border-indigo-600 hover:text-indigo-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:text-indigo-400"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function LoadingState() {
-  return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <SportsHeader
-        title="Players"
-        subtitle="Loading squad..."
-      />
-
-      <SportsMobileNav />
-
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex gap-8">
-          <SportsSidebar />
-
-          <section className="min-w-0 flex-1">
-            <div className="mb-6 animate-pulse rounded-3xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-              <div className="flex items-center gap-4">
-                <div className="h-16 w-16 rounded-2xl bg-gray-200 dark:bg-gray-800" />
-
-                <div className="space-y-3">
-                  <div className="h-4 w-48 rounded bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-3 w-28 rounded bg-gray-100 dark:bg-gray-800" />
-                </div>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 9 }).map(
-                (_, index) => (
-                  <div
-                    key={index}
-                    className="animate-pulse rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-16 w-16 rounded-full bg-gray-200 dark:bg-gray-800" />
-
-                      <div className="flex-1 space-y-2">
-                        <div className="h-3 w-28 rounded bg-gray-200 dark:bg-gray-800" />
-                        <div className="h-2.5 w-20 rounded bg-gray-100 dark:bg-gray-800" />
-                      </div>
-                    </div>
-
-                    <div className="mt-5 h-8 w-full rounded-xl bg-gray-100 dark:bg-gray-800" />
-                  </div>
-                )
-              )}
-            </div>
-          </section>
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function ErrorState({
-  onRetry,
-}: {
-  onRetry: () => void;
-}) {
-  return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <SportsHeader
-        title="Players"
-        subtitle="Squad information"
-      />
-
-      <SportsMobileNav />
-
-      <main className="mx-auto max-w-2xl px-4 py-16">
-        <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">
-          <RefreshCw className="mx-auto h-8 w-8 text-gray-400" />
-
-          <h1 className="mt-4 text-lg font-extrabold text-gray-900 dark:text-white">
-            Unable to load squad
-          </h1>
-
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            We couldn't retrieve the team
-            players right now.
-          </p>
-
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-700"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Try again
-          </button>
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function NotFoundState() {
-  return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
-      <SportsHeader
-        title="Players"
-        subtitle="Squad information"
-      />
-
-      <SportsMobileNav />
-
-      <main className="mx-auto max-w-2xl px-4 py-16">
-        <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">
-          <Users className="mx-auto h-10 w-10 text-gray-400" />
-
-          <h1 className="mt-4 text-lg font-extrabold text-gray-900 dark:text-white">
-            Team not found
-          </h1>
-
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            We couldn't find this team.
-          </p>
-
-          <AppLink
-            href="/sports"
-            className="mt-5 inline-flex rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-700"
-          >
-            Back to sports
-          </AppLink>
-        </div>
-      </main>
-    </div>
-  );
-}
-
 function EmptyState({
-  search,
-  position,
+  filtered,
 }: {
-  search: string;
-  position: string;
+  filtered: boolean;
 }) {
-  const filtered =
-    search || position !== "all";
-
   return (
     <div className="rounded-2xl border border-gray-200 bg-white px-5 py-14 text-center dark:border-gray-800 dark:bg-gray-900">
-      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-800">
-        <Users className="h-6 w-6 text-gray-400 dark:text-gray-500" />
-      </div>
+      <Shield className="mx-auto h-9 w-9 text-gray-300 dark:text-gray-700" />
 
       <h2 className="mt-4 text-base font-extrabold text-gray-900 dark:text-white">
         {filtered
@@ -451,9 +719,103 @@ function EmptyState({
 
       <p className="mx-auto mt-2 max-w-md text-sm text-gray-500 dark:text-gray-400">
         {filtered
-          ? "Try changing your search or position filter."
+          ? "Try another search or position filter."
           : "Player information is not available for this team yet."}
       </p>
+    </div>
+  );
+}
+
+function MessageState({
+  title,
+  message,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+      <SportsHeader
+        title="Team squad"
+        subtitle="Player information"
+      />
+
+      <SportsMobileNav />
+
+      <main className="mx-auto max-w-2xl px-4 py-16">
+        <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">
+          <Users className="mx-auto h-9 w-9 text-gray-400" />
+
+          <h1 className="mt-4 text-lg font-extrabold text-gray-900 dark:text-white">
+            {title}
+          </h1>
+
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            {message}
+          </p>
+
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Try again
+            </button>
+          )}
+
+          <AppLink
+            href="/sports"
+            className="mt-5 inline-flex rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white"
+          >
+            Back to sports
+          </AppLink>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+      <SportsHeader
+        title="Team squad"
+        subtitle="Loading players..."
+      />
+
+      <SportsMobileNav />
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="flex gap-8">
+          <SportsSidebar />
+
+          <section className="min-w-0 flex-1 animate-pulse space-y-5">
+            <div className="h-32 rounded-3xl bg-gray-200 dark:bg-gray-800" />
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="h-20 rounded-2xl bg-gray-200 dark:bg-gray-800"
+                />
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="h-24 rounded-2xl bg-gray-200 dark:bg-gray-800"
+                />
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
   );
 }

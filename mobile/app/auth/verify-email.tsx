@@ -1,6 +1,6 @@
-import React, {
-  useContext,
+import {
   useEffect,
+  useContext,
   useState,
 } from "react";
 
@@ -8,14 +8,12 @@ import {
   ActivityIndicator,
   Linking,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
 
-import {
-  Link,
-  useLocalSearchParams,
-} from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 
 import {
   apiRequest,
@@ -24,6 +22,7 @@ import {
 
 import {
   saveAccount,
+  getAccounts,
   setActiveAccount,
 } from "@/utils/accounts";
 
@@ -33,36 +32,39 @@ import {
 
 import {
   storeRefreshToken,
+  getRefreshToken,
 } from "@/lib/keyStore";
 
-import {
-  useNavigation,
-} from "@/utils/useNavigation";
+import { useNavigation } from "@/utils/useNavigation";
 
-import {
-  UserContext,
-} from "@/components/loading/UserContext";
+import AppLink from "@/components/AppLink";
+
+import { UserContext } from "@/components/UserContext";
 
 export default function VerifyEmailPage() {
-  const params =
+  const searchParams =
     useLocalSearchParams<{
       email?: string;
       code?: string;
     }>();
 
-  const email = Array.isArray(params.email)
-    ? params.email[0]
-    : params.email;
-
-  const code = Array.isArray(params.code)
-    ? params.code[0]
-    : params.code;
-
   const { push } = useNavigation();
 
   const {
+    user,
     setUser,
+    loadingUser,
   } = useContext(UserContext)!;
+
+  const email =
+    typeof searchParams.email === "string"
+      ? searchParams.email
+      : undefined;
+
+  const code =
+    typeof searchParams.code === "string"
+      ? searchParams.code
+      : undefined;
 
   const [loading, setLoading] =
     useState(false);
@@ -76,9 +78,10 @@ export default function VerifyEmailPage() {
   const [seconds, setSeconds] =
     useState(60);
 
-  /**
-   * RESEND COUNTDOWN
-   */
+  // =========================
+  // RESEND COUNTDOWN
+  // =========================
+
   useEffect(() => {
     if (!email) return;
 
@@ -93,37 +96,30 @@ export default function VerifyEmailPage() {
       });
     }, 1000);
 
-    return () => {
-      clearInterval(timer);
-    };
+    return () => clearInterval(timer);
   }, [email]);
 
-  /**
-   * VERIFY EMAIL WHEN CODE EXISTS
-   */
+  // =========================
+  // VERIFY EMAIL
+  // =========================
+
   useEffect(() => {
     if (!code) return;
 
     verifyEmail();
   }, [code]);
 
-  /**
-   * VERIFY EMAIL
-   */
   const verifyEmail = async () => {
-    if (!code) return;
-
     setLoading(true);
     setError("");
 
     try {
-      const res =
-        await apiRequest(
-          `api/users/verify-email/?code=${code}`,
-          {
-            method: "GET",
-          }
-        );
+      const res = await apiRequest(
+        `api/users/verify-email/?code=${code}`,
+        {
+          method: "GET",
+        }
+      );
 
       const {
         access,
@@ -131,33 +127,24 @@ export default function VerifyEmailPage() {
         user,
       } = res;
 
-      /**
-       * RESTORE AUTH TOKENS
-       */
-      if (access) {
-        setAccessToken(access);
+      if (res.access) {
+        setAccessToken(res.access);
 
         await storeRefreshToken(
-          user.email,
-          refresh
+          res.user.email,
+          res.refresh
         );
       }
 
-      /**
-       * SAVE ACCOUNT
-       */
-      await saveAccount(
+      saveAccount(
         user,
         "password"
       );
 
-      await setActiveAccount(
+      setActiveAccount(
         user.email
       );
 
-      /**
-       * FETCH CURRENT PROFILE
-       */
       const profile =
         await apiRequest(
           "api/users/me/",
@@ -168,14 +155,14 @@ export default function VerifyEmailPage() {
 
       setUser(profile);
 
-      await setActiveAccount(
+      setActiveAccount(
         profile.email
       );
 
-      await saveAccount(
+      saveAccount(
         profile,
         profile.auth_provider ===
-        "google"
+          "google"
           ? "google"
           : "password"
       );
@@ -184,9 +171,6 @@ export default function VerifyEmailPage() {
         "Email verified successfully."
       );
 
-      /**
-       * GO TO ONBOARDING
-       */
       setTimeout(async () => {
         await handleOnboardingRedirect(
           push
@@ -202,9 +186,10 @@ export default function VerifyEmailPage() {
     }
   };
 
-  /**
-   * RESEND VERIFICATION EMAIL
-   */
+  // =========================
+  // RESEND EMAIL
+  // =========================
+
   const resendEmail = async () => {
     if (!email) return;
 
@@ -225,7 +210,6 @@ export default function VerifyEmailPage() {
         );
 
       setMessage(res.message);
-
       setSeconds(60);
     } catch (err: any) {
       setError(
@@ -237,157 +221,181 @@ export default function VerifyEmailPage() {
     }
   };
 
-  /**
-   * CODE VERIFICATION SCREEN
-   */
+  // =========================
+  // VERIFICATION RESULT
+  // =========================
+
   if (code) {
     return (
-      <View className="flex-1 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-950">
-
-        <View className="w-full max-w-md rounded-xl bg-white p-8 text-center shadow-lg dark:bg-gray-900">
-
-          <Text className="mb-4 text-center text-2xl font-bold text-gray-900 dark:text-gray-100">
-            Verifying Email
-          </Text>
-
-          {loading && (
-            <View className="items-center">
-              <Text className="text-center text-gray-700 dark:text-gray-300">
-                Verifying your account...
-              </Text>
-
-              <ActivityIndicator
-                size="small"
-                color="#4F46E5"
-                className="mt-3"
-              />
-            </View>
-          )}
-
-          {message ? (
-            <Text className="text-center text-green-600">
-              {message}
+      <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            padding: 24,
+          }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View className="w-full self-center rounded-xl bg-white p-8 shadow-lg dark:bg-gray-900">
+            <Text className="mb-4 text-center text-2xl font-bold text-gray-900 dark:text-white">
+              Verifying Email
             </Text>
-          ) : null}
 
-          {error ? (
-            <View>
-              <Text className="mb-4 text-center text-red-600">
-                {error}
+            {loading && (
+              <View className="items-center">
+                <ActivityIndicator
+                  size="small"
+                  color="#4f46e5"
+                />
+
+                <Text className="mt-3 text-center text-gray-600 dark:text-gray-300">
+                  Verifying your account...
+                </Text>
+              </View>
+            )}
+
+            {message ? (
+              <Text className="text-center text-green-600 dark:text-green-400">
+                {message}
               </Text>
+            ) : null}
 
-              {email ? (
-                <Pressable
-                  onPress={
-                    resendEmail
-                  }
-                  className="rounded-lg bg-indigo-600 px-5 py-2"
-                >
-                  <Text className="text-center font-medium text-white">
-                    Resend Verification Email
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
+            {error ? (
+              <View className="items-center">
+                <Text className="mb-4 text-center text-red-600 dark:text-red-400">
+                  {error}
+                </Text>
 
-        </View>
-
+                {email ? (
+                  <Pressable
+                    onPress={resendEmail}
+                    disabled={loading}
+                    className="rounded-lg bg-indigo-600 px-5 py-3 active:opacity-80"
+                  >
+                    {loading ? (
+                      <ActivityIndicator
+                        size="small"
+                        color="#ffffff"
+                      />
+                    ) : (
+                      <Text className="font-semibold text-white">
+                        Resend Verification Email
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
       </View>
     );
   }
 
-  /**
-   * EMAIL SENT SCREEN
-   */
+  // =========================
+  // EMAIL SENT SCREEN
+  // =========================
+
   return (
-    <View className="flex-1 items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        contentContainerStyle={{
+          flexGrow: 1,
+          justifyContent: "center",
+          padding: 24,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="w-full self-center rounded-xl bg-white p-8 shadow-xl dark:bg-gray-900">
+          <View className="items-center">
+            <Text className="mb-4 text-6xl">
+              📧
+            </Text>
 
-      <View className="w-full max-w-md rounded-xl bg-white p-8 shadow-xl dark:bg-gray-900">
+            <Text className="text-center text-2xl font-bold text-gray-900 dark:text-white">
+              Verify your email
+            </Text>
 
-        <View className="items-center">
+            <Text className="mt-4 text-center text-gray-500 dark:text-gray-400">
+              We've sent a verification email to
+            </Text>
 
-          <Text className="mb-4 text-6xl">
-            📧
-          </Text>
-
-          <Text className="text-center text-2xl font-bold text-gray-900 dark:text-gray-100">
-            Verify your email
-          </Text>
-
-          <Text className="mt-4 text-center text-gray-500">
-            We've sent a verification email to
-          </Text>
-
-          <Text className="mt-2 text-center font-semibold text-gray-900 dark:text-gray-100">
-            {email}
-          </Text>
-
-        </View>
-
-        {message ? (
-          <View className="mt-5 rounded-lg bg-green-100 p-3">
-            <Text className="text-green-700">
-              {message}
+            <Text className="mt-2 text-center font-semibold text-gray-900 dark:text-white">
+              {email}
             </Text>
           </View>
-        ) : null}
 
-        {error ? (
-          <View className="mt-5 rounded-lg bg-red-100 p-3">
-            <Text className="text-red-700">
-              {error}
-            </Text>
-          </View>
-        ) : null}
+          {message ? (
+            <View className="mt-5 rounded-lg bg-green-100 p-3 dark:bg-green-950">
+              <Text className="text-green-700 dark:text-green-400">
+                {message}
+              </Text>
+            </View>
+          ) : null}
 
-        {/* Open Gmail */}
-        <Pressable
-          onPress={() =>
-            Linking.openURL(
-              "https://mail.google.com"
-            )
-          }
-          className="mt-6 w-full rounded-lg bg-indigo-600 py-3"
-        >
-          <Text className="text-center font-medium text-white">
-            Open Gmail
-          </Text>
-        </Pressable>
+          {error ? (
+            <View className="mt-5 rounded-lg bg-red-100 p-3 dark:bg-red-950">
+              <Text className="text-red-700 dark:text-red-400">
+                {error}
+              </Text>
+            </View>
+          ) : null}
 
-        {/* Resend */}
-        <Pressable
-          disabled={
-            seconds > 0 || loading
-          }
-          onPress={resendEmail}
-          className={`mt-3 w-full rounded-lg border border-indigo-600 py-3 ${
-            seconds > 0 || loading
-              ? "opacity-50"
-              : ""
-          }`}
-        >
-          <Text className="text-center text-indigo-600">
-            {seconds > 0
-              ? `Resend in ${seconds}s`
-              : "Resend Verification Email"}
-          </Text>
-        </Pressable>
+          {/* OPEN GMAIL */}
 
-        {/* Change Email */}
-        <Link
-          href="/auth/register"
-          asChild
-        >
-          <Pressable className="mt-5">
-            <Text className="text-center text-indigo-600">
-              Change Email Address
+          <Pressable
+            onPress={() =>
+              Linking.openURL(
+                "https://mail.google.com"
+              )
+            }
+            className="mt-6 w-full items-center rounded-lg bg-indigo-600 py-3 active:opacity-80"
+          >
+            <Text className="font-semibold text-white">
+              Open Gmail
             </Text>
           </Pressable>
-        </Link>
 
-      </View>
+          {/* RESEND */}
 
+          <Pressable
+            disabled={
+              seconds > 0 || loading
+            }
+            onPress={resendEmail}
+            className={[
+              "mt-3 w-full items-center rounded-lg border border-indigo-600 py-3",
+              seconds > 0 || loading
+                ? "opacity-50"
+                : "active:opacity-80",
+            ].join(" ")}
+          >
+            {loading ? (
+              <ActivityIndicator
+                size="small"
+                color="#4f46e5"
+              />
+            ) : (
+              <Text className="font-semibold text-indigo-600 dark:text-indigo-400">
+                {seconds > 0
+                  ? `Resend in ${seconds}s`
+                  : "Resend Verification Email"}
+              </Text>
+            )}
+          </Pressable>
+
+          {/* CHANGE EMAIL */}
+
+          <AppLink
+            href="/auth/register"
+            className="mt-5 items-center"
+          >
+            <Text className="text-indigo-600 dark:text-indigo-400">
+              Change Email Address
+            </Text>
+          </AppLink>
+        </View>
+      </ScrollView>
     </View>
   );
 }

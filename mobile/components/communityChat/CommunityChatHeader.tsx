@@ -1,8 +1,9 @@
-'use client';
+import React from "react";
+import { Image, Pressable, Text, View } from "react-native";
+import { Video, Pin, Phone, MoreVertical } from "lucide-react-native";
+import { router } from "expo-router";
 
-import { Video, Pin, Phone, MoreVertical } from 'lucide-react';
-import { formatCount } from '@/utils/formatCount';
-import AppLink from "@/components/AppLink";
+import { formatCount } from "@/utils/formatCount";
 import { Community } from "@/utils/communityChatPage/community";
 
 type Props = {
@@ -20,105 +21,138 @@ type Props = {
 };
 
 export default function CommunityChatHeader({
-    communityData,
-    onlineCount,
-    chatLocked,
-    isTyping,
-    typingCount = 1,
-    typingUsers = [],
-    onMore,
-    onAudioCall,
-    onVideoCall,
+  communityData,
+  onlineCount,
+  chatLocked,
+  isTyping,
+  typingCount = 1,
+  typingUsers = [],
+  onMore,
+  onAudioCall,
+  onVideoCall,
 }: Props) {
+  const communityId = communityData?.id;
+
+  const openCommunity = () => {
+    if (!communityId) return;
+
+    router.push(`/main/community/${communityId}` as any);
+  };
+
   return (
-    <div className="flex fixed top-0 left-0 right-0 z-50 text-gray-700 dark:text-gray-100 md:left-64 bg-white dark:bg-gray-900 gap-2 justify-between px-3 py-2 border-b">
-
-      <div className="flex items-center gap-3">
-
-        <button
-          onClick={() => window.history.back()}
-          className="text-xl  px-2"
+    <View className="absolute left-0 right-0 top-0 z-50 flex-row items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+      {/* LEFT */}
+      <View className="flex-1 flex-row items-center gap-3">
+        {/* Back */}
+        <Pressable
+          onPress={() => router.back()}
+          className="h-10 w-8 items-center justify-center"
+          hitSlop={8}
         >
-          ←
-        </button>
+          <Text className="text-2xl text-gray-700 dark:text-gray-100">
+            ←
+          </Text>
+        </Pressable>
 
-        <AppLink
-          href={`/main/community/${communityData?.id}`}
-          prefetch={false}
+        {/* Community Avatar */}
+        <Pressable
+          onPress={openCommunity}
+          className="h-9 w-9 overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700"
         >
-          <div className="w-9 h-9 rounded-full overflow-hidden bg-gray-300 flex items-center justify-center">
-            {communityData?.cover_image_url ? (
-              <img
-                src={communityData.cover_image_url}
-                className="w-9 h-9 object-cover"
-              />
-            ) : (
-              <div className="text-xs font-bold text-white">
-                {communityData?.name?.slice(0, 2)?.toUpperCase() || "CM"}
-              </div>
-            )}
-          </div>
-        </AppLink>
-
-        <div className="flex flex-col leading-tight">
-          <AppLink
-            href={`/main/community/${communityData?.id}`}
-            prefetch={false}
-            className="font-semibold hover:underline"
-          >
-            {communityData?.name || "Community"}
-          </AppLink>
-      
-          <div className="text-xs text-gray-500">
-            {isTyping ? (
-              <span>
-                {typingUsers.length === 1
-                ? `${typingUsers[0].username} is typing...`
-                : `${typingUsers.length} people are typing...`}
-              </span>
-            ) : (
-              <span className="text-xs text-gray-500">
-                {formatCount(communityData?.members_count || 0)} members • {formatCount(onlineCount)} online
-              </span>
-            )}
-          </div>
-      
-          {chatLocked && (
-            <span className="text-xs text-red-500">
-              <Pin />
-            </span>
+          {communityData?.cover_image_url ? (
+            <Image
+              source={{
+                uri: communityData.cover_image_url,
+              }}
+              resizeMode="cover"
+              className="h-9 w-9"
+            />
+          ) : (
+            <View className="h-9 w-9 items-center justify-center">
+              <Text className="text-xs font-bold text-white">
+                {communityData?.name
+                  ?.slice(0, 2)
+                  ?.toUpperCase() || "CM"}
+              </Text>
+            </View>
           )}
-        </div>
+        </Pressable>
 
-      </div>
-
-      <div className="flex items-center gap-4 text-gray-600 dark:text-gray-300">
-
-        {/*<button
-          onClick={onAudioCall}
-          className="hover:text-indigo-600"
-        >
-          <Phone size={20} />
-        </button>
-
-        <button
-          onClick={onVideoCall}
-          className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
-        >
-          <Video size={20} />
-        </button>*/}
-
-        <div className="relative">
-          <button
-            onClick={onMore}
-            className="hover:text-indigo-600 text-xl"
+        {/* Community Info */}
+        <View className="min-w-0 flex-1">
+          <Pressable
+            onPress={openCommunity}
+            className="self-start"
           >
-            <MoreVertical size={20} />
-          </button>
-        </div>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              className="font-semibold text-gray-700 dark:text-gray-100"
+            >
+              {communityData?.name || "Community"}
+            </Text>
+          </Pressable>
 
-      </div>
+          <View className="mt-0.5">
+            {isTyping ? (
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                className="text-xs text-gray-500"
+              >
+                {typingUsers.length === 1
+                  ? `${typingUsers[0].username} is typing...`
+                  : `${typingUsers.length} people are typing...`}
+              </Text>
+            ) : (
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                className="text-xs text-gray-500"
+              >
+                {formatCount(
+                  communityData?.members_count || 0
+                )}{" "}
+                members • {formatCount(onlineCount)} online
+              </Text>
+            )}
+          </View>
 
-    </div>
+          {chatLocked && (
+            <View className="mt-0.5">
+              <Pin size={14} color="#ef4444" />
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* RIGHT */}
+      <View className="flex-row items-center gap-4">
+        <Pressable
+          onPress={onAudioCall}
+          className="h-10 w-10 items-center justify-center"
+        >
+          <Phone size={20} color="#6b7280" />
+        </Pressable>
+
+        <Pressable
+          onPress={onVideoCall}
+          className="h-10 w-10 items-center justify-center rounded-full"
+        >
+          <Video size={20} color="#6b7280" />
+        </Pressable>
+
+        <Pressable
+          onPress={onMore}
+          className="h-10 w-10 items-center justify-center"
+          hitSlop={8}
+        >
+          <MoreVertical
+            size={20}
+            color="#6b7280"
+          />
+        </Pressable>
+      </View>
+    </View>
   );
 }

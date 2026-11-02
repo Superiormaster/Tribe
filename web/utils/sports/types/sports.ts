@@ -30,13 +30,21 @@ export type MatchPeriod =
   | "extra_time_second_half"
   | "penalties";
 
+export interface Country {
+  id: number;
+  name: string;
+  code: string | null;
+  flag_url: string | null;
+}
+
 export interface Competition {
   id: string;
   name: string;
   shortName?: string;
-  country?: string;
+  country: Country | null;
   countryCode?: string;
   logo?: string;
+  is_popular: boolean;
   season?: string;
 }
 
@@ -50,16 +58,58 @@ export interface Team {
   countryCode?: string;
 }
 
+export interface PlayerStatistic {
+  id: number;
+  competition_id: number;
+  season: number;
+  team_id: number | null;
+  team_name: string | null;
+
+  appearances: number | null;
+  minutes: number | null;
+  goals: number | null;
+  assists: number | null;
+  shots: number | null;
+  passes: number | null;
+  tackles: number | null;
+  duels: number | null;
+  dribbles: number | null;
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+  penalties: number | null;
+  rating: number | null;
+}
+
+
 export interface Player {
-  id: string;
+  id: number;
+  provider_id: number;
+
   name: string;
-  firstName?: string;
-  lastName?: string;
-  photo?: string;
-  position?: string;
-  number?: number;
-  nationality?: string;
-  nationalityCode?: string;
+
+  firstname: string | null;
+  lastname: string | null;
+  commonname: string | null;
+
+  photo_url: string | null;
+
+  position: string | null;
+  number: number | null;
+
+  nationality: string | null;
+  age: number | null;
+
+  height?: string | null;
+  weight?: string | null;
+
+  birth_date?: string | null;
+  birth_place?: string | null;
+  birth_country?: string | null;
+
+  injured: boolean;
+
+  statistics: PlayerStatistic[];
 }
 
 export interface MatchScore {
@@ -229,36 +279,53 @@ export interface TeamDetails extends Team {
   roster?: Player[];
 }
 
+// Player card/list data — matches the API response you shared.
+export interface PlayerCardStats {
+  id: number;
+  provider_id: number;
+
+  name: string;
+  photo_url: string | null;
+  position: string | null;
+
+  statistics: PlayerStatistic[];
+}
+
+// Player performance data — used by team/competition stats views.
 export interface PlayerStats {
   player: Player;
 
-  appearances?: number;
-  starts?: number;
-  minutes?: number;
+  appearances?: number | null;
+  starts?: number | null;
+  minutes?: number | null;
 
-  goals?: number;
-  assists?: number;
+  goals?: number | null;
+  assists?: number | null;
 
-  shots?: number;
-  shotsOnTarget?: number;
+  shots?: number | null;
+  shotsOnTarget?: number | null;
 
-  yellowCards?: number;
-  redCards?: number;
+  yellowCards?: number | null;
+  redCards?: number | null;
 
-  rating?: number;
+  rating?: number | string | null;
 }
 
 export interface SportsNews {
   id: string;
   title: string;
   slug: string;
+
   excerpt?: string;
   image?: string;
 
   category?: string;
   tags?: string[];
 
+  superiorNewsUrl: string;
+
   publishedAt: string;
+  featured?: boolean;
 
   team?: Team;
   competition?: Competition;
@@ -302,4 +369,90 @@ export interface CompetitionPageData {
   standings: StandingRow[];
   topPlayers?: PlayerStats[];
   news: SportsNews[];
+}
+
+export interface LeaderboardPlayer {
+  id: number;
+  provider_id: number;
+  name: string;
+  firstname: string | null;
+  lastname: string | null;
+  photo_url: string | null;
+  nationality: string | null;
+  age: number | null;
+  position: string | null;
+}
+
+export interface LeaderboardTeam {
+  id: number;
+  provider_id: number;
+  name: string;
+  logo_url: string | null;
+}
+
+export interface LeaderboardSeason {
+  id: number;
+  season: number;
+  name: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  is_current: boolean;
+}
+
+export interface LeaderboardCompetition {
+  id: number;
+  provider_id: number;
+  name: string;
+  logo_url: string | null;
+}
+
+export interface TopScorer {
+  id: number;
+  rank: number;
+  player: LeaderboardPlayer;
+  team: LeaderboardTeam;
+  competition_id: number;
+  competition_name: string;
+  season: number;
+  goals: number;
+  assists: number;
+  appearances: number | null;
+  minutes: number | null;
+  penalty_goals: number | null;
+  rating: string | null;
+}
+
+export interface TopAssist {
+  id: number;
+  player: LeaderboardPlayer;
+  team: LeaderboardTeam;
+  competition_id: number;
+  competition_name: string;
+  season: number;
+  appearances: number | null;
+  minutes: number | null;
+  goals: number;
+  assists: number;
+  shots: number | null;
+  passes: number | null;
+  tackles: number | null;
+  duels: number | null;
+  dribbles: number | null;
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+  penalties: number | null;
+  rating: string | null;
+}
+
+export interface CompetitionLeaderboards {
+  competition: LeaderboardCompetition;
+  selected_season: LeaderboardSeason | null;
+  available_seasons: LeaderboardSeason[];
+  top_scorers: TopScorer[];
+  top_assists: TopAssist[];
+  counts?: {
+    top_scorers: number;
+    top_assists: number;
+  };
 }

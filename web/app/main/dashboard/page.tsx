@@ -10,6 +10,8 @@ import AnalyticsChart from "@/components/analytics/AnalyticsChart";
 import MetricGrid from "@/components/analytics/MetricGrid";
 import MediaActivity from "@/components/analytics/MediaActivity";
 import AudienceSection from "@/components/analytics/AudienceSection";
+import UserRatingCard from "@/components/analytics/UserRatingCard";
+import useUserRatings from "@/hooks/analytics/useUserRatings";
 import TopPosts from "@/components/analytics/TopPosts";
 import ReelsAnalytics from "@/components/analytics/ReelsAnalytics";
 import CommunityAnalytics from "@/components/analytics/CommunityAnalytics";
@@ -42,42 +44,40 @@ export default function AnalyticsPage() {
     interval: chart.interval,
   });
   console.log("ANALYTICS RESPONSE:", analytics);
+  
+  const {
+    ratings,
+    isLoading: ratingsLoading,
+    isFetching: ratingsFetching,
+    isError: ratingsError,
+    error: ratingsErrorMessage,
+    refresh: refreshRatings,
+  } = useUserRatings(tab === "overview");
 
-  if (isLoading) {
+  if (isLoading || (!analytics && isFetching)) {
     return <Loading />;
   }
   
-  if (isError || !analytics) {
+  if (isError || (!analytics && !isFetching && !isLoading)) {
     return (
       <main className="min-h-screen flex items-center justify-center">
         <div className="text-center">
-  
-          <h2 className="text-xl text-gray-800 dark:text-gray-200 font-semibold">
+          <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">
             Unable to load analytics
           </h2>
   
-          <p className="text-sm text-gray-500 mt-2">
-            Please try again.
+          <p className="mt-2 text-sm text-gray-500">
+            Please check your connection and try again.
           </p>
   
           <button
-            onClick={refresh}
+            type="button"
+            onClick={() => void refresh()}
             disabled={isFetching}
-            className="
-              mt-4
-              px-4
-              py-2
-              rounded-lg
-              text-gray-700
-              dark:text-gray-200
-              bg-gray-300
-              dark:bg-gray-950
-              disabled:opacity-50
-            "
+            className="mt-4 rounded-lg bg-gray-300 px-4 py-2 text-gray-700 disabled:opacity-50 dark:bg-gray-950 dark:text-gray-200"
           >
             {isFetching ? "Retrying..." : "Retry"}
           </button>
-  
         </div>
       </main>
     );
@@ -149,6 +149,48 @@ export default function AnalyticsPage() {
       {/* Summary Metrics */}
       {tab === "overview" && (
         <>
+          {ratings && (
+            <UserRatingCard
+              reputationPoints={ratings.reputation.score}
+              reputationLevel={ratings.reputation.level}
+              reputationLevelName={ratings.reputation.level_name}
+              nextLevelName={ratings.reputation.next_level_name}
+              pointsToNextLevel={
+                ratings.reputation.points_to_next_level
+              }
+              challengeRatings={ratings.challengeRatings}
+              loading={ratingsFetching}
+            />
+          )}
+      
+          {ratingsLoading && !ratings && (
+            <UserRatingCard
+              reputationPoints={0}
+              reputationLevel="new_member"
+              reputationLevelName="New Member"
+              nextLevelName="Contributor"
+              pointsToNextLevel={500}
+              challengeRatings={[]}
+              loading
+            />
+          )}
+      
+          {ratingsError && (
+            <div className="rounded-xl border border-red-200 bg-white p-4 dark:border-red-900 dark:bg-gray-900">
+              <p className="text-sm text-red-600 dark:text-red-400">
+                Unable to load reputation ratings.
+              </p>
+      
+              <button
+                type="button"
+                onClick={() => void refreshRatings()}
+                className="mt-2 text-sm font-medium text-indigo-600 dark:text-indigo-400"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+      
           <MetricGrid
             metrics={[
               summary.impressions,

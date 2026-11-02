@@ -1,4 +1,7 @@
-import React, { useContext } from "react";
+import React, {
+  useContext,
+  useEffect,
+} from "react";
 import {
   Image,
   Pressable,
@@ -19,8 +22,8 @@ import {
 } from "lucide-react-native";
 
 import { tribe2, tiger } from "@/assets";
-import LoadingScreen from "@/components/loading/LoadingScreen";
-import { UserContext } from "@/components/loading/UserContext";
+import LoadingScreen from "@/components/LoadingScreen";
+import { UserContext } from "@/components/UserContext";
 import { useNavigation } from "@/utils/useNavigation";
 
 export default function Home() {
@@ -29,17 +32,23 @@ export default function Home() {
   const { user, authReady, loadingUser } =
     useContext(UserContext)!;
 
+  useEffect(() => {
+    if (authReady && !loadingUser && user?.id) {
+      replace("/main/home");
+    }
+  }, [
+    authReady,
+    loadingUser,
+    user?.id,
+    replace,
+  ]);
+
   if (!authReady || loadingUser) {
     return (
       <LoadingScreen
         onComplete={() => {}}
       />
     );
-  }
-
-  if (user) {
-    replace("/main/home");
-    return null;
   }
 
   return (

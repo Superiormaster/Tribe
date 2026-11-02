@@ -1,12 +1,12 @@
-"use client";
-
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 import {
   Reply,
   Image as ImageIcon,
   Video,
   Images,
   Mic,
-} from "lucide-react";
+} from "lucide-react-native";
 
 import ProgressiveImage from "@/components/chat/ProgressiveImage";
 
@@ -52,15 +52,37 @@ function normalizeArray(
   return value ? [value] : [];
 }
 
+function getLocalReplyMedia(reply: any) {
+  if (!Array.isArray(reply.files)) {
+    return [];
+  }
+
+  return reply.files.map((file: any) => ({
+    url:
+      file.preview ??
+      file.media_url ??
+      null,
+
+    thumbnail:
+      file.thumbnail ??
+      file.preview ??
+      file.media_url ??
+      null,
+
+    type: file.type?.startsWith("video/")
+      ? "video"
+      : "image",
+  }));
+}
+
 function getReplyMedia(reply: ReplyMessage) {
   const localMedia = getLocalReplyMedia(reply);
 
   if (localMedia.length) {
     return localMedia;
   }
-  
-  const urls = normalizeArray(reply.media_url);
 
+  const urls = normalizeArray(reply.media_url);
   const thumbnails = normalizeArray(reply.thumbnail);
 
   // Prefer MediaAsset data when available.
@@ -115,6 +137,9 @@ function getPreview(reply: ReplyMessage) {
     };
   }
 
+  /*
+   * GALLERY
+   */
   if (
     reply.media_type === "gallery" ||
     media.length > 1
@@ -122,7 +147,10 @@ function getPreview(reply: ReplyMessage) {
     return {
       kind: "gallery" as const,
       text: `${media.length} media`,
-      thumbnail: media[0]?.thumbnail ?? media[0]?.url ?? null,
+      thumbnail:
+        media[0]?.thumbnail ??
+        media[0]?.url ??
+        null,
       mediaCount: media.length,
     };
   }
@@ -201,43 +229,19 @@ function getPreview(reply: ReplyMessage) {
   };
 }
 
-function getLocalReplyMedia(reply: any) {
-  if (!Array.isArray(reply.files)) {
-    return [];
-  }
-
-  return reply.files.map((file: any) => ({
-    url:
-      file.preview ??
-      file.media_url ??
-      null,
-
-    thumbnail:
-      file.thumbnail ??
-      file.preview ??
-      file.media_url ??
-      null,
-
-    type: file.type?.startsWith("video/")
-      ? "video"
-      : "image",
-  }));
-}
-
 export default function ReplyPreview({
   reply,
   isCurrentUser,
   onClick,
 }: Props) {
-
   if (!reply) return null;
 
   const preview = getPreview(reply);
 
   const senderName =
-    reply?.sender_info?.username ??
-    reply?.sender_username ??
-    reply?.username ??
+    reply.sender_info?.username ??
+    reply.sender_username ??
+    reply.username ??
     "Unknown";
 
   const isMedia =
@@ -245,141 +249,105 @@ export default function ReplyPreview({
     preview.kind !== "audio" &&
     Boolean(preview.thumbnail);
 
+  const handlePress = () => {
+    onClick?.();
+  };
+
   return (
-    <div
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick?.();
-      }}
-      className={`
-        mb-2
-        overflow-hidden
-        rounded-lg
-        border-l-4
-        ${
-          isCurrentUser
-            ? "bg-gray-300 dark:bg-[#037561] border-indigo-300"
-            : "bg-gray-100 dark:bg-[#182229] border-indigo-500"
-        }
-      `}
+    <Pressable
+      onPress={handlePress}
+      className={`mb-2 overflow-hidden rounded-lg border-l-4 ${
+        isCurrentUser
+          ? "border-indigo-300 bg-gray-300 dark:border-indigo-300 dark:bg-[#037561]"
+          : "border-indigo-500 bg-gray-100 dark:border-indigo-500 dark:bg-[#182229]"
+      }`}
     >
-      <div className="flex min-h-[52px]">
-
+      <View className="min-h-[52px] flex-row">
         {/* LEFT CONTENT */}
-        <div className="min-w-0 flex-1 px-3 py-2">
-
+        <View className="min-w-0 flex-1 px-3 py-2">
           {/* SENDER */}
-          <div className="flex items-center gap-1.5">
+          <View className="flex-row items-center gap-1.5">
             <Reply
               size={13}
-              className="shrink-0 text-indigo-500"
+              color="#6366f1"
             />
 
-            <span
-              className="
-                truncate
-                text-xs
-                font-semibold
-                text-indigo-600
-                dark:text-indigo-400
-              "
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              className="flex-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400"
             >
               {senderName}
-            </span>
-          </div>
+            </Text>
+          </View>
 
           {/* PREVIEW */}
-          <div className="mt-1 flex items-center gap-1.5 min-w-0">
-
+          <View className="mt-1 min-w-0 flex-row items-center gap-1.5">
             {preview.kind === "audio" && (
               <Mic
                 size={13}
-                className="shrink-0 text-gray-500 dark:text-gray-300"
+                color="#6b7280"
               />
             )}
 
             {preview.kind === "image" && (
               <ImageIcon
                 size={13}
-                className="shrink-0 text-gray-500 dark:text-gray-300"
+                color="#6b7280"
               />
             )}
 
             {preview.kind === "video" && (
               <Video
                 size={13}
-                className="shrink-0 text-gray-500 dark:text-gray-300"
+                color="#6b7280"
               />
             )}
 
             {preview.kind === "gallery" && (
               <Images
                 size={13}
-                className="shrink-0 text-gray-500 dark:text-gray-300"
+                color="#6b7280"
               />
             )}
 
-            <p
-              className="
-                min-w-0
-                text-xs
-                text-gray-600
-                dark:text-gray-300
-                line-clamp-2
-                break-words
-              "
+            <Text
+              numberOfLines={2}
+              ellipsizeMode="tail"
+              className="flex-1 text-xs text-gray-600 dark:text-gray-300"
             >
               {preview.text}
-            </p>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
 
         {/* THUMBNAIL */}
         {isMedia && (
-          <div
-            className="
-              relative
-              w-14
-              h-14
-              shrink-0
-              overflow-hidden
-            "
-          >
+          <View className="relative h-14 w-14 shrink-0 overflow-hidden">
             <ProgressiveImage
               src={preview.thumbnail!}
               thumb={preview.thumbnail!}
-              className="
-                w-full
-                h-full
-                object-cover
-              "
+              className="h-full w-full"
             />
 
             {/* GALLERY COUNT */}
             {preview.kind === "gallery" && (
-              <div
-                className="
-                  absolute
-                  inset-0
-                  flex
-                  items-center
-                  justify-center
-                  bg-black/40
-                  text-white
-                "
-              >
-                <div className="flex items-center gap-1">
-                  <Images size={14} />
+              <View className="absolute inset-0 items-center justify-center bg-black/40">
+                <View className="flex-row items-center gap-1">
+                  <Images
+                    size={14}
+                    color="#ffffff"
+                  />
 
-                  <span className="text-xs font-semibold">
+                  <Text className="text-xs font-semibold text-white">
                     {preview.mediaCount}
-                  </span>
-                </div>
-              </div>
+                  </Text>
+                </View>
+              </View>
             )}
-          </div>
+          </View>
         )}
-      </div>
-    </div>
+      </View>
+    </Pressable>
   );
 }

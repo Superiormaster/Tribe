@@ -4,10 +4,20 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
 from random import shuffle
 from rest_framework.views import APIView
-from users.utils import get_user_avatar
+from users.utils import get_user_avatar, redis_client
 from media.services.media import get_owned_ready_asset
-from users.utils import redis_client
-from .services import build_community_feed, serialize_community_feed
+
+from post.utils.promoted_feed import (
+    get_promoted_feed_items,
+    get_superior_ad_feed_items,
+)
+from ai.advertising.boost_rules.services.reservations import (
+    reserve_boost_delivery,
+)
+from post.utils.promoted_feed_merge import (
+    merge_promoted_feed_items,
+)
+from .services import build_community_feed, serialize_community_feed, session_seed
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.permissions import IsAuthenticated
@@ -20,11 +30,10 @@ from post.serializers import RepostSerializer, PostSerializer, ShareSerializer
 from .permissions import IsSuperUser
 from .models import Community, Tribe, CommunityMembership, CommunityInvite, CommunityJoinRequest, CommunityMute, CommunityBan, TribeRequest
 from .serializers import TribeRequestSerializer, CommunitySerializer, CommunityMuteSerializer, CommunityBanSerializer, InviteUserSerializer, CommunityInviteSerializer, TribeDetailSerializer, TribeSerializer, JoinedCommunitySerializer
-from users.models import Star
+from users.models import Star, User
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import get_object_or_404
 from notifications.createNotification import create_notification
-from users.models import User
 from django.db.models import Q, Case, When, Value, IntegerField, Count, F
 from django.utils.timezone import now
 from datetime import timedelta
@@ -821,47 +830,101 @@ class CommunityViewSet(viewsets.ModelViewSet):
   
     @action(detail=True, methods=["get"])
     def feed(self, request, pk=None):
-    
         community = self.get_object()
         user = request.user
     
-        joined_communities = CommunityMembership.objects.filter(
-            user=user
-        ).values_list("community_id", flat=True)
+        joined_communities = (
+            CommunityMembership.objects
+            .filter(user=user)
+            .values_list("community_id", flat=True)
+        )
     
         starred_ids = set(
-            Star.objects.filter(star=user).values_list("starred_user_id", flat=True)
+            Star.objects
+            .filter(star=user)
+            .values_list("starred_user_id", flat=True)
         )
     
         two_weeks_ago = (
-            timezone.now() -
-            timedelta(days=14)
+            timezone.now() - timedelta(days=14)
         )
     
+        # 1. Build and finalize the organic community feed.
         items = build_community_feed(
             community=community,
             user=user,
             joined_communities=joined_communities,
             starred_ids=starred_ids,
-            two_weeks_ago=two_weeks_ago
+            two_weeks_ago=two_weeks_ago,
         )
-    
+
+        # 2. Select ordinary Superior Ads campaigns separately.
+        superior_ad_items = get_superior_ad_feed_items(
+            user=user,
+            placement="community_feed",
+            community=community,
+            limit=5,
+        )
+
+        # 3. Keep Tribe Boost delivery on its existing authoritative path.
+        boost_items = get_promoted_feed_items(
+            user=user,
+            placement="community_feed",
+            community=community,
+            limit=2,
+            reserve_delivery=reserve_boost_delivery,
+        )
+
+        # 4. Merge both kinds of sponsored content after organic ranking.
+        # Their campaign types and tracking systems remain separate.
+        sponsored_items = superior_ad_items + boost_items
+
+        items = merge_promoted_feed_items(
+            items,
+            sponsored_items,
+            interval=3,
+        )
+
+        # 5. Serialize organic posts, Boost posts and ordinary ads.
         data = serialize_community_feed(
             items,
             request,
-            starred_ids
+            starred_ids,
         )
-    
+
+        # 6. Attach Tribe Boost metadata only to the corresponding posts.
+        promoted_by_post_id = {
+            item["data"].pk: item["promotion"]
+            for item in items
+            if (
+                isinstance(item, dict)
+                and item.get("is_promoted")
+                and item.get("data") is not None
+                and item.get("promotion")
+            )
+        }
+
+        for row in data:
+            post_id = row.get("id")
+
+            if post_id is None:
+                continue
+
+            promotion = promoted_by_post_id.get(post_id)
+
+            if promotion:
+                row["is_promoted"] = True
+                row["promotion"] = promotion
+
+        # 7. Preserve existing pagination.
         paginator = FeedPagination()
-    
+
         result_page = paginator.paginate_queryset(
             data,
-            request
+            request,
         )
-    
-        return paginator.get_paginated_response(
-            result_page
-        )
+
+        return paginator.get_paginated_response(result_page)
 
     @action(
         detail=True,

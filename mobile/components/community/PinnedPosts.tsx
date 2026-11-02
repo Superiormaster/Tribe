@@ -1,4 +1,5 @@
-'use client';
+import React from "react";
+import { View } from "react-native";
 
 import PostCard from "@/components/PostCard";
 
@@ -20,8 +21,7 @@ export default function PinnedPosts({
   if (pinnedPosts.length === 0) return null;
 
   return (
-    <div className="mb-4">
-
+    <View className="mb-4">
       {pinnedPosts.map((post) => (
         <PostCard
           key={post.id}
@@ -37,7 +37,6 @@ export default function PinnedPosts({
           handlePostAction={handlePostAction}
         />
       ))}
-
-    </div>
+    </View>
   );
 }

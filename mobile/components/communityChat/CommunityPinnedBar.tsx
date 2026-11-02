@@ -1,6 +1,5 @@
-'use client';
-
-import { useState } from "react";
+import React, { useState } from "react";
+import { Image, Pressable, Text, View } from "react-native";
 import {
   Pin,
   PanelTopOpen,
@@ -12,7 +11,7 @@ import {
   Mic,
   FileText,
   MessageCircle,
-} from "lucide-react";
+} from "lucide-react-native";
 
 import type { Message } from "@/utils/chat/messageContract";
 
@@ -121,8 +120,7 @@ export default function CommunityPinnedBar({
     ? pinnedMessages
     : pinnedMessages.slice(0, 3);
 
-  const newestPreview =
-    getPinnedPreview(newest);
+  const newestPreview = getPinnedPreview(newest);
 
   const handleJump = (message: Message) => {
     if (message.id == null) {
@@ -141,305 +139,197 @@ export default function CommunityPinnedBar({
     onJumpToMessage?.(Number(message.id));
   };
 
+  const renderPreviewIcon = (preview: Preview) => {
+    const color = "#4b5563";
+
+    switch (preview.type) {
+      case "gallery":
+        return <Images size={22} color={color} />;
+
+      case "audio":
+        return <Mic size={22} color={color} />;
+
+      case "gif":
+        return <FileImage size={22} color={color} />;
+
+      case "sticker":
+        return <Sticker size={22} color={color} />;
+
+      case "file":
+        return <FileText size={22} color={color} />;
+
+      default:
+        return <MessageCircle size={22} color={color} />;
+    }
+  };
+
   return (
-    <div
-      className="
-        border-b
-        sticky
-        top-14
-        z-20
-        w-full
-        border-gray-200
-        dark:border-gray-800
-        bg-gray-200
-        dark:bg-[#0f1720]
-      "
-    >
+    <View className="w-full border-b border-gray-200 bg-gray-200 dark:border-gray-800 dark:bg-[#0f1720]">
       {/* =========================
           HEADER
       ========================== */}
 
-      <button
-        type="button"
-        onClick={() => {
+      <Pressable
+        onPress={() => {
           if (pinnedMessages.length === 1) {
             handleJump(newest);
             return;
           }
-  
+
           if (pinnedMessages.length > 1) {
             setExpanded((prev) => !prev);
           }
         }}
-        className="
-          w-full
-          flex
-          items-center
-          justify-between
-          px-3
-          py-2
-          hover:bg-gray-50
-          dark:hover:bg-gray-800/40
-          transition
-          text-left
-        "
+        className="w-full flex-row items-center justify-between px-3 py-2 active:bg-gray-50 dark:active:bg-gray-800/40"
       >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+        <View className="flex-1 flex-row items-center gap-3">
           <Pin
             size={16}
-            className="
-              text-indigo-500
-              flex-shrink-0
-            "
+            color="#6366f1"
           />
 
-          <div className="min-w-0 flex-1">
+          <View className="min-w-0 flex-1">
             {pinnedMessages.length > 1 && (
-              <div className="text-xs text-gray-500">
+              <Text className="text-xs text-gray-500">
                 1 of {pinnedMessages.length}
-              </div>
+              </Text>
             )}
 
-            <div className="flex items-center gap-2 mt-1">
+            <View className="mt-1 flex-row items-center gap-2">
               {newestPreview.thumb && (
-                <div className="relative flex-shrink-0">
-                  <img
-                    src={newestPreview.thumb}
-                    alt=""
-                    className="
-                      w-10
-                      h-10
-                      rounded
-                      object-cover
-                    "
+                <View className="relative shrink-0">
+                  <Image
+                    source={{
+                      uri: newestPreview.thumb,
+                    }}
+                    resizeMode="cover"
+                    className="h-10 w-10 rounded"
                   />
 
                   {newestPreview.type === "video" && (
-                    <Play
-                      size={12}
-                      fill="white"
-                      className="
-                        absolute
-                        inset-0
-                        m-auto
-                        text-white
-                        drop-shadow
-                      "
-                    />
+                    <View className="absolute inset-0 items-center justify-center">
+                      <Play
+                        size={12}
+                        color="#ffffff"
+                        fill="#ffffff"
+                      />
+                    </View>
                   )}
-                </div>
+                </View>
               )}
 
-              <div className="min-w-0">
-                <div
-                  className="
-                    text-sm
-                    truncate
-                    text-gray-600
-                    dark:text-gray-200
-                    font-medium
-                  "
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  className="text-sm font-medium text-gray-600 dark:text-gray-200"
                 >
                   {newestPreview.text}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
 
         {pinnedMessages.length > 1 &&
           (expanded ? (
             <PanelTopClose
               size={18}
-              className="text-gray-700 dark:text-gray-100 flex-shrink-0"
+              color="#374151"
             />
           ) : (
             <PanelTopOpen
               size={18}
-              className="text-gray-700 dark:text-gray-100 flex-shrink-0"
+              color="#374151"
             />
           ))}
-      </button>
+      </Pressable>
 
       {/* =========================
           PINNED MESSAGE LIST
       ========================== */}
 
-      {expanded &&
-        pinnedMessages.length > 1 && (
-          <div
-            className="
-              border-t
-              border-gray-300
-              dark:border-gray-800
-            "
-          >
-            {previewMessages.map((msg) => {
-              const preview =
-                getPinnedPreview(msg);
+      {expanded && pinnedMessages.length > 1 && (
+        <View className="border-t border-gray-300 dark:border-gray-800">
+          {previewMessages.map((msg) => {
+            const preview = getPinnedPreview(msg);
 
-              return (
-                <button
-                  type="button"
-                  key={
-                    msg.id ??
-                    msg.client_id
-                  }
-                  onClick={() =>
-                    handleJump(msg)
-                  }
-                  className="
-                    w-full
-                    flex
-                    items-center
-                    gap-3
-                    px-3
-                    py-2 
-                    hover:bg-gray-50
-                    dark:hover:bg-gray-800/40
-                    transition
-                    text-left
-                  "
-                >
-                  {/* Thumbnail */}
+            return (
+              <Pressable
+                key={String(msg.id ?? msg.client_id)}
+                onPress={() => handleJump(msg)}
+                className="w-full flex-row items-center gap-3 px-3 py-2 active:bg-gray-50 dark:active:bg-gray-800/40"
+              >
+                {/* Thumbnail */}
 
-                  {preview.thumb ? (
-                    <div
-                      className="
-                        relative
-                        flex-shrink-0
-                      "
-                    >
-                      <img
-                        src={preview.thumb}
-                        alt=""
-                        className="
-                          w-12
-                          h-12
-                          rounded-md
-                          object-cover
-                        "
-                      />
+                {preview.thumb ? (
+                  <View className="relative shrink-0">
+                    <Image
+                      source={{
+                        uri: preview.thumb,
+                      }}
+                      resizeMode="cover"
+                      className="h-12 w-12 rounded-md"
+                    />
 
-                      {preview.type ===
-                        "video" && (
+                    {preview.type === "video" && (
+                      <View className="absolute inset-0 items-center justify-center">
                         <Play
                           size={16}
-                          fill="white"
-                          className="
-                            absolute
-                            inset-0
-                            m-auto
-                            text-white
-                            drop-shadow
-                          "
+                          color="#ffffff"
+                          fill="#ffffff"
                         />
-                      )}
-                    </div>
-                  ) : (
-                    <div
-                      className="
-                        w-12
-                        h-12
-                        rounded-md
-                        bg-gray-300
-                        dark:bg-gray-700
-                        flex 
-                        text-gray-700
-                        dark:text-gray-300
-                        items-center
-                        justify-center
-                        text-xl
-                        flex-shrink-0
-                      "
-                    >
-                      {preview.type ===
-                      "gallery" ? (
-                        <Images size={22} />
-                      ) : preview.type ===
-                        "audio" ? (
-                        <Mic size={22} />
-                      ) : preview.type ===
-                        "gif" ? (
-                        <FileImage size={22} />
-                      ) : preview.type ===
-                        "sticker" ? (
-                        <Sticker size={22} />
-                      ) : preview.type ===
-                        "file" ? (
-                        <FileText size={22} />
-                      ) : (
-                        <MessageCircle
-                          size={22}
-                        />
-                      )}
-                    </div>
-                  )}
+                      </View>
+                    )}
+                  </View>
+                ) : (
+                  <View className="h-12 w-12 shrink-0 items-center justify-center rounded-md bg-gray-300 dark:bg-gray-700">
+                    {renderPreviewIcon(preview)}
+                  </View>
+                )}
 
-                  {/* Text */}
+                {/* Text */}
 
-                  <div className="flex-1 min-w-0">
-                    <div
-                      className="
-                        text-sm 
-                        text-gray-700
-                        dark:text-gray-100
-                        font-medium
-                        truncate
-                      "
-                    >
-                      {preview.text}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+                <View className="min-w-0 flex-1">
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="text-sm font-medium text-gray-700 dark:text-gray-100"
+                  >
+                    {preview.text}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
 
-            {/* Show More */}
+          {/* Show More */}
 
-            {pinnedMessages.length > 3 &&
-              !expandedAll && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedAll(true)
-                  }
-                  className="
-                    w-full
-                    py-2
-                    text-sm
-                    text-indigo-600
-                    hover:bg-gray-50
-                    dark:hover:bg-gray-800
-                  "
-                >
-                  Show All (
-                  {pinnedMessages.length})
-                </button>
-              )}
+          {pinnedMessages.length > 3 && !expandedAll && (
+            <Pressable
+              onPress={() => setExpandedAll(true)}
+              className="w-full items-center py-2 active:bg-gray-50 dark:active:bg-gray-800"
+            >
+              <Text className="text-sm text-indigo-600">
+                Show All ({pinnedMessages.length})
+              </Text>
+            </Pressable>
+          )}
 
-            {/* Show Less */}
+          {/* Show Less */}
 
-            {expandedAll && (
-              <button
-                type="button"
-                onClick={() =>
-                  setExpandedAll(false)
-                }
-                className="
-                  w-full
-                  py-2
-                  text-sm
-                  text-indigo-600
-                  hover:bg-gray-50
-                  dark:hover:bg-gray-800
-                "
-              >
+          {expandedAll && (
+            <Pressable
+              onPress={() => setExpandedAll(false)}
+              className="w-full items-center py-2 active:bg-gray-50 dark:active:bg-gray-800"
+            >
+              <Text className="text-sm text-indigo-600">
                 Show Less
-              </button>
-            )}
-          </div>
-        )}
-    </div>
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+    </View>
   );
 }

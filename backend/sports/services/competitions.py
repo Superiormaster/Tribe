@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.db import transaction
+from django.conf import settings
 from django.utils import timezone
 
 from sports.models import (
@@ -16,6 +17,9 @@ from sports.services.provider import (
     ProviderResponse,
     get_sports_provider,
 )
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class CompetitionServiceError(Exception):
@@ -160,6 +164,103 @@ class CompetitionService:
             season_year=season_year,
         )
 
+    def sync_competition_catalog_page(
+        self,
+        *,
+        page: int = 1,
+        current: bool = True,
+    ):
+        """
+        Synchronize one page of the API-Football competition catalog.
+    
+        The provider controls page size.
+        We deliberately process one page per task execution
+        to protect the daily API quota.
+        """
+    
+        params = {
+            "page": page,
+        }
+    
+        if current:
+            params["current"] = "true"
+    
+        response = self.provider.get_competitions(
+            **params
+        )
+    
+        data = response.data
+    
+        if not isinstance(data, dict):
+            return {
+                "page": page,
+                "total_pages": 0,
+                "synced": 0,
+            }
+    
+        rows = data.get("response")
+    
+        if not isinstance(rows, list):
+            rows = []
+    
+        synced = 0
+    
+        for row in rows:
+    
+            if not isinstance(row, dict):
+                continue
+    
+            try:
+                competition = self._sync_competition(
+                    row
+                )
+    
+                if competition:
+                    synced += 1
+    
+            except Exception:
+                logger.exception(
+                    "Failed to synchronize competition catalog row",
+                    extra={
+                        "page": page,
+                        "provider_competition": row.get("league", row).get("id")
+                        if isinstance(row.get("league", row), dict)
+                        else None,
+                    },
+                )
+                continue
+    
+        paging = data.get("paging") or {}
+    
+        total_pages = paging.get("total")
+    
+        try:
+            total_pages = int(total_pages or 0)
+        except (TypeError, ValueError):
+            total_pages = 0
+    
+        try:
+            current_page = int(
+                paging.get("current", page)
+            )
+        except (TypeError, ValueError):
+            current_page = page
+    
+        return {
+            "page": current_page,
+            "total_pages": total_pages,
+            "synced": synced,
+            "has_next": (
+                total_pages > 0
+                and current_page < total_pages
+            ),
+            "next_page": (
+                current_page + 1
+                if total_pages > current_page
+                else None
+            ),
+        }
+
     @transaction.atomic
     def _sync_competition(
         self,
@@ -167,154 +268,192 @@ class CompetitionService:
     ) -> Competition | None:
         """
         Convert provider competition data into our internal
-        Competition model.
+        Competition model and synchronize its seasons.
         """
-
+    
         competition_data = (
             data.get("league")
             or data.get("competition")
             or data
         )
-
-        if not isinstance(
-            competition_data,
-            dict,
-        ):
+    
+        if not isinstance(competition_data, dict):
             return None
-
+    
         provider_id = self._to_int(
             competition_data.get("id")
         )
-
+    
         if not provider_id:
             return None
-
+    
         name = self._clean_string(
             competition_data.get("name")
         )
-
+    
         if not name:
             return None
-
-        country_data = (
-            competition_data.get("country")
-            or {}
-        )
-
-        if not isinstance(
-            country_data,
-            dict,
-        ):
+    
+        # Country is alongside "league" in API-Football responses.
+        country_data = data.get("country")
+    
+        if not isinstance(country_data, dict):
             country_data = {}
-
+    
         country = self._sync_country(
             country_data
         )
-
+    
+        short_name = (
+            self._clean_string(
+                competition_data.get("code")
+            )
+            or name
+        )
+    
+        popular_competitions = set(
+            getattr(
+                settings,
+                "SPORTS_POPULAR_COMPETITIONS",
+                [],
+            )
+        )
+  
+        is_popular = provider_id in popular_competitions
+    
+        is_active = bool(
+            competition_data.get(
+                "is_active",
+                True,
+            )
+        )
+    
         defaults = {
             "name": name,
             "type": self._clean_string(
                 competition_data.get("type")
             ),
-            "logo": self._clean_string(
+            "short_name": short_name,
+            "is_popular": is_popular,
+            "is_active": is_active,
+            "logo_url": self._clean_string(
                 competition_data.get("logo")
             ),
-            "country": country,
-            "provider_data": competition_data,
+            "provider_data": data,
         }
-
-        competition, created = (
+        
+        if country:
+            defaults["country"] = country
+    
+        competition, _ = (
             Competition.objects.update_or_create(
                 provider_id=provider_id,
                 defaults=defaults,
             )
         )
-
-        # Some providers return seasons together
-        # with competition information.
-        seasons = (
-            competition_data.get("seasons")
-            or []
-        )
-
+    
+        # Only assign a country when the competition has none.
+        if not competition.country_id and country:
+            competition.country = country
+        
+            competition.save(
+                update_fields=[
+                    "country",
+                    "updated_at",
+                ]
+            )
+  
+        seasons = data.get("seasons") or []
+    
         if isinstance(seasons, list):
-
             for season_data in seasons:
-
+    
                 if not isinstance(
                     season_data,
                     dict,
                 ):
                     continue
-
+    
                 season_year = self._to_int(
                     season_data.get("year")
                 )
-
+    
                 if not season_year:
                     continue
-
+    
                 self._sync_season(
                     competition=competition,
                     data=season_data,
                     season_year=season_year,
                 )
-
+    
         return competition
 
     def _sync_country(
         self,
-        data: dict[str, Any],
+        data: dict[str, Any] | None,
     ) -> Country | None:
-        """
-        Create/update a country.
-
-        Provider examples:
-
-            {
-                "name": "England",
-                "code": "GB",
-                "flag": "..."
-            }
-        """
-
-        if not data:
+        if not isinstance(data, dict):
             return None
-
-        name = self._clean_string(
-            data.get("name")
-        )
-
+    
+        name = self._clean_string(data.get("name"))
+        code = self._clean_string(data.get("code"))
+        flag_url = self._clean_string(data.get("flag"))
+    
         if not name:
             return None
-
-        code = self._clean_string(
-            data.get("code")
-        )
-
-        flag = self._clean_string(
-            data.get("flag")
-        )
-
-        lookup = {}
-
-        if code:
-            lookup["code"] = code
-        else:
-            lookup["name"] = name
-
+    
+        provider_id = self._to_int(data.get("id"))
+    
         defaults = {
             "name": name,
-            "flag": flag,
-            "provider_data": data,
+            "code": code,
+            "flag_url": flag_url,
         }
-
-        country, _ = Country.objects.update_or_create(
-            defaults=defaults,
-            **lookup,
-        )
-
+    
+        if provider_id:
+            country, _ = Country.objects.update_or_create(
+                provider_id=provider_id,
+                defaults=defaults,
+            )
+        else:
+            country, _ = Country.objects.update_or_create(
+                name=name,
+                defaults=defaults,
+            )
+    
         return country
+
+    def sync_countries(self):
+        """
+        Synchronize the provider's country catalog.
+    
+        This is a controlled provider synchronization.
+        """
+    
+        response = self.provider.get_countries()
+    
+        rows = self._extract_rows(response)
+    
+        countries = []
+    
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+    
+            country_name = row.get("name")
+    
+            if not country_name:
+                continue
+    
+            country = self._sync_country(
+                row
+            )
+    
+            if country:
+                countries.append(country)
+    
+        return countries
 
     def _sync_season(
         self,
@@ -326,47 +465,28 @@ class CompetitionService:
         """
         Create/update one competition season.
         """
-
+    
         start_date = self._parse_date(
             data.get("start")
         )
-
+    
         end_date = self._parse_date(
             data.get("end")
         )
-
-        current = bool(
+    
+        is_current = bool(
             data.get("current", False)
         )
-
-        provider_id = self._to_int(
-            data.get("id")
-        )
-
+    
         defaults = {
+            "provider_id": season_year,
+            "name": f"{competition.name} {season_year}",
             "start_date": start_date,
             "end_date": end_date,
-            "current": current,
+            "is_current": is_current,
             "provider_data": data,
         }
-
-        # If provider supplies a season ID, use it.
-        if provider_id:
-
-            season, _ = (
-                CompetitionSeason.objects.update_or_create(
-                    provider_id=provider_id,
-                    defaults={
-                        "competition": competition,
-                        "season": season_year,
-                        **defaults,
-                    },
-                )
-            )
-
-            return season
-
-        # Fallback if provider does not provide a season ID.
+    
         season, _ = (
             CompetitionSeason.objects.update_or_create(
                 competition=competition,
@@ -374,7 +494,7 @@ class CompetitionService:
                 defaults=defaults,
             )
         )
-
+    
         return season
 
     @staticmethod
@@ -519,4 +639,21 @@ def sync_competition(
     return service.sync_competition(
         competition_id,
         **kwargs,
+    )
+
+def sync_competition_season(
+    competition_id: int,
+    season_year: int,
+) -> CompetitionSeason | None:
+    """
+    Convenience wrapper for synchronizing one competition season.
+
+    Example:
+        sync_competition_season(39, 2024)
+    """
+    service = CompetitionService()
+
+    return service.sync_competition_season(
+        competition_id,
+        season_year,
     )

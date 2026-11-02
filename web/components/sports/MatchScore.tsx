@@ -8,6 +8,7 @@ import {
   CircleDot,
   Minus,
   Trophy,
+  MapPin,
 } from "lucide-react";
 
 interface MatchScoreProps {
@@ -15,13 +16,13 @@ interface MatchScoreProps {
     id?: string | number;
     name: string;
     shortName?: string;
-    logo?: string;
+    logo_url?: string;
   };
   awayTeam: {
     id?: string | number;
     name: string;
     shortName?: string;
-    logo?: string;
+    logo_url?: string;
   };
   homeScore?: number | null;
   awayScore?: number | null;
@@ -34,6 +35,7 @@ interface MatchScoreProps {
   competitionLogo?: string;
   matchDate?: string | Date;
   venue?: string;
+  venueCity?: string;
   showHalfTimeScore?: boolean;
   showCompetition?: boolean;
   showVenue?: boolean;
@@ -57,6 +59,7 @@ export default function MatchScore({
   competitionLogo,
   matchDate,
   venue,
+  venueCity,
   showHalfTimeScore = true,
   showCompetition = true,
   showVenue = true,
@@ -207,9 +210,15 @@ export default function MatchScore({
               )}
 
               {showVenue && venue && (
-                <span className="max-w-[240px] truncate">
-                  {venue}
-                </span>
+                <div className="flex max-w-full flex-col items-center gap-1.5">
+                  <div className="flex gap-1">
+                    <MapPin className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                    <span className="truncate max-w-[240px]">{venue}</span>
+                  </div>
+                  <span className="max-w-[240px] truncate">
+                    {venueCity}
+                  </span>
+                </div>
               )}
             </div>
           )}
@@ -263,9 +272,9 @@ function Team({
           : "h-14 w-14 sm:h-16 sm:w-16"
       }`}
     >
-      {team.logo ? (
+      {team.logo_url ? (
         <img
-          src={team.logo}
+          src={team.logo_url}
           alt={team.name}
           className="h-full w-full object-contain"
         />

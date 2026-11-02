@@ -1,12 +1,16 @@
-'use client';
+import React, {
+  Dispatch,
+  SetStateAction,
+} from "react";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import PostCard from "@/components/PostCard";
 import ReelCard from "@/components/ReelCard";
 import ShareCard from "@/components/share/SharePostCard";
-import type {
-  Dispatch,
-  SetStateAction,
-} from "react";
 
 type PendingItem = {
   type: "post" | "share";
@@ -43,22 +47,19 @@ export default function CommunityPending({
   currentUser,
   starredUserIds,
 }: Props) {
-
   const isSelected = (
     type: "post" | "share",
     id: number
   ) => {
     return selectedPosts.some(
-      item =>
+      (item) =>
         item.type === type &&
         Number(item.id) === Number(id)
     );
   };
 
   const getItemKey = (item: any): PendingItem => ({
-    type: item.type === "share"
-      ? "share"
-      : "post",
+    type: item.type === "share" ? "share" : "post",
     id: Number(item.id),
   });
 
@@ -66,8 +67,7 @@ export default function CommunityPending({
     if (selectedPosts.length === pendingPosts.length) {
       setSelectMode(false);
 
-      // Clear all selections
-      selectedPosts.forEach(item =>
+      selectedPosts.forEach((item) =>
         toggleSelect(item)
       );
 
@@ -76,7 +76,7 @@ export default function CommunityPending({
 
     setSelectMode(true);
 
-    pendingPosts.forEach(item => {
+    pendingPosts.forEach((item) => {
       const selection = getItemKey(item);
 
       if (
@@ -91,7 +91,7 @@ export default function CommunityPending({
   };
 
   const clearSelection = () => {
-    selectedPosts.forEach(item =>
+    selectedPosts.forEach((item) =>
       toggleSelect(item)
     );
 
@@ -101,7 +101,6 @@ export default function CommunityPending({
   const handleAction = (
     action: "approve" | "reject"
   ) => {
-
     if (!selectedPosts.length) {
       return;
     }
@@ -113,110 +112,65 @@ export default function CommunityPending({
   };
 
   return (
-    <div className="max-w-3xl mx-auto">
-
+    <View className="w-full max-w-3xl self-center">
+      {/* MODERATION HEADER */}
       {canModerate && (
-        <div
-          className="
-            sticky
-            top-0
-            z-30
-            flex
-            items-center
-            justify-between
-            gap-3
-            px-3
-            py-3
-            mb-4
-            bg-gray-200
-            dark:bg-gray-950
-            border-b
-            border-gray-200
-            dark:border-gray-800
-          "
-        >
-          <div>
-            <h2 className="
-              font-semibold
-              text-gray-900
-              dark:text-gray-100
-            ">
+        <View className="z-30 mb-4 flex-row items-center justify-between gap-3 border-b border-gray-200 bg-gray-200 px-3 py-3 dark:border-gray-800 dark:bg-gray-950">
+          <View>
+            <Text className="font-semibold text-gray-900 dark:text-gray-100">
               Pending posts
-            </h2>
+            </Text>
 
-            <p className="
-              text-xs
-              text-gray-500
-            ">
+            <Text className="text-xs text-gray-500">
               {pendingPosts.length} pending
-            </p>
-          </div>
+            </Text>
+          </View>
 
-          <div className="flex items-center gap-2">
-
+          <View className="flex-row items-center gap-2">
             {selectMode && (
-              <button
-                type="button"
-                onClick={selectAll}
-                className="
-                  px-3
-                  py-2
-                  rounded-lg
-                  text-sm
-                  font-medium
-                  bg-gray-100
-                  dark:bg-gray-800
-                  text-gray-800
-                  dark:text-gray-200
-                "
+              <Pressable
+                onPress={selectAll}
+                className="rounded-lg bg-gray-100 px-3 py-2 dark:bg-gray-800"
               >
-                {selectedPosts.length === pendingPosts.length
-                  ? "Clear all"
-                  : "Select all"}
-              </button>
+                <Text className="text-sm font-medium text-gray-800 dark:text-gray-200">
+                  {selectedPosts.length ===
+                  pendingPosts.length
+                    ? "Clear all"
+                    : "Select all"}
+                </Text>
+              </Pressable>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
+            <Pressable
+              onPress={() => {
                 if (selectMode) {
                   clearSelection();
                 } else {
                   setSelectMode(true);
                 }
               }}
-              className="
-                px-4
-                py-2
-                rounded-lg
-                text-sm
-                font-semibold
-                bg-blue-600
-                text-white
-                hover:bg-blue-700
-              "
+              className="rounded-lg bg-blue-600 px-4 py-2"
             >
-              {selectMode ? "Cancel" : "Select"}
-            </button>
-
-          </div>
-        </div>
+              <Text className="text-sm font-semibold text-white">
+                {selectMode ? "Cancel" : "Select"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
       )}
 
+      {/* EMPTY */}
       {pendingPosts.length === 0 && (
-        <div className="
-          py-20
-          text-center
-          text-gray-500
-        ">
-          No pending posts.
-        </div>
+        <View className="py-20">
+          <Text className="text-center text-gray-500">
+            No pending posts.
+          </Text>
+        </View>
       )}
 
-      <div className="space-y-4">
-
+      {/* PENDING POSTS */}
+      <View>
         {pendingPosts.map((item) => {
-
           const selection = getItemKey(item);
 
           const selected = isSelected(
@@ -233,88 +187,44 @@ export default function CommunityPending({
           };
 
           return (
-            <div
+            <View
               key={`${selection.type}-${selection.id}`}
-              className={`
-                relative
-                w-full mb-16
-                max-w-full
-                overflow-hidden
-                rounded-xl
-                ${
-                  selectMode && selected
-                    ? "ring-2 ring-blue-500"
-                    : ""
-                }
-              `}
+              className={`relative mb-16 w-full overflow-hidden rounded-xl ${
+                selectMode && selected
+                  ? "border-2 border-blue-500"
+                  : ""
+              }`}
             >
-
+              {/* SELECTION BUTTON */}
               {selectMode && (
-                <button
-                  type="button"
-                  aria-label={
+                <Pressable
+                  accessibilityLabel={
                     selected
                       ? "Deselect item"
                       : "Select item"
                   }
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-
-                    toggleSelect(selection);
-                  }}
-                  className="
-                    absolute
-                    top-3
-                    right-3
-                    z-20
-                    w-9
-                    h-9
-                    rounded-full
-                    bg-white
-                    dark:bg-gray-900
-                    border-2
-                    border-gray-400
-                    shadow-md
-                    flex
-                    items-center
-                    justify-center
-                  "
+                  onPress={() =>
+                    toggleSelect(selection)
+                  }
+                  className="absolute right-3 top-3 z-20 h-9 w-9 items-center justify-center rounded-full border-2 border-gray-400 bg-white shadow-md dark:bg-gray-900"
                 >
                   {selected ? (
-                    <span className="
-                      w-6
-                      h-6
-                      rounded-full
-                      bg-blue-600
-                      text-white
-                      text-sm
-                      flex
-                      items-center
-                      justify-center
-                    ">
-                      ✓
-                    </span>
+                    <View className="h-6 w-6 items-center justify-center rounded-full bg-blue-600">
+                      <Text className="text-sm text-white">
+                        ✓
+                      </Text>
+                    </View>
                   ) : (
-                    <span className="
-                      w-6
-                      h-6
-                      rounded-full
-                      bg-transparent"
-                    />
+                    <View className="h-6 w-6 rounded-full bg-transparent" />
                   )}
-                </button>
+                </Pressable>
               )}
 
+              {/* SHARE */}
               {item.type === "share" ? (
-
-                <div
-                  onClick={handleSelect}
-                  className={
-                    selectMode
-                      ? "cursor-pointer"
-                      : ""
-                  }
+                <Pressable
+                  disabled={!selectMode}
+                  onPress={handleSelect}
                 >
                   <ShareCard
                     share={item}
@@ -330,17 +240,13 @@ export default function CommunityPending({
                     }}
                     setSelectMode={setSelectMode}
                   />
-                </div>
-
-              ) : item.content_type === "short_video" ? (
-
-                <div
-                  onClick={handleSelect}
-                  className={
-                    selectMode
-                      ? "cursor-pointer"
-                      : ""
-                  }
+                </Pressable>
+              ) : item.content_type ===
+                "short_video" ? (
+                /* REEL */
+                <Pressable
+                  disabled={!selectMode}
+                  onPress={handleSelect}
                 >
                   <ReelCard
                     post={item}
@@ -350,31 +256,23 @@ export default function CommunityPending({
                     canBulkSelect={selectMode}
                     isSelected={selected}
                     showPinnedLabel={false}
-
                     onSelect={() =>
                       toggleSelect(selection)
                     }
-
                     onLongPress={() => {
                       setSelectMode(true);
                       toggleSelect(selection);
                     }}
-
                     setSelectMode={
                       setSelectMode
                     }
                   />
-                </div>
-
+                </Pressable>
               ) : (
-
-                <div
-                  onClick={handleSelect}
-                  className={
-                    selectMode
-                      ? "cursor-pointer"
-                      : ""
-                  }
+                /* POST */
+                <Pressable
+                  disabled={!selectMode}
+                  onPress={handleSelect}
                 >
                   <PostCard
                     post={item}
@@ -384,167 +282,99 @@ export default function CommunityPending({
                     showManageButtons={
                       canModerate
                     }
-
                     canBulkSelect={
                       selectMode
                     }
-
-                    isSelected={
-                      selected
-                    }
-
+                    isSelected={selected}
                     onSelect={() =>
                       toggleSelect(selection)
                     }
-
                     onLongPress={() => {
                       setSelectMode(true);
                       toggleSelect(selection);
                     }}
-
                     setSelectMode={
                       setSelectMode
                     }
-
-                    canDelete={
-                      canModerate
-                    }
-
-                    canEdit={
-                      canModerate
-                    }
-
+                    canDelete={canModerate}
+                    canEdit={canModerate}
                     canRepost={false}
-
                     onApprove={(id) =>
                       handleModeration(
                         "approve",
-                        [{
-                          type: "post",
-                          id,
-                        }]
+                        [
+                          {
+                            type: "post",
+                            id,
+                          },
+                        ]
                       )
                     }
-
                     onReject={(id) =>
                       handleModeration(
                         "reject",
-                        [{
-                          type: "post",
-                          id,
-                        }]
+                        [
+                          {
+                            type: "post",
+                            id,
+                          },
+                        ]
                       )
                     }
                   />
-                </div>
+                </Pressable>
               )}
-
-            </div>
+            </View>
           );
         })}
+      </View>
 
-      </div>
-
-      {/* =========================
-          BULK ACTION BAR
-      ========================== */}
+      {/* BULK ACTION BAR */}
       {selectMode &&
         canModerate &&
         selectedPosts.length > 0 && (
+          <View className="absolute bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white px-4 py-3 shadow-xl dark:border-gray-800 dark:bg-gray-950">
+            <View className="mx-auto w-full max-w-3xl flex-row items-center justify-between gap-3">
+              <View>
+                <Text className="font-semibold text-gray-900 dark:text-white">
+                  {selectedPosts.length} selected
+                </Text>
 
-        <div
-          className="
-            fixed
-            bottom-0
-            left-0
-            right-0
-            z-50
-            bg-white
-            dark:bg-gray-950
-            border-t
-            border-gray-200
-            dark:border-gray-800
-            shadow-xl
-            px-4
-            py-3
-          "
-        >
+                <Pressable
+                  onPress={clearSelection}
+                >
+                  <Text className="text-xs text-gray-500">
+                    Clear selection
+                  </Text>
+                </Pressable>
+              </View>
 
-          <div className="
-            max-w-3xl
-            mx-auto
-            flex
-            items-center
-            justify-between
-            gap-3
-          ">
+              <View className="flex-row gap-2">
+                <Pressable
+                  onPress={() =>
+                    handleAction("reject")
+                  }
+                  className="rounded-lg bg-red-600 px-4 py-2"
+                >
+                  <Text className="text-sm font-semibold text-white">
+                    Reject
+                  </Text>
+                </Pressable>
 
-            <div>
-              <p className="
-                font-semibold
-                text-gray-900
-                dark:text-white
-              ">
-                {selectedPosts.length} selected
-              </p>
-
-              <button
-                type="button"
-                onClick={clearSelection}
-                className="
-                  text-xs
-                  text-gray-500
-                  hover:underline
-                "
-              >
-                Clear selection
-              </button>
-            </div>
-
-            <div className="
-              flex
-              gap-2
-            ">
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleAction("reject")
-                }
-                className="
-                  px-4
-                  py-2
-                  rounded-lg
-                  bg-red-600
-                  text-white
-                  text-sm
-                  font-semibold
-                "
-              >
-                Reject
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleAction("approve")
-                }
-                className="
-                  px-4
-                  py-2
-                  rounded-lg
-                  bg-green-600
-                  text-white
-                  text-sm
-                  font-semibold
-                "
-              >
-                Approve
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+                <Pressable
+                  onPress={() =>
+                    handleAction("approve")
+                  }
+                  className="rounded-lg bg-green-600 px-4 py-2"
+                >
+                  <Text className="text-sm font-semibold text-white">
+                    Approve
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        )}
+    </View>
   );
 }

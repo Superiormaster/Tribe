@@ -14,6 +14,7 @@ import {
 interface MonetizationHeaderProps {
   title?: string;
   subtitle?: string;
+  isMonetized?: boolean;
 
   availableBalance?: number;
   currency?: string;
@@ -26,7 +27,9 @@ interface MonetizationHeaderProps {
   onBack?: () => void;
   onWithdraw?: () => void;
   onWalletClick?: () => void;
+  onAnalytics?: () => void;
   onSettings?: () => void;
+  onCoins?: () => void;
   onHelp?: () => void;
 
   loading?: boolean;
@@ -41,7 +44,7 @@ function formatBalance(
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency,
-      maximumFractionDigits: 0,
+      maximumFractionDigits: 8,
     }).format(amount);
   } catch {
     return `${currency} ${amount.toLocaleString()}`;
@@ -56,11 +59,14 @@ export default function MonetizationHeader({
   showBackButton = false,
   showWallet = true,
   showSettings = true,
-  showHelp = true,
+  showHelp = false,
+  isMonetized = false,
   onBack,
   onWithdraw,
   onWalletClick,
   onSettings,
+  onCoins,
+  onAnalytics,
   onHelp,
   loading = false,
   className = "",
@@ -69,8 +75,8 @@ export default function MonetizationHeader({
     <header
       className={[
         "relative overflow-hidden",
-        "border-b border-white/[0.07]",
-        "bg-gray-200 dark:bg-gray-900",
+        "border-b border-gray-200 dark:border-white/[0.07]",
+        "bg-gray-100 dark:bg-gray-900",
         className,
       ].join(" ")}
     >
@@ -88,14 +94,14 @@ export default function MonetizationHeader({
                 type="button"
                 onClick={onBack}
                 aria-label="Go back"
-                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-gray-700 dark:text-white/45 transition hover:border-white/[0.12] hover:bg-white/[0.05] hover:text-white"
+                className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 dark:border-white/[0.07] dark:bg-white/[0.025] dark:text-white/45 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
             )}
 
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <Coins className="h-5 w-5 text-[#FFD84D]" />
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+              <Coins className="h-5 w-5 text-yellow-600 dark:text-[#FFD84D]" />
             </div>
 
             <div className="min-w-0">
@@ -104,13 +110,13 @@ export default function MonetizationHeader({
                   {title}
                 </h1>
 
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#FFD84D]/15 bg-[#FFD84D]/[0.06] px-2 py-1 text-[9px] font-semibold text-[#FFD84D]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-yellow-200 bg-yellow-50 px-2 py-1 text-[9px] font-semibold text-yellow-700 dark:border-[#FFD84D]/15 dark:bg-[#FFD84D]/[0.06] dark:text-[#FFD84D]">
                   <Sparkles className="h-3 w-3" />
                   Creator
                 </span>
               </div>
 
-              <p className="mt-1.5 max-w-xl text-xs leading-5 text-gray-600 dark:text-white/40 sm:text-sm">
+              <p className="mt-1.5 max-w-xl text-xs leading-5 text-gray-500 dark:text-white/40 sm:text-sm">
                 {subtitle}
               </p>
             </div>
@@ -125,28 +131,28 @@ export default function MonetizationHeader({
                 onClick={onWalletClick}
                 className={[
                   "group flex min-h-11 items-center gap-2.5 rounded-xl",
-                  "border border-indigo-500 dark:border-white/[0.08]",
-                  "bg-white/[0.025]",
+                  "border border-gray-200 bg-white",
+                  "dark:border-white/[0.08] dark:bg-white/[0.025]",
                   "px-3",
                   "text-left transition",
                   onWalletClick
-                    ? "hover:border-[#FFD84D]/20 hover:bg-white/[0.04]"
+                    ? "hover:border-yellow-200 hover:bg-gray-50 dark:hover:border-[#FFD84D]/20 dark:hover:bg-white/[0.04]"
                     : "cursor-default",
                 ].join(" ")}
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 dark:bg-[#FFD84D]/10">
-                  <Wallet className="h-3.5 w-3.5 text-[#FFD84D]" />
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-yellow-50 dark:bg-[#FFD84D]/10">
+                  <Wallet className="h-3.5 w-3.5 text-yellow-600 dark:text-[#FFD84D]" />
                 </div>
 
                 <div>
-                  <p className="text-[9px] font-medium uppercase tracking-wide text-gray-600 dark:text-white/25">
+                  <p className="text-[9px] font-medium uppercase tracking-wide text-gray-400 dark:text-white/25">
                     Available
                   </p>
 
                   {loading ? (
-                    <div className="mt-1 h-3 w-20 animate-pulse rounded bg-white/[0.08]" />
+                    <div className="mt-1 h-3 w-20 animate-pulse rounded bg-gray-200 dark:bg-white/[0.08]" />
                   ) : (
-                    <p className="mt-0.5 text-xs font-semibold text-gray-500 dark:text-white">
+                    <p className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-white">
                       {formatBalance(
                         availableBalance,
                         currency
@@ -171,8 +177,8 @@ export default function MonetizationHeader({
                   "text-xs font-semibold transition-all",
                   availableBalance > 0 &&
                   !loading
-                    ? "bg-[#FFD84D] text-black dark:hover:bg-[#FFE066] active:scale-[0.99]"
-                    : "cursor-not-allowed bg-indigo-600/10 dark:bg-white/[0.06] text-gray-600 dark:text-white/25",
+                    ? "bg-[#FFD84D] text-black hover:bg-[#FFE066] active:scale-[0.99]"
+                    : "cursor-not-allowed bg-gray-100 text-gray-400 dark:bg-white/[0.06] dark:text-white/25",
                 ].join(" ")}
               >
                 <ArrowDownToLine className="h-4 w-4" />
@@ -185,9 +191,9 @@ export default function MonetizationHeader({
             {/* Analytics */}
             <button
               type="button"
-              onClick={onWalletClick}
+              onClick={onAnalytics}
               aria-label="View earnings analytics"
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500 dark:border-white/[0.08] bg-white/[0.025] text-gray-600 dark:text-white/40 transition dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 dark:border-white/[0.08] dark:bg-white/[0.025] dark:text-white/40 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
             >
               <BarChart3 className="h-4 w-4" />
             </button>
@@ -198,19 +204,19 @@ export default function MonetizationHeader({
                 type="button"
                 onClick={onHelp}
                 aria-label="Monetization help"
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-500 dark:border-white/[0.08] bg-white/[0.025] text-gray-600 dark:text-white/40 transition dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 dark:border-white/[0.08] dark:bg-white/[0.025] dark:text-white/40 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
               >
                 <CircleHelp className="h-4 w-4" />
               </button>
             )}
 
             {/* Settings */}
-            {showSettings && (
+            {showSettings && isMonetized && (
               <button
                 type="button"
                 onClick={onSettings}
                 aria-label="Monetization settings"
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-600 dark:border-white/[0.08] bg-white/[0.025] text-gray-600 dark:text-white/40 transition dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 dark:border-white/[0.08] dark:bg-white/[0.025] dark:text-white/40 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
               >
                 <Settings className="h-4 w-4" />
               </button>
@@ -220,24 +226,56 @@ export default function MonetizationHeader({
 
         {/* Mobile quick status */}
         <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-0.5 lg:hidden">
-          <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600/10 dark:bg-white/[0.025] px-2.5 py-1.5">
-            <Wallet className="h-3 w-3 text-yellow-500 dark:text-[#FFD84D]" />
-            <span className="text-[10px] text-gray-500 dark:text-white/40">
-              Wallet
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={onCoins}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-yellow-50 px-2.5 py-1.5 dark:bg-white/[0.025]"
+          >
+            <Coins className="h-3 w-3 text-yellow-600 dark:text-[#FFD84D]" />
 
-          <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600/10 dark:bg-white/[0.025] px-2.5 py-1.5">
+            <span className="text-[10px] text-gray-500 dark:text-white/40">
+              Coin Economy
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onAnalytics}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1.5 dark:bg-white/[0.025]"
+          >
             <BarChart3 className="h-3 w-3 text-gray-500 dark:text-white/35" />
-            <span className="text-[10px] text-gray-600 dark:text-white/40">
+
+            <span className="text-[10px] text-gray-500 dark:text-white/40">
               Analytics
             </span>
-          </div>
+          </button>
 
-          <div className="flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 dark:bg-[#FFD84D]/[0.06] px-2.5 py-1.5">
-            <Coins className="h-3 w-3 text-yellow-500 text-[#FFD84D]" />
-            <span className="text-[10px] text-[#FFD84D]/80">
-              Monetized
+          <div
+            className={[
+              "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5",
+              isMonetized
+                ? "bg-yellow-50 dark:bg-[#FFD84D]/[0.06]"
+                : "bg-gray-100 dark:bg-white/[0.025]",
+            ].join(" ")}
+          >
+            <Coins
+              className={[
+                "h-3 w-3",
+                isMonetized
+                  ? "text-yellow-600 dark:text-[#FFD84D]"
+                  : "text-gray-400 dark:text-white/30",
+              ].join(" ")}
+            />
+          
+            <span
+              className={[
+                "text-[10px] font-medium",
+                isMonetized
+                  ? "text-yellow-700 dark:text-[#FFD84D]/80"
+                  : "text-gray-500 dark:text-white/40",
+              ].join(" ")}
+            >
+              {isMonetized ? "Monetized" : "Not monetized"}
             </span>
           </div>
         </div>

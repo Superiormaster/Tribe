@@ -13,13 +13,98 @@ SUPPORTED_CURRENCIES = (
 
 ZERO = Decimal("0.00")
 
+TRBC_CURRENCY = "TRBC"
+
+TRBC_REFERENCE_CURRENCY = "USD"
+
+# User purchase reference:
+TRBC_PURCHASE_VALUE_USD = Decimal("0.01")
+
+# Creator withdrawal value:
+TRBC_WITHDRAWAL_VALUE_USD = Decimal("0.007")
+TRBC_WITHDRAWAL_REFERENCE_PREFIX = "TRBCWDR"
+
+TRBC_REWARD_EVENTS = (
+    "post_created",
+    "like_received",
+    "comment_received",
+    "repost_received",
+    "share_received",
+    "qualified_view",
+    "star_received",
+    "community_created",
+    "referral",
+    "challenge",
+)
+
+TRBC_REWARD_WEIGHTS = {
+    "post_created": Decimal("10"),
+    "like_received": Decimal("2"),
+    "comment_received": Decimal("5"),
+    "repost_received": Decimal("8"),
+    "share_received": Decimal("8"),
+    "qualified_view": Decimal("1"),
+    "star_received": Decimal("8"),
+    "community_created": Decimal("10"),
+    "referral": Decimal("7"),
+    "challenge": Decimal("5"),
+}
+
+# Base TRBC earned per qualified activity.
+#
+# These are initial product settings, not permanent economic
+# values. Adjust them after evaluating the reward budget.
+#
+# Qualified views:
+# 1,000,000 qualified views = 10 TRBC before reputation
+# multipliers, provided the pool budget is sufficient.
+
+TRBC_REWARD_RATES = {
+    "post_created": Decimal("0.05"),
+    "like_received": Decimal("0.001"),
+    "comment_received": Decimal("0.005"),
+    "repost_received": Decimal("0.01"),
+    "share_received": Decimal("0.01"),
+    "qualified_view": Decimal("0.00001"),
+    "star_received": Decimal("0.10"),
+    "community_created": Decimal("0.25"),
+    "referral": Decimal("0.25"),
+    "challenge": Decimal("0.10"),
+}
+
+# Reputation-based reward multipliers.
+# The score is read from the creator's current reputation.
+#
+# We snapshot the multiplier when a contribution is recorded,
+# so future reputation changes do not rewrite old contributions.
+
+TRBC_REPUTATION_REWARD_MULTIPLIERS = (
+    (25000, Decimal("2.50")),
+    (10000, Decimal("2.00")),
+    (5000, Decimal("1.50")),
+    (2000, Decimal("1.25")),
+    (500, Decimal("1.10")),
+    (0, Decimal("1.00")),
+)
+
+TRBC_MAX_REPUTATION_REWARD_MULTIPLIER = Decimal("2.50")
+
+# TRBC wallet credits are rounded to two decimal places.
+TRBC_REWARD_DECIMAL_PLACES = 2
+
+# The reward pool is a hard spending limit.
+TRBC_REWARD_POOL_BUDGET_ENFORCED = True
+
+# Optional daily/period limits can be added here later.
+TRBC_MAX_QUALIFIED_VIEWS_PER_USER_PER_POST_PER_DAY = 1
+
 MIN_TRANSACTION_AMOUNT = Decimal("0.01")
 
 # Minimum amount a creator can withdraw.
-MIN_WITHDRAWAL_AMOUNT = Decimal("1000.00")
+MIN_WITHDRAWAL_AMOUNT = Decimal("5000.00")
 
 # Maximum amount allowed in a single withdrawal.
-MAX_WITHDRAWAL_AMOUNT = Decimal("5000000.00")
+MAX_WITHDRAWAL_AMOUNT = Decimal("500000.00")
 
 WALLET_DECIMAL_PLACES = 2
 
@@ -273,3 +358,22 @@ CURRENCY_SYMBOLS = {
     "GBP": "£",
     "EUR": "€",
 }
+
+# Monetization eligibility criteria
+
+MONETIZATION_MIN_ACCOUNT_AGE_DAYS = 30
+
+MONETIZATION_MIN_VIEWS = 10_000
+
+MONETIZATION_VIEW_PERIOD_DAYS = 30
+
+MONETIZATION_MIN_POSTS = 15
+
+MONETIZATION_POST_PERIOD_DAYS = 30
+
+MONETIZATION_MIN_ENGAGEMENT_RATE = Decimal("0.02")
+
+MONETIZATION_MIN_ENGAGEMENTS = 100
+
+MONETIZATION_MIN_REPUTATION_TO_APPLY = 2000
+MONETIZATION_MIN_REPUTATION_TO_ACTIVATE = 5000

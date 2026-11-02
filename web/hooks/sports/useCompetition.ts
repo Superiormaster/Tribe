@@ -20,7 +20,8 @@ interface UseCompetitionReturn {
   refetch: () => Promise<void>;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL =
+  (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 export function useCompetition({
   competitionId,
@@ -32,7 +33,9 @@ export function useCompetition({
   const [data, setData] =
     useState<CompetitionPageData | null>(null);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] =
+    useState(false);
+
   const [error, setError] =
     useState<string | null>(null);
 
@@ -53,6 +56,7 @@ export function useCompetition({
           headers: {
             Accept: "application/json",
           },
+          cache: "no-store",
         }
       );
 
@@ -62,11 +66,19 @@ export function useCompetition({
         );
       }
 
-      const result: CompetitionPageData =
-        await response.json();
+      const result = await response.json();
+      console.log("Competition details", result)
 
-      setData(result);
-      setCompetition(result.competition ?? null);
+      const competitionData =
+        result.competition ?? result.result ?? null;
+
+      const pageData: CompetitionPageData = {
+        ...result,
+        competition: competitionData,
+      };
+
+      setData(pageData);
+      setCompetition(competitionData);
     } catch (err) {
       const message =
         err instanceof Error

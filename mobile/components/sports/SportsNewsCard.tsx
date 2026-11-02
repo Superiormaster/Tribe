@@ -1,13 +1,17 @@
 // src/components/sports/SportsNewsCard.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
+import React from "react";
+import AppLink from "@/components/AppLink";
 import {
   ArrowRight,
   Clock,
   Newspaper,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 import type { SportsNews } from "@/utils/sports/types/sports";
 
@@ -67,83 +71,105 @@ export default function SportsNewsCard({
   return (
     <AppLink
       href={`/sports/news/${article.id}`}
-      className={`group block overflow-hidden rounded-2xl border border-gray-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-indigo-600 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500 ${
-        featured ? "sm:flex" : ""
-      } ${className}`}
+      className={[
+        "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
+        featured ? "flex-row" : "",
+        className,
+      ].join(" ")}
     >
       {/* Image */}
-      <div
-        className={`relative overflow-hidden bg-gray-100 dark:bg-gray-800 ${
+      <View
+        className={[
+          "relative overflow-hidden bg-gray-100 dark:bg-gray-800",
           featured
-            ? "aspect-[16/10] sm:aspect-auto sm:h-auto sm:w-2/5"
-            : "aspect-[16/9] w-full"
-        }`}
+            ? "h-full min-h-[180px] w-2/5"
+            : "aspect-[16/9] w-full",
+        ].join(" ")}
       >
         {article.image ? (
-          <img
-            src={article.image}
-            alt={article.title}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          <Image
+            source={{ uri: article.image }}
+            accessibilityLabel={article.title}
+            resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <div className="flex h-full min-h-[180px] w-full items-center justify-center">
-            <Newspaper className="h-10 w-10 text-gray-300 dark:text-gray-600" />
-          </div>
+          <View className="h-full min-h-[180px] w-full items-center justify-center">
+            <Newspaper
+              size={40}
+              color="#D1D5DB"
+            />
+          </View>
         )}
 
         {article.category && (
-          <span className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
-            {article.category}
-          </span>
+          <View className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1">
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-white">
+              {article.category}
+            </Text>
+          </View>
         )}
-      </div>
+      </View>
 
       {/* Content */}
-      <div
-        className={`flex flex-1 flex-col p-4 ${
-          featured ? "sm:p-6" : ""
-        }`}
+      <View
+        className={[
+          "flex-1 p-4",
+          featured ? "p-5" : "",
+        ].join(" ")}
       >
-        <div className="flex-1">
-          <h3
-            className={`font-bold leading-6 text-gray-900 transition group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400 ${
+        <View className="flex-1">
+          <Text
+            numberOfLines={featured ? 3 : 2}
+            className={[
+              "font-bold leading-6 text-gray-900 dark:text-white",
               featured
-                ? "text-lg sm:text-xl sm:leading-7"
-                : "text-base"
-            }`}
+                ? "text-lg"
+                : "text-base",
+            ].join(" ")}
           >
             {article.title}
-          </h3>
+          </Text>
 
           {article.excerpt && (
-            <p
-              className={`mt-2 text-sm leading-5 text-gray-500 dark:text-gray-400 ${
-                featured
-                  ? "line-clamp-3"
-                  : "line-clamp-2"
-              }`}
+            <Text
+              numberOfLines={featured ? 3 : 2}
+              className="mt-2 text-sm leading-5 text-gray-500 dark:text-gray-400"
             >
               {article.excerpt}
-            </p>
+            </Text>
           )}
-        </div>
+        </View>
 
-        <div className="mt-5 flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+        {/* Footer */}
+        <View className="mt-5 flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1 flex-row items-center gap-2">
             {article.publishedAt && (
-              <span className="flex shrink-0 items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
-                {formatTimeAgo(article.publishedAt)}
-              </span>
+              <View className="flex-row items-center gap-1">
+                <Clock
+                  size={14}
+                  color="#6B7280"
+                />
+
+                <Text className="text-xs text-gray-500 dark:text-gray-400">
+                  {formatTimeAgo(article.publishedAt)}
+                </Text>
+              </View>
             )}
-          </div>
-        
-          <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400">
-            Read
-            <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-1" />
-          </span>
-        </div>
-      </div>
+          </View>
+
+          <View className="flex-row items-center gap-1">
+            <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+              Read
+            </Text>
+
+            <ArrowRight
+              size={14}
+              color="#4F46E5"
+            />
+          </View>
+        </View>
+      </View>
     </AppLink>
   );
 }

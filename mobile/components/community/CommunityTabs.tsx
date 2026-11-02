@@ -1,4 +1,5 @@
-'use client';
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 
 type Props = {
   activeTab: string;
@@ -12,33 +13,41 @@ export default function CommunityTabs({
   onChat,
 }: Props) {
   return (
-    <div className="flex items-center justify-center gap-3 overflow-x-auto">
-
+    <View className="flex-row items-center justify-center gap-3">
       {/* Main Tabs */}
-      <div className="flex gap-2">
+      <View className="flex-row gap-2">
         {["posts", "pending", "members"].map((tab) => (
-          <button
+          <Pressable
             key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium capitalize transition ${
+            onPress={() => setActiveTab(tab)}
+            className={`rounded-lg px-3 py-1.5 ${
               activeTab === tab
-                ? "bg-indigo-600 text-white"
-                : "bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+                ? "bg-indigo-600"
+                : "bg-gray-200 dark:bg-gray-800"
             }`}
           >
-            {tab}
-          </button>
+            <Text
+              className={`text-sm font-medium capitalize ${
+                activeTab === tab
+                  ? "text-white"
+                  : "text-gray-700 dark:text-gray-200"
+              }`}
+            >
+              {tab}
+            </Text>
+          </Pressable>
         ))}
-      </div>
+      </View>
 
       {/* Special Chat Button */}
-      <button
-        onClick={onChat}
-        className="px-4 py-1.5 rounded-lg text-sm font-semibold bg-indigo-500 text-white shadow-sm hover:bg-indigo-600 transition"
+      <Pressable
+        onPress={onChat}
+        className="rounded-lg bg-indigo-500 px-4 py-1.5 shadow-sm"
       >
-        Chat
-      </button>
-
-    </div>
+        <Text className="text-sm font-semibold text-white">
+          Chat
+        </Text>
+      </Pressable>
+    </View>
   );
 }

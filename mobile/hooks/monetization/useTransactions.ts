@@ -1,194 +1,217 @@
 import { useCallback, useEffect, useState } from "react";
 
 import {
-TRANSACTIONS_PAGE_SIZE,
+  TRANSACTIONS_PAGE_SIZE,
 } from "@/utils/monetization/constants/monetization";
 
 import {
-getTransactions,
+  getTransactions,
 } from "@/utils/monetization/services/monetization";
 
+import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
+
 import type {
-Transaction,
-TransactionsResponse,
+  Transaction,
+  TransactionsResponse,
 } from "@/utils/monetization/types/monetization";
 
 interface UseTransactionsOptions {
-pageSize?: number;
-status?: string;
-type?: string;
-source?: string;
-search?: string;
-startDate?: string;
-endDate?: string;
+  currency: CurrencyCode;
+
+  pageSize?: number;
+  status?: string;
+  type?: string;
+  source?: string;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
 }
 
 interface UseTransactionsReturn {
-transactions: Transaction[];
-count: number;
+  transactions: Transaction[];
+  count: number;
 
-page: number;
-pageSize: number;
+  page: number;
+  pageSize: number;
 
-loading: boolean;
-error: string | null;
+  loading: boolean;
+  error: string | null;
 
-hasNext: boolean;
-hasPrevious: boolean;
+  hasNext: boolean;
+  hasPrevious: boolean;
+  
+  availableBalance: string;
+  responseCurrency: CurrencyCode;
 
-setPage: (page: number) => void;
+  setPage: (page: number) => void;
 
-nextPage: () => void;
-previousPage: () => void;
+  nextPage: () => void;
+  previousPage: () => void;
 
-refresh: () => Promise<void>;
+  refresh: () => Promise<void>;
 
-clearError: () => void;
+  clearError: () => void;
 }
 
 export function useTransactions(
-options: UseTransactionsOptions = {}
+  options: UseTransactionsOptions
 ): UseTransactionsReturn {
-const pageSize =
-options.pageSize ?? TRANSACTIONS_PAGE_SIZE;
+  const pageSize =
+    options.pageSize ?? TRANSACTIONS_PAGE_SIZE;
 
-const [transactions, setTransactions] =
-useState<Transaction[]>([]);
+  const [transactions, setTransactions] =
+    useState<Transaction[]>([]);
 
-const [count, setCount] = useState(0);
+  const [count, setCount] = useState(0);
+  const [availableBalance, setAvailableBalance] =
+    useState<string>("0");
+  
+  const [responseCurrency, setResponseCurrency] =
+    useState<CurrencyCode>(options.currency);
 
-const [page, setPage] = useState(1);
+  const [page, setPage] = useState(1);
 
-const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
 
-const [error, setError] =
-useState<string | null>(null);
+  const [error, setError] =
+    useState<string | null>(null);
 
-const [nextUrl, setNextUrl] =
-useState<string | null>(null);
+  const [nextUrl, setNextUrl] =
+    useState<string | null>(null);
 
-const [previousUrl, setPreviousUrl] =
-useState<string | null>(null);
+  const [previousUrl, setPreviousUrl] =
+    useState<string | null>(null);
 
-const loadTransactions = useCallback(async () => {
-setLoading(true);
-setError(null);
+  const loadTransactions = useCallback(async () => {
+    setLoading(true);
+    setError(null);
 
-try {
-  const response: TransactionsResponse =
-    await getTransactions({
-      page,
-      pageSize,
-      status: options.status,
-      type: options.type,
-      source: options.source,
-      search: options.search,
-      startDate: options.startDate,
-      endDate: options.endDate,
-    });
+    try {
+      const response: TransactionsResponse =
+        await getTransactions({
+          page,
+          pageSize,
 
-  setTransactions(response.results ?? []);
-  setCount(response.count ?? 0);
+          currency: options.currency,
 
-  setNextUrl(response.next ?? null);
-  setPreviousUrl(response.previous ?? null);
-} catch (err) {
-  const message =
-    err instanceof Error
-      ? err.message
-      : "Unable to load transactions.";
+          status: options.status,
+          type: options.type,
+          source: options.source,
+          search: options.search,
+          startDate: options.startDate,
+          endDate: options.endDate,
+        });
 
-  setError(message);
-  setTransactions([]);
-  setCount(0);
+      setTransactions(
+        response.results ?? []
+      );
 
-  setNextUrl(null);
-  setPreviousUrl(null);
-} finally {
-  setLoading(false);
-}
+      setCount(
+        response.count ?? 0
+      );
 
-}, [
-page,
-pageSize,
-options.status,
-options.type,
-options.source,
-options.search,
-options.startDate,
-options.endDate,
-]);
+      setNextUrl(
+        response.next ?? null
+      );
+  
+      setAvailableBalance(
+        response?.available_balance ?? "0"
+      );
+  
+      setResponseCurrency(
+        response?.currency ?? options.currency
+      );
 
-/**
+      setPreviousUrl(
+        response.previous ?? null
+      );
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to load transactions.";
 
-* Reload transactions whenever
-* pagination or filters change.
-  */
+      setError(message);
+
+      setTransactions([]);
+      setCount(0);
+
+      setNextUrl(null);
+      setPreviousUrl(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    page,
+    pageSize,
+
+    options.currency,
+
+    options.status,
+    options.type,
+    options.source,
+    options.search,
+    options.startDate,
+    options.endDate,
+  ]);
+
   useEffect(() => {
-  void loadTransactions();
+    void loadTransactions();
   }, [loadTransactions]);
 
-/**
-
-* Move to the next page.
-  */
   const nextPage = useCallback(() => {
-  if (!nextUrl || loading) {
-  return;
-  }
+    if (!nextUrl || loading) {
+      return;
+    }
 
-setPage((current) => current + 1);
+    setPage(
+      (current) => current + 1
+    );
+  }, [nextUrl, loading]);
 
-}, [nextUrl, loading]);
-
-/**
-
-* Move to the previous page.
-  */
   const previousPage = useCallback(() => {
-  if (!previousUrl || loading) {
-  return;
-  }
+    if (!previousUrl || loading) {
+      return;
+    }
 
-setPage((current) => Math.max(1, current - 1));
+    setPage(
+      (current) =>
+        Math.max(1, current - 1)
+    );
+  }, [previousUrl, loading]);
 
-}, [previousUrl, loading]);
-
-/**
-
-* Manually refresh the current page.
-  */
   const refresh = useCallback(async () => {
-  await loadTransactions();
+    await loadTransactions();
   }, [loadTransactions]);
 
-const clearError = useCallback(() => {
-setError(null);
-}, []);
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
 
-return {
-transactions,
-count,
+  return {
+    transactions,
+    count,
 
-page,
-pageSize,
+    page,
+    pageSize,
 
-loading,
-error,
+    loading,
+    error,
 
-hasNext: Boolean(nextUrl),
-hasPrevious: Boolean(previousUrl),
+    hasNext: Boolean(nextUrl),
+    hasPrevious: Boolean(previousUrl),
 
-setPage,
+    setPage,
 
-nextPage,
-previousPage,
+    nextPage,
+    previousPage,
 
-refresh,
+    refresh,
+    availableBalance,
+    responseCurrency,
 
-clearError,
-
-};
+    clearError,
+  };
 }
 
 export default useTransactions;

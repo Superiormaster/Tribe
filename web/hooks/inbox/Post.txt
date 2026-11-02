@@ -1,62 +1,126 @@
-wallet/
-├── __init__.py
-├── admin.py
-├── apps.py
-├── models.py
-├── serializers.py
-├── urls.py
-├── permissions.py
-├── exceptions.py
-├── constants.py
-│
-├── views/
-│   ├── __init__.py
-│   ├── dashboard.py
-│   ├── wallet.py
-│   ├── transactions.py
-│   ├── withdrawals.py
-│   ├── payouts.py
-│   ├── revenue.py
-│   ├── rewards.py
-│   ├── goals.py
-│   └── insights.py
-│
-├── services/
-│   ├── __init__.py
-│   ├── wallet.py
-│   ├── earnings.py
-│   ├── transactions.py
-│   ├── withdrawals.py
-│   ├── payouts.py
-│   ├── revenue.py
-│   ├── rewards.py
-│   ├── goals.py
-│   └── insights.py
-│
-├── selectors/
-│   ├── __init__.py
-│   ├── dashboard.py
-│   ├── wallet.py
-│   ├── transactions.py
-│   ├── revenue.py
-│   └── payouts.py
-│
-├── utils/
-│   ├── __init__.py
-│   ├── currency.py
-│   ├── calculations.py
-│   └── reference.py
-│
-├── migrations/
-│   └── __init__.py
-│
-└── tests/
-    ├── __init__.py
-    ├── test_dashboard.py
-    ├── test_wallet.py
-    ├── test_transactions.py
-    ├── test_withdrawals.py
-    ├── test_payouts.py
-    ├── test_revenue.py
-    ├── test_rewards.py
-    └── test_goals.py
+web/
+└── src/
+    ├── app/
+    │   └── challenges/
+    │       ├── page.tsx
+    │       ├── [id]/
+    │       │   ├── page.tsx
+    │       │   ├── enter/
+    │       │   │   └── page.tsx
+    │       │   ├── play/
+    │       │   │   └── page.tsx
+    │       │   └── result/
+    │       │       └── page.tsx
+    │       │
+    │       ├── football/
+    │       │   └── page.tsx
+    │       │
+    │       ├── trivia/
+    │       │   └── page.tsx
+    │       │
+    │       ├── head-to-head/
+    │       │   ├── page.tsx
+    │       │   ├── create/
+    │       │   │   └── page.tsx
+    │       │   └── [id]/
+    │       │       └── page.tsx
+    │       │
+    │       ├── leaderboard/
+    │       │   └── page.tsx
+    │       │
+    │       ├── seasons/
+    │       │   ├── page.tsx
+    │       │   └── [id]/
+    │       │       └── page.tsx
+    │       │
+    │       └── stats/
+    │           └── page.tsx
+    │
+    ├── components/
+    │   └── challenges/
+    │       ├── ChallengeCard.tsx
+    │       ├── ChallengeList.tsx
+    │       ├── ChallengeHeader.tsx
+    │       ├── ChallengeFilters.tsx
+    │       ├── ChallengeTypeIcon.tsx
+    │       ├── ChallengeStatusBadge.tsx
+    │       ├── ChallengeEntryButton.tsx
+    │       ├── ChallengeCountdown.tsx
+    │       ├── ChallengePrizePool.tsx
+    │       ├── ChallengeParticipants.tsx
+    │       ├── ChallengeAd.tsx
+    │       │
+    │       ├── questions/
+    │       │   ├── QuestionCard.tsx
+    │       │   ├── QuestionProgress.tsx
+    │       │   ├── OptionButton.tsx
+    │       │   └── AnswerFeedback.tsx
+    │       │
+    │       ├── football/
+    │       │   ├── FootballPredictionCard.tsx
+    │       │   ├── MatchHeader.tsx
+    │       │   ├── ResultSelector.tsx
+    │       │   ├── ExactScoreInput.tsx
+    │       │   ├── FirstScorerSelector.tsx
+    │       │   └── TotalGoalsSelector.tsx
+    │       │
+    │       ├── results/
+    │       │   ├── ChallengeResultCard.tsx
+    │       │   ├── ScoreSummary.tsx
+    │       │   ├── RankCard.tsx
+    │       │   └── RewardCard.tsx
+    │       │
+    │       ├── leaderboard/
+    │       │   ├── Leaderboard.tsx
+    │       │   ├── LeaderboardRow.tsx
+    │       │   ├── LeaderboardTabs.tsx
+    │       │   └── UserRankCard.tsx
+    │       │
+    │       ├── stats/
+    │       │   ├── ChallengeStatsCard.tsx
+    │       │   ├── WinRateCard.tsx
+    │       │   ├── PredictionAccuracy.tsx
+    │       │   ├── StreakCard.tsx
+    │       │   └── ReputationCard.tsx
+    │       │
+    │       └── seasons/
+    │           ├── SeasonCard.tsx
+    │           ├── SeasonLeaderboard.tsx
+    │           └── SeasonChampion.tsx
+    │
+    ├── services/
+    │   └── challenges/
+    │       ├── challenges.ts
+    │       ├── entries.ts
+    │       ├── questions.ts
+    │       ├── football.ts
+    │       ├── results.ts
+    │       ├── stats.ts
+    │       ├── leaderboard.ts
+    │       └── seasons.ts
+    │
+    ├── hooks/
+    │   └── challenges/
+    │       ├── useChallenges.ts
+    │       ├── useChallenge.ts
+    │       ├── useChallengeEntry.ts
+    │       ├── useChallengeQuestions.ts
+    │       ├── useFootballPrediction.ts
+    │       ├── useChallengeResult.ts
+    │       ├── useChallengeStats.ts
+    │       ├── useLeaderboard.ts
+    │       └── useChallengeSeason.ts
+    │
+    ├── types/
+    │   └── challenges/
+    │       ├── challenge.ts
+    │       ├── entry.ts
+    │       ├── question.ts
+    │       ├── football.ts
+    │       ├── result.ts
+    │       ├── stats.ts
+    │       ├── leaderboard.ts
+    │       └── season.ts
+    │
+    └── stores/
+        └── challengeStore.ts

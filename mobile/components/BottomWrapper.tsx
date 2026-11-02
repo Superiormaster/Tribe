@@ -1,29 +1,32 @@
-'use client'
+import React, {
+  useEffect,
+  useState,
+} from "react";
+import {
+  DeviceEventEmitter,
+} from "react-native";
+import { usePathname } from "expo-router";
 
-import { usePathname } from 'next/navigation'
-import BottomNav from '@/components/BottomNav'
-import { useEffect, useState } from 'react';
+import BottomNav from "@/components/BottomNav";
 
 export default function BottomNavWrapper() {
-  const pathname = usePathname()
+  const pathname = usePathname();
+
   const [mediaViewerOpen, setMediaViewerOpen] =
     useState(false);
-  
+
   useEffect(() => {
-    const handler = (e: any) => {
-      setMediaViewerOpen(e.detail.open);
-    };
-  
-    window.addEventListener(
-      "media-viewer-change",
-      handler
-    );
-  
-    return () =>
-      window.removeEventListener(
+    const subscription =
+      DeviceEventEmitter.addListener(
         "media-viewer-change",
-        handler
+        (event: { open?: boolean }) => {
+          setMediaViewerOpen(Boolean(event?.open));
+        }
       );
+
+    return () => {
+      subscription.remove();
+    };
   }, []);
 
   const hideBottomNav =
@@ -39,7 +42,9 @@ export default function BottomNavWrapper() {
     /^\/main\/community\/\d+\/info/.test(pathname) ||
     mediaViewerOpen;
 
-  if (hideBottomNav) return null
+  if (hideBottomNav) {
+    return null;
+  }
 
-  return <BottomNav />
+  return <BottomNav />;
 }

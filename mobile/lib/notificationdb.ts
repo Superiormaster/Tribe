@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getDB } from "@/lib/chat/db";
+import { getDB } from "@/lib/db";
 
 const STORE_NAME = "notification_state";
 

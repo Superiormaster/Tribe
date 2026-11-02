@@ -102,9 +102,9 @@ function CompetitionCard({
 
       <div className="relative">
         <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
-          {competition.logo ? (
+          {competition.logo_url ? (
             <img
-              src={competition.logo}
+              src={competition.logo_url}
               alt={competition.name}
               className="h-9 w-9 object-contain"
             />
@@ -114,13 +114,12 @@ function CompetitionCard({
         </div>
 
         <h3 className="mt-4 line-clamp-2 text-sm font-bold text-gray-900 dark:text-white">
-          {competition.shortName ||
-            competition.name}
+          {competition.name}
         </h3>
 
-        {competition.country && (
+        {competition.country?.name && (
           <p className="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">
-            {competition.country}
+            {competition.country.name}
           </p>
         )}
 

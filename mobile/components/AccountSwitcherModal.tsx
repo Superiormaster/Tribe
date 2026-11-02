@@ -1,10 +1,24 @@
-"use client";
+import React, {
+  useEffect,
+  useState,
+} from "react";
+import {
+  Image,
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+import {
+  CheckCircle,
+} from "lucide-react-native";
 
-import { motion, AnimatePresence } from "framer-motion";
-import { useEffect, useState } from "react";
-import { getAccounts, type SavedAccount, getActiveAccount } from "@/utils/accounts";
+import {
+  getAccounts,
+  type SavedAccount,
+  getActiveAccount,
+} from "@/utils/accounts";
 import { switchAccount } from "@/lib/switchAccount";
-import { CheckCircle } from "lucide-react";
 
 interface AccountSwitcherModalProps {
   open: boolean;
@@ -18,82 +32,171 @@ export default function AccountSwitcherModal({
   onSwitch,
 }: AccountSwitcherModalProps) {
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
-  const [activeAccount, setActiveAccount] = useState<string | null>(null);
+  const [activeAccount, setActiveAccount] =
+    useState<string | null>(null);
 
   useEffect(() => {
+    if (!open) return;
+
     setAccounts(getAccounts());
     setActiveAccount(getActiveAccount());
-  }, []);
+  }, [open]);
+
+  const handleSwitch = async (
+    account: SavedAccount
+  ) => {
+    setActiveAccount(account.email);
+
+    try {
+      await switchAccount(account.email);
+
+      onSwitch?.(account);
+      onClose();
+    } catch (error) {
+      console.error(
+        "Failed to switch account:",
+        error
+      );
+    }
+  };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            className="fixed z-40 inset-0 bg-black/50"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-          />
+    <Modal
+      visible={open}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View className="flex-1 justify-end">
+        {/* Backdrop */}
+        <Pressable
+          onPress={onClose}
+          className="
+            absolute
+            inset-0
+            bg-black/50
+          "
+        />
 
-          <motion.div
-            className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-900 rounded-t-3xl p-4 z-50"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: "spring", stiffness: 120 }}
-          >
-            <h2 className="text-gray-700 dark:text-gray-300 text-center font-bold mb-4">
-              Switch Account
-            </h2>
+        {/* Bottom Sheet */}
+        <View className="
+          bg-white
+          dark:bg-gray-900
+          rounded-t-3xl
+          px-4
+          pt-4
+          pb-8
+        ">
+          {/* Handle */}
+          <View className="
+            self-center
+            w-10
+            h-1
+            rounded-full
+            bg-gray-300
+            dark:bg-gray-700
+            mb-4
+          " />
 
-            <div className="space-y-3">
-              {accounts.map((acc) => (
-                <motion.div
-                  key={acc.email}
-                  whileTap={{ scale: 0.96 }}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-gray-100 dark:bg-gray-800"
-                  onClick={() => {
-                    setActiveAccount(acc.email);
-                    switchAccount(acc.email);
-                    onSwitch?.(acc);
-                    onClose();
+          <Text className="
+            text-gray-700
+            dark:text-gray-300
+            text-center
+            font-bold
+            text-lg
+            mb-4
+          ">
+            Switch Account
+          </Text>
+
+          <View className="gap-3">
+            {accounts.map((account) => {
+              const isActive =
+                activeAccount === account.email;
+
+              return (
+                <Pressable
+                  key={account.email}
+                  onPress={() =>
+                    handleSwitch(account)
+                  }
+                  disabled={isActive}
+                  android_ripple={{
+                    color:
+                      "rgba(79, 70, 229, 0.08)",
                   }}
+                  className="
+                    flex-row
+                    items-center
+                    gap-3
+                    p-3
+                    rounded-xl
+                    bg-gray-100
+                    dark:bg-gray-800
+                  "
                 >
-                  <AvatarMorph src={acc.avatar} />
+                  <AvatarMorph
+                    src={account.avatar}
+                  />
 
-                  <div>
-                    <p className="text-gray-600 dark:text-gray-400 font-semibold">
-                      {acc.username}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {acc.email}
-                    </p>
-                  </div>
-                  {activeAccount === acc.email && (
+                  <View className="flex-1">
+                    <Text className="
+                      text-gray-600
+                      dark:text-gray-400
+                      font-semibold
+                    ">
+                      {account.username}
+                    </Text>
+
+                    <Text className="
+                      text-xs
+                      text-gray-500
+                      dark:text-gray-500
+                      mt-0.5
+                    ">
+                      {account.email}
+                    </Text>
+                  </View>
+
+                  {isActive && (
                     <CheckCircle
-                      className="w-5 h-5 text-green-500 shrink-0"
-                      fill="currentColor"
+                      size={21}
+                      color="#22c55e"
+                      fill="#22c55e"
                     />
                   )}
-                </motion.div>
-              ))}
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+                </Pressable>
+              );
+            })}
+
+            {accounts.length === 0 && (
+              <View className="items-center py-6">
+                <Text className="
+                  text-gray-500
+                  dark:text-gray-400
+                ">
+                  No saved accounts
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
-function AvatarMorph({ src }: { src?: string }) {
+function AvatarMorph({
+  src,
+}: {
+  src?: string;
+}) {
   return (
-    <motion.img
-      src={src || "/default-avatar.png"}
-      className="w-10 h-10 rounded-full object-cover"
-      layoutId={`avatar-${src}`}
-      transition={{ type: "spring", stiffness: 200, damping: 20 }}
+    <Image
+      source={src ? { uri: src } : undefined}
+      className="w-10 h-10 rounded-full"
+      resizeMode="cover"
     />
   );
 }

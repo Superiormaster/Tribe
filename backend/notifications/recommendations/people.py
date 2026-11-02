@@ -514,22 +514,19 @@ def generate_people_recommendations(
     user,
     limit=20,
 ):
-
     remove_invalid_recommendations(user)
 
-    candidates = get_candidate_users(
-        user
-    )
+    candidates = get_candidate_users(user)
 
     scored = []
 
     for candidate_id in candidates:
-
         candidate = (
             User.objects
             .filter(
                 id=candidate_id,
                 is_active=True,
+                is_deactivated=False,
             )
             .first()
         )
@@ -563,45 +560,35 @@ def generate_people_recommendations(
         reverse=True,
     )
 
-    scored = scored[:limit]
+    scored = scored[:max(0, limit)]
 
     results = []
 
     for item in scored:
-    
-        recommendation, created = save_people_recommendation(
-            user=user,
-            recommended_user=candidate,
-            score=score,
-            reason=reason,
+        recommendation, created = (
+            save_people_recommendation(
+                user=user,
+                recommended_user=item["user"],
+                score=item["score"],
+                reason=item["reason"],
+            )
         )
-    
+
         results.append(
             {
-                "recommendation":
-                    recommendation,
-    
-                "user":
-                    item["user"],
-    
-                "score":
-                    item["score"],
-    
-                "reason":
-                    item["reason"],
-    
-                "created":
-                    created,
+                "recommendation": recommendation,
+                "user": item["user"],
+                "score": item["score"],
+                "reason": item["reason"],
+                "created": created,
             }
         )
-    
+
     return results
 
-def remove_invalid_recommendations(user):
 
-    connections = get_accepted_connections(
-        user
-    )
+def remove_invalid_recommendations(user):
+    connections = get_accepted_connections(user)
 
     UserRecommendation.objects.filter(
         user=user,

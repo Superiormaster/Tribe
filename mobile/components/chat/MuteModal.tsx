@@ -1,4 +1,10 @@
-'use client';
+import React from "react";
+import {
+  Modal,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 type Props = {
   open: boolean;
@@ -16,82 +22,71 @@ export default function MuteModal({
   onClose,
   onSelect,
 }: Props) {
-  if (!open) return null;
-
   return (
-    <div
-      className="
-        fixed inset-0 z-[110]
-        bg-black/40
-        flex items-center justify-center
-      "
-      onClick={onClose}
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
     >
-      <div
-        className="
-          bg-white
-          dark:bg-[#111b21]
-          text-gray-700
-          dark:text-gray-300
-          rounded-2xl
-          w-[90%]
-          max-w-sm
-          p-3
-        "
-        onClick={(e) =>
-          e.stopPropagation()
-        }
+      <Pressable
+        className="flex-1 items-center justify-center bg-black/40"
+        onPress={onClose}
       >
-        <h2
+        <Pressable
           className="
-            p-2
-            text-lg
-            font-semibold
-            border-b
+            w-[90%]
+            max-w-sm
+            rounded-2xl
+            bg-white
+            p-3
+            dark:bg-[#111b21]
           "
+          onPress={(e) => e.stopPropagation()}
         >
-          Mute notifications
-        </h2>
+          <Text
+            className="
+              border-b
+              border-gray-200
+              p-2
+              text-lg
+              font-semibold
+              text-gray-700
+              dark:border-gray-700
+              dark:text-gray-300
+            "
+          >
+            Mute notifications
+          </Text>
 
-        <button
-          onClick={() =>
-            onSelect("8h")
-          }
-          className="
-            w-full
-            text-left
-            p-4
-          "
-        >
-          8 hours
-        </button>
+          <Pressable
+            onPress={() => onSelect("8h")}
+            className="w-full p-4"
+          >
+            <Text className="text-base text-gray-700 dark:text-gray-300">
+              8 hours
+            </Text>
+          </Pressable>
 
-        <button
-          onClick={() =>
-            onSelect("1w")
-          }
-          className="
-            w-full
-            text-left
-            p-4
-          "
-        >
-          1 week
-        </button>
+          <Pressable
+            onPress={() => onSelect("1w")}
+            className="w-full p-4"
+          >
+            <Text className="text-base text-gray-700 dark:text-gray-300">
+              1 week
+            </Text>
+          </Pressable>
 
-        <button
-          onClick={() =>
-            onSelect("forever")
-          }
-          className="
-            w-full
-            text-left
-            p-4
-          "
-        >
-          Always
-        </button>
-      </div>
-    </div>
+          <Pressable
+            onPress={() => onSelect("forever")}
+            className="w-full p-4"
+          >
+            <Text className="text-base text-gray-700 dark:text-gray-300">
+              Always
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }

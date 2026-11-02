@@ -1,11 +1,11 @@
-'use client';
+import React, { forwardRef } from "react";
+import { View } from "react-native";
 
-import React, { forwardRef } from 'react';
 import CommunityMessageBubbles, {
   CommunityMessageBubblesHandle,
-} from '@/components/communityChat/CommunityMessageBubble';
+} from "@/components/communityChat/CommunityMessageBubble";
 import { Message } from "@/utils/chat/messageContract";
-import CommunityChatSkeleton from '@/components/Com-Pri-Chat/ChatSkeleton';
+import CommunityChatSkeleton from "@/components/Com-Pri-Chat/ChatSkeleton";
 import { isRenderableMessage } from "@/utils/chat/isRenderableMessage";
 
 type Props = {
@@ -21,8 +21,9 @@ type Props = {
   showDrawer: boolean;
   setShowDrawer: (value: boolean) => void;
   setDrawerMode: (
-    mode: 'plus' | 'emoji' | null
+    mode: "plus" | "emoji" | null
   ) => void;
+
   loadMessageWindow: (
     messageId: number
   ) => Promise<void>;
@@ -66,6 +67,7 @@ type Props = {
 
   replyingTo: any;
   setReplyingTo: (message: any | null) => void;
+
   onForward: (messages: Message[]) => void;
 
   onReaction: (
@@ -110,19 +112,17 @@ const CommunityChatBody = forwardRef<
     },
     ref
   ) => {
+    const renderableMessages = messages.filter(
+      isRenderableMessage
+    );
+
     return (
-      <div
-        className={`
-          flex-1
-          min-h-0
-          transition-all
-          duration-300
-          ${
-            showDrawer
-              ? 'pb-[420px]'
-              : 'pb-[72px]'
-          }
-        `}
+      <View
+        className={`flex-1 min-h-0 ${
+          showDrawer
+            ? "pb-[420px]"
+            : "pb-[72px]"
+        }`}
       >
         {initializing && messages.length === 0 ? (
           <CommunityChatSkeleton />
@@ -130,9 +130,11 @@ const CommunityChatBody = forwardRef<
           <CommunityMessageBubbles
             ref={ref}
             communityId={communityId}
-            messages={messages.filter(isRenderableMessage)}
+            messages={renderableMessages}
             currentUserId={currentUser.id}
-            onCloseReactionPicker={closeReactionPicker}
+            onCloseReactionPicker={
+              closeReactionPicker
+            }
             loadMore={loadMore}
             loadNewer={loadNewer}
             onOpenDrawer={(mode) => {
@@ -153,7 +155,9 @@ const CommunityChatBody = forwardRef<
             toggleSelectMessage={
               toggleSelectMessage
             }
-            loadMessageWindow={loadMessageWindow}
+            loadMessageWindow={
+              loadMessageWindow
+            }
             clearSelection={clearSelection}
             replyingTo={replyingTo}
             onReply={setReplyingTo}
@@ -162,11 +166,12 @@ const CommunityChatBody = forwardRef<
             onReaction={onReaction}
           />
         )}
-      </div>
+      </View>
     );
   }
 );
 
-CommunityChatBody.displayName = 'CommunityChatBody';
+CommunityChatBody.displayName =
+  "CommunityChatBody";
 
 export default CommunityChatBody;

@@ -32,6 +32,7 @@ from .views import (
     archive_community_chats,
     get_or_create_chat,
     create_call,
+    accept_call,
     pin_chat,
     pin_community_chat,
     pin_community_message,
@@ -258,6 +259,7 @@ urlpatterns = [
     # CALLS
     path("calls/create/", create_call),
     path("calls/<int:call_id>/end/", end_call),
+    path("calls/<int:call_id>/accept/", accept_call),
 
     path("", include(router.urls)),
 ]

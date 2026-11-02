@@ -1,7 +1,11 @@
-'use client';
-
-import { Download } from "lucide-react";
 import React from "react";
+import {
+  Alert,
+  Pressable,
+  View,
+} from "react-native";
+import { Download } from "lucide-react-native";
+import * as FileSystem from "expo-file-system";
 
 type Props = {
   children: React.ReactNode;
@@ -23,83 +27,113 @@ export default function MediaContainer({
   fixedAspect = true,
   onRetry,
 }: Props) {
-  const handleDownload = () => {
-    const a = document.createElement("a");
-    a.href = msg.media_url;
-    a.download = "media";
-    a.target = "_blank";
-    a.click();
+  const handleDownload = async () => {
+    if (!msg?.media_url) return;
+
+    try {
+      const filename =
+        msg.media_url.split("/").pop()?.split("?")[0] || "media";
+
+      const directory = FileSystem.documentDirectory;
+
+      if (!directory) {
+        Alert.alert("Download failed", "Storage is unavailable.");
+        return;
+      }
+
+      const destination = `${directory}${filename}`;
+
+      await FileSystem.downloadAsync(
+        msg.media_url,
+        destination
+      );
+
+      Alert.alert(
+        "Download complete",
+        "Media has been downloaded successfully."
+      );
+    } catch (error) {
+      console.error("Media download failed:", error);
+
+      Alert.alert(
+        "Download failed",
+        "Unable to download this media."
+      );
+    }
   };
 
   return (
-    <div
+    <View
       className={`
-        relative w-full
+        relative mb-2 w-full overflow-hidden rounded-2xl bg-black/10
         ${
           fixedAspect
             ? "max-w-[320px] min-w-[220px]"
             : "max-w-[180px] min-w-[150px]"
         }
-        rounded-2xl
-        overflow-hidden
-        mb-2
-        bg-black/10
-        flex flex-col
       `}
     >
-      <div
+      <View
         className={`
-          relative w-full
+          relative w-full overflow-hidden
           ${fixedAspect ? "aspect-[4/5]" : ""}
-          overflow-hidden
         `}
       >
         {children}
 
+        {/* Uploading / Sending overlay */}
         {(status === "uploading" || status === "sending") && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-            <div className="w-8 h-8 border-4 border-white border-t-transparent rounded-full animate-spin" />
-          </div>
+          <View className="absolute inset-0 items-center justify-center bg-black/40">
+            <View className="h-8 w-8 rounded-full border-4 border-white border-t-transparent" />
+          </View>
         )}
 
+        {/* Download */}
         {status === "download" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-            <button onClick={handleDownload}>
-              <Download />
-            </button>
-          </div>
+          <View className="absolute inset-0 items-center justify-center bg-black/45">
+            <Pressable
+              onPress={handleDownload}
+              className="rounded-full bg-black/40 p-3"
+            >
+              <Download
+                size={22}
+                color="#ffffff"
+              />
+            </Pressable>
+          </View>
         )}
 
-        {(status === "uploading" ||
-          status === "sending") && (
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
-            <div
-              className="h-full transition-all duration-200 bg-indigo-400"
+        {/* Upload progress */}
+        {(status === "uploading" || status === "sending") && (
+          <View className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
+            <View
+              className="h-full bg-indigo-400"
               style={{
-                width: `${progress ?? 0}%`,
+                width: `${Math.min(
+                  100,
+                  Math.max(0, progress ?? 0)
+                )}%`,
               }}
             />
-          </div>
+          </View>
         )}
 
-        {(status === "failed" ||
-          status === "pending") && (
-          <div
-            className="absolute inset-0 bg-black/50 flex items-center justify-center"
-            onPointerDown={(e) => e.stopPropagation()}
-            onPointerUp={(e) => e.stopPropagation()}
-          >
-            <button
-              onPointerDown={(e) => e.stopPropagation()}
-              onPointerUp={(e) => e.stopPropagation()}
-              onClick={onRetry}
-              className="px-3 py-1 bg-black/60 text-white rounded-full"
+        {/* Failed / Pending */}
+        {(status === "failed" || status === "pending") && (
+          <View className="absolute inset-0 items-center justify-center bg-black/50">
+            <Pressable
+              onPress={onRetry}
+              className="rounded-full bg-black/60 px-3 py-1"
             >
-              Retry
-            </button>
-          </div>
+              <View>
+                <Text className="text-white">
+                  Retry
+                </Text>
+              </View>
+            </Pressable>
+          </View>
         )}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }

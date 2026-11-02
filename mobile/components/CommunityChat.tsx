@@ -1,5 +1,3 @@
-'use client';
-
 import { useState, useEffect, useContext, useRef } from 'react';
 import { UserContext } from './UserContext';
 import { apiRequest } from '@/utils/api';
@@ -10,7 +8,6 @@ import { useDelivered } from "@/utils/chatPage/useDelivered";
 import {
   useGlobalSocketContext,
 } from "@/components/GlobalSocketProvider";
-import toast from 'react-hot-toast';
 import { useCommunitySocket } from '@/lib/useCommunitySocket';
 import CommunityChatBody from '@/components/communityChat/CommunityChatBody';
 import CommunityOptionsModal from '@/components/communityChat/CommunityOptionsModal';

@@ -1,15 +1,35 @@
 from rest_framework import generics, status, permissions, viewsets, serializers
 from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
+from django.shortcuts import redirect
+from django.urls import reverse
 from rest_framework.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import JsonResponse
 from rest_framework.parsers import JSONParser, FormParser, MultiPartParser
+from django.core.exceptions import ValidationError as DjangoValidationError
+from .utils import get_user_avatar
+from django.db import transaction
+
+from referrals.services.registration import (
+    validate_referral_code,
+    attribute_new_user,
+    process_verified_user_referrals,
+)
+from django.utils.crypto import get_random_string
+from users.services.reputation import ReputationService
+from wallets.tribe_coins.models import TribeCoinAccount
+from wallets.utils.rewards import TribeRewardService
 from django.http import JsonResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from django.core.cache import cache
 import logging
+import os
+import secrets
+import time
+from django.db import OperationalError
+from django.conf import settings
 from itertools import chain
 from operator import attrgetter
 from notifications.createNotification import create_notification
@@ -30,12 +50,13 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
 import json, uuid
+import hashlib
 from hashlib import sha256
 from .ip_address import get_location
 from django.contrib.auth import login
 from django.contrib.auth import authenticate
 from rest_framework_simplejwt.tokens import RefreshToken
-import requests, uuid
+import requests
 from post.models import Post, Repost, Like, Share
 from feedback.models import Report
 from post.serializers import PostSerializer
@@ -46,7 +67,7 @@ from sib_api_v3_sdk import ApiClient, Configuration
 from sib_api_v3_sdk.api import transactional_emails_api
 from sib_api_v3_sdk.models import SendSmtpEmail
 from users.email_service import *
-from .models import Star, ConnectionRequest, UserDevice, SavedLoginDevice, PrivacySettings, BlockedUser, MutedUser, ProfileView as ProfileViewModel
+from .models import Star, ConnectionRequest, UserDevice, SavedLoginDevice, PrivacySettings, BlockedUser, MutedUser, ProfileView as ProfileViewModel, BoostSession, BoostHandoff
 from .utils import redis_client
 from django.db.models import Count, Exists, OuterRef, F
 from django.conf import settings
@@ -224,7 +245,7 @@ class GoogleLoginView(generics.GenericAPIView):
     def post(self, request):
         print("1. Request received")
         token = request.data.get("token")
-        print("2. Token:", bool(token))
+
         if not token:
             return Response({"error": "Missing Google token"}, status=400)
 
@@ -244,12 +265,54 @@ class GoogleLoginView(generics.GenericAPIView):
         if not email:
             return Response({"error": "Login failed"}, status=400)
 
+        if idinfo.get("email_verified") is not True:
+            return Response(
+                {"error": "Google has not verified this email address."},
+                status=400,
+            )
+
         username_base = email.split("@")[0]
-        user, _ = User.objects.get_or_create(
-            email=email,
-            defaults={"username": f"{username_base}_{uuid.uuid4().hex[:6]}", "email_verified": True}
-        )
-        print("4. User:", user.email)
+        referral_code = request.data.get("referral_code")
+
+        # Check whether this is an existing account.
+        existing_user = User.objects.filter(email=email).first()
+
+        # Referral attribution is allowed only for a new account.
+        if existing_user is None:
+            try:
+                referral_code = validate_referral_code(referral_code)
+            except DjangoValidationError as exc:
+                return Response(
+                    {"referral_code": exc.messages},
+                    status=400,
+                )
+
+        try:
+            with transaction.atomic():
+                user, created = User.objects.get_or_create(
+                    email=email,
+                    defaults={
+                        "username": (
+                            f"{username_base}_{uuid.uuid4().hex[:6]}"
+                        ),
+                        "email_verified": True,
+                    },
+                )
+
+                if created and referral_code:
+                    attribute_new_user(
+                        user=user,
+                        referral_code=referral_code,
+                    )
+
+        except DjangoValidationError as exc:
+            return Response(
+                {"referral_code": exc.messages},
+                status=400,
+            )
+
+        if created and referral_code:
+            process_verified_user_referrals(user)
 
         ip, location = update_user_location(request, user)
         print("5. Location updated")
@@ -274,7 +337,6 @@ class GoogleLoginView(generics.GenericAPIView):
           print("8. Sending login alert")
         
         response.data = data
-        print("9. Returning response")
         return response
 
 # -----------------------------
@@ -370,32 +432,76 @@ class RefreshView(APIView):
             return Response({"error": "Invalid refresh"}, status=401)
 
 # -----------------------------
-# REGISTER
+# NORMAL REGISTRATION
 # -----------------------------
-@method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
+
+@method_decorator(
+    ratelimit(key="ip", rate="5/m", method="POST", block=True),
+    name="dispatch",
+)
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     def post(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
+        # The referral code is optional.
+        referral_code = request.data.get("referral_code")
+
+        # Validate before creating an account.
+        try:
+            referral_code = validate_referral_code(referral_code)
+        except DjangoValidationError as exc:
+            return Response(
+                {"referral_code": exc.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Do not pass the referral field to RegisterSerializer.
+        # It is handled separately by the referral service.
+        registration_data = request.data.copy()
+        registration_data.pop("referral_code", None)
+
+        serializer = self.get_serializer(data=registration_data)
 
         if not serializer.is_valid():
-            return Response(serializer.errors, status=400)
-        
-        user = serializer.save()
+            return Response(
+                serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            with transaction.atomic():
+                user = serializer.save()
+
+                if referral_code:
+                    attribute_new_user(
+                        user=user,
+                        referral_code=referral_code,
+                    )
+
+        except DjangoValidationError as exc:
+            return Response(
+                {"referral_code": exc.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         verification_url = (
-          f"{settings.FRONTEND_URL}/auth/verify-email"
-          f"?code={user.verification_code}&email={user.email}"
-        )
-        
-        send_verification_email(
-          email=user.email,
-          verification_link=verification_url,
+            f"{settings.FRONTEND_URL}/auth/verify-email"
+            f"?code={user.verification_code}&email={user.email}"
         )
 
-        return Response({"message": "Check your email to verify your account"}, status=201)
+        send_verification_email(
+            email=user.email,
+            verification_link=verification_url,
+        )
+
+        return Response(
+            {
+                "message": "Check your email to verify your account."
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 # -----------------------------
@@ -422,6 +528,7 @@ class VerifyEmailView(generics.GenericAPIView):
             user.verification_code = ""
             user.save()
 
+            process_verified_user_referrals(user)
             send_welcome_email(user.email)
 
             data = issue_tokens(user)
@@ -965,6 +1072,624 @@ def profile_posts(request, username):
 
     return Response(response)
 
+BOOST_HANDOFF_LIFETIME = 15 * 60
+BOOST_SESSION_LIFETIME = 15 * 60
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_boost_posts(request):
+    """
+    Return the authenticated user's own eligible posts
+    for the Superior Master boost manager.
+
+    Reposts are intentionally excluded.
+    """
+
+    try:
+        page = max(1, int(request.query_params.get("page", 1)))
+    except (TypeError, ValueError):
+        page = 1
+
+    try:
+        page_size = int(request.query_params.get("limit", 20))
+    except (TypeError, ValueError):
+        page_size = 20
+
+    # Keep requests within a reasonable limit.
+    page_size = max(1, min(page_size, 50))
+
+    posts_qs = (
+        Post.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_approved=True,
+        )
+        .select_related(
+            "user",
+            "community",
+        )
+        .prefetch_related(
+            "media_files__asset",
+        )
+        .order_by("-created_at")
+    )
+
+    search = request.query_params.get("search", "").strip()
+
+    if search:
+        posts_qs = posts_qs.filter(caption__icontains=search)
+
+    total = posts_qs.count()
+
+    start = (page - 1) * page_size
+    end = start + page_size
+
+    page_posts = posts_qs[start:end]
+
+    results = [
+        {
+            "type": "post",
+            "data": PostSerializer(
+                post,
+                context={"request": request},
+            ).data,
+        }
+        for post in page_posts
+    ]
+
+    return Response({
+        "results": results,
+        "count": total,
+        "next": (
+            f"?page={page + 1}&limit={page_size}"
+            if end < total
+            else None
+        ),
+        "previous": (
+            f"?page={page - 1}&limit={page_size}"
+            if page > 1
+            else None
+        ),
+    })
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def boost_session_posts(request):
+    """
+    Return eligible posts belonging to the user associated
+    with a valid Boost session.
+
+    GET /api/users/boost-session/posts/
+
+    Supported query parameters:
+      - page
+      - limit
+      - search
+    """
+
+    raw_token = request.headers.get(
+        "X-Boost-Session",
+        "",
+    ).strip()
+
+    if not raw_token:
+        return Response(
+            {
+                "success": False,
+                "message": "Boost session authentication is required.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    token_hash = hashlib.sha256(
+        raw_token.encode("utf-8")
+    ).hexdigest()
+
+    session = (
+        BoostSession.objects
+        .select_related("user")
+        .filter(token_hash=token_hash)
+        .first()
+    )
+
+    if not session or not session.is_valid():
+        return Response(
+            {
+                "success": False,
+                "message": "Boost session is invalid or expired.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    authenticated_user = session.user
+
+    coin_account, _ = TribeCoinAccount.objects.get_or_create(
+        user=authenticated_user
+    )
+
+    trbc_balance = coin_account.total_balance
+
+    tribes = (
+        Tribe.objects
+        .all()
+        .order_by("name")
+    )
+  
+    tribe_data = [
+        {
+            "id": tribe.id,
+            "name": tribe.name,
+        }
+        for tribe in tribes
+    ]
+
+    try:
+        page = max(
+            1,
+            int(request.query_params.get("page", 1)),
+        )
+    except (TypeError, ValueError):
+        page = 1
+
+    try:
+        page_size = int(
+            request.query_params.get("limit", 20)
+        )
+    except (TypeError, ValueError):
+        page_size = 20
+
+    page_size = max(1, min(page_size, 50))
+
+    posts_qs = (
+        Post.objects.filter(
+            user=authenticated_user,
+            is_deleted=False,
+            is_approved=True,
+        )
+        .select_related(
+            "user",
+            "community",
+        )
+        .prefetch_related(
+            "media_files__asset",
+        )
+        .order_by("-created_at")
+    )
+
+    search = request.query_params.get(
+        "search",
+        "",
+    ).strip()
+
+    if search:
+        posts_qs = posts_qs.filter(
+            caption__icontains=search
+        )
+
+    total = posts_qs.count()
+
+    start = (page - 1) * page_size
+    end = start + page_size
+
+    page_posts = posts_qs[start:end]
+
+    results = [
+        {
+            "type": "post",
+            "data": PostSerializer(
+                post,
+                context={
+                    "request": request,
+                    "user": authenticated_user,
+                },
+            ).data,
+        }
+        for post in page_posts
+    ]
+
+    return Response(
+        {
+            "success": True,
+            "results": results,
+            "count": total,
+            "trbc_balance": str(trbc_balance),
+            "tribes": tribe_data,
+            "page": page,
+            "limit": page_size,
+            "next": (
+                f"?page={page + 1}&limit={page_size}"
+                if end < total
+                else None
+            ),
+            "previous": (
+                f"?page={page - 1}&limit={page_size}"
+                if page > 1
+                else None
+            ),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def create_boost_handoff(request):
+    """
+    Create a short-lived, one-time authentication handoff
+    for moving an authenticated Tribe user to Superior.
+    """
+
+    post_id = request.data.get("post_id")
+
+    if not post_id:
+        return Response(
+            {
+                "success": False,
+                "message": "Post ID is required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        post_id = int(post_id)
+    except (TypeError, ValueError):
+        return Response(
+            {
+                "success": False,
+                "message": "Invalid post ID.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    post = Post.objects.filter(
+        id=post_id,
+        user=request.user,
+        is_deleted=False,
+        is_approved=True,
+    ).first()
+
+    if not post:
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "This post is not available for Boost."
+                ),
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    # Short lifetime: 2 minutes.
+    expires_at = timezone.now() + timedelta(
+        seconds=BOOST_HANDOFF_LIFETIME
+    )
+
+    handoff = BoostHandoff.objects.create(
+        code=get_random_string(64),
+        user=request.user,
+        post_id=post.id,
+        expires_at=expires_at,
+    )
+
+    return Response(
+        {
+            "success": True,
+            "handoff_code": handoff.code,
+            "expires_in": BOOST_HANDOFF_LIFETIME,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def exchange_boost_handoff(request):
+    """
+    Exchange a short-lived, one-time Boost handoff.
+
+    Only the authorized Superior backend may call this endpoint.
+    The handoff identifies the Tribe user and selected post.
+    """
+
+    expected_token = getattr(
+        settings,
+        "SUPERIOR_API_SERVICE_TOKEN",
+        "",
+    ).strip()
+
+    supplied_token = request.headers.get(
+        "X-Tribe-Service-Token",
+        "",
+    ).strip()
+
+    # Fail closed if the secret is missing or incorrect.
+    if (
+        not expected_token
+        or not supplied_token
+        or not secrets.compare_digest(
+            supplied_token,
+            expected_token,
+        )
+    ):
+        return Response(
+            {
+                "success": False,
+                "message": "Service authentication failed.",
+            },
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    code = request.data.get("handoff_code")
+
+    if not isinstance(code, str) or not code.strip():
+        return Response(
+            {
+                "success": False,
+                "message": "Handoff code is required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    code = code.strip()
+
+    try:
+        handoff = (
+            BoostHandoff.objects
+            .select_related("user")
+            .filter(code=code)
+            .first()
+        )
+    
+        if not handoff:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Invalid handoff.",
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+    
+        if handoff.used_at is not None:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Handoff has already been used.",
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+    
+        if timezone.now() >= handoff.expires_at:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Handoff has expired.",
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+    
+        user = handoff.user
+  
+        coin_account, _ = TribeCoinAccount.objects.get_or_create(
+            user=user
+        )
+  
+        trbc_balance = coin_account.total_balance
+  
+        tribes = (
+            Tribe.objects
+            .all()
+            .order_by("name")
+        )
+  
+        tribe_data = [
+            {
+                "id": tribe.id,
+                "name": tribe.name,
+            }
+            for tribe in tribes
+        ]
+    
+        post = (
+            Post.objects
+            .filter(
+                id=handoff.post_id,
+                user=user,
+                is_deleted=False,
+                is_approved=True,
+            )
+            .select_related("user", "community")
+            .prefetch_related("media_files__asset")
+            .first()
+        )
+    
+        if not post:
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        "The selected post is no longer "
+                        "available for Boost."
+                    ),
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+    
+        now = timezone.now()
+    
+        updated = (
+            BoostHandoff.objects
+            .filter(
+                id=handoff.id,
+                used_at__isnull=True,
+            )
+            .update(
+                used_at=now,
+            )
+        )
+    
+        if updated != 1:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Handoff has already been used.",
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+    
+        serialized_post = PostSerializer(
+            post,
+            context={
+                "request": request,
+                "user": user,
+            },
+        ).data
+    
+        boost_session, boost_session_token = (
+            BoostSession.create_for_user(
+                user=user,
+                lifetime_seconds=BOOST_SESSION_LIFETIME,
+            )
+        )
+    
+        return Response(
+            {
+                "success": True,
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                },
+                "tribes": tribe_data,
+                "post_id": post.id,
+                "post": serialized_post,
+                "trbc_balance": str(trbc_balance),
+                "boost_session_token": boost_session_token,
+                "expires_in": BOOST_SESSION_LIFETIME,
+            },
+            status=status.HTTP_200_OK,
+        )
+    
+    except OperationalError as exc:
+        if "database is locked" in str(exc).lower():
+            logger.exception(
+                "Database locked during Boost handoff exchange."
+            )
+    
+            return Response(
+                {
+                    "success": False,
+                    "available": True,
+                    "message": (
+                        "Database is temporarily busy. "
+                        "Please try again."
+                    ),
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+    
+        logger.exception(
+            "Boost handoff exchange failed."
+        )
+    
+        response = Response(
+            {
+                "success": False,
+                "message": "Unable to exchange handoff.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+  
+        print("handoff", response)
+  
+        return response
+    
+    except Exception:
+        logger.exception(
+            "Boost handoff exchange failed."
+        )
+    
+        response = Response(
+            {
+                "success": False,
+                "message": "Unable to exchange handoff.",
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        print("handoff2", response)
+
+        return response
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def refresh_boost_handoff(request):
+    """
+    Create a completely new Boost handoff for an authenticated
+    Tribe user.
+
+    The previous handoff/session is not reused.
+    """
+
+    post_id = request.data.get("post_id")
+
+    if not post_id:
+        return Response(
+            {
+                "success": False,
+                "message": "Post ID is required.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        post_id = int(post_id)
+    except (TypeError, ValueError):
+        return Response(
+            {
+                "success": False,
+                "message": "Invalid post ID.",
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    post = (
+        Post.objects
+        .filter(
+            id=post_id,
+            user=request.user,
+            is_deleted=False,
+            is_approved=True,
+        )
+        .first()
+    )
+
+    if not post:
+        return Response(
+            {
+                "success": False,
+                "message": (
+                    "This post is not available for Boost."
+                ),
+            },
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    expires_at = timezone.now() + timedelta(
+        seconds=BOOST_HANDOFF_LIFETIME
+    )
+
+    handoff = BoostHandoff.objects.create(
+        code=get_random_string(64),
+        user=request.user,
+        post_id=post.id,
+        expires_at=expires_at,
+    )
+
+    return Response(
+        {
+            "success": True,
+            "handoff_code": handoff.code,
+            "expires_in": BOOST_HANDOFF_LIFETIME,
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def connect_user(request, user_id):
@@ -1061,7 +1786,7 @@ def connected_users(request):
         {
             "id": u.id,
             "username": u.username,
-            "avatar": u.avatar if u.avatar else None,
+            "avatar": get_user_avatar(u),
             "bio": u.bio,
         }
         for u in page
@@ -1193,11 +1918,7 @@ def discover_people(request):
         results.append({
             "id": u.id,
             "username": u.username,
-            "avatar": (
-                u.avatar.url
-                if hasattr(u.avatar, "url")
-                else u.avatar
-            ) if u.avatar else None,
+            "avatar": get_user_avatar(u),
             "bio": u.bio,
             "country": u.country,
             "sameCountry": same_country,
@@ -1290,9 +2011,7 @@ def discover_connect(request):
     # HELPER
     # =========================
     def get_avatar(u):
-        if not u.avatar:
-            return None
-        return u.avatar.url if hasattr(u.avatar, "url") else u.avatar
+        return get_user_avatar(u)
 
     # =========================
     # NEARBY
@@ -1399,11 +2118,7 @@ def sent_requests(request):
         {
             "id": r.to_user.id,
             "username": r.to_user.username,
-            "avatar": (
-                r.to_user.avatar.url
-                if hasattr(r.to_user.avatar, "url")
-                else r.to_user.avatar
-            ) if r.to_user.avatar else None,
+            "avatar": get_user_avatar(r),
             "bio": r.to_user.bio,
         }
         for r in page
@@ -1445,11 +2160,7 @@ def pending_requests(request):
         {
             "id": r.from_user.id,
             "username": r.from_user.username,
-            "avatar": (
-                r.from_user.avatar.url
-                if hasattr(r.from_user.avatar, "url")
-                else r.from_user.avatar
-            ) if r.from_user.avatar else None,
+            "avatar": get_user_avatar(u),
             "bio": r.from_user.bio,
         }
         for r in page
@@ -1602,6 +2313,26 @@ class StarViewSet(viewsets.ViewSet):
     
             return Response({"starred": False})
     
+        ReputationService.award(
+            user=target_user,
+            event_type="star_received",
+            actor=user,
+            metadata={
+                "star_id": star.id,
+            },
+        )
+  
+        TribeRewardService.record(
+            creator=target_user,
+            event_type="star_received",
+            actor=user,
+            source_type="user_star",
+            source_id=star.id,
+            metadata={
+                "star_id": star.id,
+            },
+        )
+
         # NEW STAR → CREATE NOTIFICATION
         create_notification(
             type="star",
@@ -2178,3 +2909,13 @@ def save_fcm_token(request):
         "success": True,
         "created": created,
     })
+
+class MyReputationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        reputation = ReputationService.get_reputation(
+            request.user
+        )
+
+        return Response(reputation)

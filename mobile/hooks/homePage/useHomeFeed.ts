@@ -3,14 +3,27 @@ import {
   useRef,
   useCallback,
   useEffect,
-} from "react";
+} from 'react';
 
-import { apiRequest } from "@/utils/api";
-import { useNetwork } from "@/components/networkConnection/NetworkContext";
-import { REFRESH_HOME_EVENT } from "@/lib/authEvents";
+import {
+  DeviceEventEmitter,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+} from 'react-native';
+
+import { apiRequest } from '@/utils/api';
+
+import {
+  useNetwork,
+} from '@/components/networkConnection/NetworkContext';
+
+import {
+  REFRESH_HOME_EVENT,
+} from '@/lib/authEvents';
 
 import {
   saveFeed,
+  replaceFeed,
   saveReels,
   getFeed,
   clearFeed,
@@ -19,22 +32,24 @@ import {
   insertFeedPost,
   removeFeedPost,
   updateReel,
-} from "@/lib/feedDb";
-
-import { removePostFromAllFeedCaches } from "@/lib/feedDb";
-
-import { emitPostDeleted } from "@/lib/postEvents";
-import { removePostFromState } from "@/lib/removePostFromState";
+  removePostFromAllFeedCaches,
+} from '@/lib/feedDb';
 
 import {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-} from "react-native";
+  emitPostDeleted,
+} from '@/lib/postEvents';
+
+import {
+  removePostFromState,
+} from '@/lib/removePostFromState';
 
 interface UseHomeFeedProps {
-  filter: "all" | "tribes";
+  filter: 'all' | 'tribes';
   selectedTribe: number | null;
 }
+
+const REFRESH_TIMEOUT = 10000;
+const FEED_SLOW_TIMEOUT = 10000;
 
 export function useHomeFeed({
   filter,
@@ -42,9 +57,14 @@ export function useHomeFeed({
 }: UseHomeFeedProps) {
   const { isOnline } = useNetwork();
 
-  const [posts, setPosts] = useState<any[]>([]);
-  const [reels, setReels] = useState<any[]>([]);
-  const [feedResponse, setFeedResponse] = useState<any>(null);
+  const [posts, setPosts] =
+    useState<any[]>([]);
+
+  const [reels, setReels] =
+    useState<any[]>([]);
+
+  const [feedResponse, setFeedResponse] =
+    useState<any>(null);
 
   const protectedPostIdsRef =
     useRef<Set<number>>(new Set());
@@ -52,13 +72,26 @@ export function useHomeFeed({
   const [starredUsers, setStarredUsers] =
     useState<Set<number>>(new Set());
 
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [initialLoad, setInitialLoad] = useState(true);
+  const [loading, setLoading] =
+    useState(true);
 
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [reachedLimit, setReachedLimit] = useState(false);
+  const [loadingMore, setLoadingMore] =
+    useState(false);
+
+  const [initialLoad, setInitialLoad] =
+    useState(true);
+
+  const [page, setPage] =
+    useState(1);
+
+  const [hasMore, setHasMore] =
+    useState(true);
+
+  const [reachedLimit, setReachedLimit] =
+    useState(false);
+
+  const [showConnectionProblem, setShowConnectionProblem] =
+    useState(false);
 
   const MAX_PAGES = 10;
 
@@ -89,20 +122,47 @@ export function useHomeFeed({
   const reelsRequestIdRef =
     useRef(0);
 
-  /**
-   * React Native does not have IntersectionObserver.
-   *
-   * The FlatList/ScrollView using this hook should call
-   * handleLoadMoreScroll from its onScroll handler.
-   */
-  const loadMoreRef =
-    useRef<any>(null);
+  const refreshingRef =
+    useRef(false);
+
+  const slowNetworkTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(
+      null
+    );
 
   const loadMoreTriggerRef =
     useRef(false);
 
+  /*
+   * Kept for compatibility with code that may
+   * still expect loadMoreRef to exist.
+   *
+   * Unlike the web version, this is not a DOM ref.
+   */
+  const loadMoreRef =
+    useRef<any>(null);
+
+  const activeFeedKeyRef =
+    useRef(
+      `${filter}:${selectedTribe ?? 'all'}`
+    );
+
+  const getFeedKey =
+    useCallback(
+      (
+        feedFilter: 'all' | 'tribes',
+        tribe: number | null
+      ) =>
+        `${feedFilter}:${tribe ?? 'all'}`,
+      []
+    );
+
+  /*
+   * Keep refs synchronized with state.
+   */
   useEffect(() => {
-    loadingRef.current = loading;
+    loadingRef.current =
+      loading;
   }, [loading]);
 
   useEffect(() => {
@@ -115,7 +175,19 @@ export function useHomeFeed({
       hasMore;
   }, [hasMore]);
 
-  /**
+  useEffect(() => {
+    activeFeedKeyRef.current =
+      getFeedKey(
+        filter,
+        selectedTribe
+      );
+  }, [
+    filter,
+    selectedTribe,
+    getFeedKey,
+  ]);
+
+  /*
    * Fetch starred users.
    */
   useEffect(() => {
@@ -126,10 +198,12 @@ export function useHomeFeed({
         try {
           const res =
             await apiRequest(
-              "api/users/starred/"
+              'api/users/starred/'
             );
 
-          if (!mounted) return;
+          if (!mounted) {
+            return;
+          }
 
           setStarredUsers(
             new Set(
@@ -138,25 +212,26 @@ export function useHomeFeed({
           );
         } catch (err) {
           console.error(
-            "Failed to fetch starred users",
+            'Failed to fetch starred users',
             err
           );
         }
       };
 
-    fetchStarredUsers();
+    void fetchStarredUsers();
 
     return () => {
       mounted = false;
     };
   }, []);
 
-  /**
-   * Sync starred state into currently visible posts
-   * and feed cache.
+  /*
+   * Sync starred state into posts and cache.
    */
   useEffect(() => {
-    if (!starredUsers.size) return;
+    if (!starredUsers.size) {
+      return;
+    }
 
     setPosts(prev =>
       prev.map(post => ({
@@ -174,31 +249,51 @@ export function useHomeFeed({
           posts;
 
         await Promise.all(
-          currentPosts.map(
-            post =>
-              updateFeedPost(
-                post.id,
-                {
-                  is_starred_by_user:
-                    starredUsers.has(
-                      post.user?.id
-                    ),
-                }
-              )
+          currentPosts.map(post =>
+            updateFeedPost(
+              post.id,
+              {
+                is_starred_by_user:
+                  starredUsers.has(
+                    post.user?.id
+                  ),
+              }
+            )
           )
         );
       };
 
     syncStarred().catch(err =>
       console.error(
-        "Failed to sync starred state",
+        'Failed to sync starred state',
         err
       )
     );
   }, [starredUsers]);
 
+  /*
+   * Reset feed state.
+   */
   const resetFeedState =
     useCallback(() => {
+      /*
+       * Invalidate all requests belonging
+       * to the previous feed.
+       */
+      ++postsRequestIdRef.current;
+      ++reelsRequestIdRef.current;
+
+      if (
+        slowNetworkTimerRef.current
+      ) {
+        clearTimeout(
+          slowNetworkTimerRef.current
+        );
+
+        slowNetworkTimerRef.current =
+          null;
+      }
+
       pagesCache.current = {};
       reelsCache.current = [];
 
@@ -210,8 +305,8 @@ export function useHomeFeed({
 
       hasCacheRef.current = false;
 
-      setPosts([]);
-      setReels([]);
+      loadMoreTriggerRef.current =
+        false;
 
       setPage(1);
       setHasMore(true);
@@ -220,15 +315,22 @@ export function useHomeFeed({
       setLoadingMore(false);
     }, []);
 
+  /*
+   * Remove a post everywhere.
+   */
   const removePostEverywhere =
     useCallback(
-      async (postId: number) => {
+      async (
+        postId: number
+      ) => {
         const id =
           Number(postId);
 
-        if (!id) return;
+        if (!id) {
+          return;
+        }
 
-        postsRequestIdRef.current++;
+        ++postsRequestIdRef.current;
 
         setPosts(prev =>
           removePostFromState(
@@ -246,6 +348,9 @@ export function useHomeFeed({
       []
     );
 
+  /*
+   * Fetch posts.
+   */
   const fetchPosts =
     useCallback(
       async (
@@ -253,20 +358,29 @@ export function useHomeFeed({
         replace = false,
         showSkeleton = true,
         currentFilter = filter,
-        currentTribe = selectedTribe
+        currentTribe = selectedTribe,
+        isRefreshRequest = false
       ) => {
-        /**
-         * Prevent duplicate requests.
+        /*
+         * Do not interrupt an explicit refresh request.
          */
         if (
+          refreshingRef.current &&
+          !isRefreshRequest
+        ) {
+          return;
+        }
+
+        /*
+         * Prevent duplicate pagination.
+         */
+        if (
+          pageNumber > 1 &&
           loadingMoreRef.current
         ) {
           return;
         }
 
-        /**
-         * Only stop pagination after page 1.
-         */
         if (
           pageNumber > 1 &&
           !hasMoreRef.current
@@ -279,35 +393,106 @@ export function useHomeFeed({
 
         try {
           if (
-            showSkeleton &&
-            !hasCacheRef.current &&
             pageNumber === 1
           ) {
-            setLoading(true);
+            if (
+              showSkeleton &&
+              !hasCacheRef.current
+            ) {
+              setLoading(true);
+            }
           } else {
             setLoadingMore(true);
-          }
 
-          loadingMoreRef.current =
-            true;
+            loadingMoreRef.current =
+              true;
+          }
 
           let url =
             `api/feed/?page=${pageNumber}`;
 
           if (
             currentFilter ===
-              "tribes" &&
+              'tribes' &&
             currentTribe
           ) {
             url +=
               `&tribe=${currentTribe}`;
           }
 
+          /*
+           * Slow-network indicator.
+           */
+          if (
+            pageNumber === 1 &&
+            !hasCacheRef.current
+          ) {
+            setShowConnectionProblem(
+              false
+            );
+
+            if (
+              slowNetworkTimerRef.current
+            ) {
+              clearTimeout(
+                slowNetworkTimerRef.current
+              );
+            }
+
+            slowNetworkTimerRef.current =
+              setTimeout(() => {
+                setShowConnectionProblem(
+                  true
+                );
+              }, FEED_SLOW_TIMEOUT);
+          }
+
           const data =
             await apiRequest(url);
 
+          const responseFeedKey =
+            getFeedKey(
+              currentFilter,
+              currentTribe
+            );
+
+          /*
+           * Ignore a response for another
+           * filter/tribe.
+           */
+          if (
+            activeFeedKeyRef.current !==
+            responseFeedKey
+          ) {
+            console.log(
+              '🚫 [FEED] Ignoring stale response',
+              {
+                responseFeedKey,
+                activeFeedKey:
+                  activeFeedKeyRef.current,
+              }
+            );
+
+            return;
+          }
+
+          if (
+            slowNetworkTimerRef.current
+          ) {
+            clearTimeout(
+              slowNetworkTimerRef.current
+            );
+
+            slowNetworkTimerRef.current =
+              null;
+          }
+
+          setShowConnectionProblem(
+            false
+          );
+
           console.log(
-            "🔥 FEED RESPONSE",
+            '🔥 FEED RESPONSE',
             {
               pageNumber,
               filter:
@@ -325,9 +510,13 @@ export function useHomeFeed({
             }
           );
 
-          /**
-           * Request became obsolete.
-           */
+          if (
+            refreshingRef.current &&
+            !isRefreshRequest
+          ) {
+            return;
+          }
+
           if (
             requestId !==
             postsRequestIdRef.current
@@ -335,10 +524,6 @@ export function useHomeFeed({
             return;
           }
 
-          /**
-           * React Native has no navigator.onLine.
-           * useNetwork() is the authoritative network state.
-           */
           if (!isOnline) {
             return;
           }
@@ -355,14 +540,14 @@ export function useHomeFeed({
 
                 const type =
                   item?.type ??
-                  "post";
+                  'post';
 
                 let reactKey =
                   `post-${itemData.id}`;
 
                 if (
                   type ===
-                  "repost"
+                  'repost'
                 ) {
                   reactKey =
                     `repost-${itemData.id}`;
@@ -370,7 +555,7 @@ export function useHomeFeed({
 
                 if (
                   type ===
-                  "share"
+                  'share'
                 ) {
                   reactKey =
                     `share-${itemData.id}`;
@@ -378,12 +563,9 @@ export function useHomeFeed({
 
                 return {
                   ...itemData,
-
                   reactKey,
-
                   feed_type:
                     type,
-
                   is_starred_by_user:
                     starredUsers.has(
                       itemData.user?.id
@@ -395,6 +577,10 @@ export function useHomeFeed({
           let itemsToSave =
             newItems;
 
+          /*
+           * Preserve protected local posts
+           * when replacing page 1.
+           */
           if (
             pageNumber === 1
           ) {
@@ -429,13 +615,6 @@ export function useHomeFeed({
             ];
           }
 
-          await saveFeed(
-            currentFilter,
-            currentTribe,
-            pageNumber,
-            itemsToSave
-          );
-
           pagesCache.current[
             pageNumber
           ] = newItems;
@@ -455,71 +634,16 @@ export function useHomeFeed({
             nextExists
           );
 
+          /*
+           * Update posts.
+           */
           if (
-            pageNumber === 1
+            pageNumber === 1 &&
+            replace
           ) {
-            const firstPage =
-              [...newItems];
-
-            setPosts(prev => {
-              const map =
-                new Map<
-                  string,
-                  any
-                >();
-
-              /**
-               * Preserve anything already present.
-               */
-              prev.forEach(
-                post => {
-                  if (
-                    post?.reactKey
-                  ) {
-                    map.set(
-                      post.reactKey,
-                      post
-                    );
-                  }
-                }
-              );
-
-              /**
-               * Backend items take priority.
-               */
-              firstPage.forEach(
-                post => {
-                  if (
-                    !post?.reactKey
-                  ) {
-                    return;
-                  }
-
-                  const postId =
-                    Number(
-                      post.id
-                    );
-
-                  if (
-                    postId &&
-                    protectedPostIdsRef.current.has(
-                      postId
-                    )
-                  ) {
-                    return;
-                  }
-
-                  map.set(
-                    post.reactKey,
-                    post
-                  );
-                }
-              );
-
-              return [
-                ...map.values(),
-              ];
-            });
+            setPosts(
+              newItems
+            );
           } else {
             setPosts(prev => {
               const map =
@@ -529,7 +653,7 @@ export function useHomeFeed({
                 >();
 
               prev.forEach(
-                (post: any) => {
+                post => {
                   if (
                     post?.reactKey
                   ) {
@@ -542,7 +666,7 @@ export function useHomeFeed({
               );
 
               newItems.forEach(
-                (post: any) => {
+                post => {
                   if (
                     !post?.reactKey
                   ) {
@@ -576,6 +700,26 @@ export function useHomeFeed({
             });
           }
 
+          /*
+           * Save feed cache.
+           */
+          if (
+            activeFeedKeyRef.current ===
+            responseFeedKey
+          ) {
+            void saveFeed(
+              currentFilter,
+              currentTribe,
+              pageNumber,
+              itemsToSave
+            ).catch(err =>
+              console.error(
+                '❌ Failed to save feed cache',
+                err
+              )
+            );
+          }
+
           lastPageRef.current =
             pageNumber;
 
@@ -583,11 +727,36 @@ export function useHomeFeed({
             pageNumber
           );
         } catch (err) {
+          const responseFeedKey =
+            getFeedKey(
+              currentFilter,
+              currentTribe
+            );
+
+          if (
+            activeFeedKeyRef.current !==
+            responseFeedKey
+          ) {
+            console.log(
+              '🚫 [FEED] Ignoring stale error/cache',
+              {
+                responseFeedKey,
+                activeFeedKey:
+                  activeFeedKeyRef.current,
+              }
+            );
+
+            return;
+          }
+
           console.error(
-            "❌ Failed to fetch feed",
+            '❌ Failed to fetch feed',
             err
           );
 
+          /*
+           * Try local cache if network request fails.
+           */
           try {
             const cached =
               await getFeed(
@@ -602,6 +771,10 @@ export function useHomeFeed({
               hasCacheRef.current =
                 true;
 
+              setShowConnectionProblem(
+                false
+              );
+
               setPosts(prev => {
                 const map =
                   new Map<
@@ -610,7 +783,7 @@ export function useHomeFeed({
                   >();
 
                 prev.forEach(
-                  (post: any) => {
+                  post => {
                     if (
                       post?.reactKey
                     ) {
@@ -660,28 +833,47 @@ export function useHomeFeed({
             cacheError
           ) {
             console.error(
-              "❌ Failed to load feed cache",
+              '❌ Failed to load feed cache',
               cacheError
             );
           }
 
-          /**
-           * RN replacement for:
-           *
-           * window.dispatchEvent(
-           *   new CustomEvent("network-error")
-           * )
-           */
-          // DeviceEventEmitter.emit("network-error");
+          if (
+            !hasCacheRef.current
+          ) {
+            DeviceEventEmitter.emit(
+              'network-error'
+            );
+          }
         } finally {
-          loadingMoreRef.current =
-            false;
+          if (
+            slowNetworkTimerRef.current
+          ) {
+            clearTimeout(
+              slowNetworkTimerRef.current
+            );
+
+            slowNetworkTimerRef.current =
+              null;
+          }
+
+          if (
+            pageNumber > 1
+          ) {
+            loadingMoreRef.current =
+              false;
+
+            setLoadingMore(
+              false
+            );
+          }
 
           loadingRef.current =
             false;
 
-          setLoading(false);
-          setLoadingMore(false);
+          setLoading(
+            false
+          );
 
           setInitialLoad(
             false
@@ -693,32 +885,37 @@ export function useHomeFeed({
         selectedTribe,
         starredUsers,
         isOnline,
+        getFeedKey,
       ]
     );
 
+  /*
+   * Add a locally-created post.
+   */
   const addFeedPost =
     useCallback(
-      async (post: any) => {
-        const normalizedPost =
-          {
-            ...post,
+      async (
+        post: any
+      ) => {
+        const normalizedPost = {
+          ...post,
 
-            reactKey:
-              post.reactKey ??
-              `post-${post.id}`,
+          reactKey:
+            post.reactKey ??
+            `post-${post.id}`,
 
-            feed_type:
-              post.feed_type ??
-              "post",
+          feed_type:
+            post.feed_type ??
+            'post',
 
-            is_starred_by_user:
-              starredUsers.has(
-                post.user?.id
-              ),
+          is_starred_by_user:
+            starredUsers.has(
+              post.user?.id
+            ),
 
-            _local_created:
-              true,
-          };
+          _local_created:
+            true,
+        };
 
         const postId =
           Number(
@@ -730,12 +927,6 @@ export function useHomeFeed({
             postId
           );
         }
-
-        await insertFeedPost(
-          filter,
-          selectedTribe,
-          normalizedPost
-        );
 
         setPosts(prev => {
           const exists =
@@ -755,6 +946,12 @@ export function useHomeFeed({
             ...prev,
           ];
         });
+
+        await insertFeedPost(
+          filter,
+          selectedTribe,
+          normalizedPost
+        );
       },
       [
         filter,
@@ -763,6 +960,9 @@ export function useHomeFeed({
       ]
     );
 
+  /*
+   * Fetch reels.
+   */
   const fetchReels =
     useCallback(
       async () => {
@@ -773,13 +973,19 @@ export function useHomeFeed({
         const requestId =
           ++reelsRequestIdRef.current;
 
+        const requestFeedKey =
+          getFeedKey(
+            filter,
+            selectedTribe
+          );
+
         try {
           let url =
-            "api/post/reels/?";
+            'api/post/reels/?';
 
           if (
             filter ===
-              "tribes" &&
+              'tribes' &&
             selectedTribe
           ) {
             url +=
@@ -789,7 +995,19 @@ export function useHomeFeed({
           const data =
             await apiRequest(url);
 
-          if (!isOnline) {
+          if (
+            activeFeedKeyRef.current !==
+            requestFeedKey
+          ) {
+            console.log(
+              '🚫 [REELS] Ignoring stale response',
+              {
+                requestFeedKey,
+                activeFeedKey:
+                  activeFeedKeyRef.current,
+              }
+            );
+
             return;
           }
 
@@ -797,6 +1015,10 @@ export function useHomeFeed({
             requestId !==
             reelsRequestIdRef.current
           ) {
+            return;
+          }
+
+          if (!isOnline) {
             return;
           }
 
@@ -827,6 +1049,13 @@ export function useHomeFeed({
             shuffled
           );
 
+          if (
+            activeFeedKeyRef.current !==
+            requestFeedKey
+          ) {
+            return;
+          }
+
           await saveReels(
             filter,
             selectedTribe,
@@ -834,7 +1063,7 @@ export function useHomeFeed({
           );
         } catch (err) {
           console.error(
-            "Failed to fetch reels",
+            'Failed to fetch reels',
             err
           );
         }
@@ -843,109 +1072,233 @@ export function useHomeFeed({
         filter,
         selectedTribe,
         isOnline,
+        getFeedKey,
       ]
     );
 
+  /*
+   * Refresh feed.
+   */
   const refreshFeed =
     useCallback(
       async () => {
         if (
-          loadingRef.current ||
-          loadingMoreRef.current
+          refreshingRef.current
         ) {
           return;
         }
 
-        /**
-         * Invalidate previous requests.
-         */
-        postsRequestIdRef.current++;
-        reelsRequestIdRef.current++;
+        if (!isOnline) {
+          return;
+        }
 
-        protectedPostIdsRef.current.clear();
+        refreshingRef.current =
+          true;
 
-        hasCacheRef.current =
-          false;
-
-        await clearFeed(
-          filter,
-          selectedTribe
-        );
-
-        await clearReels(
-          filter,
-          selectedTribe
-        );
-
-        resetFeedState();
-
-        setInitialLoad(
-          true
-        );
-
-        setLoading(
-          true
-        );
+        ++postsRequestIdRef.current;
+        ++reelsRequestIdRef.current;
 
         try {
-          await apiRequest(
-            "api/feed/refresh/",
-            {
-              method: "POST",
-            }
+          const timeoutPromise =
+            new Promise(
+              (_, reject) => {
+                setTimeout(() => {
+                  reject(
+                    new Error(
+                      'FEED_REFRESH_TIMEOUT'
+                    )
+                  );
+                }, REFRESH_TIMEOUT);
+              }
+            );
+
+          await Promise.race([
+            apiRequest(
+              'api/feed/refresh/',
+              {
+                method: 'POST',
+              }
+            ),
+            timeoutPromise,
+          ]);
+
+          const requestId =
+            ++postsRequestIdRef.current;
+
+          let url =
+            'api/feed/?page=1';
+
+          if (
+            filter ===
+              'tribes' &&
+            selectedTribe
+          ) {
+            url +=
+              `&tribe=${selectedTribe}`;
+          }
+
+          const data =
+            await apiRequest(url);
+
+          if (
+            requestId !==
+            postsRequestIdRef.current
+          ) {
+            return;
+          }
+
+          if (!isOnline) {
+            return;
+          }
+
+          const results =
+            data.results ?? [];
+
+          const newItems =
+            results.map(
+              (item: any) => {
+                const itemData =
+                  item?.data ??
+                  item;
+
+                const type =
+                  item?.type ??
+                  'post';
+
+                let reactKey =
+                  `post-${itemData.id}`;
+
+                if (
+                  type ===
+                  'repost'
+                ) {
+                  reactKey =
+                    `repost-${itemData.id}`;
+                }
+
+                if (
+                  type ===
+                  'share'
+                ) {
+                  reactKey =
+                    `share-${itemData.id}`;
+                }
+
+                return {
+                  ...itemData,
+
+                  reactKey,
+
+                  feed_type:
+                    type,
+
+                  is_starred_by_user:
+                    starredUsers.has(
+                      itemData.user?.id
+                    ),
+                };
+              }
+            );
+
+          setPosts(
+            newItems
           );
 
-          await fetchPosts(
-            1,
-            true,
-            true,
+          pagesCache.current = {
+            1: newItems,
+          };
+
+          lastPageRef.current =
+            1;
+
+          setPage(1);
+
+          const nextExists =
+            Boolean(data.next);
+
+          hasMoreRef.current =
+            nextExists;
+
+          setHasMore(
+            nextExists
+          );
+
+          setReachedLimit(
+            false
+          );
+
+          setFeedResponse(
+            data
+          );
+
+          hasCacheRef.current =
+            true;
+
+          await replaceFeed(
             filter,
-            selectedTribe
+            selectedTribe,
+            newItems
           );
 
           if (
-            filter === "all"
+            filter === 'all'
           ) {
             await fetchReels();
           }
-        } catch (err) {
+
+          setShowConnectionProblem(
+            false
+          );
+        } catch (err: any) {
           console.error(
-            "❌ Feed refresh failed",
+            '❌ Feed refresh failed:',
             err
           );
 
-          /**
-           * RN event replacement.
-           *
-           * If you already have a centralized app
-           * EventEmitter, emit "network-error" there.
-           *
-           * Example:
-           *
-           * DeviceEventEmitter.emit(
-           *   "network-error",
-           *   "Couldn't refresh feed"
-           * );
-           */
-        } finally {
-          setLoading(
-            false
-          );
+          if (
+            err?.message ===
+            'FEED_REFRESH_TIMEOUT'
+          ) {
+            setShowConnectionProblem(
+              posts.length === 0
+            );
+          }
 
-          setInitialLoad(
-            false
+          DeviceEventEmitter.emit(
+            'network-error'
           );
+        } finally {
+          refreshingRef.current =
+            false;
+
+          setLoading(false);
+          setLoadingMore(false);
+          setInitialLoad(false);
+
+          loadingRef.current =
+            false;
+
+          loadingMoreRef.current =
+            false;
         }
       },
       [
+        isOnline,
         filter,
         selectedTribe,
-        resetFeedState,
-        fetchPosts,
+        starredUsers,
         fetchReels,
+        posts.length,
       ]
     );
 
+  /*
+   * Keep loadMore as the primary pagination function.
+   *
+   * This can be passed directly to:
+   *
+   * onEndReached={loadMore}
+   */
   const loadMore =
     useCallback(
       async () => {
@@ -971,6 +1324,9 @@ export function useHomeFeed({
         const nextPage =
           page + 1;
 
+        /*
+         * First restore cached next page.
+         */
         const cached =
           await getFeed(
             filter,
@@ -987,6 +1343,10 @@ export function useHomeFeed({
 
           hasCacheRef.current =
             true;
+
+          setShowConnectionProblem(
+            false
+          );
 
           setPosts(prev => {
             const map =
@@ -1048,16 +1408,16 @@ export function useHomeFeed({
       ]
     );
 
-  /**
-   * React Native infinite-scroll handler.
+  /*
+   * Native infinite-scroll handler.
    *
-   * Attach this to FlatList/ScrollView:
+   * Use with FlatList or ScrollView:
    *
    * onScroll={handleLoadMoreScroll}
    * scrollEventThrottle={16}
    *
-   * It starts loading when the user gets within
-   * approximately 400px of the bottom.
+   * It starts loading approximately 400px
+   * before the bottom.
    */
   const handleLoadMoreScroll =
     useCallback(
@@ -1098,25 +1458,29 @@ export function useHomeFeed({
           );
 
         if (
-          distanceFromBottom <=
-            400
+          distanceFromBottom > 400
         ) {
-          if (
-            loadMoreTriggerRef.current
-          ) {
-            return;
-          }
-
-          loadMoreTriggerRef.current =
-            true;
-
-          void loadMore().finally(
-            () => {
-              loadMoreTriggerRef.current =
-                false;
-            }
-          );
+          return;
         }
+
+        /*
+         * Prevent multiple onScroll events
+         * from triggering loadMore simultaneously.
+         */
+        if (
+          loadMoreTriggerRef.current
+        ) {
+          return;
+        }
+
+        loadMoreTriggerRef.current =
+          true;
+
+        void loadMore()
+          .finally(() => {
+            loadMoreTriggerRef.current =
+              false;
+          });
       },
       [
         page,
@@ -1125,69 +1489,69 @@ export function useHomeFeed({
       ]
     );
 
-  /**
-   * Manual load-more helper.
-   *
-   * Useful with FlatList's onEndReached:
-   *
-   * onEndReached={loadMore}
+  /*
+   * Increment post view count.
    */
   const incrementPostView =
     useCallback(
       async (
         postId: number
       ) => {
-        let newCount = 0;
+        const id =
+          Number(postId);
+
+        if (!id) {
+          return;
+        }
+
+        let currentCount:
+          number | null = null;
 
         setPosts(prev =>
           prev.map(post => {
             if (
-              Number(
-                post.id
-              ) !==
-              Number(
-                postId
-              )
+              Number(post.id) !==
+              id
             ) {
               return post;
             }
 
-            newCount =
-              (
-                post.views_count ||
-                0
+            currentCount =
+              Number(
+                post.views_count ??
+                  0
               ) + 1;
 
             return {
               ...post,
               views_count:
-                newCount,
+                currentCount,
             };
           })
         );
 
+        if (
+          currentCount === null
+        ) {
+          return;
+        }
+
         await updateFeedPost(
-          postId,
+          id,
           {
             views_count:
-              newCount,
+              currentCount,
           }
         );
       },
       []
     );
 
-  /**
-   * RN replacement for window.addEventListener().
+  /*
+   * Refresh event.
    *
-   * REFRESH_HOME_EVENT is emitted by authEvents.ts.
-   *
-   * If authEvents.ts uses eventemitter3 (as in your
-   * current RN version), this hook should ideally use
-   * addRefreshHomeListener() instead of DeviceEventEmitter.
-   *
-   * For now, this listens through DeviceEventEmitter
-   * so the hook remains RN-compatible.
+   * Native replacement for:
+   * window.addEventListener(...)
    */
   useEffect(() => {
     const refresh =
@@ -1196,25 +1560,34 @@ export function useHomeFeed({
       };
 
     const subscription =
-      require("react-native")
-        .DeviceEventEmitter
-        .addListener(
-          REFRESH_HOME_EVENT,
-          refresh
-        );
+      DeviceEventEmitter.addListener(
+        REFRESH_HOME_EVENT,
+        refresh
+      );
 
     return () => {
       subscription.remove();
     };
   }, [refreshFeed]);
 
-  /**
-   * Cancel obsolete requests when the hook unmounts.
+  /*
+   * Invalidate requests on unmount.
    */
   useEffect(() => {
     return () => {
-      postsRequestIdRef.current++;
-      reelsRequestIdRef.current++;
+      ++postsRequestIdRef.current;
+      ++reelsRequestIdRef.current;
+
+      if (
+        slowNetworkTimerRef.current
+      ) {
+        clearTimeout(
+          slowNetworkTimerRef.current
+        );
+
+        slowNetworkTimerRef.current =
+          null;
+      }
     };
   }, []);
 
@@ -1240,6 +1613,10 @@ export function useHomeFeed({
 
     feedResponse,
 
+    /*
+     * Kept for compatibility.
+     * This is no longer a DOM element ref.
+     */
     loadMoreRef,
 
     setStarredUsers,
@@ -1251,7 +1628,17 @@ export function useHomeFeed({
 
     protectedPostIdsRef,
 
+    /*
+     * Keep the original loadMore API.
+     */
     loadMore,
+
+    /*
+     * Native replacement for the old
+     * IntersectionObserver trigger.
+     */
+    handleLoadMoreScroll,
+
     incrementPostView,
 
     resetFeedState,
@@ -1263,9 +1650,6 @@ export function useHomeFeed({
     removeFeedPost,
     updateReel,
 
-    /**
-     * New RN helper for infinite scrolling.
-     */
-    handleLoadMoreScroll,
+    showConnectionProblem,
   };
 }

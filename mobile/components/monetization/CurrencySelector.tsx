@@ -1,7 +1,6 @@
-"use client";
-
-import { Check, ChevronDown, Coins } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Coins } from "lucide-react-native";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
 
 import {
   DEFAULT_CURRENCY,
@@ -25,39 +24,10 @@ export default function CurrencySelector({
 }: CurrencySelectorProps) {
   const [open, setOpen] = useState(false);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-
   const selectedCurrency =
     SUPPORTED_CURRENCIES.find(
       (currency) => currency.code === value
     ) ?? SUPPORTED_CURRENCIES[0];
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(
-          event.target as Node
-        )
-      ) {
-        setOpen(false);
-      }
-    };
-
-    if (open) {
-      document.addEventListener(
-        "mousedown",
-        handleClickOutside
-      );
-    }
-
-    return () => {
-      document.removeEventListener(
-        "mousedown",
-        handleClickOutside
-      );
-    };
-  }, [open]);
 
   const handleSelect = (currency: CurrencyCode) => {
     if (disabled) return;
@@ -67,100 +37,99 @@ export default function CurrencySelector({
   };
 
   return (
-    <div
-      ref={containerRef}
-      className={`relative ${className}`}
-    >
-      <button
-        type="button"
+    <View className={`relative ${className}`}>
+      {/* Selected Currency */}
+      <Pressable
         disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
+        onPress={() => setOpen((current) => !current)}
         className={[
-          "inline-flex h-10 items-center gap-2",
+          "h-10 flex-row items-center gap-2",
           "rounded-xl border border-white/[0.08]",
           "bg-[#121212] px-3.5",
-          "text-sm font-medium text-white",
-          "transition-all",
-          "hover:border-[#FFD84D]/30",
-          "hover:bg-[#1A1A1A]",
-          "focus:outline-none",
-          "focus:ring-2 focus:ring-[#FFD84D]/20",
-          disabled
-            ? "cursor-not-allowed opacity-50"
-            : "cursor-pointer",
+          disabled ? "opacity-50" : "",
         ].join(" ")}
       >
-        <Coins className="h-4 w-4 text-[#FFD84D]" />
+        <Coins
+          size={16}
+          color="#FFD84D"
+        />
 
-        <span>{selectedCurrency.code}</span>
+        <Text className="text-sm font-medium text-white">
+          {selectedCurrency.code}
+        </Text>
 
         <ChevronDown
-          className={[
-            "h-4 w-4 text-white/40 transition-transform",
-            open ? "rotate-180" : "",
-          ].join(" ")}
+          size={16}
+          color="rgba(255,255,255,0.4)"
+          style={{
+            transform: [
+              {
+                rotate: open ? "180deg" : "0deg",
+              },
+            ],
+          }}
         />
-      </button>
+      </Pressable>
 
-      {open && (
-        <div
-          role="listbox"
-          aria-label="Select currency"
+      {/* Dropdown */}
+      {open && !disabled && (
+        <View
           className={[
-            "absolute right-0 z-50 mt-2 min-w-[210px]",
+            "absolute right-0 top-12 z-50",
+            "min-w-[210px]",
             "overflow-hidden rounded-2xl",
             "border border-white/[0.08]",
             "bg-[#121212]",
             "p-1.5",
-            "shadow-2xl shadow-black/40",
           ].join(" ")}
         >
           {SUPPORTED_CURRENCIES.map((currency) => {
             const selected = currency.code === value;
 
             return (
-              <button
+              <Pressable
                 key={currency.code}
-                type="button"
-                role="option"
-                aria-selected={selected}
-                onClick={() =>
+                onPress={() =>
                   handleSelect(currency.code)
                 }
                 className={[
-                  "flex w-full items-center gap-3",
+                  "w-full flex-row items-center gap-3",
                   "rounded-xl px-3 py-2.5",
-                  "text-left",
-                  "transition-colors",
                   selected
                     ? "bg-[#FFD84D]/10"
-                    : "hover:bg-white/[0.05]",
+                    : "active:bg-white/[0.05]",
                 ].join(" ")}
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05] text-sm font-semibold text-[#FFD84D]">
-                  {currency.symbol}
-                </span>
+                {/* Currency Symbol */}
+                <View className="h-8 w-8 items-center justify-center rounded-lg bg-white/[0.05]">
+                  <Text className="text-sm font-semibold text-[#FFD84D]">
+                    {currency.symbol}
+                  </Text>
+                </View>
 
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-white">
+                {/* Currency Details */}
+                <View className="min-w-0 flex-1">
+                  <Text className="text-sm font-medium text-white">
                     {currency.code}
-                  </span>
+                  </Text>
 
-                  <span className="block text-xs text-white/40">
+                  <Text className="mt-0.5 text-xs text-white/40">
                     {currency.name}
-                  </span>
-                </span>
+                  </Text>
+                </View>
 
+                {/* Selected Indicator */}
                 {selected && (
-                  <Check className="h-4 w-4 shrink-0 text-[#FFD84D]" />
+                  <Check
+                    size={16}
+                    color="#FFD84D"
+                  />
                 )}
-              </button>
+              </Pressable>
             );
           })}
-        </div>
+        </View>
       )}
-    </div>
+    </View>
   );
 }

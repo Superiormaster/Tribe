@@ -1,17 +1,22 @@
 // src/components/sports/TeamHeader.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
 import {
   ArrowLeft,
   CalendarDays,
   Globe2,
   Shield,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 import type { TeamDetails } from "@/utils/sports/types/sports";
+import { useNavigation } from "@/utils/useNavigation";
 
 interface TeamHeaderProps {
   team: TeamDetails;
@@ -26,99 +31,166 @@ export default function TeamHeader({
   showBackButton = true,
   className = "",
 }: TeamHeaderProps) {
+  const navigation = useNavigation();
+
+  const handleBack = () => {
+    navigation.push(backHref);
+  };
+
+  const handleCompetition = () => {
+    if (!team.competition) return;
+
+    navigation.push(
+      `/sports/competitions/${team.competition.id}`
+    );
+  };
+
   return (
-    <section
-      className={`relative overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${className}`}
+    <View
+      className={[
+        "relative overflow-hidden rounded-3xl border border-gray-200 bg-white",
+        "dark:border-gray-800 dark:bg-gray-900",
+        className,
+      ].join(" ")}
     >
       {/* Decorative background */}
-      <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-600/10" />
-      <div className="absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-gray-200/50 dark:bg-gray-800/50" />
+      <View
+        pointerEvents="none"
+        className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-600/10"
+      />
 
-      <div className="relative px-5 py-6 sm:px-8 sm:py-8">
+      <View
+        pointerEvents="none"
+        className="absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-gray-200/50 dark:bg-gray-800/50"
+      />
+
+      <View className="relative px-5 py-6">
+        {/* Back button */}
         {showBackButton && (
-          <AppLink
-            href={backHref}
-            className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400"
+          <Pressable
+            onPress={handleBack}
+            className="mb-6 flex-row items-center gap-2 self-start active:opacity-70"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Teams
-          </AppLink>
+            <ArrowLeft
+              size={16}
+              color="#6B7280"
+            />
+
+            <Text className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+              Teams
+            </Text>
+          </Pressable>
         )}
 
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+        {/* Team content */}
+        <View className="gap-6">
           {/* Team logo */}
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 p-4 shadow-sm sm:h-28 sm:w-28 dark:border-gray-700 dark:bg-gray-800">
+          <View className="h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
             {team.logo ? (
-              <img
-                src={team.logo}
-                alt={team.name}
-                className="h-full w-full object-contain"
+              <Image
+                source={{ uri: team.logo }}
+                accessibilityLabel={team.name}
+                resizeMode="contain"
+                className="h-full w-full"
               />
             ) : (
-              <Shield className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
+              <Shield
+                size={40}
+                color="#6366F1"
+              />
             )}
-          </div>
+          </View>
 
           {/* Team information */}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-                <Shield className="h-3.5 w-3.5" />
-                Team
-              </span>
+          <View className="min-w-0 flex-1">
+            {/* Badges */}
+            <View className="flex-row flex-wrap items-center gap-2">
+              <View className="flex-row items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 dark:bg-indigo-950/40">
+                <Shield
+                  size={14}
+                  color="#6366F1"
+                />
+
+                <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  Team
+                </Text>
+              </View>
 
               {team.shortName &&
                 team.shortName !== team.name && (
-                  <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                    {team.shortName}
-                  </span>
+                  <View className="rounded-full bg-gray-100 px-3 py-1 dark:bg-gray-800">
+                    <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                      {team.shortName}
+                    </Text>
+                  </View>
                 )}
-            </div>
+            </View>
 
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl lg:text-4xl dark:text-white">
+            {/* Team name */}
+            <Text className="mt-3 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white">
               {team.name}
-            </h1>
+            </Text>
 
+            {/* Country */}
             {team.country && (
-              <p className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
+              <Text className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
                 {team.country}
-              </p>
+              </Text>
             )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            {/* Metadata */}
+            <View className="mt-4 flex-row flex-wrap items-center gap-x-5 gap-y-3">
               {team.country && (
-                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                  <Globe2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>{team.country}</span>
-                </div>
+                <View className="flex-row items-center gap-2">
+                  <Globe2
+                    size={16}
+                    color="#6366F1"
+                  />
+
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    {team.country}
+                  </Text>
+                </View>
               )}
 
               {team.founded && (
-                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                  <CalendarDays className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>Founded {team.founded}</span>
-                </div>
+                <View className="flex-row items-center gap-2">
+                  <CalendarDays
+                    size={16}
+                    color="#6366F1"
+                  />
+
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    Founded {team.founded}
+                  </Text>
+                </View>
               )}
 
               {team.competition && (
-                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                  <Trophy className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <Pressable
+                  onPress={handleCompetition}
+                  className="flex-row items-center gap-2 active:opacity-70"
+                >
+                  <Trophy
+                    size={16}
+                    color="#6366F1"
+                  />
 
-                  <AppLink
-                    href={`/sports/competitions/${team.competition.id}`}
-                    className="transition hover:text-indigo-600 dark:hover:text-indigo-400"
+                  <Text
+                    numberOfLines={1}
+                    className="max-w-[220px] text-sm text-gray-500 dark:text-gray-400"
                   >
                     {team.competition.name}
-                  </AppLink>
-                </div>
+                  </Text>
+                </Pressable>
               )}
-            </div>
-          </div>
-        </div>
-      </div>
+            </View>
+          </View>
+        </View>
+      </View>
 
       <TeamNavigation teamId={team.id} />
-    </section>
+    </View>
   );
 }
 
@@ -127,6 +199,8 @@ function TeamNavigation({
 }: {
   teamId: string | number;
 }) {
+  const navigation = useNavigation();
+
   const links = [
     {
       label: "Overview",
@@ -151,16 +225,25 @@ function TeamNavigation({
   ];
 
   return (
-    <nav className="flex overflow-x-auto border-t border-gray-200 px-4 dark:border-gray-800 sm:px-6">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      className="border-t border-gray-200 dark:border-gray-800"
+      contentContainerClassName="px-2"
+    >
       {links.map((link) => (
-        <AppLink
+        <Pressable
           key={link.href}
-          href={link.href}
-          className="whitespace-nowrap border-b-2 border-transparent px-4 py-4 text-sm font-semibold text-gray-500 transition hover:border-indigo-600 hover:text-indigo-600 dark:text-gray-400 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
+          onPress={() =>
+            navigation.push(link.href)
+          }
+          className="border-b-2 border-transparent px-4 py-4 active:border-indigo-600 active:bg-gray-50 dark:active:border-indigo-400 dark:active:bg-gray-800"
         >
-          {link.label}
-        </AppLink>
+          <Text className="whitespace-nowrap text-sm font-semibold text-gray-500 dark:text-gray-400">
+            {link.label}
+          </Text>
+        </Pressable>
       ))}
-    </nav>
+    </ScrollView>
   );
 }

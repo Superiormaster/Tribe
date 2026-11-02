@@ -6,6 +6,7 @@ import { useNavigation } from "@/utils/useNavigation"
 import AppLink from '@/components/AppLink';
 import { connectCommentsSocket } from "@/lib/comment-socket";
 import { apiRequest } from '@/utils/api';  
+import { useSmartBoostView } from '@/lib/useSmartBoostView';
 import { starCreator } from '@/lib/api'
 import { Share2, ThumbsUp, AlarmClock, MessageCircle, Bookmark, ChartNoAxesColumn, Edit, Trash2, Repeat, MoreHorizontal, Play } from 'lucide-react';  
 import { timeAgo } from '@/utils/timeAgo'  
@@ -145,6 +146,8 @@ function PostCard({ post, user, onViewed, community, videoRef, onDelete, isMyPro
   const [bookmarked, setBookmarked] = useState(
     !!post.is_bookmarked
   )
+  const isCreatorPremium =
+  post?.user?.has_creator_premium === true;
   const isMuted = mutedUserIds?.has(post.user.id) ?? false;
   const isBlocked = blockedUserIds?.has(post.user.id) ?? false;
   const isSearch = context === "search";
@@ -202,6 +205,13 @@ function PostCard({ post, user, onViewed, community, videoRef, onDelete, isMyPro
     post,
     ref: postRef,
     onViewed,
+  });
+  
+  useSmartBoostView({
+    post,
+    ref: postRef,
+    mode: 'feed',
+    enabled: true,
   });
   
   const [commentsCount, setCommentsCount] = useState(
@@ -811,11 +821,15 @@ function PostCard({ post, user, onViewed, community, videoRef, onDelete, isMyPro
             <AppLink
               href={`/main/profile/${post.user.username}`}
               prefetch={false}
-              className="font-bold text-gray-900 truncate dark:text-gray-100 hover:underline overflow-hidden whitespace-nowrap max-w-[100px]"
+              className={`font-bold truncate overflow-hidden whitespace-nowrap max-w-[100px] hover:underline ${
+                isCreatorPremium
+                  ? "bg-gradient-to-r from-indigo-500 to-purple-500 bg-clip-text text-transparent"
+                  : "text-gray-900 dark:text-gray-100"
+              }`}
             >
               {post.user.username}
             </AppLink>
-          
+  
             {/* STAR BUTTON */}
             {!shouldHideStar && (
               !isStarred ? (

@@ -1,11 +1,16 @@
-'use client';
+import React from "react";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import {
   Clock3,
   Check,
   CheckCheck,
   AlertCircle,
-} from "lucide-react";
+} from "lucide-react-native";
 
 type Props = {
   msg: any;
@@ -22,87 +27,98 @@ export default function MessageFooter({
   retryFailedMessage,
   resendPendingMessage,
 }: Props) {
-  const displayTime =
-    isCurrentUser
-      ? msg.client_created_at ?? msg.created_at
-      : msg.created_at;
-  
+  const displayTime = isCurrentUser
+    ? msg.client_created_at ?? msg.created_at
+    : msg.created_at;
+
+  const formattedTime = displayTime
+    ? new Date(displayTime).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+
   return (
-    <div className="flex justify-end items-center gap-1 mt-1">
-      <span
+    <View className="mt-1 flex-row items-center justify-end gap-1">
+      <Text
         className={`text-[10px] ${
           isCurrentUser
             ? "text-gray-700 dark:text-green-100"
             : "text-gray-700 dark:text-gray-400"
         }`}
       >
-        {displayTime &&
-          new Date(displayTime).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-      </span>
+        {formattedTime}
+      </Text>
 
       {isCurrentUser && (
-        <span className="text-[10px] opacity-80 text-gray-700 dark:text-white">
-          {["pending", "sending", "uploading"].includes(msg.status) && (
+        <View className="flex-row items-center">
+          {/* Pending / Sending / Uploading */}
+          {["pending", "sending", "uploading"].includes(
+            msg.status
+          ) && (
             <Clock3
               size={14}
-              className="text-gray-500 dark:text-gray-300"
+              color="#6b7280"
             />
           )}
 
+          {/* Sent */}
           {msg.status === "sent" && (
             <Check
               size={14}
-              className="text-indigo-600 dark:text-gray-300"
+              color="#4f46e5"
             />
           )}
 
+          {/* Delivered */}
           {msg.status === "delivered" && (
             <CheckCheck
               size={14}
-              className="text-gray-500 dark:text-gray-300"
+              color="#6b7280"
             />
           )}
 
+          {/* Seen */}
           {msg.status === "seen" && (
             <CheckCheck
               size={14}
-              className="text-indigo-600 dark:text-indigo-300"
+              color="#4f46e5"
             />
           )}
 
+          {/* Failed media */}
           {msg.status === "failed" && isMediaMessage && (
             <AlertCircle
               size={14}
-              className="text-red-500"
+              color="#ef4444"
             />
           )}
 
-          {!isMediaMessage && (
-            <>
-              {msg.status === "failed" && (
-                <button
-                  onClick={() => retryFailedMessage?.(msg)}
-                  className="text-red-500 dark:text-red-300"
-                >
-                  Retry
-                </button>
-              )}
-
-              {msg.status === "pending" && (
-                <button
-                  onClick={() => resendPendingMessage?.(msg)}
-                  className="text-red-300"
-                >
-                  Resend
-                </button>
-              )}
-            </>
+          {/* Failed text message */}
+          {!isMediaMessage && msg.status === "failed" && (
+            <Pressable
+              onPress={() => retryFailedMessage?.(msg)}
+              className="ml-1"
+            >
+              <Text className="text-[10px] text-red-500 dark:text-red-300">
+                Retry
+              </Text>
+            </Pressable>
           )}
-        </span>
+
+          {/* Pending text message */}
+          {!isMediaMessage && msg.status === "pending" && (
+            <Pressable
+              onPress={() => resendPendingMessage?.(msg)}
+              className="ml-1"
+            >
+              <Text className="text-[10px] text-red-300">
+                Resend
+              </Text>
+            </Pressable>
+          )}
+        </View>
       )}
-    </div>
+    </View>
   );
 }

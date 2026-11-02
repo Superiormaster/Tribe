@@ -177,84 +177,62 @@ class TeamService:
         Convert provider team data into Tribe's Team model.
         """
 
-        team_data = (
-            data.get("team")
-            or data
-        )
-
-        if not isinstance(
-            team_data,
-            dict,
-        ):
-            return None
-
-        provider_id = self._to_int(
-            team_data.get("id")
-        )
-
+        team_data = data.get("team") or data
+        venue_data = data.get("venue") or {}
+        
+        provider_id = self._to_int(team_data.get("id"))
+        
         if not provider_id:
             return None
-
-        name = self._clean_string(
-            team_data.get("name")
-        )
-
+        
+        name = self._clean_string(team_data.get("name"))
+        
         if not name:
             return None
-
+        
         short_name = self._clean_string(
-            team_data.get("code")
-            or team_data.get("short_name")
+            team_data.get("short_name")
+            or team_data.get("shortName")
         )
-
+        
+        code = self._clean_string(
+            team_data.get("code")
+        )
+        
         logo = self._clean_string(
             team_data.get("logo")
         )
-
-        country_data = (
-            team_data.get("country")
-            or {}
-        )
-
-        if not isinstance(
-            country_data,
-            dict,
-        ):
-            country_data = {}
-
+        
         country = self._sync_country(
-            country_data
+            team_data.get("country")
         )
-
-        venue_data = (
-            data.get("venue")
-            or team_data.get("venue")
-            or {}
+        
+        venue_name = self._clean_string(
+            venue_data.get("name")
         )
-
-        if not isinstance(
-            venue_data,
-            dict,
-        ):
-            venue_data = {}
-
+        
+        venue_city = self._clean_string(
+            venue_data.get("city")
+        )
+        
+        venue_capacity = self._to_int(
+            venue_data.get("capacity")
+        )
+        
+        venue_image = self._clean_string(
+            venue_data.get("image")
+        )
+        
         defaults = {
             "name": name,
             "short_name": short_name,
-            "logo": logo,
+            "code": code,
+            "logo_url": logo,
             "country": country,
-            "venue_name": self._clean_string(
-                venue_data.get("name")
-            ),
-            "venue_city": self._clean_string(
-                venue_data.get("city")
-            ),
-            "venue_capacity": self._to_int(
-                venue_data.get("capacity")
-            ),
-            "venue_image": self._clean_string(
-                venue_data.get("image")
-            ),
+            "venue_name": venue_name,
+            "venue_city": venue_city,
+            "venue_capacity": venue_capacity,
+            "venue_image_url": venue_image,
             "provider_data": data,
         }
 
@@ -267,55 +245,72 @@ class TeamService:
 
         return team
 
-    def _sync_country(
-        self,
-        data: dict[str, Any],
-    ) -> Country | None:
-        """
-        Synchronize a team's country.
-        """
-
-        if not data:
+    def _sync_country(self, country_data):
+        from sports.models import Country
+    
+        if isinstance(country_data, str):
+            name = self._clean_string(country_data)
+            if not name:
+                return None
+    
+            country, _ = Country.objects.get_or_create(
+                name=name,
+                defaults={
+                    "code": "",
+                },
+            )
+            return country
+    
+        if not isinstance(country_data, dict):
             return None
-
-        name = self._clean_string(
-            data.get("name")
-        )
-
-        if not name:
+    
+        name = self._clean_string(country_data.get("name"))
+        code = self._clean_string(country_data.get("code"))
+    
+        if not name and not code:
             return None
-
-        code = self._clean_string(
-            data.get("code")
-        )
-
-        flag = self._clean_string(
-            data.get("flag")
-        )
-
+    
         if code:
-            country, _ = (
-                Country.objects.update_or_create(
-                    code=code,
-                    defaults={
-                        "name": name,
-                        "flag": flag,
-                        "provider_data": data,
-                    },
-                )
+            country, _ = Country.objects.update_or_create(
+                code=code,
+                defaults={"name": name},
             )
         else:
-            country, _ = (
-                Country.objects.update_or_create(
-                    name=name,
-                    defaults={
-                        "flag": flag,
-                        "provider_data": data,
-                    },
-                )
+            country, _ = Country.objects.get_or_create(
+                name=name,
             )
-
+    
         return country
+
+    def refresh_team_if_stale(
+        self,
+        provider_team_id,
+    ):
+        cached = SportsCache.get_team(
+            provider_team_id
+        )
+    
+        if cached is not None:
+            return cached
+    
+        team = (
+            Team.objects
+            .filter(
+                provider_id=provider_team_id
+            )
+            .first()
+        )
+    
+        if team:
+            return TeamSerializer(team).data
+    
+        # No DB record:
+        # queue background synchronization.
+        sync_team.delay(
+            provider_team_id
+        )
+    
+        return None
 
     def _sync_competition_relationship(
         self,

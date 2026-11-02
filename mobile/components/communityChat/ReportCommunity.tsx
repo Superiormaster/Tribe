@@ -1,6 +1,13 @@
-'use client';
-
-import { useState } from "react";
+import React, { useState } from "react";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Picker } from "@react-native-picker/picker";
 
 interface ReportCommunityProps {
   open: boolean;
@@ -26,7 +33,7 @@ export default function ReportCommunity({
 
   const submit = async () => {
     if (!reason) {
-      alert("Please select a reason");
+      Alert.alert("Report Community", "Please select a reason");
       return;
     }
 
@@ -45,109 +52,131 @@ export default function ReportCommunity({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/50 flex items-center justify-center">
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={loading ? undefined : onClose}
+    >
+      <View className="flex-1 items-center justify-center bg-black/50 px-5">
+        <View className="w-full max-w-md rounded-xl bg-gray-200 p-5 dark:bg-gray-900">
+          {/* Title */}
+          <Text className="mb-2 text-lg font-bold text-gray-800 dark:text-gray-100">
+            Report Community
+          </Text>
 
-      <div className="w-[90%] max-w-md rounded-xl bg-gray-200 dark:bg-gray-900 p-5">
+          {/* Description */}
+          <Text className="mb-4 text-sm text-gray-600 dark:text-gray-400">
+            Report{" "}
+            <Text className="font-semibold text-gray-800 dark:text-gray-200">
+              {communityName || "this community"}
+            </Text>{" "}
+            to Tribe for review.
+          </Text>
 
-        <h2 className="font-bold text-lg mb-2 text-gray-800 dark:text-gray-100">
-          Report Community
-        </h2>
+          {/* Reason */}
+          <View className="mb-3 overflow-hidden rounded-md border border-gray-300 bg-gray-100 dark:border-gray-700 dark:bg-gray-800">
+            <Picker
+              selectedValue={reason}
+              onValueChange={(value) => setReason(value)}
+              enabled={!loading}
+              style={{
+                color: "#374151",
+              }}
+              dropdownIconColor="#6b7280"
+            >
+              <Picker.Item
+                label="Select reason"
+                value=""
+              />
+              <Picker.Item
+                label="Spam"
+                value="spam"
+              />
+              <Picker.Item
+                label="Harassment"
+                value="harassment"
+              />
+              <Picker.Item
+                label="Hate Speech"
+                value="hate_speech"
+              />
+              <Picker.Item
+                label="Violence"
+                value="violence"
+              />
+              <Picker.Item
+                label="Nudity"
+                value="nudity"
+              />
+              <Picker.Item
+                label="Misinformation"
+                value="misinformation"
+              />
+              <Picker.Item
+                label="Copyright"
+                value="copyright"
+              />
+              <Picker.Item
+                label="Illegal Content"
+                value="illegal_content"
+              />
+              <Picker.Item
+                label="Other"
+                value="other"
+              />
+            </Picker>
+          </View>
 
-        <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-          Report{" "}
-          <span className="font-semibold text-gray-800 dark:text-gray-200">
-            {communityName || "this community"}
-          </span>{" "}
-          to Tribe for review.
-        </p>
+          {/* Details */}
+          <TextInput
+            value={details}
+            onChangeText={setDetails}
+            editable={!loading}
+            placeholder="Additional details (optional)"
+            placeholderTextColor="#9ca3af"
+            multiline
+            numberOfLines={4}
+            textAlignVertical="top"
+            className="min-h-[100px] w-full rounded-md border border-gray-300 bg-gray-100 p-3 text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+          />
 
-        <select
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          disabled={loading}
-          className="
-            w-full
-            rounded-md
-            border
-            p-2
-            mb-3
-            bg-gray-100
-            dark:bg-gray-800
-            text-gray-800
-            dark:text-gray-100
-          "
-        >
-          <option value="">Select reason</option>
-          <option value="spam">Spam</option>
-          <option value="harassment">Harassment</option>
-          <option value="hate_speech">Hate Speech</option>
-          <option value="violence">Violence</option>
-          <option value="nudity">Nudity</option>
-          <option value="misinformation">Misinformation</option>
-          <option value="copyright">Copyright</option>
-          <option value="illegal_content">Illegal Content</option>
-          <option value="other">Other</option>
-        </select>
+          {/* Notice */}
+          <Text className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+            Reports are reviewed by Tribe. Community owners do not
+            receive control over platform reports.
+          </Text>
 
-        <textarea
-          rows={4}
-          value={details}
-          onChange={(e) => setDetails(e.target.value)}
-          disabled={loading}
-          placeholder="Additional details (optional)"
-          className="
-            w-full
-            rounded-md
-            border
-            p-2
-            bg-gray-100
-            dark:bg-gray-800
-            text-gray-800
-            dark:text-gray-100
-          "
-        />
+          {/* Actions */}
+          <View className="mt-4 flex-row justify-end gap-3">
+            <Pressable
+              onPress={onClose}
+              disabled={loading}
+              className={`rounded-md bg-gray-300 px-4 py-2 dark:bg-gray-700 ${
+                loading ? "opacity-50" : ""
+              }`}
+            >
+              <Text className="text-gray-700 dark:text-gray-100">
+                Cancel
+              </Text>
+            </Pressable>
 
-        <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-          Reports are reviewed by Tribe. Community owners do not receive
-          control over platform reports.
-        </p>
-
-        <div className="flex justify-end gap-3 mt-4">
-
-          <button
-            onClick={onClose}
-            disabled={loading}
-            className="
-              px-4
-              py-2
-              rounded-md
-              bg-gray-300
-              text-gray-700
-              dark:bg-gray-700
-              dark:text-gray-100
-            "
-          >
-            Cancel
-          </button>
-
-          <button
-            onClick={submit}
-            disabled={loading}
-            className="
-              px-4
-              py-2
-              rounded-md
-              bg-red-600
-              text-white
-              disabled:opacity-50
-            "
-          >
-            {loading ? "Submitting..." : "Submit Report"}
-          </button>
-
-        </div>
-
-      </div>
-    </div>
+            <Pressable
+              onPress={submit}
+              disabled={loading}
+              className={`rounded-md bg-red-600 px-4 py-2 ${
+                loading ? "opacity-50" : ""
+              }`}
+            >
+              <Text className="font-medium text-white">
+                {loading
+                  ? "Submitting..."
+                  : "Submit Report"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }

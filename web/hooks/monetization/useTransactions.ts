@@ -10,12 +10,16 @@ import {
   getTransactions,
 } from "@/utils/monetization/services/monetization";
 
+import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
+
 import type {
   Transaction,
   TransactionsResponse,
 } from "@/utils/monetization/types/monetization";
 
 interface UseTransactionsOptions {
+  currency: CurrencyCode;
+
   pageSize?: number;
   status?: string;
   type?: string;
@@ -37,6 +41,9 @@ interface UseTransactionsReturn {
 
   hasNext: boolean;
   hasPrevious: boolean;
+  
+  availableBalance: string;
+  responseCurrency: CurrencyCode;
 
   setPage: (page: number) => void;
 
@@ -49,24 +56,30 @@ interface UseTransactionsReturn {
 }
 
 export function useTransactions(
-  options: UseTransactionsOptions = {}
+  options: UseTransactionsOptions
 ): UseTransactionsReturn {
   const pageSize =
     options.pageSize ?? TRANSACTIONS_PAGE_SIZE;
 
-  const [transactions, setTransactions] = useState<Transaction[]>(
-    []
-  );
+  const [transactions, setTransactions] =
+    useState<Transaction[]>([]);
 
   const [count, setCount] = useState(0);
+  const [availableBalance, setAvailableBalance] =
+    useState<string>("0");
+  
+  const [responseCurrency, setResponseCurrency] =
+    useState<CurrencyCode>(options.currency);
 
   const [page, setPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
 
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] =
+    useState<string | null>(null);
 
-  const [nextUrl, setNextUrl] = useState<string | null>(null);
+  const [nextUrl, setNextUrl] =
+    useState<string | null>(null);
 
   const [previousUrl, setPreviousUrl] =
     useState<string | null>(null);
@@ -80,6 +93,9 @@ export function useTransactions(
         await getTransactions({
           page,
           pageSize,
+
+          currency: options.currency,
+
           status: options.status,
           type: options.type,
           source: options.source,
@@ -88,11 +104,29 @@ export function useTransactions(
           endDate: options.endDate,
         });
 
-      setTransactions(response.results ?? []);
-      setCount(response.count ?? 0);
+      setTransactions(
+        response.results ?? []
+      );
 
-      setNextUrl(response.next ?? null);
-      setPreviousUrl(response.previous ?? null);
+      setCount(
+        response.count ?? 0
+      );
+  
+      setAvailableBalance(
+        response?.available_balance ?? "0"
+      );
+
+      setResponseCurrency(
+        response?.currency ?? options.currency
+      );
+
+      setNextUrl(
+        response.next ?? null
+      );
+
+      setPreviousUrl(
+        response.previous ?? null
+      );
     } catch (err) {
       const message =
         err instanceof Error
@@ -100,6 +134,7 @@ export function useTransactions(
           : "Unable to load transactions.";
 
       setError(message);
+
       setTransactions([]);
       setCount(0);
 
@@ -111,6 +146,9 @@ export function useTransactions(
   }, [
     page,
     pageSize,
+
+    options.currency,
+
     options.status,
     options.type,
     options.source,
@@ -119,39 +157,31 @@ export function useTransactions(
     options.endDate,
   ]);
 
-  /**
-   * Reload transactions whenever
-   * pagination or filters change.
-   */
   useEffect(() => {
     void loadTransactions();
   }, [loadTransactions]);
 
-  /**
-   * Move to the next page.
-   */
   const nextPage = useCallback(() => {
     if (!nextUrl || loading) {
       return;
     }
 
-    setPage((current) => current + 1);
+    setPage(
+      (current) => current + 1
+    );
   }, [nextUrl, loading]);
 
-  /**
-   * Move to the previous page.
-   */
   const previousPage = useCallback(() => {
     if (!previousUrl || loading) {
       return;
     }
 
-    setPage((current) => Math.max(1, current - 1));
+    setPage(
+      (current) =>
+        Math.max(1, current - 1)
+    );
   }, [previousUrl, loading]);
 
-  /**
-   * Manually refresh the current page.
-   */
   const refresh = useCallback(async () => {
     await loadTransactions();
   }, [loadTransactions]);
@@ -179,6 +209,8 @@ export function useTransactions(
     previousPage,
 
     refresh,
+    availableBalance,
+    responseCurrency,
 
     clearError,
   };

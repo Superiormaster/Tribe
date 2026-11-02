@@ -21,6 +21,7 @@ import SportsAd from "@/components/sports/SportsAd";
 
 import { useMatches } from "@/hooks/sports/useMatches";
 import { useLiveMatches } from "@/hooks/sports/useLiveMatches";
+import { useLiveClock } from "@/hooks/sports/useLiveClock";
 
 type MatchFilter =
   | "all"
@@ -64,6 +65,8 @@ export default function MatchesPage() {
   } = useMatches({
     date,
   });
+  
+  const now = useLiveClock();
 
   const {
     matches: liveMatches,
@@ -301,6 +304,7 @@ export default function MatchesPage() {
             ) : filter === "live" ? (
               <LiveSection
                 matches={visibleLiveMatches}
+                now={now}
               />
             ) : filter === "results" ? (
               <ResultsSection
@@ -313,6 +317,7 @@ export default function MatchesPage() {
             ) : (
               <AllMatchesSection
                 matches={filteredMatches}
+                now={now}
               />
             )}
           </section>
@@ -322,14 +327,12 @@ export default function MatchesPage() {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Sections                                                                    */
-/* -------------------------------------------------------------------------- */
-
 function LiveSection({
   matches,
+  now,
 }: {
   matches: any[];
+  now?: number;
 }) {
   if (matches.length === 0) {
     return (
@@ -353,6 +356,7 @@ function LiveSection({
           <LiveMatchCard
             key={match.id}
             match={match}
+            now={now}
           />
         ))}
       </div>
@@ -436,8 +440,10 @@ function ResultsSection({
 
 function AllMatchesSection({
   matches,
+  now,
 }: {
   matches: any[];
+  now?: number;
 }) {
   if (matches.length === 0) {
     return (
@@ -459,7 +465,7 @@ function AllMatchesSection({
           <SectionHeader
             title={group.name}
             count={group.matches.length}
-            logo={group.logo}
+            logo={group.logo_url}
           />
 
           <div className="grid gap-3 md:grid-cols-2">
@@ -469,6 +475,7 @@ function AllMatchesSection({
                   <LiveMatchCard
                     key={match.id}
                     match={match}
+                    now={now}
                   />
                 );
               }
@@ -495,10 +502,6 @@ function AllMatchesSection({
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* UI                                                                          */
-/* -------------------------------------------------------------------------- */
 
 function SectionHeader({
   title,
@@ -645,10 +648,6 @@ function DateSelector({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* States                                                                      */
-/* -------------------------------------------------------------------------- */
-
 function LoadingState() {
   return (
     <div className="grid gap-3 md:grid-cols-2">
@@ -742,10 +741,6 @@ function ErrorState({
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                     */
-/* -------------------------------------------------------------------------- */
 
 function isLiveMatch(match: any) {
   const status = normalizeStatus(

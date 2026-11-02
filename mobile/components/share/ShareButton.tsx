@@ -1,4 +1,6 @@
-import { Share2 } from "lucide-react";
+import React from "react";
+import { Pressable, Text, View } from "react-native";
+import { Share2 } from "lucide-react-native";
 import { formatCount } from "@/utils/formatCount";
 
 type Props = {
@@ -17,41 +19,39 @@ export default function ShareButton({
   onOpen,
 }: Props) {
   return (
-    <button
-      onClick={(e) => {
+    <Pressable
+      onPress={(e) => {
         e.stopPropagation();
         onOpen(post);
       }}
-      className={`font-medium ${
+      className={
         vertical
-          ? "flex flex-col items-center gap-1"
-          : "flex items-center gap-1"
-      } ${
-        dark ? "text-white" : "text-gray-500"
-      }`}
+          ? "flex-col items-center gap-1"
+          : "flex-row items-center gap-1"
+      }
     >
-      <div
+      <View
         className={
           vertical
-            ? "rounded-full bg-black/25 backdrop-blur-sm p-2"
+            ? "rounded-full bg-black/25 p-2"
             : ""
         }
-        style={
-          vertical
-            ? {
-                filter: "drop-shadow(0 2px 6px rgba(0,0,0,.8))",
-              }
-            : undefined
-        }
       >
-        <Share2 className={vertical ? "w-7 h-7" : "mr-2 w-4 h-4"} />
-      </div>
+        <Share2
+          size={vertical ? 28 : 16}
+          color={dark ? "#ffffff" : "#6b7280"}
+        />
+      </View>
 
       {sharesCount > 0 && (
-        <span className={vertical ? "text-xs" : "text-xs"}>
+        <Text
+          className={`text-xs ${
+            dark ? "text-white" : "text-gray-500"
+          }`}
+        >
           {formatCount(sharesCount)}
-        </span>
+        </Text>
       )}
-    </button>
+    </Pressable>
   );
 }

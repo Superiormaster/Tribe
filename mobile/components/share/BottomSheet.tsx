@@ -1,3 +1,10 @@
+import React from "react";
+import {
+  Modal,
+  Pressable,
+  View,
+} from "react-native";
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -10,35 +17,29 @@ export default function BottomSheet({
   children,
 }: Props) {
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        className={`fixed inset-0 bg-black/40 transition-opacity z-40 ${
-          open
-            ? "opacity-100"
-            : "opacity-0 pointer-events-none"
-        }`}
-      />
+    <Modal
+      visible={open}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 justify-end">
+        {/* Backdrop */}
+        <Pressable
+          onPress={onClose}
+          className="absolute inset-0 bg-black/40"
+        />
 
-      {/* Sheet */}
-      <div
-        className={`fixed bottom-0 left-0 right-0 z-[1005]
-        bg-white dark:bg-gray-900
-        rounded-t-3xl
-        transition-transform duration-300
-        ${
-          open
-            ? "translate-y-0"
-            : "translate-y-full"
-        }`}
-      >
-        <div className="flex justify-center py-3">
-          <div className="w-12 h-1.5 rounded-full bg-gray-300" />
-        </div>
+        {/* Sheet */}
+        <View className="z-[1005] rounded-t-3xl bg-white dark:bg-gray-900">
+          {/* Handle */}
+          <View className="items-center py-3">
+            <View className="h-1.5 w-12 rounded-full bg-gray-300 dark:bg-gray-600" />
+          </View>
 
-        {children}
-      </div>
-    </>
+          {children}
+        </View>
+      </View>
+    </Modal>
   );
 }

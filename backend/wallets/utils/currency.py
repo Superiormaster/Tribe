@@ -105,15 +105,32 @@ def to_decimal(
 
 def quantize_money(
     amount,
+    currency: str = DEFAULT_CURRENCY,
 ) -> Decimal:
     """
-    Round money to two decimal places.
+    Round money according to the currency's
+    configured decimal places.
     """
+
+    normalized_currency = validate_currency(
+        currency
+    )
 
     value = to_decimal(amount)
 
+    decimal_places = CURRENCY_DECIMAL_PLACES.get(
+        normalized_currency,
+        2,
+    )
+
+    quantizer = Decimal(
+        "1"
+        if decimal_places == 0
+        else f"1.{'0' * decimal_places}"
+    )
+
     return value.quantize(
-        MONEY_QUANTIZER,
+        quantizer,
         rounding=ROUND_HALF_UP,
     )
 

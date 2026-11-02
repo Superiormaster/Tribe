@@ -35,7 +35,7 @@ export interface RevenueChartProps {
   onPeriodChange?: (
     period: RevenuePeriod
   ) => void;
-  
+
   onRetry?: () => void | Promise<void>;
 
   metric?: ChartMetric;
@@ -50,13 +50,10 @@ export interface RevenueChartProps {
 }
 
 const PERIODS = [
-  { value: "1d", label: "1 day" },
   { value: "7d", label: "7 days" },
   { value: "30d", label: "30 days" },
-  { value: "3m", label: "3 months" },
-  { value: "6m", label: "6 months" },
+  { value: "90d", label: "3 months" },
   { value: "1y", label: "1 year" },
-  { value: "all", label: "All time" },
 ] as const;
 
 function formatShortDate(
@@ -175,14 +172,14 @@ function ChartSkeleton() {
     <div className="animate-pulse">
       <div className="mb-5 flex items-end justify-between gap-4">
         <div>
-          <div className="h-7 w-32 rounded bg-white/[0.07]" />
-          <div className="mt-2 h-3 w-24 rounded bg-white/[0.05]" />
+          <div className="h-7 w-32 rounded bg-gray-200 dark:bg-white/[0.07]" />
+          <div className="mt-2 h-3 w-24 rounded bg-gray-200 dark:bg-white/[0.05]" />
         </div>
 
-        <div className="h-9 w-24 rounded-xl bg-white/[0.06]" />
+        <div className="h-9 w-24 rounded-xl bg-gray-200 dark:bg-white/[0.06]" />
       </div>
 
-      <div className="h-[260px] rounded-xl bg-white/[0.025]" />
+      <div className="h-[260px] rounded-xl bg-gray-200 dark:bg-white/[0.025]" />
     </div>
   );
 }
@@ -414,8 +411,8 @@ export default function RevenueChart({
       <section
         className={[
           "w-full overflow-hidden rounded-2xl",
-          "border border-white/[0.08]",
-          "bg-[#121212]",
+          "border border-gray-200 dark:border-white/[0.08]",
+          "bg-gray-100 dark:bg-[#121212]",
           "p-5",
           className,
         ].join(" ")}
@@ -429,26 +426,26 @@ export default function RevenueChart({
     <section
       className={[
         "w-full overflow-hidden rounded-2xl",
-        "border border-white/[0.08]",
-        "bg-[#121212]",
+        "border border-gray-200 dark:border-white/[0.08]",
+        "bg-gray-100 dark:bg-[#121212]",
         className,
       ].join(" ")}
     >
       {/* Header */}
-      <div className="border-b border-white/[0.07] p-4 sm:p-5">
+      <div className="border-b border-gray-200 p-4 dark:border-white/[0.07] sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                <BarChart3 className="h-4 w-4 text-[#FFD84D]" />
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-yellow-600/10 dark:bg-[#FFD84D]/10">
+                <BarChart3 className="h-4 w-4 text-yellow-600 dark:text-[#FFD84D]" />
               </div>
 
               <div>
-                <h2 className="text-base font-semibold text-white">
+                <h2 className="text-base font-semibold text-gray-800 dark:text-white">
                   {title}
                 </h2>
 
-                <p className="mt-1 text-xs text-white/40">
+                <p className="mt-1 text-xs text-gray-600 dark:text-white/40">
                   {subtitle}
                 </p>
               </div>
@@ -458,12 +455,12 @@ export default function RevenueChart({
               !error &&
               chartData.length > 0 && (
                 <div className="mt-5">
-                  <p className="text-[10px] font-medium uppercase tracking-wide text-white/30">
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-white/30">
                     Total revenue
                   </p>
 
                   <div className="mt-1 flex flex-wrap items-center gap-3">
-                    <p className="text-2xl font-bold tracking-tight text-white">
+                    <p className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
                       {formatCurrency(
                         summary.total,
                         currency
@@ -474,8 +471,8 @@ export default function RevenueChart({
                       className={[
                         "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold",
                         summary.positive
-                          ? "bg-emerald-400/10 text-emerald-400"
-                          : "bg-red-400/10 text-red-400",
+                          ? "bg-emerald-600/10 text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-400"
+                          : "bg-red-400/10 text-red-500 dark:text-red-400",
                       ].join(" ")}
                     >
                       {summary.positive ? (
@@ -505,10 +502,9 @@ export default function RevenueChart({
               }
               className={[
                 "h-9 appearance-none rounded-xl",
-                "border border-white/[0.08]",
-                "bg-white/[0.025]",
+                "border border-gray-300 bg-white dark:border-white/[0.08] dark:bg-white/[0.025]",
                 "pl-3 pr-8",
-                "text-xs font-medium text-white/60",
+                "text-xs font-medium text-gray-700 dark:text-white/60",
                 "outline-none transition",
                 "focus:border-[#FFD84D]/30",
               ].join(" ")}
@@ -518,13 +514,14 @@ export default function RevenueChart({
                 <option
                   key={item.value}
                   value={item.value}
+                  className="bg-white text-gray-900 dark:bg-[#121212] dark:text-white"
                 >
                   {item.label}
                 </option>
               ))}
             </select>
 
-            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
+            <ChevronDown className="pointer-events-none absolute left-16 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500 dark:text-white/30" />
           </div>
         </div>
       </div>
@@ -533,22 +530,22 @@ export default function RevenueChart({
       {error && (
         <div className="flex flex-col items-center justify-center px-5 py-14 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-400/10">
-            <TrendingDown className="h-5 w-5 text-red-400" />
+            <TrendingDown className="h-5 w-5 text-red-500 dark:text-red-400" />
           </div>
-      
-          <h3 className="mt-4 text-sm font-semibold text-white">
+
+          <h3 className="mt-4 text-sm font-semibold text-gray-800 dark:text-white">
             Unable to load revenue
           </h3>
-      
-          <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/40">
+
+          <p className="mt-1.5 max-w-sm text-xs leading-5 text-gray-600 dark:text-white/40">
             {error}
           </p>
-      
+
           {onRetry && (
             <button
               type="button"
               onClick={() => void onRetry()}
-              className="mt-4 rounded-lg bg-[#FFD84D]/10 px-3 py-2 text-xs font-semibold text-[#FFD84D] transition hover:bg-[#FFD84D]/15"
+              className="mt-4 rounded-lg bg-[#FFD84D]/10 px-3 py-2 text-xs font-semibold text-yellow-600 dark:text-[#FFD84D] transition hover:bg-[#FFD84D]/15"
             >
               Try again
             </button>
@@ -564,11 +561,11 @@ export default function RevenueChart({
               <BarChart3 className="h-6 w-6 text-[#FFD84D]" />
             </div>
 
-            <h3 className="mt-4 text-sm font-semibold text-white">
+            <h3 className="mt-4 text-sm font-semibold text-gray-800 dark:text-white">
               No revenue data yet
             </h3>
 
-            <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/40">
+            <p className="mt-1.5 max-w-sm text-xs leading-5 text-gray-600 dark:text-white/40">
               Your earnings will appear here as
               your content starts generating
               revenue.
@@ -587,7 +584,7 @@ export default function RevenueChart({
                   (multiplier) => (
                     <span
                       key={multiplier}
-                      className="text-[9px] text-white/25"
+                      className="text-[9px] text-gray-400 dark:text-white/25"
                     >
                       {formatAxisValue(
                         chart.maxValue *
@@ -645,7 +642,8 @@ export default function RevenueChart({
                           x2="975"
                           y1={y}
                           y2={y}
-                          stroke="rgba(255,255,255,0.055)"
+                          className="text-gray-200 dark:text-white/[0.055]"
+                          stroke="currentColor"
                           strokeWidth="1"
                           vectorEffect="non-scaling-stroke"
                         />
@@ -692,13 +690,13 @@ export default function RevenueChart({
                                 ? 6
                                 : 4
                             }
-                            fill="#121212"
+                            className="fill-white dark:fill-[#121212]"
                             stroke="#FFD84D"
                             strokeWidth={
                               active
                                 ? 3
                                 : 2
-                              }
+                            }
                             vectorEffect="non-scaling-stroke"
                           />
 
@@ -733,7 +731,7 @@ export default function RevenueChart({
                     hoveredIndex
                   ] && (
                     <div
-                      className="pointer-events-none absolute z-10 min-w-[145px] -translate-x-1/2 -translate-y-full rounded-xl border border-white/[0.08] bg-[#1b1b1b] px-3 py-2.5 shadow-2xl"
+                      className="pointer-events-none absolute z-10 min-w-[145px] -translate-x-1/2 -translate-y-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 shadow-xl dark:border-white/[0.08] dark:bg-[#1b1b1b] dark:shadow-2xl"
                       style={{
                         left: `${
                           (chart.coordinates[
@@ -751,7 +749,7 @@ export default function RevenueChart({
                         }%`,
                       }}
                     >
-                      <p className="text-[10px] text-white/35">
+                      <p className="text-[10px] text-gray-500 dark:text-white/35">
                         {formatTooltipDate(
                           chart
                             .coordinates[
@@ -761,7 +759,7 @@ export default function RevenueChart({
                         )}
                       </p>
 
-                      <p className="mt-1 text-sm font-semibold text-white">
+                      <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
                         {formatCurrency(
                           chart
                             .coordinates[
@@ -781,7 +779,7 @@ export default function RevenueChart({
                   (item, index) => (
                     <span
                       key={`${item.date}-${index}`}
-                      className="max-w-[70px] truncate text-[9px] text-white/25"
+                      className="max-w-[70px] truncate text-[9px] text-gray-400 dark:text-white/25"
                     >
                       {formatShortDate(
                         item.date,

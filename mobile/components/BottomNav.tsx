@@ -1,30 +1,34 @@
-"use client";
-
-import AppLink from "@/components/AppLink";
+import React, {
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import {
+  DeviceEventEmitter,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+import { useNavigation } from "@/utils/useNavigation";
 import {
   Home,
   MessageSquare,
   Users,
   User,
   Video,
-} from "lucide-react";
-import { usePathname } from "next/navigation";
-import {
-  useContext,
-  useEffect,
-  useState,
-} from "react";
+} from "lucide-react-native";
+import { usePathname } from "expo-router";
+
 import { UserContext } from "@/components/UserContext";
 import { apiRequest } from "@/utils/api";
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const { push } = useNavigation();
 
-  const { user } =
-    useContext(UserContext) || {};
+  const { user } = useContext(UserContext) || {};
 
-  const [messageCount, setMessageCount] =
-    useState(0);
+  const [messageCount, setMessageCount] = useState(0);
 
   const navItems = [
     {
@@ -53,7 +57,10 @@ export default function BottomNav() {
     pathname.startsWith("/main/profile");
 
   const loadMessageCount = async () => {
-    if (!user?.id) return;
+    if (!user?.id) {
+      setMessageCount(0);
+      return;
+    }
 
     try {
       const data = await apiRequest(
@@ -76,42 +83,39 @@ export default function BottomNav() {
   }, [user?.id]);
 
   useEffect(() => {
-    const handleUnreadUpdate = () => {
-      loadMessageCount();
-    };
-
-    window.addEventListener(
+    const subscription = DeviceEventEmitter.addListener(
       "chat-unread-update",
-      handleUnreadUpdate
+      () => {
+        loadMessageCount();
+      }
     );
 
     return () => {
-      window.removeEventListener(
-        "chat-unread-update",
-        handleUnreadUpdate
-      );
+      subscription.remove();
     };
   }, [user?.id]);
 
+  const navigate = (path: string) => {
+    push(path as any);
+  };
+
   return (
-    <nav className="
-      md:hidden
-      fixed
+    <View className="
+      absolute
       bottom-0
       left-0
       right-0
+      h-16
       bg-white
       dark:bg-gray-900
       border-t
       border-gray-200
       dark:border-gray-700
-      flex
+      flex-row
       justify-around
       items-center
-      h-16
       z-40
     ">
-
       {navItems.map(
         ({
           name,
@@ -122,99 +126,115 @@ export default function BottomNav() {
             pathname === path;
 
           return (
-            <AppLink
+            <Pressable
               key={name}
-              href={path}
-              prefetch={false}
+              onPress={() => navigate(path)}
+              accessibilityRole="button"
+              accessibilityLabel={name}
               className="
-                flex
-                flex-col
+                flex-1
+                h-full
                 items-center
-                text-xs
+                justify-center
                 relative
               "
             >
-              <Icon
-                className={
-                  active
-                    ? "text-indigo-600"
-                    : "text-gray-500"
-                }
-              />
+              <View className="relative items-center justify-center">
+                <Icon
+                  size={24}
+                  color={
+                    active
+                      ? "#4f46e5"
+                      : "#6b7280"
+                  }
+                />
 
-              {name === "Messages" &&
-                messageCount > 0 && (
-                  <span className="
-                    absolute
-                    -top-1
-                    right-1
-                    min-w-5
-                    h-5
-                    px-1
-                    flex
-                    items-center
-                    justify-center
-                    rounded-full
-                    bg-red-500
-                    text-white
-                    text-[10px]
-                    font-semibold
-                  ">
-                    {messageCount > 99
-                      ? "99+"
-                      : messageCount}
-                  </span>
-                )}
+                {name === "Messages" &&
+                  messageCount > 0 && (
+                    <View className="
+                      absolute
+                      -top-2
+                      -right-3
+                      min-w-5
+                      h-5
+                      px-1
+                      rounded-full
+                      bg-red-500
+                      items-center
+                      justify-center
+                    ">
+                      <Text className="
+                        text-white
+                        text-[10px]
+                        font-semibold
+                      ">
+                        {messageCount > 99
+                          ? "99+"
+                          : messageCount}
+                      </Text>
+                    </View>
+                  )}
+              </View>
 
-              <span
-                className={
-                  active
-                    ? "text-indigo-600"
-                    : "text-gray-500"
-                }
+              <Text
+                className={`
+                  text-xs
+                  mt-1
+                  ${
+                    active
+                      ? "text-indigo-600"
+                      : "text-gray-500"
+                  }
+                `}
               >
                 {name}
-              </span>
-            </AppLink>
+              </Text>
+            </Pressable>
           );
         }
       )}
 
       {/* Profile */}
       {user && (
-        <AppLink
-          href={`/main/profile/${user.username}`}
-          prefetch={false}
+        <Pressable
+          onPress={() =>
+            navigate(
+              `/main/profile/${user.username}`
+            )
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Profile"
           className="
-            flex
-            flex-col
+            flex-1
+            h-full
             items-center
-            text-xs
+            justify-center
           "
         >
           <User
+            size={24}
+            color={
+              profileActive
+                ? "#4f46e5"
+                : "#6b7280"
+            }
+          />
+
+          <Text
             className={`
-              w-6
-              h-6
+              text-xs
+              mt-1
               ${
                 profileActive
                   ? "text-indigo-600"
                   : "text-gray-500"
               }
             `}
-          />
-
-          <span
-            className={
-              profileActive
-                ? "text-indigo-600"
-                : "text-gray-500"
-            }
           >
             Profile
-          </span>
-        </AppLink>
+          </Text>
+        </Pressable>
       )}
-    </nav>
+    </View>
   );
 }

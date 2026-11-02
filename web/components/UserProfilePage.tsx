@@ -10,7 +10,7 @@ import { UserContext } from '@/components/UserContext';
 import { openChat as openPrivateChat } from "@/lib/inbox/openChat";
 import toast from "react-hot-toast";
 import { 
-  Home, Star, Camera, Image, Send, Video,
+  Home, Star, Camera, Image, Send, Video, Crown
 } from 'lucide-react';
 import { websiteToUrl, websiteDisplay } from "@/utils/normalizeWebsite";
 import {
@@ -101,12 +101,15 @@ type Profile = {
   stars: number;
   posts: number;
   starredBy: number;
+  reputation_score?: number;
+  reputation_level_name?: string | null;
 };
 
 export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVideoElement) => void }) {
   const params = useParams();
   const { push } = useNavigation()
   const { user: currentUser, setUser } = useContext(UserContext)!;
+  const [hasPremium, setHasPremium] = useState(false);
   const username =
     Array.isArray(params.username)
       ? params.username[0]
@@ -298,6 +301,27 @@ export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVide
       })
     );
   };
+  
+  useEffect(() => {
+    const loadPremiumStatus = async () => {
+      try {
+        const data = await apiRequest(
+          "api/wallets/premium/subscription/"
+        );
+  
+        setHasPremium(data?.has_premium === true);
+      } catch (error) {
+        console.error(
+          "Failed to load premium subscription status:",
+          error
+        );
+  
+        setHasPremium(false);
+      }
+    };
+  
+    loadPremiumStatus();
+  }, []);
   
   useFeedSocket({
     type: 'profile',
@@ -1524,7 +1548,21 @@ export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVide
             )}
           </div>
           <div className="flex-1 flex flex-col gap-1 text-gray-800 dark:text-gray-200">
-            <h1 className="text-xl font-medium">{profile?.full_name}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-medium">
+                {profile?.full_name}
+              </h1>
+            
+              {hasPremium && (
+                <span
+                  title="Tribe Premium"
+                  aria-label="Tribe Premium"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm"
+                >
+                  <Crown className="h-3.5 w-3.5" />
+                </span>
+              )}
+            </div>
             <p className="text-xs font-bold">@{name}</p>
             {profile?.bio && <p className="text-gray-500 dark:text-gray-400 text-sm">{profile?.bio}</p>}
             <div className="grid grid-cols-3 gap-2 mt-2 text-sm text-gray-500 dark:text-gray-400">
@@ -1637,9 +1675,55 @@ export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVide
 
       {/* Filter Tabs */}
       <div className="flex justify-center gap-4 bg-white dark:bg-gray-900 p-2 rounded-2xl shadow-sm">
-        <button className={`p-2 rounded-lg ${filter==='all' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'}`} onClick={()=>setFilter('all')}><Home className="w-5 h-5"/></button>
-        <button className={`p-2 rounded-lg ${filter==='images' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'}`} onClick={()=>setFilter('images')}><Image className="w-5 h-5"/></button>
-        <button className={`p-2 rounded-lg ${filter==='videos' ? 'bg-indigo-600 text-white' : 'text-gray-500 dark:text-gray-400'}`} onClick={()=>setFilter('videos')}><Video className="w-5 h-5"/></button>
+        <button
+          className={`p-2 rounded-lg ${
+            filter === 'all'
+              ? 'bg-indigo-600 text-white'
+              : 'text-gray-500 dark:text-gray-400'
+          }`}
+          onClick={() => setFilter('all')}
+          title="All posts"
+          aria-label="All posts"
+        >
+          <Home className="w-5 h-5" />
+        </button>
+      
+        <button
+          className={`p-2 rounded-lg ${
+            filter === 'images'
+              ? 'bg-indigo-600 text-white'
+              : 'text-gray-500 dark:text-gray-400'
+          }`}
+          onClick={() => setFilter('images')}
+          title="Images"
+          aria-label="Images"
+        >
+          <Image className="w-5 h-5" />
+        </button>
+      
+        <button
+          className={`p-2 rounded-lg ${
+            filter === 'videos'
+              ? 'bg-indigo-600 text-white'
+              : 'text-gray-500 dark:text-gray-400'
+          }`}
+          onClick={() => setFilter('videos')}
+          title="Videos"
+          aria-label="Videos"
+        >
+          <Video className="w-5 h-5" />
+        </button>
+      
+        {hasPremium && (
+          <AppLink
+            href={`/main/premium/creator/public/${username}/premium`}
+            className="p-2 rounded-lg text-yellow-500 hover:bg-yellow-50 dark:hover:bg-gray-800 transition"
+            title="Premium products"
+            aria-label="Premium products"
+          >
+            <Crown className="w-5 h-5" />
+          </AppLink>
+        )}
       </div>
 
     {/* Posts */}

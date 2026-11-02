@@ -271,7 +271,7 @@ export async function apiRequest(
         ...options,
       });
   
-    {/*console.log("🌐 API REQUEST:", {
+    console.log("🌐 API REQUEST:", {
       url: endpoint,
       method: options.method,
       data: options.data,
@@ -282,7 +282,7 @@ export async function apiRequest(
     console.log(
       "🌐 RESPONSE IS ARRAY:",
       Array.isArray(response.data)
-    );*/}
+    );
 
     return response.data;
 
@@ -315,4 +315,35 @@ export async function apiRequest(
 
     throw err;
   }
+}
+
+export async function fetchPublicSportsAds() {
+  if (!API_URL) {
+    throw new Error(
+      "NEXT_PUBLIC_API_URL is not configured."
+    );
+  }
+
+  const baseUrl = API_URL.endsWith("/")
+    ? API_URL
+    : `${API_URL}/`;
+
+  const response = await fetch(
+    `${baseUrl}api/advertising/serve?placement=sports&limit=3`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Could not load sports advertisements (${response.status}).`
+    );
+  }
+
+  return response.json();
 }

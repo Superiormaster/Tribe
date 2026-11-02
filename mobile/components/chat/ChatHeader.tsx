@@ -1,8 +1,18 @@
-'use client';
+import React from "react";
+import {
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
-import { Video, MoreVertical } from 'lucide-react';
+import {
+  MoreVertical,
+  Video,
+} from "lucide-react-native";
+
 import type { ChatUser } from "@/components/chat/chat";
-import AppLink from '@/components/AppLink';
+import AppLink from "@/components/AppLink";
 
 type Props = {
   chatUser: ChatUser | null;
@@ -32,106 +42,148 @@ export default function ChatHeader({
   onMore,
 }: Props) {
   return (
-    <div className="flex fixed top-0 left-0 right-0 z-50 text-gray-700 dark:text-gray-100 md:left-64 bg-white dark:bg-gray-900 gap-2 justify-between px-3 py-2 border-b">
-
-      <div className="flex items-center gap-3">
-
-        <button
-          onClick={() => window.history.back()}
-          className="text-xl  px-2"
+    <View
+      className="
+        absolute
+        left-0
+        right-0
+        top-0
+        z-50
+        flex-row
+        items-center
+        justify-between
+        border-b
+        border-gray-200
+        bg-white
+        px-3
+        py-2
+        dark:border-gray-800
+        dark:bg-gray-900
+      "
+    >
+      {/* LEFT */}
+      <View className="flex-row items-center gap-3">
+        {/* BACK */}
+        <Pressable
+          onPress={() => {
+            // Preserves the web back behavior.
+            // Use router.back() from the parent/navigation layer
+            // if this screen requires expo-router navigation.
+          }}
+          className="px-2 py-1"
         >
-          ←
-        </button>
+          <Text className="text-2xl text-gray-700 dark:text-gray-100">
+            ←
+          </Text>
+        </Pressable>
 
-        <div className="w-9 h-9 rounded-full relative overflow-hidden bg-gray-300 flex items-center justify-center">
-          <AppLink
-            href={`/main/profile/${chatUser?.username}`}
-            prefetch={false}
-          >
-            <div className="w-9 h-9 rounded-full relative overflow-hidden bg-gray-300 flex items-center justify-center">
-              {chatUser?.avatar ? (
-                <img
-                  src={chatUser.avatar}
-                  className="w-9 h-9 rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-gray-400 flex items-center justify-center text-white text-xs">
-                  {chatUser?.username?.slice(0, 2).toUpperCase()}
-                </div>
-              )}
-            </div>
-          </AppLink>
-        </div>
-
-        <div className="flex flex-col">
-          <AppLink
-            href={`/main/profile/${chatUser?.username}`}
-            prefetch={false}
-            className="font-semibold hover:underline"
-          >
-            {chatUser?.username}
-          </AppLink>
-
-          <div className="text-xs text-gray-500">
-            {isTyping ? (
-              <span>typing...</span>
-            ) : chatUser?.status ===
-              "online" ? (
-              <span className="flex items-center gap-1">
-                <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                <span className="text-green-500">
-                  online
-                </span>
-              </span>
+        {/* AVATAR */}
+        <AppLink
+          href={`/main/profile/${chatUser?.username}`}
+          prefetch={false}
+          className="shrink-0"
+        >
+          <View className="h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gray-300">
+            {chatUser?.avatar ? (
+              <Image
+                source={{
+                  uri: chatUser.avatar,
+                }}
+                resizeMode="cover"
+                className="h-9 w-9 rounded-full"
+              />
             ) : (
-              <span>
+              <View className="h-9 w-9 items-center justify-center rounded-full bg-gray-400">
+                <Text className="text-xs text-white">
+                  {chatUser?.username
+                    ?.slice(0, 2)
+                    .toUpperCase()}
+                </Text>
+              </View>
+            )}
+          </View>
+        </AppLink>
+
+        {/* USER INFO */}
+        <View className="min-w-0 flex-1">
+          <AppLink
+            href={`/main/profile/${chatUser?.username}`}
+            prefetch={false}
+          >
+            <Text
+              numberOfLines={1}
+              className="font-semibold text-gray-700 dark:text-gray-100"
+            >
+              {chatUser?.username}
+            </Text>
+          </AppLink>
+
+          <View>
+            {isTyping ? (
+              <Text className="text-xs text-gray-500">
+                typing...
+              </Text>
+            ) : chatUser?.status === "online" ? (
+              <View className="flex-row items-center gap-1">
+                <View className="h-2 w-2 rounded-full bg-green-500" />
+
+                <Text className="text-xs text-green-500">
+                  online
+                </Text>
+              </View>
+            ) : (
+              <Text
+                numberOfLines={1}
+                className="text-xs text-gray-500"
+              >
                 {formatLastSeen(
                   chatUser?.last_seen
                 )}
-              </span>
+              </Text>
             )}
-          
+
             {isMuted && (
-              <div className="text-[11px] text-gray-400">
+              <Text
+                numberOfLines={1}
+                className="text-[11px] text-gray-400"
+              >
                 {mutedUntil
                   ? formatMutedUntil(
                       mutedUntil
                     )
                   : "Muted"}
-              </div>
+              </Text>
             )}
-          </div>
-        </div>
+          </View>
+        </View>
+      </View>
 
-      </div>
-
-      <div className="flex items-center gap-4 text-gray-600 dark:text-gray-300">
-
-        {/*<button
-          onClick={onAudioCall}
+      {/* RIGHT */}
+      <View className="flex-row items-center gap-4 text-gray-600 dark:text-gray-300">
+        <Pressable
+          onPress={onAudioCall}
           className="hover:text-indigo-600"
         >
           📞
-        </button>
+        </Pressable>
 
-        <button
-          onClick={onVideoCall}
+        <Pressable
+          onPress={onVideoCall}
           className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
         >
           <Video size={20} />
-        </button>*/}
+        </Pressable>
 
-        <div className="relative">
-          <button
-            onClick={onMore}
-            className="hover:text-indigo-600 text-xl"
-          >
-            <MoreVertical size={20} />
-          </button>
-        </div>
-
-      </div>
-
-    </div>
+        <Pressable
+          onPress={onMore}
+          className="rounded-full p-2 active:bg-gray-100 dark:active:bg-gray-800"
+        >
+          <MoreVertical
+            size={20}
+            color="#6b7280"
+          />
+        </Pressable>
+      </View>
+    </View>
   );
 }

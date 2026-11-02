@@ -1,6 +1,9 @@
-// components/chat/ReactionPicker.tsx
-
-"use client";
+import React from "react";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import { REACTION_EMOJIS } from "@/utils/chat/reactions";
 
@@ -29,96 +32,51 @@ export default function ReactionPicker({
 }: Props) {
   if (!visible) return null;
 
+  const handleReaction = (emoji: string) => {
+    if (!messageId) return;
+
+    onReact(messageId, emoji);
+    onClearSelection?.();
+    onClose();
+  };
+
+  const handleOpenEmojiDrawer = () => {
+    onClearSelection?.();
+    onClose();
+    onOpenEmojiDrawer?.();
+  };
+
   return (
-    <div
-      onPointerDown={(e) => e.stopPropagation()}
-      onPointerMove={(e) => e.stopPropagation()}
-      onPointerUp={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-      onTouchEnd={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
+    <View
+      className="absolute z-[9999]"
       style={{
-        position: "fixed",
         top,
         left,
-        transform: "translateX(-50%)",
-        zIndex: 99999,
-        width: "max-content",
-        maxWidth: "none",
+        transform: [{ translateX: -50 }],
       }}
     >
-      <div className="
-        bg-gray-200
-        dark:bg-[#202c33]
-        rounded-full
-        px-2
-        py-1
-        flex
-        items-center
-        gap-4
-        shadow-2xl
-        border
-        border-indigo-400
-        dark:border-gray-700
-        w-max
-        whitespace-nowrap
-        overflow-x-auto
-        max-w-[95vw]
-      ">
+      <View className="max-w-[95%] flex-row items-center gap-4 overflow-hidden rounded-full border border-indigo-400 bg-gray-200 px-2 py-1 shadow-2xl dark:border-gray-700 dark:bg-[#202c33]">
         {REACTION_EMOJIS.map((emoji) => (
-          <button
+          <Pressable
             key={emoji}
-            type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-          
-              if (!messageId) return;
-          
-              onReact(messageId, emoji);
-              onClearSelection?.();
-              onClose();
-            }}
-            className="
-              text-[18px]
-              active:scale-125
-              hover:scale-125
-              transition-transform
-            "
+            onPress={() => handleReaction(emoji)}
+            className="items-center justify-center p-1"
           >
-            {emoji}
-          </button>
+            <Text className="text-lg">
+              {emoji}
+            </Text>
+          </Pressable>
         ))}
 
-        <button
-          onPointerDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-        
-            onClearSelection?.();
-            onClose();
-            onOpenEmojiDrawer?.();
-          }}
-          className="
-            w-10
-            h-10
-            rounded-full
-            flex
-            items-center
-            justify-center
-            text-xl
-            text-gray-700
-            dark:text-white
-            hover:bg-black/10
-          "
+        <Pressable
+          onPress={handleOpenEmojiDrawer}
+          className="h-10 w-10 items-center justify-center rounded-full"
         >
-          +
-        </button>
-      </div>
-    </div>
+          <Text className="text-xl text-gray-700 dark:text-white">
+            +
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }

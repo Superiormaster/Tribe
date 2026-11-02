@@ -1,14 +1,28 @@
-import { useEffect } from "react";
-import { DeviceEventEmitter } from "react-native";
+import {
+  useEffect,
+  useState,
+} from 'react';
+
+import { DeviceEventEmitter } from 'react-native';
 
 import {
   getFeed,
   getReels,
-} from "@/lib/feedDb";
+} from '@/lib/feedDb';
+
+import {
+  useNetwork,
+} from '@/components/networkConnection/NetworkContext';
 
 interface UseHomeInitializationProps {
-  filter: "all" | "tribes";
+  filter: 'all' | 'tribes';
+
   selectedTribe: number | null;
+
+  initializedFeedsRef:
+    React.MutableRefObject<Set<string>>;
+
+  resetFeedState: () => void;
 
   setPosts: React.Dispatch<
     React.SetStateAction<any[]>
@@ -36,7 +50,7 @@ interface UseHomeInitializationProps {
     page?: number,
     replace?: boolean,
     showSkeleton?: boolean,
-    filter?: "all" | "tribes",
+    filter?: 'all' | 'tribes',
     tribe?: number | null
   ) => Promise<void>;
 
@@ -46,6 +60,8 @@ interface UseHomeInitializationProps {
 export function useHomeInitialization({
   filter,
   selectedTribe,
+  initializedFeedsRef,
+  resetFeedState,
   setPosts,
   setReels,
   setLoading,
@@ -55,114 +71,227 @@ export function useHomeInitialization({
   fetchReels,
   protectedPostIdsRef,
 }: UseHomeInitializationProps) {
+  const { isOnline } = useNetwork();
+
+  const [cacheReady, setCacheReady] =
+    useState(false);
+
   useEffect(() => {
     let cancelled = false;
 
-    const initialize =
-      async () => {
-        try {
-          const cachedPosts =
-            await getFeed(
-              filter,
-              selectedTribe,
-              1
-            );
+    const feedKey =
+      `${filter}:${selectedTribe ?? 'all'}`;
 
-          const cachedReels =
-            await getReels(
-              filter,
-              selectedTribe
-            );
+    const alreadyInitialized =
+      initializedFeedsRef.current.has(
+        feedKey
+      );
+
+    const initialize = async () => {
+      try {
+        console.log(
+          '🏠 [HOME INIT]',
+          {
+            feedKey,
+            alreadyInitialized,
+            isOnline,
+          }
+        );
+
+        //-----------------------------------
+        // Reset current feed state
+        //-----------------------------------
+
+        resetFeedState();
+
+        setPosts([]);
+        setReels([]);
+
+        hasCacheRef.current = false;
+
+        setCacheReady(false);
+        setInitialLoad(true);
+        setLoading(true);
+
+        //-----------------------------------
+        // Load local cache first
+        //-----------------------------------
+
+        const [
+          cachedPosts,
+          cachedReels,
+        ] = await Promise.all([
+          getFeed(
+            filter,
+            selectedTribe,
+            1
+          ),
+
+          getReels(
+            filter,
+            selectedTribe
+          ),
+        ]);
+
+        if (cancelled) {
+          return;
+        }
+
+        const hasCachedPosts =
+          cachedPosts.length > 0;
+
+        const hasCachedReels =
+          cachedReels.length > 0;
+
+        console.log(
+          '🏠 [HOME INIT] Loaded cache',
+          {
+            feedKey,
+            posts:
+              cachedPosts.length,
+            reels:
+              cachedReels.length,
+          }
+        );
+
+        //-----------------------------------
+        // Remember whether cache exists
+        //-----------------------------------
+
+        hasCacheRef.current =
+          hasCachedPosts;
+
+        //-----------------------------------
+        // Restore locally-created posts
+        //-----------------------------------
+
+        cachedPosts.forEach(
+          (post: any) => {
+            if (
+              post?._local_created
+            ) {
+              const id =
+                Number(post.id);
+
+              if (id) {
+                protectedPostIdsRef.current.add(
+                  id
+                );
+              }
+            }
+          }
+        );
+
+        //-----------------------------------
+        // Render cache immediately
+        //-----------------------------------
+
+        if (hasCachedPosts) {
+          setPosts(cachedPosts);
+        }
+
+        if (hasCachedReels) {
+          setReels(cachedReels);
+        }
+
+        setCacheReady(true);
+
+        //-----------------------------------
+        // Offline = cache only
+        //-----------------------------------
+
+        if (!isOnline) {
+          console.log(
+            '🏠 [HOME INIT] Offline — cache only:',
+            feedKey
+          );
+
+          setInitialLoad(false);
+          setLoading(false);
+
+          initializedFeedsRef.current.add(
+            feedKey
+          );
+
+          return;
+        }
+
+        //-----------------------------------
+        // Network synchronization
+        //-----------------------------------
+
+        if (!alreadyInitialized) {
+          console.log(
+            '🏠 [HOME INIT] First network sync:',
+            feedKey
+          );
+
+          await fetchPosts(
+            1,
+            true,
+            !hasCachedPosts,
+            filter,
+            selectedTribe
+          );
 
           if (cancelled) {
             return;
           }
 
-          hasCacheRef.current =
-            cachedPosts.length > 0;
+          //-----------------------------------
+          // Reels are only fetched for "all"
+          //-----------------------------------
 
-          if (
-            cachedPosts.length
-          ) {
-            cachedPosts.forEach(
-              (post: any) => {
-                if (
-                  post?._local_created
-                ) {
-                  const id =
-                    Number(
-                      post.id
-                    );
-
-                  if (id) {
-                    protectedPostIdsRef.current.add(
-                      id
-                    );
-                  }
-                }
-              }
-            );
-
-            setPosts(
-              cachedPosts
-            );
-
-            setInitialLoad(
-              false
-            );
-
-            setLoading(
-              false
-            );
-          }
-
-          if (
-            cachedReels.length
-          ) {
-            setReels(
-              cachedReels
-            );
-          }
-
-          await fetchPosts(
-            1,
-            true,
-            !cachedPosts.length,
-            filter,
-            selectedTribe
-          );
-
-          if (
-            cancelled
-          ) {
-            return;
-          }
-
-          if (
-            filter === "all"
-          ) {
+          if (filter === 'all') {
             await fetchReels();
           }
-        } catch (err) {
-          console.error(
-            "Home initialization failed:",
-            err
-          );
 
-          /**
-           * React Native replacement for:
-           *
-           * window.dispatchEvent(
-           *   new CustomEvent("network-error")
-           * )
-           */
-          DeviceEventEmitter.emit(
-            "network-error"
+          if (!cancelled) {
+            initializedFeedsRef.current.add(
+              feedKey
+            );
+          }
+        } else {
+          console.log(
+            '🏠 [HOME INIT] Using existing feed:',
+            feedKey
           );
         }
-      };
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
 
-    initialize();
+        console.error(
+          '❌ Home initialization failed:',
+          err
+        );
+
+        setCacheReady(true);
+        setInitialLoad(false);
+        setLoading(false);
+
+        //-----------------------------------
+        // Only emit network error when
+        // there is no usable cache.
+        //-----------------------------------
+
+        if (!hasCacheRef.current) {
+          DeviceEventEmitter.emit(
+            'network-error'
+          );
+        }
+      } finally {
+        if (cancelled) {
+          return;
+        }
+
+        setInitialLoad(false);
+        setLoading(false);
+      }
+    };
+
+    void initialize();
 
     return () => {
       cancelled = true;
@@ -170,13 +299,20 @@ export function useHomeInitialization({
   }, [
     filter,
     selectedTribe,
+    isOnline,
+    initializedFeedsRef,
+    resetFeedState,
+    fetchPosts,
+    fetchReels,
     setPosts,
     setReels,
     setLoading,
     setInitialLoad,
     hasCacheRef,
-    fetchPosts,
-    fetchReels,
     protectedPostIdsRef,
   ]);
+
+  return {
+    cacheReady,
+  };
 }

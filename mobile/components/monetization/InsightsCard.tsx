@@ -1,6 +1,3 @@
-"use client";
-
-import type { ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -12,7 +9,8 @@ import {
   Sparkles,
   TrendingUp,
   Users,
-} from "lucide-react";
+} from "lucide-react-native";
+import { Text, View } from "react-native";
 
 import type {
   InsightType,
@@ -25,33 +23,33 @@ interface InsightCardProps {
 }
 
 interface InsightConfig {
-  icon: ReactNode;
+  icon: React.ReactNode;
   label: string;
 }
 
 const INSIGHT_CONFIG: Record<InsightType, InsightConfig> = {
   best_posting_time: {
-    icon: <Clock3 className="h-5 w-5" />,
+    icon: <Clock3 size={20} color="#FFD84D" />,
     label: "Best posting time",
   },
 
   highest_paying_tribe: {
-    icon: <Users className="h-5 w-5" />,
+    icon: <Users size={20} color="#FFD84D" />,
     label: "Top earning Tribe",
   },
 
   best_content_type: {
-    icon: <BarChart3 className="h-5 w-5" />,
+    icon: <BarChart3 size={20} color="#FFD84D" />,
     label: "Best content type",
   },
 
   best_rpm: {
-    icon: <DollarSign className="h-5 w-5" />,
+    icon: <DollarSign size={20} color="#FFD84D" />,
     label: "Best RPM",
   },
 
   highest_engagement: {
-    icon: <Eye className="h-5 w-5" />,
+    icon: <Eye size={20} color="#FFD84D" />,
     label: "Highest engagement",
   },
 };
@@ -74,14 +72,11 @@ export default function InsightCard({
   const config =
     INSIGHT_CONFIG[insight.type] ??
     {
-      icon: <Lightbulb className="h-5 w-5" />,
+      icon: <Lightbulb size={20} color="#FFD84D" />,
       label: "Insight",
     };
 
-  const value = formatValue(
-    insight.value,
-    insight.unit
-  );
+  const value = formatValue(insight.value, insight.unit);
 
   const change = insight.change;
 
@@ -94,98 +89,129 @@ export default function InsightCard({
   const isNegative = hasChange && change < 0;
 
   return (
-    <article
+    <View
       className={[
-        "group relative overflow-hidden",
+        "relative overflow-hidden",
         "rounded-2xl border border-white/[0.08]",
         "bg-[#121212]",
-        "p-4 sm:p-5",
-        "transition-all duration-200",
-        "hover:border-[#FFD84D]/25",
-        "hover:bg-[#161616]",
+        "p-4",
         className,
       ].join(" ")}
     >
       {/* Subtle Tribe accent */}
-      <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#FFD84D]/[0.04] blur-2xl transition-opacity group-hover:bg-[#FFD84D]/[0.07]" />
+      <View className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#FFD84D]/[0.04]" />
 
-      <div className="relative">
+      <View className="relative">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10 text-[#FFD84D]">
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1 flex-row items-center gap-3">
+            <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
               {config.icon}
-            </div>
+            </View>
 
-            <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-white/40">
+            <View className="min-w-0 flex-1">
+              <Text className="text-xs font-medium uppercase tracking-wide text-white/40">
                 {config.label}
-              </p>
+              </Text>
 
-              <h3 className="mt-1 line-clamp-2 text-sm font-semibold text-white">
+              <Text
+                numberOfLines={2}
+                className="mt-1 text-sm font-semibold text-white"
+              >
                 {insight.title}
-              </h3>
-            </div>
-          </div>
+              </Text>
+            </View>
+          </View>
 
-          <Sparkles className="h-4 w-4 shrink-0 text-[#FFD84D]/60" />
-        </div>
+          <Sparkles
+            size={16}
+            color="rgba(255,216,77,0.6)"
+          />
+        </View>
 
         {/* Value */}
         {value && (
-          <div className="mt-5">
-            <p className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+          <View className="mt-5">
+            <Text className="text-2xl font-bold tracking-tight text-white">
               {value}
-            </p>
-          </div>
+            </Text>
+          </View>
         )}
 
         {/* Description */}
         {insight.description && (
-          <p className="mt-2 line-clamp-3 text-sm leading-5 text-white/45">
+          <Text
+            numberOfLines={3}
+            className="mt-2 text-sm leading-5 text-white/45"
+          >
             {insight.description}
-          </p>
+          </Text>
         )}
 
         {/* Change */}
         {hasChange && (
-          <div className="mt-4 flex items-center gap-2">
-            <span
+          <View className="mt-4 flex-row items-center gap-2">
+            <View
               className={[
-                "inline-flex items-center gap-1 rounded-lg px-2 py-1",
-                "text-xs font-semibold",
+                "flex-row items-center gap-1 rounded-lg px-2 py-1",
                 isPositive
-                  ? "bg-emerald-400/10 text-emerald-400"
+                  ? "bg-emerald-400/10"
                   : isNegative
-                    ? "bg-red-400/10 text-red-400"
-                    : "bg-white/[0.06] text-white/50",
+                    ? "bg-red-400/10"
+                    : "bg-white/[0.06]",
               ].join(" ")}
             >
               {isPositive ? (
-                <ArrowUp className="h-3.5 w-3.5" />
+                <ArrowUp
+                  size={14}
+                  color="#34d399"
+                />
               ) : isNegative ? (
-                <ArrowDown className="h-3.5 w-3.5" />
+                <ArrowDown
+                  size={14}
+                  color="#f87171"
+                />
               ) : (
-                <TrendingUp className="h-3.5 w-3.5" />
+                <TrendingUp
+                  size={14}
+                  color="rgba(255,255,255,0.5)"
+                />
               )}
 
-              {Math.abs(change).toFixed(1)}%
-            </span>
+              <Text
+                className={[
+                  "text-xs font-semibold",
+                  isPositive
+                    ? "text-emerald-400"
+                    : isNegative
+                      ? "text-red-400"
+                      : "text-white/50",
+                ].join(" ")}
+              >
+                {Math.abs(change).toFixed(1)}%
+              </Text>
+            </View>
 
-            <span className="text-xs text-white/30">
+            <Text className="flex-1 text-xs text-white/30">
               compared with previous period
-            </span>
-          </div>
+            </Text>
+          </View>
         )}
 
         {/* Bottom accent */}
-        <div className="mt-5 h-px w-full bg-white/[0.06]" />
+        <View className="mt-5 h-px w-full bg-white/[0.06]" />
 
-        <div className="mt-3 flex items-center gap-2 text-xs text-white/30">
-          <Lightbulb className="h-3.5 w-3.5 text-[#FFD84D]/60" />
-          <span>Tribe creator insight</span>
-        </div>
-      </div>
-    </article>
+        <View className="mt-3 flex-row items-center gap-2">
+          <Lightbulb
+            size={14}
+            color="rgba(255,216,77,0.6)"
+          />
+
+          <Text className="text-xs text-white/30">
+            Tribe creator insight
+          </Text>
+        </View>
+      </View>
+    </View>
   );
 }

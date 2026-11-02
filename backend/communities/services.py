@@ -46,7 +46,8 @@ def build_community_feed(community, user, joined_communities, starred_ids, two_w
         community=community,
         is_deleted=False,
         is_approved=True,
-        is_rejected=False
+        is_rejected=False,
+        is_premium=False,
     ).exclude(
         user_id__in=muted_ids
     ).exclude(
@@ -100,6 +101,7 @@ def build_community_feed(community, user, joined_communities, starred_ids, two_w
         post__is_deleted=False,
         post__is_approved=True,
         post__is_rejected=False,
+        post__is_premium=False,
     ).select_related(
         "user",
         "post",
@@ -191,6 +193,7 @@ def build_community_feed(community, user, joined_communities, starred_ids, two_w
         post__community=community,
         post__is_deleted=False,
         post__is_approved=True,
+        post__is_premium=False,
     ).select_related(
         "user",
         "post",
@@ -319,6 +322,40 @@ def serialize_community_feed(
 
     for item in items:
 
+        if (
+            isinstance(item, dict)
+            and item.get("type") == "superior_ad"
+        ):
+            ad = item.get("data") or {}
+
+            if not isinstance(ad, dict):
+                continue
+
+            campaign_id = (
+                item.get("campaign_id")
+                or ad.get("campaign_id")
+                or ad.get("id")
+            )
+
+            if campaign_id is None:
+                continue
+
+            # Flat response shape expected by CommunityPage and
+            # CommunityPosts, including FeedAdCard.
+            serialized_ad = dict(ad)
+            serialized_ad.update({
+                "type": "superior_ad",
+                "item_type": "superior_ad",
+                "campaign_id": campaign_id,
+                "publisher": "tribe",
+                "campaign_type": "advertising",
+                "tracking_system": "superior_ads",
+            })
+
+            results.append(serialized_ad)
+            continue
+            continue
+  
         if item["type"] == "post":
 
             post_data = PostSerializer(
@@ -330,6 +367,10 @@ def serialize_community_feed(
             ).data
 
             post_data["type"] = "post"
+  
+            if item.get("is_promoted"):
+                post_data["is_promoted"] = True
+                post_data["promotion"] = item["promotion"]
 
             results.append(post_data)
 

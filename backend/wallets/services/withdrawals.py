@@ -1,6 +1,4 @@
-# wallet/services/withdrawals.py
-
-from decimal import Decimal
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -10,6 +8,7 @@ from wallets.models import (
     Withdrawal,
     WalletTransaction,
     BankAccount,
+    WithdrawalAudit,
 )
 
 from wallets.services.transactions import (
@@ -19,6 +18,11 @@ from wallets.services.transactions import (
 from wallets.utils.currency import (
     validate_positive_amount,
     quantize_money,
+)
+
+from wallets.services.exchange_rates import (
+    convert_amount,
+    get_exchange_rate,
 )
 
 from wallets.utils.reference import (
@@ -31,21 +35,22 @@ class WithdrawalError(Exception):
 
 
 class InsufficientBalanceError(WithdrawalError):
-    """Raised when the wallet does not have enough available funds."""
+    """The wallet does not have enough available funds."""
 
 
 class InvalidBankAccountError(WithdrawalError):
-    """Raised when the payout bank account is invalid."""
+    """The selected payout account is invalid."""
 
 
 class WithdrawalAlreadyExistsError(WithdrawalError):
-    """Raised when a duplicate withdrawal is detected."""
+    """A duplicate withdrawal was detected."""
 
 
 @transaction.atomic
 def create_withdrawal(
     user,
     amount,
+    currency,
     bank_account_id,
     *,
     metadata=None,
@@ -53,110 +58,176 @@ def create_withdrawal(
     """
     Create a withdrawal request.
 
-    Flow:
+    The requested amount is reserved immediately.
+    No external payout is initiated here.
 
-        User
-          ↓
-        Bank account validation
-          ↓
-        Lock wallet
-          ↓
-        Check available balance
-          ↓
-        Deduct available balance
-          ↓
-        Create Withdrawal
-          ↓
-        Create WalletTransaction
-          ↓
-        Commit
+    The response deadline is seven days after creation.
     """
 
-    amount = validate_positive_amount(amount)
+    amount = quantize_money(
+        validate_positive_amount(amount)
+    )
 
-    metadata = metadata or {}
-
-    # --------------------------------------------------------
-    # BANK ACCOUNT
-    # --------------------------------------------------------
+    metadata = dict(metadata or {})
 
     try:
-        bank_account = BankAccount.objects.get(
-            id=bank_account_id,
-            user=user,
+        bank_account = (
+            BankAccount.objects
+            .select_for_update()
+            .get(
+                id=bank_account_id,
+                user=user,
+            )
         )
     except BankAccount.DoesNotExist:
         raise InvalidBankAccountError(
             "The selected bank account does not exist."
         )
 
-    if not bank_account.is_verified:
+    if not bank_account.is_active:
+        raise InvalidBankAccountError(
+            "This bank account is inactive."
+        )
+
+    if (
+        bank_account.verification_status != "verified"
+        or not bank_account.is_verified
+    ):
         raise InvalidBankAccountError(
             "The selected bank account has not been verified."
         )
 
-    # --------------------------------------------------------
-    # WALLET LOCK
-    # --------------------------------------------------------
-
-    wallet = (
-        Wallet.objects
-        .select_for_update()
-        .get(
-            user=user,
+    try:
+        wallet = (
+            Wallet.objects
+            .select_for_update()
+            .get(user=user)
         )
+    except Wallet.DoesNotExist:
+        raise WithdrawalError(
+            "Your wallet could not be found."
+        )
+
+    requested_currency = (
+        currency or ""
+    ).upper()
+
+    wallet_currency = (
+        wallet.currency or ""
+    ).upper()
+
+    if wallet_currency != "NGN":
+        raise WithdrawalError(
+            "Withdrawals currently require an NGN wallet."
+        )
+
+    if requested_currency not in {
+        "NGN",
+        "USD",
+        "EUR",
+        "GBP",
+    }:
+        raise WithdrawalError(
+            "The selected payout currency is not supported."
+        )
+
+    # The submitted amount is denominated in the
+    # currency selected by the user.
+    requested_amount = quantize_money(
+        amount,
+        requested_currency,
     )
 
-    # --------------------------------------------------------
-    # BALANCE CHECK
-    # --------------------------------------------------------
-
-    if wallet.available_balance < amount:
-        raise InsufficientBalanceError(
-            "Insufficient available balance."
+    if requested_amount <= 0:
+        raise WithdrawalError(
+            "The withdrawal amount must be greater than zero."
         )
 
-    # --------------------------------------------------------
-    # CREATE WITHDRAWAL
-    # --------------------------------------------------------
+    exchange_rate = get_exchange_rate(
+        requested_currency,
+        wallet_currency,
+    )
 
-    reference = generate_withdrawal_reference()
+    exchange_rate_at = timezone.now()
+
+    wallet_amount = quantize_money(
+        requested_amount * exchange_rate,
+        wallet_currency,
+    )
+
+    if wallet_amount <= 0:
+        raise WithdrawalError(
+            "The converted withdrawal amount must be greater than zero."
+        )
+
+    # Validate the beneficiary's currency against the
+    # requested payout currency, not the wallet currency.
+    bank_currency = (
+        bank_account.currency or ""
+    ).upper()
+
+    if bank_currency != requested_currency:
+        raise InvalidBankAccountError(
+            "The selected bank account currency must match "
+            "your selected payout currency."
+        )
+
+    if wallet.available_balance < wallet_amount:
+        raise InsufficientBalanceError(
+            "Insufficient available balance for this withdrawal."
+        )
+
+    now = timezone.now()
 
     withdrawal = Withdrawal.objects.create(
         wallet=wallet,
-        amount=amount,
-        currency=wallet.currency,
-        status="pending",
-        reference=reference,
         bank_account=bank_account,
+        amount=wallet_amount,
+        currency=wallet_currency,
+        payout_currency=requested_currency,
+        requested_amount=requested_amount,
+        exchange_rate=exchange_rate,
+        exchange_rate_at=exchange_rate_at,
+        status="pending",
+        reference=generate_withdrawal_reference(),
+        response_deadline=now + timedelta(days=7),
     )
 
-    # --------------------------------------------------------
-    # RESERVE MONEY
-    # --------------------------------------------------------
+    WithdrawalAudit.objects.create(
+        withdrawal=withdrawal,
+        actor=user,
+        action="requested",
+        previous_status="",
+        new_status="pending",
+        reason="Withdrawal request submitted.",
+    )
 
+    # Reserve the amount so it cannot be spent again.
     wallet.available_balance = quantize_money(
-        wallet.available_balance - amount
+        wallet.available_balance - wallet_amount
+    )
+
+    wallet.pending_balance = quantize_money(
+        wallet.pending_balance + wallet_amount
     )
 
     wallet.save(
         update_fields=[
             "available_balance",
+            "pending_balance",
             "updated_at",
         ]
     )
 
-    # --------------------------------------------------------
-    # LEDGER
-    # --------------------------------------------------------
-
+    # Create the corresponding debit ledger entry.
     wallet_transaction = create_transaction(
         wallet=wallet,
         transaction_type="withdrawal",
-        amount=amount,
+        direction="debit",
+        amount=wallet_amount,
         description="Withdrawal request",
         status="pending",
-        currency=wallet.currency,
+        currency=wallet_currency,
         withdrawal=withdrawal,
         metadata=metadata,
     )
@@ -175,21 +246,22 @@ def cancel_withdrawal(
     reason=None,
 ):
     """
-    Cancel a pending withdrawal.
-
-    Since the amount was already reserved from available_balance,
-    cancellation returns it to the wallet.
+    Cancel a pending request and release its reserved funds.
     """
 
-    withdrawal = (
-        Withdrawal.objects
-        .select_for_update()
-        .select_related("wallet")
-        .get(
-            id=withdrawal_id,
-            wallet__user=user,
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(
+                id=withdrawal_id,
+                wallet__user=user,
+            )
         )
-    )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
 
     if withdrawal.status != "pending":
         raise WithdrawalError(
@@ -199,20 +271,28 @@ def cancel_withdrawal(
     wallet = (
         Wallet.objects
         .select_for_update()
-        .get(
-            id=withdrawal.wallet_id,
-        )
+        .get(id=withdrawal.wallet_id)
     )
 
-    # Return reserved funds.
-    wallet.available_balance = quantize_money(
-        wallet.available_balance
-        + withdrawal.amount
+    # Release the reserved amount.
+    wallet.pending_balance = quantize_money(
+        wallet.pending_balance - withdrawal.amount
     )
+
+    wallet.available_balance = quantize_money(
+        wallet.available_balance + withdrawal.amount
+    )
+
+    if wallet.pending_balance < 0:
+        raise WithdrawalError(
+            "Wallet reservation is inconsistent. "
+            "Please contact support."
+        )
 
     wallet.save(
         update_fields=[
             "available_balance",
+            "pending_balance",
             "updated_at",
         ]
     )
@@ -230,17 +310,287 @@ def cancel_withdrawal(
         ]
     )
 
-    # Update ledger.
-    WalletTransaction.objects.filter(
+    ledger_entries = (
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(
+            withdrawal=withdrawal,
+            status="pending",
+        )
+    )
+
+    for entry in ledger_entries:
+        entry.status = "cancelled"
+
+        entry_metadata = dict(
+            entry.metadata or {}
+        )
+
+        if reason:
+            entry_metadata["cancellation_reason"] = reason
+
+        entry.metadata = entry_metadata
+
+        entry.save(
+            update_fields=[
+                "status",
+                "metadata",
+                "updated_at",
+            ]
+        )
+
+    return withdrawal
+
+
+@transaction.atomic
+def mark_withdrawal_under_review(
+    withdrawal_id,
+    *,
+    actor,
+    reason="",
+):
+    """
+    Move a pending request into manual review.
+
+    The reserved funds remain in pending_balance.
+    """
+
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
+        )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
+
+    if withdrawal.status != "pending":
+        raise WithdrawalError(
+            "Only pending withdrawals can enter review."
+        )
+
+    previous_status = withdrawal.status
+
+    withdrawal.status = "under_review"
+
+    withdrawal.save(
+        update_fields=[
+            "status",
+            "updated_at",
+        ]
+    )
+
+    WithdrawalAudit.objects.create(
         withdrawal=withdrawal,
-        status="pending",
-    ).update(
-        status="cancelled",
-        metadata={
-            "cancellation_reason": reason
-        }
-        if reason
-        else {},
+        actor=actor,
+        action="review_started",
+        previous_status=previous_status,
+        new_status=withdrawal.status,
+        reason=reason,
+    )
+
+    return withdrawal
+
+
+@transaction.atomic
+def approve_withdrawal(
+    withdrawal_id,
+    *,
+    actor,
+    reason="",
+):
+    """
+    Authorize a withdrawal for future payout.
+
+    This function does NOT send money.
+    """
+
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
+        )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
+
+    if withdrawal.status not in (
+        "pending",
+        "under_review",
+    ):
+        raise WithdrawalError(
+            "Only pending or reviewed withdrawals "
+            "can be approved."
+        )
+
+    if not withdrawal.bank_account.is_active:
+        raise InvalidBankAccountError(
+            "The beneficiary bank account is inactive."
+        )
+
+    if (
+        withdrawal.bank_account.verification_status
+        != "verified"
+        or not withdrawal.bank_account.is_verified
+    ):
+        raise InvalidBankAccountError(
+            "The beneficiary bank account is no longer verified."
+        )
+
+    previous_status = withdrawal.status
+    now = timezone.now()
+
+    withdrawal.status = "approved"
+    withdrawal.approved_at = now
+
+    withdrawal.save(
+        update_fields=[
+            "status",
+            "approved_at",
+            "updated_at",
+        ]
+    )
+
+    WithdrawalAudit.objects.create(
+        withdrawal=withdrawal,
+        actor=actor,
+        action="approved",
+        previous_status=previous_status,
+        new_status=withdrawal.status,
+        reason=reason,
+    )
+
+    return withdrawal
+
+
+@transaction.atomic
+def reject_withdrawal(
+    withdrawal_id,
+    *,
+    actor,
+    reason,
+):
+    """
+    Reject a withdrawal request and release reserved funds.
+
+    Only pending or under-review requests can be rejected.
+    The transaction prevents a repeated rejection from
+    returning the same funds twice.
+    """
+
+    reason = (reason or "").strip()
+
+    if not reason:
+        raise WithdrawalError(
+            "A rejection reason is required."
+        )
+
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
+        )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
+
+    if withdrawal.status not in (
+        "pending",
+        "under_review",
+    ):
+        raise WithdrawalError(
+            "Only pending or reviewed withdrawals "
+            "can be rejected."
+        )
+
+    wallet = (
+        Wallet.objects
+        .select_for_update()
+        .get(id=withdrawal.wallet_id)
+    )
+
+    if wallet.pending_balance < withdrawal.amount:
+        raise WithdrawalError(
+            "The reserved balance is inconsistent. "
+            "Reconcile this wallet before rejecting "
+            "the request."
+        )
+
+    previous_status = withdrawal.status
+
+    # Release the reserved funds.
+    wallet.pending_balance = quantize_money(
+        wallet.pending_balance - withdrawal.amount
+    )
+
+    wallet.available_balance = quantize_money(
+        wallet.available_balance + withdrawal.amount
+    )
+
+    wallet.save(
+        update_fields=[
+            "available_balance",
+            "pending_balance",
+            "updated_at",
+        ]
+    )
+
+    now = timezone.now()
+
+    withdrawal.status = "rejected"
+    withdrawal.failure_reason = reason
+    withdrawal.rejected_at = now
+
+    withdrawal.save(
+        update_fields=[
+            "status",
+            "failure_reason",
+            "rejected_at",
+            "updated_at",
+        ]
+    )
+
+    ledger_entries = (
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(
+            withdrawal=withdrawal,
+            status="pending",
+        )
+    )
+
+    for entry in ledger_entries:
+        entry.status = "cancelled"
+
+        entry_metadata = dict(
+            entry.metadata or {}
+        )
+
+        entry_metadata["rejection_reason"] = reason
+
+        entry.metadata = entry_metadata
+
+        entry.save(
+            update_fields=[
+                "status",
+                "metadata",
+                "updated_at",
+            ]
+        )
+
+    WithdrawalAudit.objects.create(
+        withdrawal=withdrawal,
+        actor=actor,
+        action="rejected",
+        previous_status=previous_status,
+        new_status=withdrawal.status,
+        reason=reason,
     )
 
     return withdrawal
@@ -251,16 +601,21 @@ def mark_withdrawal_processing(
     withdrawal_id,
 ):
     """
-    Mark a withdrawal as being processed by the payout provider.
+    Move a pending request into processing.
+
+    This function does not itself send money.
     """
 
-    withdrawal = (
-        Withdrawal.objects
-        .select_for_update()
-        .get(
-            id=withdrawal_id,
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
         )
-    )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
 
     if withdrawal.status != "pending":
         raise WithdrawalError(
@@ -269,18 +624,15 @@ def mark_withdrawal_processing(
 
     withdrawal.status = "processing"
 
+    if not withdrawal.processed_at:
+        withdrawal.processed_at = timezone.now()
+
     withdrawal.save(
         update_fields=[
             "status",
+            "processed_at",
             "updated_at",
         ]
-    )
-
-    WalletTransaction.objects.filter(
-        withdrawal=withdrawal,
-        status="pending",
-    ).update(
-        status="pending",
     )
 
     return withdrawal
@@ -291,19 +643,22 @@ def mark_withdrawal_completed(
     withdrawal_id,
 ):
     """
-    Mark withdrawal as successfully completed.
+    Record a confirmed successful payout.
 
-    The money was already removed from available_balance
-    when the withdrawal was created.
+    Call this only after the payout provider's result
+    has been verified.
     """
 
-    withdrawal = (
-        Withdrawal.objects
-        .select_for_update()
-        .get(
-            id=withdrawal_id,
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
         )
-    )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
 
     if withdrawal.status == "completed":
         return withdrawal
@@ -316,40 +671,129 @@ def mark_withdrawal_completed(
     wallet = (
         Wallet.objects
         .select_for_update()
-        .get(
-            id=withdrawal.wallet_id,
-        )
+        .get(id=withdrawal.wallet_id)
     )
 
-    withdrawal.status = "completed"
+    if wallet.pending_balance < withdrawal.amount:
+        raise WithdrawalError(
+            "Wallet reservation is inconsistent. "
+            "Please reconcile the wallet before completing "
+            "this withdrawal."
+        )
 
-    withdrawal.save(
-        update_fields=[
-            "status",
-            "updated_at",
-        ]
+    now = timezone.now()
+
+    wallet.pending_balance = quantize_money(
+        wallet.pending_balance - withdrawal.amount
     )
 
     wallet.lifetime_withdrawn = quantize_money(
-        wallet.lifetime_withdrawn
-        + withdrawal.amount
+        wallet.lifetime_withdrawn + withdrawal.amount
     )
 
     wallet.save(
         update_fields=[
+            "pending_balance",
             "lifetime_withdrawn",
             "updated_at",
         ]
     )
 
-    WalletTransaction.objects.filter(
-        withdrawal=withdrawal,
-    ).update(
-        status="completed",
+    withdrawal.status = "completed"
+    withdrawal.completed_at = now
+
+    withdrawal.save(
+        update_fields=[
+            "status",
+            "completed_at",
+            "updated_at",
+        ]
     )
+
+    ledger_entries = (
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(withdrawal=withdrawal)
+    )
+
+    for entry in ledger_entries:
+        if entry.status == "completed":
+            continue
+
+        if entry.status != "pending":
+            raise WithdrawalError(
+                "The withdrawal ledger status is inconsistent."
+            )
+
+        entry.status = "completed"
+        entry.completed_at = now
+
+        entry.save(
+            update_fields=[
+                "status",
+                "completed_at",
+                "updated_at",
+            ]
+        )
 
     return withdrawal
 
+@transaction.atomic
+def mark_approved_withdrawal_processing(
+    withdrawal_id,
+):
+    """
+    Move an approved withdrawal into processing.
+
+    Reserved wallet funds remain in pending_balance.
+    No wallet balance is released or deducted a second time.
+    """
+
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
+        )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
+
+    if withdrawal.status == "processing":
+        return withdrawal
+
+    if withdrawal.status != "approved":
+        raise WithdrawalError(
+            "Only approved withdrawals can enter processing."
+        )
+
+    previous_status = withdrawal.status
+    now = timezone.now()
+
+    withdrawal.status = "processing"
+
+    if not withdrawal.processed_at:
+        withdrawal.processed_at = now
+
+    withdrawal.save(
+        update_fields=[
+            "status",
+            "processed_at",
+            "updated_at",
+        ]
+    )
+
+    WithdrawalAudit.objects.create(
+        withdrawal=withdrawal,
+        actor=None,
+        action="processing",
+        previous_status=previous_status,
+        new_status="processing",
+        reason="Approved withdrawal entered payout processing.",
+    )
+
+    return withdrawal
 
 @transaction.atomic
 def mark_withdrawal_failed(
@@ -357,17 +801,27 @@ def mark_withdrawal_failed(
     reason,
 ):
     """
-    Mark withdrawal as failed and return the reserved
-    funds to available_balance.
+    Mark a confirmed failed payout and release the reservation.
+
+    Repeated calls do not refund the same withdrawal twice.
+
+    Do not call this when a payout's result is unknown.
+    Verify the provider's status first.
     """
 
-    withdrawal = (
-        Withdrawal.objects
-        .select_for_update()
-        .get(
-            id=withdrawal_id,
+    try:
+        withdrawal = (
+            Withdrawal.objects
+            .select_for_update()
+            .get(id=withdrawal_id)
         )
-    )
+    except Withdrawal.DoesNotExist:
+        raise WithdrawalError(
+            "Withdrawal request not found."
+        )
+
+    if withdrawal.status == "failed":
+        return withdrawal
 
     if withdrawal.status in (
         "completed",
@@ -380,26 +834,33 @@ def mark_withdrawal_failed(
     wallet = (
         Wallet.objects
         .select_for_update()
-        .get(
-            id=withdrawal.wallet_id,
-        )
+        .get(id=withdrawal.wallet_id)
     )
 
-    # Return reserved money.
+    if wallet.pending_balance < withdrawal.amount:
+        raise WithdrawalError(
+            "Wallet reservation is inconsistent. "
+            "Please reconcile the wallet before releasing funds."
+        )
+
+    wallet.pending_balance = quantize_money(
+        wallet.pending_balance - withdrawal.amount
+    )
+
     wallet.available_balance = quantize_money(
-        wallet.available_balance
-        + withdrawal.amount
+        wallet.available_balance + withdrawal.amount
     )
 
     wallet.save(
         update_fields=[
             "available_balance",
+            "pending_balance",
             "updated_at",
         ]
     )
 
     withdrawal.status = "failed"
-    withdrawal.failure_reason = reason
+    withdrawal.failure_reason = reason or "Payout failed."
 
     withdrawal.save(
         update_fields=[
@@ -409,13 +870,31 @@ def mark_withdrawal_failed(
         ]
     )
 
-    WalletTransaction.objects.filter(
-        withdrawal=withdrawal,
-    ).update(
-        status="failed",
-        metadata={
-            "failure_reason": reason,
-        },
+    ledger_entries = (
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(withdrawal=withdrawal)
     )
+
+    for entry in ledger_entries:
+        entry.status = "failed"
+
+        entry_metadata = dict(
+            entry.metadata or {}
+        )
+
+        entry_metadata["failure_reason"] = (
+            reason or "Payout failed."
+        )
+
+        entry.metadata = entry_metadata
+
+        entry.save(
+            update_fields=[
+                "status",
+                "metadata",
+                "updated_at",
+            ]
+        )
 
     return withdrawal

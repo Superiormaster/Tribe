@@ -1,6 +1,6 @@
-"use client";
-
-import { Search } from "lucide-react";
+import React from "react";
+import { TextInput, View } from "react-native";
+import { Search } from "lucide-react-native";
 
 type Props = {
   value: string;
@@ -11,25 +11,20 @@ export default function SearchInput({
   value,
   onChange,
 }: Props) {
-
   return (
-    <div className="flex mt-6 items-center w-full bg-gray-200 dark:bg-gray-800 rounded-xl px-3">
-
+    <View className="mt-6 w-full flex-row items-center rounded-xl bg-gray-200 px-3 dark:bg-gray-800">
       <Search
         size={18}
-        className="text-gray-500"
+        color="#6b7280"
       />
 
-      <input
-        type="text"
-        placeholder="Search users, tribes, communities..."
+      <TextInput
         value={value}
-        onChange={(e) =>
-          onChange(e.target.value)
-        }
-        className="w-full p-3 bg-transparent text-gray-800 dark:text-gray-300 outline-none"
+        onChangeText={onChange}
+        placeholder="Search users, tribes, communities..."
+        placeholderTextColor="#6b7280"
+        className="flex-1 bg-transparent p-3 text-gray-800 dark:text-gray-300"
       />
-
-    </div>
+    </View>
   );
 }

@@ -8,8 +8,11 @@ import {
   Radio,
   Tv,
 } from "lucide-react";
-import { useMemo } from "react";
-
+import { useMemo, useEffect } from "react";
+import {
+  startLiveMonitor,
+  heartbeatLiveMonitor,
+} from "@/lib/sports/api";
 import SportsHeader from "@/components/sports/SportsHeader";
 import SportsSidebar from "@/components/sports/SportsSidebar";
 import SportsMobileNav from "@/components/sports/SportsMobileNav";
@@ -17,18 +20,129 @@ import SportsAd from "@/components/sports/SportsAd";
 import LiveMatchCard from "@/components/sports/LiveMatchCard";
 
 import { useLiveMatches } from "@/hooks/sports/useLiveMatches";
+import { useLiveClock } from "@/hooks/sports/useLiveClock";
 
 export default function LivePage() {
   const {
     matches,
     loading: isLoading,
+    loadingMore,
+    hasMore,
     error,
+    loadMore,
     refetch,
   } = useLiveMatches();
 
   const liveMatches = useMemo(() => {
     return matches ?? [];
   }, [matches]);
+  
+  const liveMatchIds = useMemo(() => {
+    return (matches ?? [])
+      .filter((match: any) => match.is_live)
+      .map((match: any) => match.id)
+      .filter(Boolean)
+      .map(String)
+      .sort();
+  }, [matches]);
+  
+  const liveMatchIdsKey = liveMatchIds.join(",");
+  
+  useEffect(() => {
+    if (liveMatchIds.length === 0) {
+      return;
+    }
+  
+    let cancelled = false;
+  
+    const startMonitors = async () => {
+      for (const matchId of liveMatchIds) {
+        if (cancelled) return;
+  
+        try {
+          await startLiveMonitor(matchId);
+        } catch (error) {
+          if (!cancelled) {
+            console.error(
+              `Failed to start live monitor for ${matchId}:`,
+              error
+            );
+          }
+        }
+      }
+    };
+  
+    const sendHeartbeats = async () => {
+      for (const matchId of liveMatchIds) {
+        if (cancelled) return;
+  
+        try {
+          await heartbeatLiveMonitor(matchId);
+        } catch (error) {
+          if (!cancelled) {
+            console.error(
+              `Live monitor heartbeat failed for ${matchId}:`,
+              error
+            );
+          }
+        }
+      }
+    };
+  
+    startMonitors();
+  
+    const heartbeat = setInterval(
+      sendHeartbeats,
+      60_000
+    );
+  
+    return () => {
+      cancelled = true;
+      clearInterval(heartbeat);
+    };
+  }, [liveMatchIdsKey]);
+  
+  useEffect(() => {
+    const interval = setInterval(() => {
+      refetch?.();
+    }, 30_000);
+  
+    return () => {
+      clearInterval(interval);
+    };
+  }, [refetch]);
+  
+  const now = useLiveClock();
+  
+  const matchesWithAds = useMemo(() => {
+    const items: React.ReactNode[] = [];
+  
+    liveMatches.forEach((match: any, index: number) => {
+      items.push(
+        <LiveMatchCard
+          key={`match-${match.id}`}
+          match={match}
+          now={now}
+        />
+      );
+  
+      const isEveryFourthMatch = (index + 1) % 4 === 0;
+      const isNotLastMatch = index + 1 < liveMatches.length;
+  
+      if (isEveryFourthMatch && isNotLastMatch) {
+        items.push(
+          <div
+            key={`live-ad-${index + 1}`}
+            className="py-2"
+          >
+            <SportsAd />
+          </div>
+        );
+      }
+    });
+  
+    return items;
+  }, [liveMatches, now]);
 
   const handleRefresh = () => {
     refetch?.();
@@ -110,15 +224,34 @@ export default function LivePage() {
                 </div>
 
                 <div className="space-y-4">
-                  {liveMatches.map(
-                    (match: any) => (
-                      <LiveMatchCard
-                        key={match.id}
-                        match={match}
-                      />
-                    )
-                  )}
+                  {matchesWithAds}
                 </div>
+                
+                {hasMore && (
+                  <div className="mt-6 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => void loadMore()}
+                      disabled={loadingMore}
+                      className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-3 text-xs font-bold text-gray-700 transition hover:border-indigo-600 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-indigo-500 dark:hover:text-indigo-400"
+                    >
+                      {loadingMore ? (
+                        <>
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                          Loading more matches...
+                        </>
+                      ) : (
+                        "Load more matches"
+                      )}
+                    </button>
+                  </div>
+                )}
+                
+                {!hasMore && liveMatches.length > 0 && (
+                  <p className="mt-6 text-center text-xs text-gray-400">
+                    You have reached the end of the live matches.
+                  </p>
+                )}
 
                 {/* Bottom ad */}
                 <div className="mt-8">

@@ -6,6 +6,8 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
+from wallets.tribe_coins.models import CoinRewardPool
 
 ZERO = Decimal("0.00")
 
@@ -44,7 +46,7 @@ class Wallet(TimeStampedModel):
     )
 
     currency = models.CharField(
-        max_length=3,
+        max_length=4,
         default="NGN",
     )
 
@@ -119,6 +121,90 @@ class BankAccount(TimeStampedModel):
         max_length=20,
     )
 
+    provider = models.CharField(
+        max_length=30,
+        default="flutterwave",
+    )
+
+    account_type = models.CharField(
+        max_length=30,
+        blank=True,
+    )
+    
+    routing_number = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+    
+    swift_code = models.CharField(
+        max_length=50,
+        blank=True,
+    )
+    
+    iban = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+    
+    beneficiary_address = models.TextField(
+        blank=True,
+    )
+    
+    postal_code = models.CharField(
+        max_length=30,
+        blank=True,
+    )
+    
+    street_number = models.CharField(
+        max_length=30,
+        blank=True,
+    )
+    
+    street_name = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+    
+    city = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+    
+    beneficiary_email = models.EmailField(
+        blank=True,
+    )
+    
+    first_name = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+    
+    last_name = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+    
+    beneficiary_merchant_name = models.CharField(
+        max_length=200,
+        blank=True,
+    )
+    
+    verification_status = models.CharField(
+        max_length=30,
+        default="unverified",
+    )
+
+    country = models.CharField(
+        max_length=4,
+        default="NG",
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        null=True,
+        blank=True,
+    )
+
     is_verified = models.BooleanField(
         default=False,
     )
@@ -129,6 +215,16 @@ class BankAccount(TimeStampedModel):
 
     is_active = models.BooleanField(
         default=True,
+    )
+
+    verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    provider_data = models.JSONField(
+        default=dict,
+        blank=True,
     )
 
     # Useful when using Paystack/Flutterwave/etc.
@@ -471,6 +567,11 @@ class Withdrawal(TimeStampedModel):
     )
 
     currency = models.CharField(
+        max_length=4,
+        default="NGN",
+    )
+
+    payout_currency = models.CharField(
         max_length=3,
         default="NGN",
     )
@@ -532,7 +633,8 @@ class Withdrawal(TimeStampedModel):
     def __str__(self):
         return (
             f"{self.reference} - "
-            f"{self.amount} {self.currency}"
+            f"{self.amount} {self.currency} -> "
+            f"{self.payout_currency}"
         )
 
 class Payout(TimeStampedModel):
@@ -560,9 +662,28 @@ class Payout(TimeStampedModel):
         related_name="payout",
     )
 
+    source_amount = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[
+            MinValueValidator(
+                Decimal("0.01")
+            )
+        ],
+    )
+
+    source_currency = models.CharField(
+        max_length=4,
+        default="NGN",
+    )
+
     amount = models.DecimalField(
         max_digits=18,
         decimal_places=2,
+        null=True,
+        blank=True,
         validators=[
             MinValueValidator(
                 Decimal("0.01")
@@ -573,6 +694,13 @@ class Payout(TimeStampedModel):
     currency = models.CharField(
         max_length=3,
         default="NGN",
+    )
+
+    exchange_rate = models.DecimalField(
+        max_digits=24,
+        decimal_places=12,
+        null=True,
+        blank=True,
     )
 
     status = models.CharField(
@@ -644,6 +772,14 @@ class AudienceReward(TimeStampedModel):
     Money/rewards generated for or by audience engagement.
     """
 
+    TYPE_CHOICES = [
+        ("tip", "Tip"),
+        ("gift", "Gift"),
+        ("paid_like", "Paid Like"),
+        ("subscription", "Subscription"),
+        ("coin", "Tribe Coin"),
+    ]
+
     STATUS_CHOICES = [
         ("pending", "Pending"),
         ("available", "Available"),
@@ -682,6 +818,12 @@ class AudienceReward(TimeStampedModel):
         max_length=20,
         choices=STATUS_CHOICES,
         default="pending",
+    )
+
+    reward_type = models.CharField(
+        max_length=30,
+        choices=TYPE_CHOICES,
+        default="coin",
     )
 
     reference = models.CharField(
@@ -725,6 +867,12 @@ class AudienceReward(TimeStampedModel):
                     "status",
                 ],
             ),
+            models.Index(
+                fields=[
+                    "user",
+                    "reward_type",
+                ],
+            ),
         ]
 
     def __str__(self):
@@ -738,6 +886,12 @@ class MonetizationGoal(TimeStampedModel):
     Creator earnings goal.
     """
 
+    PERIOD_CHOICES = [
+        ("monthly", "Monthly"),
+        ("quarterly", "Quarterly"),
+        ("yearly", "Yearly"),
+    ]
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -746,6 +900,12 @@ class MonetizationGoal(TimeStampedModel):
 
     title = models.CharField(
         max_length=150,
+    )
+
+    period = models.CharField(
+        max_length=20,
+        choices=PERIOD_CHOICES,
+        default="monthly",
     )
 
     target_amount = models.DecimalField(
@@ -770,6 +930,15 @@ class MonetizationGoal(TimeStampedModel):
         default="NGN",
     )
 
+    start_date = models.DateTimeField(
+        default=timezone.now,
+    )
+
+    end_date = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+  
     is_active = models.BooleanField(
         default=True,
     )
@@ -793,6 +962,18 @@ class MonetizationGoal(TimeStampedModel):
                     "is_active",
                 ],
             ),
+            models.Index(
+                fields=[
+                    "user",
+                    "period",
+                ],
+            ),
+            models.Index(
+                fields=[
+                    "user",
+                    "start_date",
+                ],
+            ),
         ]
 
     def __str__(self):
@@ -814,4 +995,203 @@ class MonetizationGoal(TimeStampedModel):
         return min(
             percentage,
             Decimal("100"),
+        )
+
+class MonetizationSettings(TimeStampedModel):
+    """
+    Creator monetization preferences.
+
+    currency:
+        Currency used when displaying monetization figures.
+
+    reward_notifications:
+        Whether the creator receives reward-related notifications.
+
+    payout_notifications:
+        Whether the creator receives payout-related notifications.
+    """
+
+    CURRENCY_CHOICES = [
+        ("NGN", "Nigerian Naira"),
+        ("USD", "US Dollar"),
+        ("GBP", "British Pound"),
+        ("EUR", "Euro"),
+    ]
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="monetization_settings",
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        choices=CURRENCY_CHOICES,
+        default="NGN",
+    )
+
+    reward_notifications = models.BooleanField(
+        default=True,
+    )
+
+    payout_notifications = models.BooleanField(
+        default=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} Monetization Settings"
+
+class CreatorMonetizationProfile(models.Model):
+    STATUS_CHOICES = (
+        ("not_eligible", "Not Eligible"),
+        ("eligible", "Eligible"),
+        ("pending_review", "Pending Review"),
+        ("approved", "Approved"),
+        ("active", "Active"),
+        ("suspended", "Suspended"),
+    )
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="creator_monetization",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="not_eligible",
+        db_index=True,
+    )
+
+    eligible_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    activated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    suspended_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    suspension_reason = models.TextField(
+        blank=True,
+    )
+
+    application_submitted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    review_note = models.TextField(
+        blank=True,
+    )
+
+class TribeRewardContentAllocation(models.Model):
+    """
+    Records the actual TRBC reward allocated to a piece
+    of content from a distributed reward pool.
+
+    This is an attribution ledger for monetization reporting.
+    It does not credit the wallet.
+    """
+
+    reward_pool = models.ForeignKey(
+        CoinRewardPool,
+        on_delete=models.PROTECT,
+        related_name="content_allocations",
+    )
+
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="content_reward_allocations",
+    )
+
+    content_type = models.CharField(
+        max_length=50,
+        default="post",
+        db_index=True,
+    )
+
+    content_id = models.CharField(
+        max_length=100,
+        db_index=True,
+    )
+
+    allocated_trbc = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.00")),
+        ],
+    )
+
+    # The gross contribution-based reward before the pool's
+    # budget adjustment. Useful for auditing.
+    gross_trbc = models.DecimalField(
+        max_digits=24,
+        decimal_places=8,
+        default=Decimal("0"),
+    )
+
+    # The amount credited to the creator for the whole pool.
+    # Repeated on each allocation for audit purposes.
+    creator_pool_credit = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "reward_pool",
+                    "creator",
+                    "content_type",
+                    "content_id",
+                ],
+                name="unique_pool_creator_content_allocation",
+            ),
+        ]
+
+        indexes = [
+            models.Index(
+                fields=[
+                    "creator",
+                    "content_type",
+                    "content_id",
+                ],
+            ),
+            models.Index(
+                fields=[
+                    "creator",
+                    "created_at",
+                ],
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.creator_id}: "
+            f"{self.content_type} #{self.content_id} "
+            f"- {self.allocated_trbc} TRBC"
         )

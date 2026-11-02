@@ -3,6 +3,9 @@
 import { useMemo } from "react";
 import PostCard from "@/components/PostCard";
 import ReelCard from '@/components/ReelCard';
+import FeedAdCard, {
+  type CampaignAd,
+} from "@/components/advertising/FeedAdCard";
 import Skeleton from '@/components/Skeleton';
 import RepostCard from '@/components/repost/RepostCard';
 import ShareCard from '@/components/share/SharePostCard';
@@ -30,6 +33,7 @@ type Props = {
   refreshFeed: () => void;
   suggestedCommunities: any[];
   showSuggestions: boolean;
+  onRemoveCampaignAd?: (campaignId: number) => void;
 };
 
 export default function CommunityPosts({
@@ -49,44 +53,45 @@ export default function CommunityPosts({
   refreshFeed,
   showSuggestions,
   suggestedCommunities,
+  onRemoveCampaignAd,
 }: Props) {
   const suggestionsPerBlock = 3;
   
+  const isCampaignAd = (item: any) =>
+    item?.item_type === "superior_ad" ||
+    item?.type === "superior_ad";
+  
   const orderedPosts = useMemo(() => {
-    return [...posts].sort((a, b) => {
+    const pinnedPosts: any[] = [];
+    const remainingItems: any[] = [];
   
-      // -----------------------------
-      // PINNED FIRST
-      // -----------------------------
-      const aPinned =
-        a.community_pinned || false;
-  
-      const bPinned =
-        b.community_pinned || false;
-  
-      if (aPinned && !bPinned)
-        return -1;
-  
-      if (!aPinned && bPinned)
-        return 1;
-  
-      // -----------------------------
-      // PIN ORDER
-      // -----------------------------
-      if (aPinned && bPinned) {
-  
-        const aOrder =
-          a.community_pin_order || 0;
-  
-        const bOrder =
-          b.community_pin_order || 0;
-  
-        return aOrder - bOrder;
+    // Separate pinned organic posts from ads and other posts.
+    for (const item of posts) {
+      if (!isCampaignAd(item) && item?.community_pinned) {
+        pinnedPosts.push(item);
+      } else {
+        remainingItems.push(item);
       }
+    }
   
-      // -----------------------------
-      // TIMESTAMP
-      // -----------------------------
+    // Keep pinned posts first, ordered by their pin priority.
+    pinnedPosts.sort((a, b) => {
+      const aOrder = Number(a.community_pin_order) || 0;
+      const bOrder = Number(b.community_pin_order) || 0;
+  
+      return aOrder - bOrder;
+    });
+  
+    // If the backend supplied sponsored items, preserve their
+    // existing positions relative to the other feed items.
+    const containsCampaignAds = remainingItems.some(isCampaignAd);
+  
+    if (containsCampaignAds) {
+      return [...pinnedPosts, ...remainingItems];
+    }
+  
+    // Without ads, sort the remaining organic posts newest first.
+    remainingItems.sort((a, b) => {
       const aTime = a.created_at
         ? new Date(a.created_at).getTime()
         : 0;
@@ -96,17 +101,28 @@ export default function CommunityPosts({
         : 0;
   
       return bTime - aTime;
-  
     });
+  
+    return [...pinnedPosts, ...remainingItems];
   }, [posts]);
   
   return (
     <div>
       {orderedPosts.map((item: any, index: number) => (
-        <div key={item.id}>
-
-          {item.type === "repost" ? (
-
+        <div
+          key={
+            isCampaignAd(item)
+              ? `ad-${item.campaign_id}`
+              : `${item.type || "post"}-${item.id}`
+          }
+        >
+          {isCampaignAd(item) ? (
+            <FeedAdCard
+              ad={item as CampaignAd}
+              placement="community_feed"
+              onRemove={onRemoveCampaignAd}
+            />
+          ) : item.type === "repost" ? (
             <RepostCard
               repost={item}
               handlePostAction={handlePostAction}
@@ -114,20 +130,15 @@ export default function CommunityPosts({
               canModerateReposts={canManage}
               currentUser={currentUser}
             />
-        
           ) : item.type === "share" ? (
-
             <ShareCard
               share={item}
               currentUser={currentUser}
               handlePostAction={handlePostAction}
               starredUserIds={starredUserIds}
             />
-
           ) : item.content_type === "short_video" ? (
-            <ReelCard
-              post={item}
-            />
+            <ReelCard post={item} />
           ) : (
             <PostCard
               post={item}
@@ -136,7 +147,10 @@ export default function CommunityPosts({
               onToggleCommunityPin={onToggleCommunityPin}
               showManageButtons={true}
               canDelete={canManage}
-              canEdit={canManage || item.user?.id === currentUser?.id}
+              canEdit={
+                canManage ||
+                item.user?.id === currentUser?.id
+              }
               starredUserIds={starredUserIds}
               setStarredUsers={setStarredUsers}
               canRepost={!item.community_pinned}

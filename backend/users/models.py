@@ -5,6 +5,9 @@ from django.conf import settings
 from PIL import Image
 import os
 from django.utils import timezone
+import hashlib
+import secrets
+from datetime import timedelta
 
 class User(AbstractUser):
 
@@ -37,6 +40,13 @@ class User(AbstractUser):
     onboarding_step = models.IntegerField(default=1)
 
     country = models.CharField(max_length=120, blank=True)
+
+    country_code = models.CharField(
+        max_length=2,
+        blank=True,
+        db_index=True,
+        help_text="ISO 3166-1 alpha-2 country code, e.g. NG, US, GB.",
+    )
     city = models.CharField(max_length=120, blank=True)
 
     website = models.CharField(
@@ -73,7 +83,15 @@ class User(AbstractUser):
 
     verified = models.BooleanField(default=False)
 
-    credibility_score = models.IntegerField(default=0)
+    reputation_score = models.IntegerField(
+        default=0,
+        db_index=True,
+    )
+    reputation_updated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
     is_deactivated = models.BooleanField(
         default=False
     )
@@ -305,3 +323,203 @@ class ProfileView(models.Model):
             models.Index(fields=["profile", "created_at"]),
             models.Index(fields=["viewer", "created_at"]),
         ]
+
+class ReputationEvent(models.Model):
+
+    EVENT_TYPES = [
+        ("post_created", "Post Created"),
+        ("like_received", "Like Received"),
+        ("comment_received", "Comment Received"),
+        ("repost_received", "Repost Received"),
+        ("share_received", "Share Received"),
+        ("qualified_view", "Qualified View"),
+        ("star_received", "Star Received"),
+        ("community_created", "Community Created"),
+        ("referral", "Referral"),
+        ("challenge", "Challenge"),
+
+        ("spam_penalty", "Spam Penalty"),
+        ("abuse_penalty", "Abuse Penalty"),
+        ("fake_engagement", "Fake Engagement"),
+        ("fraud_penalty", "Fraud Penalty"),
+
+        ("admin_adjustment", "Admin Adjustment"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="reputation_events",
+    )
+
+    event_type = models.CharField(
+        max_length=40,
+        choices=EVENT_TYPES,
+    )
+
+    points = models.IntegerField()
+
+    post_id = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+    )
+
+    actor_id = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["user", "-created_at"]
+            ),
+            models.Index(
+                fields=["event_type"]
+            ),
+            models.Index(
+                fields=["post_id"]
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.user.username} "
+            f"{self.points:+} RP "
+            f"({self.event_type})"
+        )
+
+class BoostHandoff(models.Model):
+    """
+    Short-lived, one-time authentication handoff from Tribe
+    to Superior for the Boost flow.
+    """
+
+    code = models.CharField(
+        max_length=128,
+        unique=True,
+        db_index=True,
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="boost_handoffs",
+    )
+
+    post_id = models.PositiveIntegerField()
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    expires_at = models.DateTimeField(
+        db_index=True,
+    )
+
+    used_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["user", "created_at"]
+            ),
+            models.Index(
+                fields=["expires_at"]
+            ),
+        ]
+
+    @property
+    def is_expired(self):
+        return timezone.now() >= self.expires_at
+
+    @property
+    def is_used(self):
+        return self.used_at is not None
+
+    @property
+    def is_valid(self):
+        return (
+            not self.is_used
+            and not self.is_expired
+        )
+
+class BoostSession(models.Model):
+    """
+    Short-lived session allowing Superior to access one Tribe
+    user's eligible posts for Boost operations.
+
+    Only the hash of the session token is stored.
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="boost_sessions",
+    )
+
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    expires_at = models.DateTimeField(db_index=True)
+
+    revoked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    @staticmethod
+    def hash_token(token):
+        return hashlib.sha256(
+            token.encode("utf-8")
+        ).hexdigest()
+
+    @classmethod
+    def create_for_user(cls, user, lifetime_seconds=900):
+        """
+        Create a session and return (session, raw_token).
+
+        The raw token is returned only once and should not
+        be stored in plaintext.
+        """
+
+        raw_token = secrets.token_urlsafe(48)
+
+        session = cls.objects.create(
+            user=user,
+            token_hash=cls.hash_token(raw_token),
+            expires_at=(
+                timezone.now()
+                + timedelta(seconds=lifetime_seconds)
+            ),
+        )
+
+        return session, raw_token
+
+    def is_valid(self):
+        now = timezone.now()
+
+        return (
+            self.revoked_at is None
+            and now < self.expires_at
+        )
+
+    def __str__(self):
+        return f"Boost session for user {self.user_id}"

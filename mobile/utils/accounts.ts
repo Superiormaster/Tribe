@@ -43,12 +43,26 @@ export async function saveAccount(
  */
 export async function getAccounts(): Promise<SavedAccount[]> {
   try {
-    const data = await AsyncStorage.getItem(
-      ACCOUNTS_KEY
-    );
+    const data = await AsyncStorage.getItem(ACCOUNTS_KEY);
 
-    return data ? JSON.parse(data) : [];
-  } catch {
+    if (!data) {
+      return [];
+    }
+
+    const parsed = JSON.parse(data);
+
+    if (!Array.isArray(parsed)) {
+      console.warn(
+        "Invalid accounts data found in storage. Resetting accounts."
+      );
+
+      await AsyncStorage.removeItem(ACCOUNTS_KEY);
+      return [];
+    }
+
+    return parsed;
+  } catch (error) {
+    console.error("Failed to read saved accounts:", error);
     return [];
   }
 }

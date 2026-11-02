@@ -11,7 +11,9 @@ from .team import (
 
 from .player import (
     Player,
+    PlayerSeasonStatistic,
     PlayerTeam,
+    TopScorer,
 )
 
 from .match import (
@@ -37,6 +39,15 @@ from .standing import (
 
 from .cache import (
     SportsCacheEntry,
+    SportsProviderUsage,
+)
+
+from .sports_news import (
+    SportsNews,
+)
+
+from .sync import (
+    SportsSyncCheckpoint,
 )
 
 
@@ -53,6 +64,8 @@ __all__ = [
     # Players
     "Player",
     "PlayerTeam",
+    "PlayerSeasonStatistic",
+    "TopScorer",
 
     # Matches
     "Match",
@@ -72,4 +85,9 @@ __all__ = [
 
     # Cache
     "SportsCacheEntry",
+    "SportsProviderUsage",
+    "SportsSyncCheckpoint",
+
+    # News
+    "SportsNews",
 ]

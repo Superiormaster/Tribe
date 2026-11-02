@@ -2,175 +2,216 @@ import { useCallback, useEffect, useState } from "react";
 
 import { getMonetizationOverview } from "@/utils/monetization/services/monetization";
 
+import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
+
 import type {
-MonetizationDashboardResponse,
-MonetizationDashboard,
-Wallet,
-RevenueSource,
-RevenueChartResponse,
-MonetizedContent,
-AudienceReward,
-CreatorGoal,
-MonetizationInsight,
+  MonetizationDashboardResponse,
+  MonetizationDashboard,
+  Wallet,
+  RevenueSource,
+  RevenueChartResponse,
+  MonetizedContent,
+  AudienceReward,
+  CreatorGoal,
+  MonetizationInsight,
 } from "@/utils/monetization/types/monetization";
 
 interface UseMonetizationReturn {
-dashboard: MonetizationDashboard | null;
-wallet: Wallet | null;
+  dashboard: MonetizationDashboard | null;
+  wallet: Wallet | null;
 
-revenueSources: RevenueSource[];
-chart: RevenueChartResponse | null;
-topContent: MonetizedContent[];
-audienceRewards: AudienceReward[];
+  revenueSources: RevenueSource[];
+  chart: RevenueChartResponse | null;
+  topContent: MonetizedContent[];
+  audienceRewards: AudienceReward[];
 
-goal: CreatorGoal | null;
-insights: MonetizationInsight[];
+  goal: CreatorGoal | null;
+  insights: MonetizationInsight[];
 
-loading: boolean;
-refreshing: boolean;
-error: string | null;
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
 
-refresh: () => Promise<void>;
-clearError: () => void;
+  currency: CurrencyCode;
+  setCurrency: (currency: CurrencyCode) => Promise<void>;
+
+  refresh: () => Promise<void>;
+  clearError: () => void;
 }
 
 export function useMonetization(): UseMonetizationReturn {
-const [dashboard, setDashboard] =
-useState<MonetizationDashboard | null>(null);
+  const [dashboard, setDashboard] =
+    useState<MonetizationDashboard | null>(null);
 
-const [wallet, setWallet] =
-useState<Wallet | null>(null);
+  const [wallet, setWallet] =
+    useState<Wallet | null>(null);
 
-const [revenueSources, setRevenueSources] = useState<
-RevenueSource[]
+  const [revenueSources, setRevenueSources] =
+    useState<RevenueSource[]>([]);
 
-«([]);»
+  const [chart, setChart] =
+    useState<RevenueChartResponse | null>(null);
 
-const [chart, setChart] =
-useState<RevenueChartResponse | null>(null);
+  const [topContent, setTopContent] =
+    useState<MonetizedContent[]>([]);
 
-const [topContent, setTopContent] = useState<
-MonetizedContent[]
+  const [audienceRewards, setAudienceRewards] =
+    useState<AudienceReward[]>([]);
 
-«([]);»
+  const [goal, setGoal] =
+    useState<CreatorGoal | null>(null);
 
-const [audienceRewards, setAudienceRewards] = useState<
-AudienceReward[]
+  const [insights, setInsights] =
+    useState<MonetizationInsight[]>([]);
 
-«([]);»
+  const [currency, setCurrencyState] =
+    useState<CurrencyCode>("NGN");
 
-const [goal, setGoal] =
-useState<CreatorGoal | null>(null);
+  const [loading, setLoading] =
+    useState(true);
 
-const [insights, setInsights] = useState<
-MonetizationInsight[]
+  const [refreshing, setRefreshing] =
+    useState(false);
 
-«([]);»
+  const [error, setError] =
+    useState<string | null>(null);
 
-const [loading, setLoading] = useState(true);
-const [refreshing, setRefreshing] = useState(false);
+  const loadMonetization = useCallback(
+    async (
+      selectedCurrency?: CurrencyCode,
+      isRefresh = false
+    ) => {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
 
-const [error, setError] = useState<string | null>(null);
+      setError(null);
 
-const loadMonetization = useCallback(
-async (isRefresh = false) => {
-if (isRefresh) {
-setRefreshing(true);
-} else {
-setLoading(true);
-}
+      try {
+        const response: Awaited<
+          ReturnType<typeof getMonetizationOverview>
+        > = await getMonetizationOverview(
+          selectedCurrency
+        );
 
-  setError(null);
+        setDashboard(
+          response.dashboard
+        );
 
-  try {
-    const response: Awaited<
-      ReturnType<typeof getMonetizationOverview>
-    > = await getMonetizationOverview();
+        setWallet(
+          response.wallet
+        );
 
-    setDashboard(response.dashboard.dashboard);
+        setRevenueSources(
+          response.revenueSources ?? []
+        );
 
-    setWallet(response.wallet);
+        setChart(
+          response.chart ?? null
+        );
 
-    setRevenueSources(
-      response.revenueSources ?? []
-    );
+        setTopContent(
+          response.topContent ?? []
+        );
 
-    setChart(response.chart);
+        setAudienceRewards(
+          response.audienceRewards ?? []
+        );
 
-    setTopContent(
-      response.topContent ?? []
-    );
+        setGoal(
+          response.goal ?? null
+        );
 
-    /*
-     * The overview endpoint may not return
-     * audience rewards depending on the backend
-     * response. Keep this safe.
-     */
-    setAudienceRewards(
-      response.dashboard.audienceRewards ?? []
-    );
+        setInsights(
+          response.insights ?? []
+        );
 
-    setGoal(response.goal);
+        if (response.dashboard?.currency) {
+          setCurrencyState(
+            response.dashboard.currency as CurrencyCode
+          );
+        }
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Unable to load monetization data.";
 
-    setInsights(
-      response.insights ?? []
-    );
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Unable to load monetization data.";
+        setError(message);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
-    setError(message);
-  } finally {
-    setLoading(false);
-    setRefreshing(false);
-  }
-},
-[]
-
-);
-
-/**
-
-* Initial dashboard load.
-  */
   useEffect(() => {
-  void loadMonetization();
+    void loadMonetization();
   }, [loadMonetization]);
 
-/**
+  const setCurrency = useCallback(
+    async (nextCurrency: CurrencyCode) => {
+      if (nextCurrency === currency) {
+        return;
+      }
 
-* Manually refresh all monetization data.
-  */
-  const refresh = useCallback(async () => {
-  await loadMonetization(true);
-  }, [loadMonetization]);
+      setCurrencyState(
+        nextCurrency
+      );
 
-const clearError = useCallback(() => {
-setError(null);
-}, []);
+      await loadMonetization(
+        nextCurrency,
+        true
+      );
+    },
+    [
+      currency,
+      loadMonetization,
+    ]
+  );
 
-return {
-dashboard,
-wallet,
+  const refresh = useCallback(
+    async () => {
+      await loadMonetization(
+        currency,
+        true
+      );
+    },
+    [
+      currency,
+      loadMonetization,
+    ]
+  );
 
-revenueSources,
-chart,
-topContent,
-audienceRewards,
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
 
-goal,
-insights,
+  return {
+    dashboard,
+    wallet,
 
-loading,
-refreshing,
-error,
+    revenueSources,
+    chart,
+    topContent,
+    audienceRewards,
 
-refresh,
-clearError,
+    goal,
+    insights,
 
-};
+    loading,
+    refreshing,
+    error,
+
+    currency,
+    setCurrency,
+
+    refresh,
+    clearError,
+  };
 }
 
 export default useMonetization;

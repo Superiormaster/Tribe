@@ -4,6 +4,9 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 import uuid
 from communities.models import Community
+from decimal import Decimal
+
+ZERO = Decimal("0.00")
 
 User = get_user_model()
 
@@ -36,6 +39,7 @@ class Post(models.Model):
     is_deleted = models.BooleanField(default=False)
     is_approved = models.BooleanField(default=False)
     is_rejected = models.BooleanField(default=False)
+    is_premium = models.BooleanField(default=False)
     is_edited = models.BooleanField(default=False)
     client_post_id = models.UUIDField(
         db_index=True,
@@ -104,7 +108,29 @@ class PostView(models.Model):
     replay_count = models.IntegerField(default=0)
 
     created_at = models.DateTimeField(auto_now_add=True)
+    monetized = models.BooleanField(
+        default=False,
+        db_index=True,
+    )
+    trbc_earned = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        default=ZERO,
+    )
     last_viewed_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["post", "last_viewed_at"],
+            ),
+            models.Index(
+                fields=["monetized", "last_viewed_at"],
+            ),
+            models.Index(
+                fields=["user", "last_viewed_at"],
+            ),
+        ]
 
 
 class PostMedia(models.Model):

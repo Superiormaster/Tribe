@@ -9,6 +9,7 @@ import {
 import { useNavigation } from "@/utils/useNavigation";
 import { apiRequest } from "@/utils/api";
 import Skeleton from "@/components/Skeleton";
+import { countries } from "countries-list";
 import { UserContext } from "@/components/UserContext";
 import { uploadProfileMedia } from "@/utils/r2";
 import { normalizeWebsite } from "@/utils/normalizeWebsite";
@@ -30,6 +31,7 @@ export default function EditProfile() {
   const [fullName, setFullName] = useState("");
   const [bio, setBio] = useState("");
   const [country, setCountry] = useState("");
+  const [countryCode, setCountryCode] = useState("");
   const [city, setCity] = useState("");
   const [website, setWebsite] = useState("");
   const [whatDoYouDo, setWhatDoYouDo] = useState("");
@@ -99,6 +101,21 @@ export default function EditProfile() {
   const [error, setError] =
     useState("");
 
+  const countryList = Object.entries(countries)
+    .map(([code, country]) => ({
+      code,
+      name: country.name,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  
+  const selectedCountryCode =
+    countryCode ||
+    countryList.find(
+      (item) =>
+        item.name.toLowerCase() === country.toLowerCase()
+    )?.code ||
+    "";
+  
   // -----------------------------
   // FETCH PROFILE
   // -----------------------------
@@ -114,6 +131,9 @@ export default function EditProfile() {
         setFullName(profile.full_name || "");
         setBio(profile.bio || "");
         setCountry(profile.country || "");
+        setCountryCode(
+          (profile.country_code || "").toUpperCase()
+        );
         setCity(profile.city || "");
         setWebsite(profile.website || "");
         setWhatDoYouDo(
@@ -122,12 +142,16 @@ export default function EditProfile() {
         setGender(profile.gender || "");
 
         if (profile.date_of_birth) {
-          const [y, m, d] =
+          const [savedYear, savedMonth, savedDay] =
             profile.date_of_birth.split("-");
-
-          setYear(y);
-          setMonth(m);
-          setDay(d);
+        
+          setYear(String(Number(savedYear)));
+          setMonth(String(Number(savedMonth)));
+          setDay(String(Number(savedDay)));
+        } else {
+          setDay("");
+          setMonth("");
+          setYear("");
         }
 
         if (profile.avatar) {
@@ -353,8 +377,9 @@ export default function EditProfile() {
         email: email.trim(),
         full_name: fullName.trim(),
         bio,
-        country,
-        city,
+        country: country.trim(),
+        country_code: countryCode.trim().toUpperCase(),
+        city: city.trim(),
         website: normalizeWebsite(website),
         what_do_you_do: whatDoYouDo.trim(),
         gender,
@@ -841,26 +866,43 @@ export default function EditProfile() {
 
         {/* COUNTRY / CITY */}
 
-        <div className="grid grid-cols-2 gap-4">
-
-          <input
-            placeholder="Country"
-            value={country}
-            onChange={(e) =>
-              setCountry(e.target.value)
-            }
-            className="w-full px-4 py-2 rounded-lg border bg-gray-100 dark:bg-gray-800"
-          />
-
-          <input
-            placeholder="City"
-            value={city}
-            onChange={(e) =>
-              setCity(e.target.value)
-            }
-            className="w-full px-4 py-2 rounded-lg border bg-gray-100 dark:bg-gray-800"
-          />
-
+        <div>
+          <label className="mb-1 block text-sm font-medium">
+            Country
+          </label>
+        
+          <div className="grid grid-cols-2 gap-4">
+            <select
+              value={selectedCountryCode}
+              onChange={(e) => {
+                const selectedCode = e.target.value;
+        
+                const selectedCountry = countryList.find(
+                  (item) => item.code === selectedCode
+                );
+        
+                setCountryCode(selectedCode);
+                setCountry(selectedCountry?.name || "");
+              }}
+              className="w-full min-w-0 rounded-lg border bg-gray-100 px-4 py-2 dark:bg-gray-800"
+            >
+              <option value="">Select Country</option>
+        
+              {countryList.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+        
+            <input
+              type="text"
+              placeholder="City"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              className="w-full min-w-0 rounded-lg border bg-gray-100 px-4 py-2 dark:bg-gray-800"
+            />
+          </div>
         </div>
 
         {/* WEBSITE */}

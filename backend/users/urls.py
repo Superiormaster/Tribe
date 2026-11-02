@@ -13,8 +13,14 @@ from .views import (
     connect_user,
     heartbeat,
     PrivacySettingsView,
+    MyReputationView,
     block_user,
+    create_boost_handoff,
+    exchange_boost_handoff,
+    refresh_boost_handoff,
     unblock_user,
+    my_boost_posts,
+    boost_session_posts,
     blocked_users_list,
     mute_user,
     muted_users_list,
@@ -92,6 +98,31 @@ urlpatterns = [
     path("me/", ProfileView.as_view(), name="current-user-profile"),
     path("profile/<str:username>/", profile_view),
     path("profile/<str:username>/posts/", profile_posts),
+    path(
+        "me/boost-posts/",
+        my_boost_posts,
+        name="my-boost-posts",
+    ),
+    path(
+        "boost-handoff/",
+        create_boost_handoff,
+        name="create-boost-handoff",
+    ),
+    path(
+        "boost-handoff/exchange/",
+        exchange_boost_handoff,
+        name="exchange-boost-handoff",
+    ),
+    path(
+        "boost-session/posts/",
+        boost_session_posts,
+        name="boost-session-posts",
+    ),
+    path(
+        "boost-handoff/refresh/",
+        refresh_boost_handoff,
+        name="refresh-boost-handoff",
+    ),
     path("discover-join/", discover_join),
     path(
         "discover-communities/",
@@ -137,6 +168,11 @@ urlpatterns = [
     path("complete-onboarding/", complete_onboarding),
     path('onboarding-status/', onboarding_status),
     path('discover-connect/', discover_connect),
+    path(
+        "reputation/me/",
+        MyReputationView.as_view(),
+        name="my-reputation",
+    ),
     path("starred/", get_starred_users),
 
     # -----------------------------

@@ -8,11 +8,16 @@ import {
   CircleDot,
   Radio,
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  getLiveElapsed,
+} from "@/utils/sports/liveTime";
 
 import type { Match } from "@/utils/sports/types/sports";
 
 interface LiveMatchesProps {
   matches?: Match[];
+  now?: number;
   title?: string;
   limit?: number;
   loading?: boolean;
@@ -23,6 +28,7 @@ interface LiveMatchesProps {
 export default function LiveMatches({
   matches = [],
   title = "Live Matches",
+  now = Date.now(),
   limit = 10,
   loading = false,
   showViewAll = true,
@@ -77,6 +83,7 @@ export default function LiveMatches({
               <LiveMatchRow
                 key={match.id}
                 match={match}
+                now={now}
               />
             ))}
           </div>
@@ -98,15 +105,18 @@ export default function LiveMatches({
 
 function LiveMatchRow({
   match,
+  now,
 }: {
   match: Match;
+  now?: number;
 }) {
-  const minute =
-    match.minute !== undefined
-      ? `${match.minute}'`
-      : match.status === "halftime"
-        ? "HT"
-        : "LIVE";
+
+  const liveTime = getLiveElapsed(
+    match,
+    now
+  );
+
+  const minute = liveTime.label;
 
   const homeScore = match.score?.home ?? 0;
   const awayScore = match.score?.away ?? 0;
@@ -132,7 +142,7 @@ function LiveMatchRow({
         <div className="min-w-0 flex-1">
           <TeamRow
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            logo={match.homeTeam.logo_url}
             score={homeScore}
           />
 
@@ -140,7 +150,7 @@ function LiveMatchRow({
 
           <TeamRow
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            logo={match.awayTeam.logo_url}
             score={awayScore}
           />
         </div>

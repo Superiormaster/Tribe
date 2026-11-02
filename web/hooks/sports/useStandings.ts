@@ -23,21 +23,27 @@ interface UseStandingsReturn {
 }
 
 const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "";
+  (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 export function useStandings({
   competitionId,
   season,
   enabled = true,
 }: UseStandingsOptions): UseStandingsReturn {
-  const [standings, setStandings] = useState<StandingRow[]>([]);
+  const [standings, setStandings] =
+    useState<StandingRow[]>([]);
+
   const [competition, setCompetition] =
     useState<CompetitionTable["competition"] | null>(null);
+
   const [currentSeason, setCurrentSeason] =
     useState<string | null>(season ?? null);
 
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] =
+    useState(false);
+
+  const [error, setError] =
+    useState<string | null>(null);
 
   const fetchStandings = useCallback(async () => {
     if (!competitionId || !enabled) {
@@ -46,6 +52,7 @@ export function useStandings({
 
     setLoading(true);
     setError(null);
+    setCurrentSeason(season ?? null);
 
     try {
       const params = new URLSearchParams();
@@ -66,19 +73,37 @@ export function useStandings({
         headers: {
           Accept: "application/json",
         },
+        cache: "no-store",
       });
 
       if (!response.ok) {
+        const body = await response.text();
+
         throw new Error(
-          `Failed to fetch standings (${response.status})`
+          `Failed to fetch standings (${response.status}): ${body}`
         );
       }
 
-      const data: CompetitionTable = await response.json();
+      const data = await response.json();
+      console.log("standings", data)
 
-      setStandings(data.standings ?? []);
-      setCompetition(data.competition ?? null);
-      setCurrentSeason(data.season ?? season ?? null);
+      setStandings(
+        data.results ??
+        data.standings ??
+        []
+      );
+
+      setCurrentSeason(
+        data.season
+          ? String(data.season)
+          : season ?? null
+      );
+
+      // The backend currently returns the competition ID,
+      // not the complete competition object.
+      setCompetition(
+        data.competition ?? null
+      );
     } catch (err) {
       const message =
         err instanceof Error
@@ -91,10 +116,14 @@ export function useStandings({
     } finally {
       setLoading(false);
     }
-  }, [competitionId, season, enabled]);
+  }, [
+    competitionId,
+    season,
+    enabled,
+  ]);
 
   useEffect(() => {
-    fetchStandings();
+    void fetchStandings();
   }, [fetchStandings]);
 
   return {

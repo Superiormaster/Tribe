@@ -1,5 +1,5 @@
-'use client';
-
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 import {
   X,
   Reply,
@@ -7,12 +7,12 @@ import {
   Trash2,
   Pin,
   PinOff,
-} from 'lucide-react';
+} from "lucide-react-native";
 
 type Props = {
   selectedCount: number;
   hasMultiple: boolean;
-  
+
   canReply: boolean;
   canForward: boolean;
 
@@ -35,7 +35,7 @@ export default function ChatSelectionBar({
 
   canPin,
   isPinned,
-  
+
   canReply,
   canForward,
 
@@ -52,122 +52,91 @@ export default function ChatSelectionBar({
   }
 
   return (
-    <div
-      className="
-        fixed
-        top-0
-        left-0
-        right-0
-        md:left-64
-        z-50
-        h-14
-        text-gray-700
-        dark:text-white
-        dark:bg-[#202c33]
-        bg-gray-200
-        flex
-        items-center
-        justify-between
-        px-4
-        shadow-md
-      "
-    >
+    <View className="absolute top-0 left-0 right-0 z-50 h-14 flex-row items-center justify-between bg-gray-200 px-4 shadow-md dark:bg-[#202c33]">
       {/* LEFT */}
-      <div className="flex items-center gap-4">
-        <button
-          type="button"
-          onClick={onClose}
-          className="
-            p-1
-            rounded-full
-            hover:bg-gray-300
-            dark:hover:bg-gray-700
-          "
+      <View className="flex-row items-center gap-4">
+        <Pressable
+          onPress={onClose}
+          className="rounded-full p-1 active:bg-gray-300 dark:active:bg-gray-700"
+          hitSlop={8}
         >
-          <X size={22} />
-        </button>
+          <X size={22} color="#6b7280" />
+        </Pressable>
 
-        <span className="font-semibold">
+        <Text className="font-semibold text-gray-700 dark:text-white">
           {selectedCount}
-        </span>
-      </div>
+        </Text>
+      </View>
 
       {/* RIGHT */}
-      <div className="flex items-center gap-5">
-
+      <View className="flex-row items-center gap-5">
         {/* Reply only for one message */}
         {canReply && !hasMultiple && (
-          <button
-            type="button"
-            onClick={onReply}
-            title="Reply"
-            className="
-              hover:text-blue-500
-              transition
-            "
+          <Pressable
+            onPress={onReply}
+            className="active:opacity-60"
+            hitSlop={8}
           >
-            <Reply size={20} />
-          </button>
+            <Reply
+              size={20}
+              color="#6b7280"
+            />
+          </Pressable>
         )}
 
         {/* Forward */}
         {canForward && (
-          <button
-            type="button"
-            onClick={onForward}
-            title="Forward"
-            className="
-              hover:text-blue-500
-              transition
-            "
+          <Pressable
+            onPress={onForward}
+            className="active:opacity-60"
+            hitSlop={8}
           >
-            <Forward size={20} />
-          </button>
+            <Forward
+              size={20}
+              color="#6b7280"
+            />
+          </Pressable>
         )}
 
         {/* PIN / UNPIN */}
         {canPin && !hasMultiple && (
           isPinned ? (
-            <button
-              type="button"
-              onClick={onUnpin}
-              title="Unpin message"
-              className="
-                hover:text-yellow-500
-                transition
-              "
+            <Pressable
+              onPress={onUnpin}
+              className="active:opacity-60"
+              hitSlop={8}
             >
-              <PinOff size={20} />
-            </button>
+              <PinOff
+                size={20}
+                color="#eab308"
+              />
+            </Pressable>
           ) : (
-            <button
-              type="button"
-              onClick={onPin}
-              title="Pin message"
-              className="
-                hover:text-yellow-500
-                transition
-              "
+            <Pressable
+              onPress={onPin}
+              className="active:opacity-60"
+              hitSlop={8}
             >
-              <Pin size={20} />
-            </button>
+              <Pin
+                size={20}
+                color="#eab308"
+              />
+            </Pressable>
           )
         )}
 
         {/* Delete */}
-        <button
-          type="button"
-          onClick={onDelete}
-          title="Delete"
-          className="
-            hover:text-red-500
-            transition
-          "
+        <Pressable
+          onPress={onDelete}
+          className="active:opacity-60"
+          hitSlop={8}
         >
-          <Trash2 size={20} />
-        </button>
-
-      </div>
-    </div>
+          <Trash2
+            size={20}
+            color="#ef4444"
+          />
+        </Pressable>
+      </View>
+    </View>
   );
 }

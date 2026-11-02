@@ -1,5 +1,3 @@
-# wallet/views/dashboard.py
-
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -8,25 +6,39 @@ from wallets.selectors.dashboard import (
     get_dashboard_data,
 )
 
+from wallets.services.dashboard import (
+    MonetizationDashboardResponseSerializer,
+)
+
+from wallets.utils.currency import (
+    validate_currency,
+)
+
 
 class MonetizationDashboardView(APIView):
-    """
-    Main monetization dashboard.
-
-    GET /monetization/
-
-    Returns the complete creator monetization dashboard.
-    """
 
     permission_classes = [
         IsAuthenticated,
     ]
 
     def get(self, request):
-        dashboard = get_dashboard_data(
-            request.user
+        requested_currency = (
+            request.query_params.get(
+                "currency"
+            )
+        )
+
+        data = get_dashboard_data(
+            request.user,
+            currency=requested_currency,
+        )
+
+        serializer = (
+            MonetizationDashboardResponseSerializer(
+                data
+            )
         )
 
         return Response(
-            dashboard
+            serializer.data
         )

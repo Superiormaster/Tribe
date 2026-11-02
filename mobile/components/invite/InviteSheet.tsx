@@ -1,18 +1,21 @@
-"use client";
+import React from "react";
+import {
+  Alert,
+  Linking,
+  Pressable,
+  Share,
+  Text,
+  View,
+} from "react-native";
+import * as Clipboard from "expo-clipboard";
 
 import BottomSheet from "@/components/share/BottomSheet";
 import {
   Copy,
   Share2,
-} from "lucide-react";
-import {
-  FaWhatsapp,
-  FaTelegram,
-  FaFacebook,
-  FaFacebookMessenger,
-  FaXTwitter,
-} from "react-icons/fa6";
-import toast from "react-hot-toast";
+  Send,
+  MessageCircle,
+} from "lucide-react-native";
 import { useInvite } from "@/lib/useInvite";
 
 type Props = {
@@ -36,146 +39,226 @@ Download now:
 ${url}`;
 
   const copyLink = async () => {
-    await navigator.clipboard.writeText(url);
+    await Clipboard.setStringAsync(url);
 
-    toast.success("Link copied");
-
-    onClose();
-  };
-
-  const whatsapp = () => {
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(text)}`,
-      "_blank"
-    );
+    Alert.alert("Copied", "Link copied");
 
     onClose();
   };
 
-  const telegram = () => {
-    window.open(
-      `https://t.me/share/url?url=${encodeURIComponent(
-        url
-      )}&text=${encodeURIComponent(text)}`,
-      "_blank"
-    );
+  const whatsapp = async () => {
+    const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
+      text
+    )}`;
 
-    onClose();
+    try {
+      await Linking.openURL(whatsappUrl);
+      onClose();
+    } catch {
+      Alert.alert(
+        "WhatsApp",
+        "WhatsApp could not be opened."
+      );
+    }
   };
 
-  const facebook = () => {
-    window.open(
-      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-        url
-      )}`,
-      "_blank"
-    );
+  const telegram = async () => {
+    const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(
+      url
+    )}&text=${encodeURIComponent(text)}`;
 
-    onClose();
+    try {
+      await Linking.openURL(telegramUrl);
+      onClose();
+    } catch {
+      Alert.alert(
+        "Telegram",
+        "Telegram could not be opened."
+      );
+    }
   };
 
-  const twitter = () => {
-    window.open(
-      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`,
-      "_blank"
-    );
+  const facebook = async () => {
+    const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+      url
+    )}`;
 
-    onClose();
+    try {
+      await Linking.openURL(facebookUrl);
+      onClose();
+    } catch {
+      Alert.alert(
+        "Facebook",
+        "Facebook could not be opened."
+      );
+    }
   };
 
-  const messenger = () => {
-    window.open(
-      `fb-messenger://share?link=${encodeURIComponent(
-        url
-      )}`
-    );
+  const twitter = async () => {
+    const twitterUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+      text
+    )}`;
 
-    onClose();
+    try {
+      await Linking.openURL(twitterUrl);
+      onClose();
+    } catch {
+      Alert.alert(
+        "X",
+        "X could not be opened."
+      );
+    }
+  };
+
+  const messenger = async () => {
+    const messengerUrl = `fb-messenger://share?link=${encodeURIComponent(
+      url
+    )}`;
+
+    try {
+      await Linking.openURL(messengerUrl);
+      onClose();
+    } catch {
+      Alert.alert(
+        "Messenger",
+        "Messenger could not be opened."
+      );
+    }
   };
 
   const nativeShare = async () => {
-    await inviteFriends();
+    try {
+      await inviteFriends();
+    } catch (error) {
+      console.error("Invite share failed:", error);
+
+      try {
+        await Share.share({
+          message: text,
+          url,
+        });
+      } catch (shareError) {
+        console.error(
+          "Native share failed:",
+          shareError
+        );
+      }
+    }
 
     onClose();
   };
-
-  const Item = ({
-    icon,
-    label,
-    onClick,
-  }: any) => (
-    <button
-      onClick={onClick}
-      className="flex flex-col items-center gap-2"
-    >
-      <div className="w-14 h-14 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center text-xl">
-        {icon}
-      </div>
-
-      <span className="text-xs text-center">
-        {label}
-      </span>
-    </button>
-  );
 
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
     >
-      <div className="px-5 text-gray-700 dark:text-gray-200 pb-8">
-
-        <h2 className="text-lg font-semibold text-center">
+      <View className="px-5 pb-8">
+        <Text className="text-center text-lg font-semibold text-gray-700 dark:text-gray-200">
           Invite Friends
-        </h2>
+        </Text>
 
-        <div className="mt-6 grid grid-cols-4 gap-y-6">
-
+        <View className="mt-6 flex-row flex-wrap gap-y-6">
           <Item
-            icon={<Copy />}
+            icon={
+              <Copy
+                size={22}
+                color="#6b7280"
+              />
+            }
             label="Copy Link"
-            onClick={copyLink}
+            onPress={copyLink}
           />
 
           <Item
-            icon={<FaWhatsapp className="text-green-500" />}
+            icon={
+              <Text className="text-xl">
+                🟢
+              </Text>
+            }
             label="WhatsApp"
-            onClick={whatsapp}
+            onPress={whatsapp}
           />
 
           <Item
-            icon={<FaTelegram className="text-sky-500" />}
+            icon={
+              <Send
+                size={22}
+                color="#38bdf8"
+              />
+            }
             label="Telegram"
-            onClick={telegram}
+            onPress={telegram}
           />
 
           <Item
-            icon={<FaFacebook className="text-blue-600" />}
+            icon={
+              <Text className="text-xl">
+                f
+              </Text>
+            }
             label="Facebook"
-            onClick={facebook}
+            onPress={facebook}
           />
-
+  
           <Item
-            icon={<FaXTwitter />}
+            icon={
+              <Text className="text-xl font-bold">
+                𝕏
+              </Text>
+            }
             label="X"
-            onClick={twitter}
+            onPress={twitter}
           />
 
           <Item
-            icon={<FaFacebookMessenger className="text-blue-500" />}
+            icon={
+              <MessageCircle
+                size={22}
+                color="#3b82f6"
+              />
+            }
             label="Messenger"
-            onClick={messenger}
+            onPress={messenger}
           />
 
           <Item
-            icon={<Share2 />}
+            icon={
+              <Share2
+                size={22}
+                color="#6b7280"
+              />
+            }
             label="More"
-            onClick={nativeShare}
+            onPress={nativeShare}
           />
-
-        </div>
-
-      </div>
+        </View>
+      </View>
     </BottomSheet>
+  );
+}
+
+function Item({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className="w-1/4 items-center gap-2"
+    >
+      <View className="h-14 w-14 items-center justify-center rounded-full bg-gray-100 dark:bg-zinc-800">
+        {icon}
+      </View>
+
+      <Text className="text-center text-xs text-gray-700 dark:text-gray-200">
+        {label}
+      </Text>
+    </Pressable>
   );
 }

@@ -39,9 +39,9 @@ export default function TeamCard({
         <div className="relative flex items-center justify-between gap-4">
           {/* Team logo */}
           <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-            {team.logo ? (
+            {team.logo_url ? (
               <img
-                src={team.logo}
+                src={team.logo_url}
                 alt={team.name}
                 className="h-full w-full object-contain transition duration-300 group-hover:scale-105"
               />

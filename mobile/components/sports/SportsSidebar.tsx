@@ -1,9 +1,6 @@
-// src/components/sports/SportsSidebar.tsx
-
-"use client";
-
-import AppLink from '@/components/AppLink';
-import { usePathname } from "next/navigation";
+import React from "react";
+import AppLink from "@/components/AppLink";
+import { usePathname } from "expo-router";
 import {
   CalendarDays,
   ChevronRight,
@@ -13,7 +10,8 @@ import {
   Search,
   Trophy,
   Users,
-} from "lucide-react";
+} from "lucide-react-native";
+import { Text, View } from "react-native";
 
 interface SportsSidebarProps {
   className?: string;
@@ -71,34 +69,43 @@ export default function SportsSidebar({
   const pathname = usePathname();
 
   return (
-    <aside
-      className={`hidden w-64 shrink-0 lg:block ${className}`}
+    <View
+      className={[
+        "w-full",
+        className,
+      ].join(" ")}
     >
-      <div className="sticky top-6 space-y-5">
+      <View className="gap-6">
+
         {/* Search */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
+        <View>
           <AppLink
             href="/sports/search"
-            className="flex h-10 items-center gap-2 rounded-xl bg-gray-50 px-3 text-sm text-gray-500 transition hover:bg-indigo-50 hover:text-indigo-600 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-indigo-950/30 dark:hover:text-indigo-400"
+            className="h-12 flex-row items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 dark:border-gray-800 dark:bg-gray-900"
           >
-            <Search className="h-4 w-4" />
+            <Search
+              size={18}
+              color="#4F46E5"
+            />
 
-            <span className="font-medium">
+            <Text className="flex-1 text-sm font-semibold text-gray-500 dark:text-gray-400">
               Search sports
-            </span>
-          </AppLink>
-        </div>
+            </Text>
 
-        {/* Main navigation */}
+            <ChevronRight
+              size={16}
+              color="#9CA3AF"
+            />
+          </AppLink>
+        </View>
+
+        {/* Sports */}
         <SidebarSection title="Sports">
           {MAIN_NAV.map((item) => (
             <SidebarItem
               key={item.href}
               {...item}
-              active={isActive(
-                pathname,
-                item.href
-              )}
+              active={isActive(pathname, item.href)}
             />
           ))}
         </SidebarSection>
@@ -109,39 +116,47 @@ export default function SportsSidebar({
             <SidebarItem
               key={item.href}
               {...item}
-              active={isActive(
-                pathname,
-                item.href
-              )}
+              active={isActive(pathname, item.href)}
             />
           ))}
         </SidebarSection>
 
-        {/* Join Tribe CTA */}
-        <div className="overflow-hidden rounded-2xl bg-indigo-600 p-5 text-white">
-          <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-white/15">
-            <Trophy className="h-5 w-5" />
-          </div>
+        {/* Join Tribe */}
+        <View className="overflow-hidden rounded-2xl bg-indigo-600 p-5">
 
-          <h3 className="text-sm font-extrabold">
+          <View className="mb-4 h-11 w-11 items-center justify-center rounded-xl bg-white/15">
+            <Trophy
+              size={21}
+              color="#FFFFFF"
+            />
+          </View>
+
+          <Text className="text-base font-extrabold text-white">
             Join Tribe
-          </h3>
+          </Text>
 
-          <p className="mt-1.5 text-xs leading-5 text-indigo-100">
-            Follow your favourite teams, discuss
-            matches and connect with other fans.
-          </p>
+          <Text className="mt-1.5 text-xs leading-5 text-indigo-100">
+            Follow your favourite teams, discuss matches and connect with
+            other fans.
+          </Text>
 
           <AppLink
             href="/main/login"
-            className="mt-4 flex items-center justify-between rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-indigo-600 transition hover:bg-indigo-50"
+            className="mt-4 h-11 flex-row items-center justify-between rounded-xl bg-white px-4"
           >
-            Join now
-            <ChevronRight className="h-4 w-4" />
+            <Text className="text-sm font-bold text-indigo-600">
+              Join now
+            </Text>
+
+            <ChevronRight
+              size={17}
+              color="#4F46E5"
+            />
           </AppLink>
-        </div>
-      </div>
-    </aside>
+
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -153,15 +168,15 @@ function SidebarSection({
   children: React.ReactNode;
 }) {
   return (
-    <section>
-      <h2 className="mb-2 px-3 text-[10px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+    <View>
+      <Text className="mb-2 px-2 text-[10px] font-extrabold uppercase tracking-[1.2px] text-gray-400 dark:text-gray-500">
         {title}
-      </h2>
+      </Text>
 
-      <nav className="space-y-1">
+      <View className="gap-1">
         {children}
-      </nav>
-    </section>
+      </View>
+    </View>
   );
 }
 
@@ -179,28 +194,44 @@ function SidebarItem({
   return (
     <AppLink
       href={href}
-      className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+      className={[
+        "min-h-12 flex-row items-center gap-3 rounded-xl px-3.5",
         active
-          ? "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/30 dark:text-indigo-400"
-          : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-      }`}
+          ? "bg-indigo-50 dark:bg-indigo-950/40"
+          : "bg-transparent",
+      ].join(" ")}
     >
-      <Icon
-        className={`h-4 w-4 shrink-0 ${
+      <View
+        className={[
+          "h-9 w-9 items-center justify-center rounded-lg",
           active
-            ? "stroke-[2.5]"
-            : ""
-        }`}
-      />
+            ? "bg-indigo-100 dark:bg-indigo-900/50"
+            : "bg-gray-100 dark:bg-gray-800",
+        ].join(" ")}
+      >
+        <Icon
+          size={17}
+          color={active ? "#4F46E5" : "#6B7280"}
+          strokeWidth={active ? 2.5 : 2}
+        />
+      </View>
 
-      <span className="min-w-0 flex-1 truncate">
+      <Text
+        numberOfLines={1}
+        className={[
+          "flex-1 text-sm",
+          active
+            ? "font-extrabold text-indigo-600 dark:text-indigo-400"
+            : "font-semibold text-gray-700 dark:text-gray-300",
+        ].join(" ")}
+      >
         {label}
-      </span>
+      </Text>
 
       <ChevronRight
-        className={`h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100 ${
-          active ? "opacity-100" : ""
-        }`}
+        size={15}
+        color={active ? "#4F46E5" : "#9CA3AF"}
+        strokeWidth={active ? 2.5 : 2}
       />
     </AppLink>
   );

@@ -3,6 +3,7 @@ from users.models import User, Star
 from communities.models import Community, CommunityMembership, CommunityBan
 from .models import Post, PostMedia, Like, Comment, Bookmark, Feed, Repost, Share
 from users.serializers import UserSerializer
+from wallets.premium.services.premium import get_current_subscription
 from django.db.models import Count, Exists, OuterRef, Q
 from users.utils import get_user_avatar
 
@@ -29,10 +30,14 @@ def get_annotated_post_queryset(user):
 
 class UserMiniSerializer(serializers.ModelSerializer):
     avatar = serializers.SerializerMethodField()
+    has_creator_premium = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ["id", "username", "avatar"]
+        fields = ["id", "username", "avatar", "has_creator_premium"]
+
+    def get_has_creator_premium(self, obj):
+        return get_current_subscription(obj) is not None
 
     def get_avatar(self, obj):
       return get_user_avatar(obj)
@@ -161,9 +166,15 @@ class PostSerializer(serializers.ModelSerializer):
         ).exists()
   
     def get_is_bookmarked(self, obj):
-      request = self.context.get("request")
+      user = self.context.get("user")
   
-      if not request or not request.user.is_authenticated:
+      if user is None:
+          request = self.context.get("request")
+  
+          if request and request.user.is_authenticated:
+              user = request.user
+  
+      if user is None or not user.is_authenticated:
           return False
   
       if "bookmark_target" in self.context:
@@ -171,19 +182,19 @@ class PostSerializer(serializers.ModelSerializer):
   
           if target["type"] == "repost":
               return Bookmark.objects.filter(
-                  user=request.user,
+                  user=user,
                   repost_id=target["id"],
               ).exists()
   
           if target["type"] == "share":
               return Bookmark.objects.filter(
-                  user=request.user,
+                  user=user,
                   share_id=target["id"],
               ).exists()
   
           if target["type"] == "post":
               return Bookmark.objects.filter(
-                  user=request.user,
+                  user=user,
                   post_id=obj.id,
                   repost__isnull=True,
                   share__isnull=True,
@@ -191,50 +202,85 @@ class PostSerializer(serializers.ModelSerializer):
   
       # Normal standalone post
       return Bookmark.objects.filter(
-          user=request.user,
+          user=user,
           post_id=obj.id,
           repost__isnull=True,
           share__isnull=True,
       ).exists()
 
     def get_is_starred_by_user(self, obj):
-      user = self.context["request"].user
+      user = self.context.get("user")
   
-      return Star.objects.filter(
-          star=user,
-          starred_user=obj.user
-      ).exists()
-
-    def get_is_starred(self, obj):
-      request = self.context.get("request")
-      if not request or not request.user.is_authenticated:
+      if user is None:
+          request = self.context.get("request")
+  
+          if request and request.user.is_authenticated:
+              user = request.user
+  
+      if user is None or not user.is_authenticated:
           return False
   
       return Star.objects.filter(
-          star=request.user,
-          starred_user=obj.user
+          star=user,
+          starred_user=obj.user,
+      ).exists()
+
+    def get_is_starred(self, obj):
+      user = self.context.get("user")
+  
+      if user is None:
+          request = self.context.get("request")
+  
+          if request and request.user.is_authenticated:
+              user = request.user
+  
+      if user is None or not user.is_authenticated:
+          return False
+  
+      return Star.objects.filter(
+          star=user,
+          starred_user=obj.user,
       ).exists()
 
     def get_community_joined(self, obj):
-        request = self.context.get("request")
-    
-        if not request or not request.user.is_authenticated:
-            return False
-    
-        if not CommunityMembership.objects.filter(
-            community=obj.community,
-            user=request.user,
-        ).exists():
-            return False
-    
-        return not CommunityBan.objects.filter(
-            community=obj.community,
-            user=request.user,
-        ).exists()
+      user = self.context.get("user")
+  
+      if user is None:
+          request = self.context.get("request")
+  
+          if request and request.user.is_authenticated:
+              user = request.user
+  
+      if user is None or not user.is_authenticated:
+          return False
+  
+      if not CommunityMembership.objects.filter(
+          community=obj.community,
+          user=user,
+      ).exists():
+          return False
+  
+      return not CommunityBan.objects.filter(
+          community=obj.community,
+          user=user,
+      ).exists()
 
     def get_is_reposted(self, obj):
-        user = self.context["request"].user
-        return obj.reposts.filter(user=user).exists()
+      user = self.context.get("user")
+  
+      if user is None:
+          request = self.context.get("request")
+  
+          if request and request.user.is_authenticated:
+              user = request.user
+  
+      if user is None or not user.is_authenticated:
+          return False
+  
+      return obj.reposts.filter(
+          user=user,
+          is_deleted=False,
+      ).exists()
 
 # -------------------------------
 # Like Serializer

@@ -1,6 +1,7 @@
+import React, { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { ChevronRight } from "lucide-react-native";
 import AppLink from "@/components/AppLink";
-import { ChevronRight } from "lucide-react";
-import { useState } from "react";
 
 interface SettingsItemProps {
   icon: React.ReactNode;
@@ -34,43 +35,49 @@ export default function SettingsItem({
   };
 
   const content = (
-    <div className="flex items-center justify-between py-4">
-      <div className="flex items-center gap-4">
-        <div className="text-gray-800 dark:text-gray-500 text-2xl">
+    <Pressable
+      onPress={type === "link" ? onClick : undefined}
+      className="flex-row items-center justify-between py-4"
+    >
+      <View className="flex-1 flex-row items-center gap-4">
+        <View className="items-center justify-center">
           {icon}
-        </div>
+        </View>
 
-        <div>
-          <h3 className="font-semibold text-[16px] text-gray-600 dark:text-gray-300">
+        <View className="flex-1">
+          <Text className="text-[16px] font-semibold text-gray-600 dark:text-gray-300">
             {title}
-          </h3>
+          </Text>
 
           {description && (
-            <p className="text-sm text-gray-700 dark:text-gray-400">
+            <Text className="text-sm text-gray-700 dark:text-gray-400">
               {description}
-            </p>
+            </Text>
           )}
-        </div>
-      </div>
+        </View>
+      </View>
 
       {/* RIGHT SIDE */}
       {type === "link" ? (
-        <ChevronRight size={18} className="text-gray-700 dark:text-gray-200" />
+        <ChevronRight
+          size={18}
+          color="#374151"
+        />
       ) : (
-        <div
-          onClick={handleToggle}
-          className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition ${
+        <Pressable
+          onPress={handleToggle}
+          className={`h-6 w-11 rounded-full p-1 ${
             checked ? "bg-green-500" : "bg-gray-400"
           }`}
         >
-          <div
-            className={`h-4 w-4 bg-white rounded-full shadow-md transform transition ${
-              checked ? "translate-x-5" : ""
+          <View
+            className={`h-4 w-4 rounded-full bg-white shadow-md ${
+              checked ? "ml-5" : "ml-0"
             }`}
           />
-        </div>
+        </Pressable>
       )}
-    </div>
+    </Pressable>
   );
 
   if (href) {

@@ -7,6 +7,7 @@ from wallets.models import Revenue
 from wallets.services.earnings import (
     add_earning,
 )
+from post.utils.content_types import normalize_content_type
 
 from wallets.utils.currency import (
     validate_positive_amount,
@@ -47,6 +48,10 @@ def record_revenue(
 
     currency = currency.upper()
 
+    reporting_content_type = normalize_content_type(
+        content_type
+    )
+
     if metadata is None:
         metadata = {}
 
@@ -57,7 +62,7 @@ def record_revenue(
             source=source,
             amount=amount,
             currency=currency,
-            content_type=content_type,
+            content_type=reporting_content_type,
             content_id=content_id,
             metadata={
                 **metadata,

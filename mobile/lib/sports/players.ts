@@ -1,9 +1,19 @@
-import { getTeamPlayers as fetchTeamPlayers } from "@/lib/sports/api";
+import {
+  getPlayers as fetchPlayers,
+  getTeamPlayers as fetchTeamPlayers,
+} from "@/lib/sports/api";
 
 import type {
 Player,
 PlayerStats,
 } from "@/utils/sports/types/sports";
+
+/**
+ * Get all available players.
+ */
+export async function getPlayers(): Promise<Player[]> {
+  return fetchPlayers();
+}
 
   export async function getTeamPlayers(
   teamId: string

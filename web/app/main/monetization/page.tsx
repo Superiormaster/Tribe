@@ -6,7 +6,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useNavigation } from "@/utils/useNavigation";
 
@@ -32,6 +32,7 @@ import ErrorState from "@/components/monetization/error";
 
 import { useMonetization } from "@/hooks/monetization/useMonetization";
 import { useWallet } from "@/hooks/monetization/useWallet";
+import { apiRequest } from "@/utils/api";
 import { useWithdraw } from "@/hooks/monetization/useWithdraw";
 import { useTransactions } from "@/hooks/monetization/useTransactions";
 import { useRevenueChart } from "@/hooks/monetization/useRevenueChart";
@@ -50,10 +51,16 @@ export default function MonetizationPage() {
     audienceRewards,
     goal,
     insights,
+    currency,
+    setCurrency,
     loading: dashboardLoading,
     error: dashboardError,
+    refreshing: dashboardRefreshing,
     refresh: refreshDashboard,
   } = useMonetization();
+  
+  const currentCurrency = currency;
+  const isMonetized = dashboard?.monetization?.isMonetized === true;
 
   const {
     wallet,
@@ -86,7 +93,9 @@ export default function MonetizationPage() {
     nextPage,
     previousPage,
     refresh: refreshTransactions,
-  } = useTransactions();
+  } = useTransactions({
+    currency: currentCurrency,
+  });
 
   const {
     data: revenueData,
@@ -97,12 +106,9 @@ export default function MonetizationPage() {
     setPeriod: setRevenuePeriod,
     setMetric: setRevenueMetric,
     refresh: refreshRevenue,
-  } = useRevenueChart();
-
-  const [currency, setCurrency] =
-    useState(
-      dashboard?.currency ?? "NGN"
-    );
+  } = useRevenueChart({
+    currency: currentCurrency,
+  });
 
   const [withdrawOpen, setWithdrawOpen] =
     useState(false);
@@ -111,7 +117,7 @@ export default function MonetizationPage() {
     useState(false);
 
   const [selectedBankId, setSelectedBankId] =
-    useState<string | null>(null);
+    useState<number | null>(null);
 
   const [amount, setAmount] =
     useState("");
@@ -133,11 +139,7 @@ export default function MonetizationPage() {
     walletLoading;
 
   const error =
-    dashboardError ||
-    walletError ||
-    withdrawalError ||
-    transactionsError ||
-    revenueError;
+    dashboardError;
 
   const availableBalance =
     wallet?.availableBalance ??
@@ -154,14 +156,11 @@ export default function MonetizationPage() {
 
   const withdrawnAmount =
     dashboard?.withdrawnAmount ?? 0;
-
-  const currentCurrency =
-    currency ||
-    dashboard?.currency ||
-    "NGN";
   
   const payouts =
     dashboard?.payouts ?? [];
+  
+  const [hasPremium, setHasPremium] = useState(false);
 
   const refresh = async () => {
     await Promise.allSettled([
@@ -186,28 +185,63 @@ export default function MonetizationPage() {
     resetWithdrawal();
   };
 
-  const handleSubmitWithdrawal = async () => {
+  const handleSubmitWithdrawal = async (
+    withdrawalAmount?: number
+  ) => {
     const numericAmount =
-      Number(amount);
-
+      withdrawalAmount ?? Number(amount);
+  
     if (
-      !numericAmount ||
+      !Number.isFinite(numericAmount) ||
       numericAmount <= 0 ||
       !selectedBankId
     ) {
       return;
     }
-
-    const result =
-      await submitWithdrawal({
-        amount: numericAmount,
-        bankAccountId: selectedBankId,
-      });
-
-    if (result) {
-      await refresh();
+  
+    const result = await submitWithdrawal({
+      amount: numericAmount,
+      bankAccountId: selectedBankId,
+      currency: currentCurrency,
+    });
+  
+    // Keep the modal open and display the error if submission fails.
+    if (!result?.success) {
+      return;
     }
+  
+    // Refresh the dashboard and transaction information.
+    await refresh();
+  
+    // Close the modal after confirmed submission.
+    setWithdrawOpen(false);
+    setAmount("");
+    setSelectedBankId(null);
+  
+    // Open the pending withdrawal page.
+    push("/main/monetization/withdrawals");
   };
+
+  useEffect(() => {
+    const loadPremiumStatus = async () => {
+      try {
+        const data = await apiRequest(
+          "api/wallets/premium/subscription/"
+        );
+  
+        setHasPremium(data?.has_premium === true);
+      } catch (error) {
+        console.error(
+          "Failed to load premium subscription status:",
+          error
+        );
+  
+        setHasPremium(false);
+      }
+    };
+  
+    loadPremiumStatus();
+  }, []);
 
   const handleQuickAction = (
     action: string
@@ -247,13 +281,51 @@ export default function MonetizationPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#0D0D0D] text-white">
+    <main className="min-h-screen bg-gray-200 relative dark:bg-[#0D0D0D] text-gray-700 dark:text-white">
+      {(dashboardLoading || dashboardRefreshing) && dashboard && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Updating monetization"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-white/[0.08] bg-gray-100 dark:bg-[#151515] p-6 shadow-2xl">
+            <div className="flex flex-col items-center text-center">
+      
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-yellow-600/10 dark:bg-[#FFD84D]/10">
+                <RefreshCw className="h-6 w-6 animate-spin text-yellow-600 dark:text-[#FFD84D]" />
+              </div>
+      
+              <h2 className="mt-4 text-sm font-semibold text-gray-700 dark:text-white">
+                Updating monetization
+              </h2>
+      
+              <p className="mt-2 max-w-xs text-xs leading-5 text-gray-600 dark:text-white/40">
+                We're updating your earnings, wallet,
+                revenue and other monetization data.
+              </p>
+      
+              <div className="mt-5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-full w-1/2 animate-pulse rounded-full bg-yellow-600 dark:bg-[#FFD84D]" />
+              </div>
+      
+              <p className="mt-3 text-[10px] text-gray-600 dark:text-white/25">
+                Please wait...
+              </p>
+      
+            </div>
+          </div>
+        </div>
+      )}
+
       <MonetizationHeader
         title="Tribe Monetization"
         subtitle="Manage your earnings, rewards and creator revenue."
         availableBalance={
           availableBalance
         }
+        showHelp
+        isMonetized={isMonetized}
         currency={currentCurrency}
         loading={loading}
         onWithdraw={handleWithdraw}
@@ -262,9 +334,17 @@ export default function MonetizationPage() {
             "/main/monetization/wallet"
           )
         }
+        onAnalytics={() =>
+          push("/main/monetization/analytics")
+        }
         onSettings={() =>
           push(
             "/main/monetization/settings"
+          )
+        }
+        onCoins={() =>
+          push(
+            "/main/coins"
           )
         }
         onHelp={() =>
@@ -308,10 +388,19 @@ export default function MonetizationPage() {
             <div className="mb-5 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-2 w-2 rounded-full bg-emerald-400" />
-
-                  <span className="text-[11px] text-white/35">
-                    Monetization is active
+                  <span
+                    className={[
+                      "flex h-2 w-2 rounded-full",
+                      isMonetized
+                        ? "bg-emerald-400"
+                        : "bg-gray-400 dark:bg-white/25",
+                    ].join(" ")}
+                  />
+                
+                  <span className="text-[11px] text-gray-700 dark:text-white/35">
+                    {isMonetized
+                      ? "Monetization is active"
+                      : "Monetization is not active"}
                   </span>
                 </div>
 
@@ -319,7 +408,7 @@ export default function MonetizationPage() {
                   type="button"
                   onClick={refresh}
                   disabled={loading}
-                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-white/35 transition hover:bg-white/[0.04] hover:text-white disabled:opacity-40"
+                  className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-medium text-gray-700 dark:text-white/35 transition dark:hover:bg-white/[0.04] dark:hover:text-white disabled:opacity-40"
                 >
                   <RefreshCw
                     className={[
@@ -338,6 +427,8 @@ export default function MonetizationPage() {
                 onAction={
                   handleQuickAction
                 }
+                isMonetized={isMonetized}
+                hasPremium={hasPremium}
               />
             </div>
 
@@ -346,7 +437,7 @@ export default function MonetizationPage() {
                 <div className="flex items-center gap-2">
                   <CircleHelp className="h-4 w-4 shrink-0 text-red-400" />
 
-                  <p className="text-xs text-white/50">
+                  <p className="text-xs text-gray-700 dark:text-white/50">
                     {error}
                   </p>
                 </div>
@@ -414,7 +505,7 @@ export default function MonetizationPage() {
               }
               onViewTransactions={() =>
                 push(
-                  "/monetization/transactions"
+                  "/main/monetization/transactions"
                 )
               }
             />
@@ -473,7 +564,7 @@ export default function MonetizationPage() {
                   }
                   onViewTransactions={() =>
                     push(
-                      "/monetization/transactions"
+                      "/main/monetization/transactions"
                     )
                   }
                 />
@@ -508,11 +599,11 @@ export default function MonetizationPage() {
             {insights.length > 0 && (
               <div className="mt-5">
                 <div className="mb-3">
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-gray-700 dark:text-white">
                     Insights
                   </h2>
 
-                  <p className="mt-1 text-xs text-white/35">
+                  <p className="mt-1 text-xs text-gray-600 dark:text-white/35">
                     Understand what's driving
                     your earnings.
                   </p>
@@ -580,7 +671,7 @@ export default function MonetizationPage() {
                             item
                           ) => {
                             push(
-                              `/posts/${item.id}`
+                              `/main/home/${item.id}`
                             );
                           }}
                         />
@@ -612,7 +703,7 @@ export default function MonetizationPage() {
                 }
                 onViewAll={() =>
                   push(
-                    "/monetization/rewards"
+                    "/main/monetization/rewards"
                   )
                 }
               />
@@ -700,13 +791,45 @@ export default function MonetizationPage() {
                 currency={
                   currentCurrency
                 }
+                minimumWithdrawal={
+                  dashboard?.minimumWithdrawal ?? 0
+                }
+                bankAccounts={
+                  bankAccounts ?? []
+                }
+                selectedBankAccount={
+                  bankAccounts?.find(
+                    (account) =>
+                      String(account.id) ===
+                      String(selectedBankId)
+                  ) ?? null
+                }
                 loading={
                   walletLoading ||
                   withdrawing
                 }
-                onWithdraw={
-                  handleWithdraw
+                submitting={
+                  withdrawing ||
+                  walletWithdrawing
                 }
+                error={
+                  withdrawalSubmitError ??
+                  withdrawalError ??
+                  walletError
+                }
+                success={withdrawalResponse?.message ?? (
+                  withdrawalSuccess
+                    ? "Your withdrawal request has been submitted successfully."
+                    : null
+                )}
+                onWithdraw={(withdrawalAmount) => {
+                  void handleSubmitWithdrawal(
+                    withdrawalAmount
+                  );
+                }}
+                onSelectBankAccount={(account) => {
+                  setSelectedBankId(Number(account.id));
+                }}
               />
             </div>
 
@@ -715,17 +838,17 @@ export default function MonetizationPage() {
 
               <div className="relative flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                    <Sparkles className="h-5 w-5 text-[#FFD84D]" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-600/10 dark:bg-[#FFD84D]/10">
+                    <Sparkles className="h-5 w-5 text-yellow-600 dark:text-[#FFD84D]" />
                   </div>
 
                   <div>
-                    <h3 className="text-sm font-semibold text-white">
+                    <h3 className="text-sm font-semibold text-gray-700 dark:text-white">
                       Grow your Tribe
                       earnings
                     </h3>
 
-                    <p className="mt-1 max-w-xl text-xs leading-5 text-white/40">
+                    <p className="mt-1 max-w-xl text-xs leading-5 text-gray-600 dark:text-white/40">
                       Keep creating engaging
                       content, build your
                       audience and unlock more
@@ -738,7 +861,7 @@ export default function MonetizationPage() {
                   type="button"
                   onClick={() =>
                     push(
-                      "/create"
+                      "/main/create-post"
                     )
                   }
                   className="flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FFD84D] px-4 text-xs font-semibold text-black transition hover:bg-[#FFE066]"
@@ -762,25 +885,25 @@ export default function MonetizationPage() {
               }
             }}
           >
-            <div className="w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5 sm:rounded-2xl">
+            <div className="w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-gray-300 dark:bg-[#151515] p-5 sm:rounded-2xl">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-400 dark:bg-[#FFD84D]/10">
                   <CircleHelp className="h-5 w-5 text-[#FFD84D]" />
                 </div>
 
                 <div>
-                  <h2 className="text-sm font-semibold text-white">
+                  <h2 className="text-sm font-semibold text-gray-700 dark:text-white">
                     Monetization help
                   </h2>
 
-                  <p className="mt-1 text-xs text-white/35">
+                  <p className="mt-1 text-xs text-gray-600 dark:text-white/35">
                     Learn how Tribe creator
                     earnings work.
                   </p>
                 </div>
               </div>
 
-              <div className="mt-5 space-y-3 text-xs leading-5 text-white/45">
+              <div className="mt-5 space-y-3 text-xs leading-5 text-gray-500 dark:text-white/45">
                 <p>
                   Your monetization dashboard
                   shows earnings, available
@@ -820,14 +943,14 @@ export default function MonetizationPage() {
               }
             }}
           >
-            <div className="w-full max-w-lg rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5 sm:rounded-2xl">
+            <div className="w-full max-w-lg rounded-t-2xl border border-white/[0.08] bg-gray-100 dark:bg-[#151515] p-5 sm:rounded-2xl">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-gray-700 dark:text-white">
                     Withdraw earnings
                   </h2>
 
-                  <p className="mt-1 text-xs leading-5 text-white/40">
+                  <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-white/40">
                     Withdraw your available
                     Tribe earnings.
                   </p>
@@ -838,25 +961,25 @@ export default function MonetizationPage() {
                   onClick={
                     closeWithdraw
                   }
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-white/30 hover:bg-white/[0.05] hover:text-white"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-gray-700 dark:text-white/30 dark:hover:bg-white/[0.05] dark:hover:text-white"
                 >
                   ×
                 </button>
               </div>
 
-              <div className="mt-5 rounded-xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.035] p-4">
-                <p className="text-[10px] uppercase tracking-wide text-white/30">
+              <div className="mt-5 rounded-xl border border-[#FFD84D]/10 bg-yellow-600/10 dark:bg-[#FFD84D]/[0.035] p-4">
+                <p className="text-[10px] uppercase tracking-wide text-gray-600 dark:text-white/30">
                   Available
                 </p>
 
-                <p className="mt-1 text-2xl font-bold text-white">
+                <p className="mt-1 text-2xl font-bold text-gray-700 dark:text-white">
                   {new Intl.NumberFormat(
                     "en-NG",
                     {
                       style: "currency",
                       currency:
                         currentCurrency,
-                      maximumFractionDigits: 0,
+                      maximumFractionDigits: 8,
                     }
                   ).format(
                     availableBalance
@@ -865,7 +988,7 @@ export default function MonetizationPage() {
               </div>
 
               <div className="mt-5">
-                <label className="text-xs font-medium text-white/50">
+                <label className="text-xs font-medium text-gray-600 dark:text-white/50">
                   Amount
                 </label>
 
@@ -882,12 +1005,12 @@ export default function MonetizationPage() {
                     )
                   }
                   placeholder="Enter amount"
-                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 text-sm text-white outline-none placeholder:text-white/20 focus:border-[#FFD84D]/30"
+                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-gray-200 dark:bg-white/[0.025] px-3 text-sm text-gray-700 dark:text-white outline-none placeholder:text-gray-700 dark:placeholder:text-white/20 focus:border-[#FFD84D]/30"
                 />
               </div>
 
               <div className="mt-4">
-                <label className="text-xs font-medium text-white/50">
+                <label className="text-xs font-medium text-gray-600 dark:text-white/50">
                   Payout account
                 </label>
 
@@ -898,11 +1021,12 @@ export default function MonetizationPage() {
                   }
                   onChange={(event) =>
                     setSelectedBankId(
-                      event.target
-                        .value || null
+                      event.target.value
+                        ? Number(event.target.value)
+                        : null
                     )
                   }
-                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-[#1A1A1A] px-3 text-sm text-white outline-none focus:border-[#FFD84D]/30"
+                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-gray-200 dark:bg-[#1A1A1A] px-3 text-sm text-gray-700 dark:text-white outline-none focus:border-[#FFD84D]/30"
                 >
                   <option value="">
                     Select payout account
@@ -936,14 +1060,14 @@ export default function MonetizationPage() {
 
               {(withdrawalSubmitError ||
                 withdrawalResponse?.message) && (
-                <p className="mt-3 text-xs text-red-400">
+                <p className="mt-3 text-xs text-red-600 dark:text-red-400">
                   {withdrawalSubmitError ??
                     withdrawalResponse?.message}
                 </p>
               )}
 
               {withdrawalSuccess && (
-                <p className="mt-3 text-xs text-emerald-400">
+                <p className="mt-3 text-xs text-emerald-600 dark:text-emerald-400">
                   Withdrawal submitted
                   successfully.
                 </p>
@@ -955,7 +1079,7 @@ export default function MonetizationPage() {
                   onClick={
                     closeWithdraw
                   }
-                  className="h-11 flex-1 rounded-xl border border-white/[0.08] bg-white/[0.025] text-xs font-semibold text-white/60"
+                  className="h-11 flex-1 rounded-xl border border-white/[0.08] bg-gray-200 dark:bg-white/[0.025] text-xs font-semibold text-gray-700 dark:text-white/60"
                 >
                   Cancel
                 </button>
@@ -968,9 +1092,9 @@ export default function MonetizationPage() {
                     !Number(amount) ||
                     !selectedBankId
                   }
-                  onClick={
-                    handleSubmitWithdrawal
-                  }
+                  onClick={() => {
+                    void handleSubmitWithdrawal();
+                  }}
                   className="h-11 flex-1 rounded-xl bg-[#FFD84D] text-xs font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {withdrawing ||
@@ -997,12 +1121,12 @@ export default function MonetizationPage() {
               }
             }}
           >
-            <div className="w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5 sm:rounded-2xl">
-              <h2 className="text-base font-semibold text-white">
+            <div className="w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-gray-100 dark:bg-[#151515] p-5 sm:rounded-2xl">
+              <h2 className="text-base font-semibold text-gray-700 dark:text-white">
                 {selectedRevenueSource.name}
               </h2>
 
-              <p className="mt-2 text-xs leading-5 text-white/40">
+              <p className="mt-2 text-xs leading-5 text-gray-600 dark:text-white/40">
                 Revenue source details and
                 performance will appear here.
               </p>
@@ -1039,12 +1163,12 @@ export default function MonetizationPage() {
                 }
               }}
             >
-              <div className="w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5 sm:rounded-2xl">
-                <h2 className="text-base font-semibold text-white">
+              <div className="w-full max-w-md rounded-t-2xl border border-white/[0.08] bg-gray-100 dark:bg-[#151515] p-5 sm:rounded-2xl">
+                <h2 className="text-base font-semibold text-gray-700 dark:text-white">
                   Payout details
                 </h2>
 
-                <pre className="mt-4 max-h-64 overflow-auto rounded-xl bg-black/30 p-3 text-[10px] text-white/40">
+                <pre className="mt-4 max-h-64 overflow-auto rounded-xl bg-black/30 p-3 text-[10px] text-gray-600 dark:text-white/40">
                   {JSON.stringify(
                     selectedPayout,
                     null,
@@ -1079,12 +1203,12 @@ export default function MonetizationPage() {
               }
             }}
           >
-            <div className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#151515] p-5">
-              <h2 className="text-base font-semibold text-white">
+            <div className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-gray-100 dark:bg-[#151515] p-5">
+              <h2 className="text-base font-semibold text-gray-700 dark:text-white">
                 Create earnings goal
               </h2>
 
-              <p className="mt-2 text-xs leading-5 text-white/40">
+              <p className="mt-2 text-xs leading-5 text-gray-600 dark:text-white/40">
                 Set a target for your Tribe
                 monetization earnings.
               </p>

@@ -1,15 +1,24 @@
 // src/components/sports/MatchLineups.tsx
 
-"use client";
+import React from "react";
 
 import {
   ArrowRightLeft,
   CircleDot,
   Shirt,
   Users,
-} from "lucide-react";
+} from "lucide-react-native";
 
-import type { Match, Player } from "@/utils/sports/types/sports";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
+
+import type {
+  Match,
+  Player,
+} from "@/utils/sports/types/sports";
 
 interface MatchLineupsProps {
   match: Match;
@@ -47,24 +56,29 @@ export default function MatchLineups({
   }
 
   return (
-    <section className="w-full">
-      <div className="mb-5 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-          <Users className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-        </div>
+    <View className="w-full">
+      {/* Header */}
+      <View className="mb-5 flex-row items-center gap-2">
+        <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
+          <Users
+            size={16}
+            color="#4f46e5"
+          />
+        </View>
 
-        <div>
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
+        <View>
+          <Text className="text-lg font-bold text-gray-900 dark:text-white">
             Match Lineups
-          </h2>
+          </Text>
 
-          <p className="text-sm text-gray-500 dark:text-gray-400">
+          <Text className="text-sm text-gray-500 dark:text-gray-400">
             Starting XI and substitutes
-          </p>
-        </div>
-      </div>
+          </Text>
+        </View>
+      </View>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Teams */}
+      <View className="gap-4">
         <TeamLineup
           team={match.homeTeam}
           players={homePlayers}
@@ -78,8 +92,8 @@ export default function MatchLineups({
           formation={awayFormation}
           side="away"
         />
-      </div>
-    </section>
+      </View>
+    </View>
   );
 }
 
@@ -108,161 +122,194 @@ function TeamLineup({
   );
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+    <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
       {/* Team header */}
-      <div className="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1.5 dark:bg-gray-900">
+      <View className="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50">
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1 flex-row items-center gap-3">
+            <View className="h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1.5 dark:bg-gray-900">
               {team.logo ? (
-                <img
-                  src={team.logo}
-                  alt={team.name}
-                  className="h-full w-full object-contain"
+                <Image
+                  source={{ uri: team.logo }}
+                  accessibilityLabel={team.name}
+                  resizeMode="contain"
+                  className="h-full w-full"
                 />
               ) : (
-                <Shirt className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                <Shirt
+                  size={20}
+                  color="#4f46e5"
+                />
               )}
-            </div>
+            </View>
 
-            <div className="min-w-0">
-              <h3 className="truncate text-sm font-bold text-gray-900 dark:text-white">
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="text-sm font-bold text-gray-900 dark:text-white"
+              >
                 {team.name}
-              </h3>
+              </Text>
 
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {side === "home"
-                  ? "Home"
-                  : "Away"}
-              </p>
-            </div>
-          </div>
+              <Text className="text-xs text-gray-500 dark:text-gray-400">
+                {side === "home" ? "Home" : "Away"}
+              </Text>
+            </View>
+          </View>
 
           {formation && (
-            <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-              {formation}
-            </span>
+            <View className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 dark:bg-indigo-950/40">
+              <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                {formation}
+              </Text>
+            </View>
           )}
-        </div>
-      </div>
+        </View>
+      </View>
 
       {/* Starting XI */}
-      <div className="p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <CircleDot className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+      <View className="p-4">
+        <View className="mb-3 flex-row items-center gap-2">
+          <CircleDot
+            size={16}
+            color="#4f46e5"
+          />
 
-          <h4 className="text-sm font-bold text-gray-900 dark:text-white">
+          <Text className="text-sm font-bold text-gray-900 dark:text-white">
             Starting XI
-          </h4>
+          </Text>
 
-          <span className="text-xs text-gray-400 dark:text-gray-500">
+          <Text className="text-xs text-gray-400 dark:text-gray-500">
             {starters.length}
-          </span>
-        </div>
+          </Text>
+        </View>
 
         {starters.length > 0 ? (
-          <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+          <View className="overflow-hidden rounded-xl border border-gray-100 dark:border-gray-800">
             {starters.map((player, index) => (
               <PlayerRow
                 key={`${player.id}-${index}`}
                 player={player}
+                isLast={
+                  index === starters.length - 1
+                }
               />
             ))}
-          </div>
+          </View>
         ) : (
           <NoPlayers text="Starting lineup unavailable" />
         )}
 
         {/* Substitutes */}
         {substitutes.length > 0 && (
-          <div className="mt-6">
-            <div className="mb-3 flex items-center gap-2">
-              <ArrowRightLeft className="h-4 w-4 text-gray-400 dark:text-gray-500" />
+          <View className="mt-6">
+            <View className="mb-3 flex-row items-center gap-2">
+              <ArrowRightLeft
+                size={16}
+                color="#9ca3af"
+              />
 
-              <h4 className="text-sm font-bold text-gray-900 dark:text-white">
+              <Text className="text-sm font-bold text-gray-900 dark:text-white">
                 Substitutes
-              </h4>
+              </Text>
 
-              <span className="text-xs text-gray-400 dark:text-gray-500">
+              <Text className="text-xs text-gray-400 dark:text-gray-500">
                 {substitutes.length}
-              </span>
-            </div>
+              </Text>
+            </View>
 
-            <div className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-100 dark:divide-gray-800 dark:border-gray-800">
+            <View className="overflow-hidden rounded-xl border border-gray-100 dark:border-gray-800">
               {substitutes.map((player, index) => (
                 <PlayerRow
                   key={`${player.id}-${index}`}
                   player={player}
                   substitute
+                  isLast={
+                    index === substitutes.length - 1
+                  }
                 />
               ))}
-            </div>
-          </div>
+            </View>
+          </View>
         )}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }
 
 function PlayerRow({
   player,
   substitute = false,
+  isLast = false,
 }: {
   player: LineupPlayer;
   substitute?: boolean;
+  isLast?: boolean;
 }) {
   const playerName =
     player.name || "Unknown player";
 
   return (
-    <div className="flex items-center gap-3 px-3 py-3 transition hover:bg-gray-50 dark:hover:bg-gray-800/50">
+    <View
+      className={[
+        "flex-row items-center gap-3 px-3 py-3",
+        !isLast
+          ? "border-b border-gray-100 dark:border-gray-800"
+          : "",
+      ].join(" ")}
+    >
       {/* Shirt number */}
-      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-100 text-xs font-bold text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-        {player.shirtNumber ??
-          player.number ??
-          "—"}
-      </div>
+      <View className="h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-100 dark:bg-gray-800">
+        <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
+          {player.shirtNumber ??
+            player.number ??
+            "—"}
+        </Text>
+      </View>
 
       {/* Player image */}
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+      <View className="h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
         {player.photo ? (
-          <img
-            src={player.photo}
-            alt={playerName}
-            className="h-full w-full object-cover"
+          <Image
+            source={{ uri: player.photo }}
+            accessibilityLabel={playerName}
+            resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+          <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
             {playerName.charAt(0)}
-          </span>
+          </Text>
         )}
-      </div>
+      </View>
 
       {/* Name */}
-      <div className="min-w-0 flex-1">
-        <p
-          className={`truncate text-sm font-semibold ${
+      <View className="min-w-0 flex-1">
+        <Text
+          numberOfLines={1}
+          className={[
+            "text-sm font-semibold",
             substitute
               ? "text-gray-600 dark:text-gray-400"
-              : "text-gray-900 dark:text-white"
-          }`}
+              : "text-gray-900 dark:text-white",
+          ].join(" ")}
         >
           {playerName}
-        </p>
+        </Text>
 
         {player.position && (
-          <p className="text-[11px] text-gray-400 dark:text-gray-500">
+          <Text className="text-[11px] text-gray-400 dark:text-gray-500">
             {player.position}
-          </p>
+          </Text>
         )}
-      </div>
+      </View>
 
       {substitute && (
-        <span className="text-[10px] font-semibold uppercase text-gray-400 dark:text-gray-500">
+        <Text className="text-[10px] font-semibold uppercase text-gray-400 dark:text-gray-500">
           SUB
-        </span>
+        </Text>
       )}
-    </div>
+    </View>
   );
 }
 
@@ -272,69 +319,79 @@ function NoPlayers({
   text: string;
 }) {
   return (
-    <div className="rounded-xl bg-gray-50 px-4 py-6 text-center dark:bg-gray-800/50">
-      <Users className="mx-auto h-6 w-6 text-gray-300 dark:text-gray-600" />
+    <View className="items-center rounded-xl bg-gray-50 px-4 py-6 dark:bg-gray-800/50">
+      <Users
+        size={24}
+        color="#d1d5db"
+      />
 
-      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+      <Text className="mt-2 text-center text-xs text-gray-500 dark:text-gray-400">
         {text}
-      </p>
-    </div>
+      </Text>
+    </View>
   );
 }
 
 function LoadingState() {
   return (
-    <section className="w-full">
-      <div className="mb-5 flex items-center gap-2">
-        <div className="h-8 w-8 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
+    <View className="w-full">
+      {/* Header skeleton */}
+      <View className="mb-5 flex-row items-center gap-2">
+        <View className="h-8 w-8 rounded-lg bg-gray-200 dark:bg-gray-800" />
 
-        <div className="space-y-2">
-          <div className="h-5 w-32 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-          <div className="h-3 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-        </div>
-      </div>
+        <View className="gap-2">
+          <View className="h-5 w-32 rounded bg-gray-200 dark:bg-gray-800" />
+          <View className="h-3 w-48 rounded bg-gray-200 dark:bg-gray-800" />
+        </View>
+      </View>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Team skeletons */}
+      <View className="gap-4">
         {[1, 2].map((team) => (
-          <div
+          <View
             key={team}
             className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800"
           >
-            <div className="h-20 animate-pulse bg-gray-100 dark:bg-gray-800" />
+            <View className="h-20 bg-gray-100 dark:bg-gray-800" />
 
-            <div className="space-y-3 p-4">
+            <View className="gap-3 p-4">
               {Array.from({ length: 8 }).map(
                 (_, index) => (
-                  <div
+                  <View
                     key={index}
-                    className="flex animate-pulse items-center gap-3"
+                    className="flex-row items-center gap-3"
                   >
-                    <div className="h-7 w-7 rounded-md bg-gray-200 dark:bg-gray-800" />
-                    <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-800" />
-                    <div className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
-                  </div>
+                    <View className="h-7 w-7 rounded-md bg-gray-200 dark:bg-gray-800" />
+
+                    <View className="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-800" />
+
+                    <View className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
+                  </View>
                 )
               )}
-            </div>
-          </div>
+            </View>
+          </View>
         ))}
-      </div>
-    </section>
+      </View>
+    </View>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
-      <Users className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
+    <View className="items-center rounded-2xl border border-gray-200 bg-white px-6 py-12 dark:border-gray-800 dark:bg-gray-900">
+      <Users
+        size={40}
+        color="#d1d5db"
+      />
 
-      <h3 className="mt-3 font-semibold text-gray-900 dark:text-white">
+      <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-white">
         Lineups unavailable
-      </h3>
+      </Text>
 
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      <Text className="mt-1 text-center text-sm text-gray-500 dark:text-gray-400">
         Match lineups have not been published yet.
-      </p>
-    </div>
+      </Text>
+    </View>
   );
 }

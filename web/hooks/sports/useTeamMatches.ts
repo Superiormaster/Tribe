@@ -1,0 +1,138 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
+
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL || "";
+
+export interface TeamMatch {
+  id: number;
+  provider_id: number;
+
+  home_team: {
+    id: number;
+    provider_id?: number;
+    name: string;
+    logo_url?: string | null;
+  };
+
+  away_team: {
+    id: number;
+    provider_id?: number;
+    name: string;
+    logo_url?: string | null;
+  };
+
+  competition?: {
+    id: number;
+    name: string;
+    logo_url?: string | null;
+  } | null;
+
+  kickoff_at: string;
+
+  status: string;
+  status_short?: string | null;
+
+  is_live: boolean;
+  is_finished: boolean;
+
+  home_score: number | null;
+  away_score: number | null;
+}
+
+interface TeamMatchesResponse {
+  count: number;
+  page: number;
+  page_size: number;
+  results: TeamMatch[];
+}
+
+interface UseTeamMatchesOptions {
+  teamId?: string | number;
+  page?: number;
+  pageSize?: number;
+  enabled?: boolean;
+}
+
+export function useTeamMatches({
+  teamId,
+  page = 1,
+  pageSize = 20,
+  enabled = true,
+}: UseTeamMatchesOptions) {
+  const [matches, setMatches] =
+    useState<TeamMatch[]>([]);
+
+  const [count, setCount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] =
+    useState<string | null>(null);
+
+  const fetchMatches = useCallback(async () => {
+    if (!teamId || !enabled) {
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch(
+        `${API_URL}api/sports/teams/${teamId}/matches/?page=${page}&page_size=${pageSize}`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            Accept: "application/json",
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          `Failed to load team matches (${response.status})`
+        );
+      }
+
+      const result: TeamMatchesResponse =
+        await response.json();
+      console.log("team matches", result)
+
+      setMatches(result.results ?? []);
+      setCount(result.count ?? 0);
+    } catch (err) {
+      setMatches([]);
+      setCount(0);
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load team matches."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    teamId,
+    page,
+    pageSize,
+    enabled,
+  ]);
+
+  useEffect(() => {
+    fetchMatches();
+  }, [fetchMatches]);
+
+  return {
+    matches,
+    count,
+    loading,
+    error,
+    refetch: fetchMatches,
+  };
+}

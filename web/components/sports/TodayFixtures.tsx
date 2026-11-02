@@ -21,19 +21,17 @@ interface TodayFixturesProps {
 }
 
 function formatTime(date: string, kickoffTime?: string) {
-  if (kickoffTime) {
-    return kickoffTime;
-  }
-
-  const value = new Date(date);
+  const value = new Date(kickoffTime || date);
 
   if (Number.isNaN(value.getTime())) {
     return "";
   }
 
-  return value.toLocaleTimeString(undefined, {
+  return value.toLocaleTimeString("en-NG", {
     hour: "2-digit",
     minute: "2-digit",
+    hour12: true,
+    timeZone: "Africa/Lagos",
   });
 }
 
@@ -127,7 +125,7 @@ function FixtureRow({
           <span className="text-sm font-bold text-gray-900 dark:text-white">
             {formatTime(
               match.date,
-              match.kickoffTime
+              match.kickoff_at
             )}
           </span>
         </div>
@@ -140,20 +138,14 @@ function FixtureRow({
           <div className="space-y-2.5">
             <TeamRow
               name={match.homeTeam.name}
-              logo={match.homeTeam.logo}
+              logo={match.homeTeam.logo_url}
             />
 
             <TeamRow
               name={match.awayTeam.name}
-              logo={match.awayTeam.logo}
+              logo={match.awayTeam.logo_url}
             />
           </div>
-        </div>
-
-        <div className="hidden shrink-0 sm:block">
-          <span className="rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-            {match.venue || "Match"}
-          </span>
         </div>
 
         <ChevronRight className="h-5 w-5 shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:text-gray-600 dark:group-hover:text-indigo-400" />

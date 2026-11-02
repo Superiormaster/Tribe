@@ -1,6 +1,5 @@
-'use client';
-
-import { useEffect, useRef } from 'react';
+import React from "react";
+import { View } from "react-native";
 
 export default function AudioWaveform({
   waveform = [],
@@ -9,64 +8,48 @@ export default function AudioWaveform({
   waveform?: number[];
   progress?: number;
 }) {
-  const canvasRef =
-    useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    if (
-      !canvasRef.current ||
-      waveform.length === 0
-    ) {
-      return;
-    }
-
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-
-    if (!ctx) return;
-
-    const width = canvas.width;
-    const height = canvas.height;
-
-    ctx.clearRect(
-      0,
-      0,
-      width,
-      height
-    );
-
-    const barWidth =
-      width / waveform.length;
-
-    waveform.forEach((v, i) => {
-      const x = i * barWidth;
-      const h = v * height;
-
-      const isPlayed =
-        i / waveform.length < progress;
-
-      ctx.fillStyle = isPlayed
-        ? '#4f46e5' // indigo-600
-        : document.documentElement
-            .classList.contains('dark')
-          ? '#6b7280' // gray-500 dark mode
-          : '#d1d5db'; // gray-300 light mode
-
-      ctx.fillRect(
-        x,
-        height / 2 - h / 2,
-        barWidth * 0.8,
-        h
-      );
-    });
-  }, [waveform, progress]);
+  if (waveform.length === 0) {
+    return null;
+  }
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={200}
-      height={20}
-      className="w-full"
-    />
+    <View
+      className="
+        w-full
+        h-5
+        flex-row
+        items-center
+        overflow-hidden
+      "
+    >
+      {waveform.map((value, index) => {
+        const isPlayed =
+          index / waveform.length < progress;
+
+        const height = Math.max(
+          2,
+          Math.min(20, value * 20)
+        );
+
+        return (
+          <View
+            key={index}
+            className={`
+              mr-[1px]
+              rounded-full
+              ${
+                isPlayed
+                  ? "bg-indigo-600"
+                  : "bg-gray-300 dark:bg-gray-500"
+              }
+            `}
+            style={{
+              width: `${80 / waveform.length}%`,
+              height,
+            }}
+          />
+        );
+      })}
+    </View>
   );
 }

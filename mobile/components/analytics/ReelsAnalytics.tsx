@@ -1,6 +1,5 @@
-"use client";
-
-import { motion } from "framer-motion";
+import React from "react";
+import { Text, View } from "react-native";
 import {
   Clapperboard,
   Eye,
@@ -8,7 +7,7 @@ import {
   Timer,
   TrendingUp,
   PlayCircle,
-} from "lucide-react";
+} from "lucide-react-native";
 
 import GrowthBadge from "./GrowthBadge";
 
@@ -49,112 +48,102 @@ export default function ReelsAnalytics({
     {
       title: "Reels",
       value: totalReels.toLocaleString(),
-      icon: <Clapperboard size={22} />,
-      color: "text-primary",
+      icon: <Clapperboard size={22} color="#6366f1" />,
     },
     {
       title: "Views",
       value: formatNumber(totalViews),
-      icon: <Eye size={22} />,
-      color: "text-green-500",
+      icon: <Eye size={22} color="#22c55e" />,
     },
     {
       title: "Watch Time",
       value: formatWatchTime(totalWatchTime),
-      icon: <Clock3 size={22} />,
-      color: "text-orange-500",
+      icon: <Clock3 size={22} color="#f97316" />,
     },
     {
       title: "Avg Watch",
       value: `${averageWatchTime}s`,
-      icon: <Timer size={22} />,
-      color: "text-purple-500",
+      icon: <Timer size={22} color="#a855f7" />,
     },
   ];
 
+  const progressWidth = Math.min(
+    Math.max(completionRate, 0),
+    100
+  );
+
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: .35 }}
-      className="rounded-3xl border border-indigo-300 dark:border-white/10 bg-gray-200 dark:bg-gray-900/70 backdrop-blur-xl p-6"
-    >
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold">
+    <View className="rounded-3xl border border-indigo-300 bg-gray-200 p-6 dark:border-white/10 dark:bg-gray-900/70">
+      {/* Header */}
+      <View className="mb-6 flex-row items-center justify-between">
+        <View className="flex-1">
+          <Text className="text-xl font-bold text-gray-900 dark:text-white">
             Reels Analytics
-          </h2>
+          </Text>
 
-          <p className="mt-1 text-sm text-muted-foreground">
+          <Text className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             Performance of your short videos.
-          </p>
-        </div>
+          </Text>
+        </View>
 
-        <TrendingUp
-          className="text-primary"
-          size={22}
-        />
-      </div>
+        <TrendingUp size={22} color="#6366f1" />
+      </View>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map((item, index) => (
-          <motion.div
+      {/* Stats */}
+      <View className="flex-row flex-wrap gap-4">
+        {stats.map((item) => (
+          <View
             key={item.title}
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              delay: index * .08,
-            }}
-            className="rounded-2xl border border-gray-700/15 dark:border-white/10 bg-gray-300 dark:bg-white/[0.03] p-5"
+            className="w-[47%] rounded-2xl border border-gray-700/15 bg-gray-300 p-5 dark:border-white/10 dark:bg-white/[0.03]"
           >
-            <div className={item.color}>
-              {item.icon}
-            </div>
+            <View>{item.icon}</View>
 
-            <p className="mt-4 text-sm text-muted-foreground">
+            <Text className="mt-4 text-sm text-gray-600 dark:text-gray-400">
               {item.title}
-            </p>
+            </Text>
 
-            <h3 className="mt-2 text-3xl font-bold">
+            <Text className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">
               {item.value}
-            </h3>
-          </motion.div>
+            </Text>
+          </View>
         ))}
-      </div>
+      </View>
 
-      <div className="mt-8 rounded-2xl border border-gray-700/15 dark:border-white/10 bg-gray-300 dark:bg-white/[0.03] p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <span className="text-sm font-medium">
+      {/* Completion Rate */}
+      <View className="mt-8 rounded-2xl border border-gray-700/15 bg-gray-300 p-5 dark:border-white/10 dark:bg-white/[0.03]">
+        <View className="mb-3 flex-row items-center justify-between">
+          <Text className="text-sm font-medium text-gray-900 dark:text-white">
             Completion Rate
-          </span>
+          </Text>
 
-          <span className="font-semibold">
+          <Text className="font-semibold text-gray-900 dark:text-white">
             {completionRate.toFixed(1)}%
-          </span>
-        </div>
+          </Text>
+        </View>
 
-        <div className="h-3 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{
-              width: `${completionRate}%`,
+        {/* Progress Bar */}
+        <View className="h-3 overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">
+          <View
+            className="h-full rounded-full bg-indigo-500"
+            style={{
+              width: `${progressWidth}%`,
             }}
-            transition={{
-              duration: 1,
-            }}
-            className="h-full rounded-full bg-primary"
           />
-        </div>
+        </View>
 
-        <div className="mt-5 flex items-center justify-between">
+        {/* Footer */}
+        <View className="mt-5 flex-row items-center justify-between">
           <GrowthBadge value={growth} />
 
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <PlayCircle size={16} />
-            Reel performance
-          </div>
-        </div>
-      </div>
-    </motion.section>
+          <View className="flex-row items-center gap-2">
+            <PlayCircle size={16} color="#9ca3af" />
+
+            <Text className="text-sm text-gray-600 dark:text-gray-400">
+              Reel performance
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
   );
 }

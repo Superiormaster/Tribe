@@ -1,6 +1,12 @@
-import { Pin } from "lucide-react";
+import React from "react";
+import { Text, View } from "react-native";
+import { Pin } from "lucide-react-native";
+
 import { formatChatTime } from "@/utils/inbox/formatChatTime";
-import { getOfflinePreview, getPreviewData } from "@/utils/inbox/preview";
+import {
+  getOfflinePreview,
+  getPreviewData,
+} from "@/utils/inbox/preview";
 import { getDisplayData } from "@/utils/inbox/display";
 
 import {
@@ -15,7 +21,7 @@ import {
   FileImage,
   Sticker,
   AtSign,
-} from "lucide-react";
+} from "lucide-react-native";
 
 interface Props {
   chat: any;
@@ -31,41 +37,41 @@ export default function InboxChatBubble({
   currentUserId,
 }: Props) {
   const preview = getPreviewData(chat, currentUserId);
-  
+
   const PreviewIcon = ({
     type,
-    className = "text-gray-400",
+    color = "#9ca3af",
   }: {
     type: string | null;
-    className?: string;
+    color?: string;
   }) => {
     if (!type) return null;
-  
+
     const props = {
       size: 15,
       strokeWidth: 2,
-      className: `shrink-0 ${className}`,
+      color,
     };
-  
+
     switch (type) {
       case "image":
         return <ImageIcon {...props} />;
-  
+
       case "video":
         return <Video {...props} />;
-  
+
       case "gallery":
         return <Images {...props} />;
-  
+
       case "audio":
         return <Mic {...props} />;
-  
+
       case "gif":
         return <FileImage {...props} />;
-  
+
       case "sticker":
         return <Sticker {...props} />;
-  
+
       default:
         return null;
     }
@@ -81,7 +87,7 @@ export default function InboxChatBubble({
     chat.chat_type === "community" ||
     !!chat.community_id ||
     !!chat.communityId;
-  
+
   const title = isCommunity
     ? (
         chat.community_name ??
@@ -99,70 +105,83 @@ export default function InboxChatBubble({
         "Unknown"
       )
     : preview.sender;
-  
-  return (
-    <div className="flex-1 min-w-0 space-y-2">
-      
-      {/* CHAT / COMMUNITY NAME */}
-      <div className="flex items-center justify-between">
-        <p className="text-gray-700 dark:text-white font-semibold truncate">
-          {title ?? "Unknown"}
-        </p>
 
-        <div className="relative">
-          <span className="text-xs text-gray-400 whitespace-nowrap">
+  return (
+    <View className="min-w-0 flex-1 gap-2">
+      {/* CHAT / COMMUNITY NAME */}
+      <View className="flex-row items-center justify-between">
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          className="mr-2 flex-1 font-semibold text-gray-700 dark:text-white"
+        >
+          {title ?? "Unknown"}
+        </Text>
+
+        <View className="relative">
+          <Text
+            numberOfLines={1}
+            className="text-xs text-gray-400"
+          >
             {formatChatTime(displayTime)}
-          </span>
+          </Text>
 
           {chat.pinned && (
-            <Pin
-              size={12}
-              className="absolute -top-3 right-0 text-blue-500 fill-current"
-            />
+            <View className="absolute -right-1 -top-3">
+              <Pin
+                size={12}
+                color="#3b82f6"
+                fill="#3b82f6"
+              />
+            </View>
           )}
-        </div>
-      </div>
+        </View>
+      </View>
 
       {/* LAST MESSAGE */}
-      <div className="flex items-center justify-between mt-1 gap-2">
+      <View className="mt-1 flex-row items-center gap-2">
         {showingDraft ? (
-          <p className="text-sm text-gray-500 truncate">
-            <span className="text-yellow-500 mr-1">
-              Draft:
-            </span>
-        
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            className="flex-1 text-sm text-gray-500"
+          >
+            <Text className="text-yellow-500">
+              Draft:{" "}
+            </Text>
             {draft?.text}
-          </p>
+          </Text>
         ) : showingPending ? (
           (() => {
             const offlinePreview =
               getOfflinePreview(pending);
-        
+
             return (
-              <div className="flex items-center min-w-0 flex-1 text-sm text-yellow-500">
-                
+              <View className="min-w-0 flex-1 flex-row items-center">
                 {offlinePreview.icon && (
-                  <span className="mr-1 shrink-0 inline-flex">
+                  <View className="mr-1 shrink-0">
                     <PreviewIcon
                       type={offlinePreview.icon}
-                      className="text-yellow-500"
+                      color="#eab308"
                     />
-                  </span>
+                  </View>
                 )}
-        
-                <span className="truncate">
+
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  className="flex-1 text-sm text-yellow-500"
+                >
                   {offlinePreview.text}
-                </span>
-        
-              </div>
+                </Text>
+              </View>
             );
           })()
         ) : (
-          <div className="flex items-center min-w-0 flex-1 text-sm text-gray-500">
-            
+          <View className="min-w-0 flex-1 flex-row items-center">
             {/* MESSAGE STATUS */}
             {preview.isMine && (
-              <span className="mr-1 inline-flex items-center shrink-0">
+              <View className="mr-1 shrink-0 flex-row items-center">
                 {(() => {
                   switch (preview.status) {
                     case "pending":
@@ -170,91 +189,103 @@ export default function InboxChatBubble({
                       return (
                         <Clock3
                           size={14}
-                          className="text-gray-400"
+                          color="#9ca3af"
                         />
                       );
-        
+
                     case "sent":
                       return (
                         <Check
                           size={14}
-                          className="text-gray-400"
+                          color="#9ca3af"
                         />
                       );
-        
+
                     case "delivered":
                       return (
                         <CheckCheck
                           size={14}
-                          className="text-gray-400"
+                          color="#9ca3af"
                         />
                       );
-        
+
                     case "seen":
                       return (
                         <CheckCheck
                           size={14}
-                          className="text-indigo-400 dark:text-indigo-600"
+                          color="#818cf8"
                         />
                       );
-        
+
                     case "failed":
                       return (
                         <AlertCircle
                           size={14}
-                          className="text-red-500"
+                          color="#ef4444"
                         />
                       );
-        
+
                     default:
                       return null;
                   }
                 })()}
-              </span>
+              </View>
             )}
-        
+
             {/* MENTION */}
             {preview.mentioned && (
-              <span className="mr-1 inline-flex items-center shrink-0">
+              <View className="mr-1 shrink-0 flex-row items-center">
                 <AtSign
                   size={16}
                   strokeWidth={3}
-                  className="text-indigo-500"
+                  color="#6366f1"
                 />
-              </span>
+              </View>
             )}
-        
-            {/* MESSAGE TEXT */}
-            <span className="min-w-0 truncate">
-              
-              <span className="mr-1">
-                {senderName}:
-              </span>
-        
-              {/* MEDIA ICON */}
-              {preview.previewIcon && (
-                <span className="inline-flex items-center mr-1 align-middle">
-                  <PreviewIcon
-                    type={preview.previewIcon}
-                  />
-                </span>
-              )}
-        
-              {/* TEXT */}
-              <span>
+
+            {/* MESSAGE */}
+            <View className="min-w-0 flex-1 flex-row items-center">
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                className="flex-1 text-sm text-gray-500"
+              >
+                <Text className="mr-1">
+                  {senderName}:{" "}
+                </Text>
+
+                {/* MEDIA ICON */}
+                {preview.previewIcon && (
+                  <Text>
+                    {" "}
+                    {/* Keeps the inline preview visually separated */}
+                  </Text>
+                )}
+
+                {preview.previewIcon && (
+                  <View className="mr-1 inline-flex">
+                    <PreviewIcon
+                      type={preview.previewIcon}
+                    />
+                  </View>
+                )}
+
+                {/* TEXT */}
                 {preview.text}
-              </span>
-        
-            </span>
-          </div>
+              </Text>
+            </View>
+          </View>
         )}
 
+        {/* UNSEEN COUNT */}
         {(chat.unseen ?? 0) > 0 && (
-          <span className="text-xs bg-red-500 text-white px-2 rounded-full shrink-0">
-            {chat.unseen}
-          </span>
+          <View className="shrink-0 rounded-full bg-red-500 px-2">
+            <Text className="text-xs text-white">
+              {chat.unseen}
+            </Text>
+          </View>
         )}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }

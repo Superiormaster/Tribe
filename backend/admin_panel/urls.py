@@ -1,4 +1,11 @@
 from django.urls import path
+from wallets.views import (
+    AdminWithdrawalListView,
+    AdminWithdrawalDetailsView,
+    AdminWithdrawalReviewView,
+    AdminWithdrawalApproveView,
+    AdminWithdrawalRejectView,
+)
 from .views import (
     admin_login,
     admin_me,
@@ -13,6 +20,7 @@ from .views import (
     ban_user,
     reply_contact_message,
     support_requests,
+    sports_api_usage,
     support_request_detail,
     resolve_support_request,
     reject_support_request,
@@ -37,6 +45,16 @@ from .views import (
     update_contact_message,
     contact_message_detail,
     contact_messages,
+    AdminPremiumPlanListCreateView,
+    AdminPremiumPlanDetailView,
+)
+
+from .sports_news import (
+    admin_sports_news,
+    admin_sports_news_detail,
+    create_sports_news,
+    update_sports_news,
+    delete_sports_news,
 )
 
 urlpatterns = [
@@ -67,6 +85,42 @@ urlpatterns = [
         create_admin
     ),
 
+    path("news/", admin_sports_news, name="admin-sports-news"),
+    path("news/<int:news_id>/", admin_sports_news_detail, name="admin-sports-news-detail"),
+    path("news/create/", create_sports_news, name="create-sports-news"),
+    path("news/<int:news_id>/update/", update_sports_news, name="update-sports-news"),
+    path("news/<int:news_id>/delete/", delete_sports_news, name="delete-sports-news"),
+
+    path(
+        "withdrawals/",
+        AdminWithdrawalListView.as_view(),
+        name="admin-withdrawal-list",
+    ),
+
+    path(
+        "withdrawals/<int:id>/",
+        AdminWithdrawalDetailsView.as_view(),
+        name="admin-withdrawal-details",
+    ),
+
+    path(
+        "withdrawals/<int:id>/review/",
+        AdminWithdrawalReviewView.as_view(),
+        name="admin-withdrawal-review",
+    ),
+
+    path(
+        "withdrawals/<int:id>/approve/",
+        AdminWithdrawalApproveView.as_view(),
+        name="admin-withdrawal-approve",
+    ),
+
+    path(
+        "withdrawals/<int:id>/reject/",
+        AdminWithdrawalRejectView.as_view(),
+        name="admin-withdrawal-reject",
+    ),
+
     path(
         "tribe-requests/",
         list_tribe_requests,
@@ -75,6 +129,12 @@ urlpatterns = [
     path(
         "tribe-requests/<int:pk>/",
         tribe_request_detail,
+    ),
+
+    path(
+        "sports-api-usage/",
+        sports_api_usage,
+        name="admin-sports-api-usage",
     ),
   
     path(
@@ -173,5 +233,16 @@ urlpatterns = [
     path(
         "contacts/<int:message_id>/update/",
         update_contact_message
+    ),
+
+    path(
+        "premium/plans/",
+        AdminPremiumPlanListCreateView.as_view(),
+        name="admin-premium-plan-list-create",
+    ),
+    path(
+        "premium/plans/<int:pk>/",
+        AdminPremiumPlanDetailView.as_view(),
+        name="admin-premium-plan-detail",
     ),
 ]

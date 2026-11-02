@@ -127,7 +127,7 @@ export const REVENUE_SOURCES = [
     description: "Virtual gifts sent by your audience.",
   },
   {
-    key: "sponsored_posts",
+    key: "sponsorship",
     label: "Sponsored Posts",
     description: "Revenue from approved sponsored content.",
   },
@@ -357,15 +357,33 @@ export const TRIBE_MONETIZATION_THEME = {
   border: "rgba(255, 255, 255, 0.08)",
 };
 
+export const TRIBE_COIN_ENDPOINTS = {
+  balance: "/api/wallets/coins/balance/",
+  transactions: "/api/wallets/coins/transactions/",
+  conversion: "/api/wallets/coins/conversion/",
+  rewards: "/api/wallets/coins/rewards/",
+  withdraw: "/api/wallets/coins/withdraw/",
+  limit: "/api/wallets/coins/withdrawal-limits/",
+  spend: "/api/wallets/coins/spend/",
+
+  // Tribe Coin purchases
+  packages: "/api/wallets/tribe-coins/packages/",
+  purchase: "/api/wallets/tribe-coins/purchase/",
+  verifyPurchase: "/api/wallets/tribe-coins/purchase/verify/",
+} as const;
+
 export const MONETIZATION_ENDPOINTS = {
-  dashboard: "/api/monetization/dashboard/",
-  chart: "/api/monetization/chart/",
-  revenueSources: "/api/monetization/revenue-sources/",
-  topContent: "/api/monetization/top-content/",
-  transactions: "/api/monetization/transactions/",
-  payouts: "/api/monetization/payouts/",
-  wallet: "/api/monetization/wallet/",
-  withdraw: "/api/monetization/withdraw/",
-  goals: "/api/monetization/goals/",
-  insights: "/api/monetization/insights/",
+  dashboard: "/api/wallets/monetization/",
+  chart: "/api/wallets/chart/",
+  revenueSources: "/api/wallets/revenue-sources/",
+  topContent: "/api/wallets/top-content/",
+  progress: "/api/wallets/monetization/progress/",
+  apply: "/api/wallets/monetization/apply/",
+  transactions: "/api/wallets/transactions/",
+  payouts: "/api/wallets/payouts/",
+  wallet: "/api/wallets/",
+  withdraw: "/api/wallets/withdraw/",
+  goals: "/api/wallets/goals/",
+  insights: "/api/wallets/insights/",
+  settings: "/api/wallets/settings/",
 } as const;

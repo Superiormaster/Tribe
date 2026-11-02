@@ -16,13 +16,13 @@ type Reel = {
   pk?: number;
   post_id?: number;
   content_type?: string;
+  item_type?: string;
+  type?: string;
 
   is_liked?: boolean;
   likes_count?: number;
-
   bookmarked?: boolean;
   is_bookmarked?: boolean;
-
   comments_count?: number;
   shares_count?: number;
   views_count?: number;
@@ -32,19 +32,115 @@ type Reel = {
     username: string;
     avatar?: string;
   };
+
   [key: string]: any;
 };
+
+type ReelCampaignAd = {
+  item_type: "superior_ad";
+  campaign_id: number;
+  publisher?: string;
+  placement?: string;
+  status?: string;
+  media?: Array<{
+    id?: number;
+    media_id?: number;
+    media_type: "image" | "video";
+    url?: string;
+    thumbnail_url?: string;
+    duration?: number;
+  }>;
+  tracking?: {
+    enabled?: boolean;
+    impression_url?: string;
+    impression_event_id?: string | number;
+    click_url?: string;
+  };
+  [key: string]: any;
+};
+
+type ReelFeedItem = Reel | ReelCampaignAd;
+
+function isCampaignAd(item: ReelFeedItem): item is ReelCampaignAd {
+  return (
+    item.item_type === "superior_ad" ||
+    item.type === "superior_ad"
+  );
+}
+
+function getReelItemKey(item: ReelFeedItem): string {
+  if (isCampaignAd(item)) {
+    return `ad-${item.campaign_id}`;
+  }
+
+  return `post-${item.id ?? item.pk ?? item.post_id}`;
+}
+
+function normalizePostReel(reel: Reel): Reel {
+  const id = reel.id ?? reel.pk ?? reel.post_id;
+
+  return {
+    ...reel,
+    id,
+    likes_count: Number(reel.likes_count ?? 0),
+    comments_count: Number(reel.comments_count ?? 0),
+    shares_count: Number(reel.shares_count ?? 0),
+    views_count: Number(reel.views_count ?? 0),
+    is_liked: Boolean(
+      reel.is_liked ?? reel.liked_by_user ?? false
+    ),
+    bookmarked: Boolean(
+      reel.bookmarked ?? reel.is_bookmarked ?? false
+    ),
+  };
+}
+
+function normalizeFeedItem(item: any): ReelFeedItem | null {
+  if (isCampaignAd(item)) {
+    if (
+      !Number.isFinite(Number(item.campaign_id)) ||
+      Number(item.campaign_id) <= 0
+    ) {
+      return null;
+    }
+
+    return {
+      ...item,
+      item_type: "superior_ad",
+      campaign_id: Number(item.campaign_id),
+    } as ReelCampaignAd;
+  }
+
+  const normalized = normalizePostReel(item as Reel);
+
+  if (
+    !Number.isFinite(Number(normalized.id)) ||
+    Number(normalized.id) <= 0
+  ) {
+    return null;
+  }
+
+  // Organic and boosted reels must still be actual short-video posts.
+  if (normalized.content_type !== "short_video") {
+    return null;
+  }
+
+  return normalized;
+}
 
 export function useReels(reelId?: number) {
   const PAGE_SIZE = 5;
 
-  const [reels, setReels] = useState<Reel[]>([]);
+  const [reels, setReels] = useState<ReelFeedItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(true);
   const { push } = useNavigation();
   
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshingFeed, setRefreshingFeed] = useState(false);
+  
+  const refreshingRef = useRef(false);
   const [waitingForNetwork, setWaitingForNetwork] = useState(false);
   const initialFetchDoneRef = useRef(false);
   const initializedRef = useRef(false);
@@ -163,46 +259,39 @@ export function useReels(reelId?: number) {
         `api/post/reels/?page=1&page_size=${PAGE_SIZE}`
       );
   
-      const normalized: Reel[] =
-        (res.results || [])
-          .filter(
-            (r: Reel) =>
-              r.content_type === "short_video"
-          )
-          .map(normalizeReel);
-  
-      if (clickedReelId) {
-        sessionStorage.removeItem(
-          "clicked_reel_id"
+      const normalized: ReelFeedItem[] = (res.results || [])
+        .map(normalizeFeedItem)
+        .filter(
+          (item: ReelFeedItem | null): item is ReelFeedItem =>
+            item !== null
         );
   
-        const clicked =
-          normalized.find(
-            (r: Reel) =>
-              Number(r.id) === clickedReelId
-          );
-  
+      if (clickedReelId) {
+        sessionStorage.removeItem("clicked_reel_id");
+      
+        const clicked = normalized.find(
+          (item): item is Reel =>
+            !isCampaignAd(item) &&
+            Number(item.id) === clickedReelId
+        );
+      
         if (clicked) {
-          const others =
-            normalized.filter(
-              (r: Reel) =>
-                Number(r.id) !== clickedReelId
-            );
-  
-          setReels([
-            clicked,
-            ...others,
-          ]);
+          const others = normalized.filter(
+            (item) =>
+              isCampaignAd(item) ||
+              Number(item.id) !== clickedReelId
+          );
+      
+          setReels([clicked, ...others]);
         } else {
           setReels(normalized);
         }
       } else {
         setReels(normalized);
       }
-  
-      hasReelsRef.current =
-        normalized.length > 0;
-  
+      
+      hasReelsRef.current = normalized.length > 0;
+      
       setPage(1);
       setHasNext(Boolean(res.next));
   
@@ -340,6 +429,47 @@ export function useReels(reelId?: number) {
   
   }, [canLoadReels]);
   
+  const refreshReels = async () => {
+    if (refreshingRef.current) return;
+  
+    if (!isOnline || !serverReachable || reconnecting) {
+      toast.error("Check your connection and try again.");
+      return;
+    }
+  
+    refreshingRef.current = true;
+    setRefreshingFeed(true);
+  
+    try {
+      const res = await apiRequest(
+        "api/post/refresh_reels/",
+        {
+          method: "POST",
+        }
+      );
+  
+      const normalized: ReelFeedItem[] = (res.results || [])
+        .map(normalizeFeedItem)
+        .filter(
+          (item: ReelFeedItem | null): item is ReelFeedItem =>
+            item !== null
+        );
+  
+      setReels(normalized);
+      setPage(1);
+      setHasNext(Boolean(res.next));
+      hasReelsRef.current = normalized.length > 0;
+  
+      toast.success("Reels refreshed");
+    } catch (error) {
+      console.error("[useReels] Failed to refresh reels:", error);
+      toast.error("Couldn't refresh reels. Please try again.");
+    } finally {
+      refreshingRef.current = false;
+      setRefreshingFeed(false);
+    }
+  };
+  
   const loadMore = async () => {
     if (
       !isOnline ||
@@ -361,7 +491,12 @@ export function useReels(reelId?: number) {
             `api/post/reels/?page=${nextPage}&page_size=${PAGE_SIZE}`
         );
 
-        const normalized: Reel[] = (res.results || []).map(normalizeReel);
+        const normalized: ReelFeedItem[] = (res.results || [])
+          .map(normalizeFeedItem)
+          .filter(
+            (item: ReelFeedItem | null): item is ReelFeedItem =>
+              item !== null
+          );
 
         // No more results
         if (normalized.length === 0) {
@@ -369,10 +504,16 @@ export function useReels(reelId?: number) {
             return;
         }
 
-        setReels((prev: Reel[]) => {
-            const ids = new Set(prev.map((r: Reel) => r.id));
-            const fresh = normalized.filter((r: Reel) => !ids.has(r.id));
-            return [...prev, ...fresh];
+        setReels((prev) => {
+          const existingKeys = new Set(
+            prev.map((item) => getReelItemKey(item))
+          );
+        
+          const fresh = normalized.filter(
+            (item) => !existingKeys.has(getReelItemKey(item))
+          );
+        
+          return [...prev, ...fresh];
         });
 
         setPage(nextPage);
@@ -396,6 +537,7 @@ export function useReels(reelId?: number) {
   
   const handleLike = async (reel: Reel) => {
     if (!reel?.id) return;
+    if (!reel || isCampaignAd(reel)) return;
   
     const reelId = Number(reel.id);
   
@@ -471,6 +613,7 @@ export function useReels(reelId?: number) {
   ) => {
 
     if (!reel?.id) return;
+    if (!reel || isCampaignAd(reel)) return;
 
     const reelId =
       Number(reel.id);
@@ -765,6 +908,8 @@ export function useReels(reelId?: number) {
   return {
       reels,
       setReels,
+      refreshingFeed,
+      refreshReels,
       loading,
       loadingMore,
       currentUser,

@@ -1,4 +1,5 @@
-"use client";
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 
 type Props = {
   history: string[];
@@ -11,40 +12,37 @@ export default function SearchHistory({
   onSelect,
   onClear,
 }: Props) {
-
-  if (history.length === 0)
+  if (history.length === 0) {
     return null;
+  }
 
   return (
-    <div className="mt-6">
-
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-gray-500">
+    <View className="mt-6">
+      <View className="mb-2 flex-row items-center justify-between">
+        <Text className="text-gray-500">
           🕒 Recent Searches
-        </p>
-      
-        <button
-          onClick={onClear}
-          className="text-sm text-red-500 hover:underline"
-        >
-          Clear
-        </button>
-      </div>
+        </Text>
 
-      <div className="flex flex-wrap gap-2">
+        <Pressable onPress={onClear}>
+          <Text className="text-sm text-red-500">
+            Clear
+          </Text>
+        </Pressable>
+      </View>
 
+      <View className="flex-row flex-wrap gap-2">
         {history.map((h) => (
-          <button
+          <Pressable
             key={h}
-            onClick={() => onSelect(h)}
-            className="px-3 py-1 bg-gray-200 text-gray-700 dark:text-gray-200 dark:bg-gray-800 rounded-full text-sm"
+            onPress={() => onSelect(h)}
+            className="rounded-full bg-gray-200 px-3 py-1 dark:bg-gray-800"
           >
-            {h}
-          </button>
+            <Text className="text-sm text-gray-700 dark:text-gray-200">
+              {h}
+            </Text>
+          </Pressable>
         ))}
-
-      </div>
-
-    </div>
+      </View>
+    </View>
   );
 }

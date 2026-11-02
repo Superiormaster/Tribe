@@ -8,6 +8,8 @@ from .views import (
     MatchEventsView,
     MatchStatisticsView,
     MatchLineupsView,
+    LiveMatchMonitorView,
+    LiveMatchHeartbeatView,
 
     # Fixtures / Results
     FixturesView,
@@ -17,15 +19,38 @@ from .views import (
     CompetitionListView,
     CompetitionDetailView,
     CompetitionStandingsView,
+    CompetitionMatchesView,
+    CompetitionSeasonsView,
+    CompetitionTeamsView,
 
     # Teams
     TeamListView,
     TeamDetailView,
     TeamMatchesView,
+    TeamPlayersView,
+    TeamStatisticsView,
+    TeamStandingsView,
 
     # Players
     PlayerListView,
     PlayerDetailView,
+    PlayerSearchSuggestionsView,
+
+    SportsNewsListView,
+    SportsNewsDetailView,
+
+    CompetitionLeaderboardView,
+
+    # Cron
+    sports_catalog_cron,
+    sports_recent_results_cron,
+    sports_today_cron,
+    sports_upcoming_cron,
+    sports_cleanup_cron,
+    sports_players_cron,
+    sports_standings_cron,
+    sports_popular_competitions_cron,
+    sports_players_by_season_cron,
 )
 
 
@@ -33,10 +58,6 @@ app_name = "sports"
 
 
 urlpatterns = [
-
-    # =========================================================
-    # MATCHES
-    # =========================================================
 
     path(
         "matches/today/",
@@ -74,6 +95,84 @@ urlpatterns = [
         name="match-lineups",
     ),
 
+    path(
+        "matches/<int:match_id>/live/monitor/",
+        LiveMatchMonitorView.as_view(),
+        name="live-match-monitor",
+    ),
+
+    path(
+        "matches/<int:match_id>/live/heartbeat/",
+        LiveMatchHeartbeatView.as_view(),
+        name="live-match-heartbeat",
+    ),
+
+    path(
+        "news/",
+        SportsNewsListView.as_view(),
+        name="sports-news-list",
+    ),
+
+    path(
+        "news/<slug:slug>/",
+        SportsNewsDetailView.as_view(),
+        name="sports-news-detail",
+    ),
+
+    path(
+        "internal/cron/sports/today/",
+        sports_today_cron,
+        name="sports-today-cron",
+    ),
+
+    path(
+        "internal/cron/sports/recent-results/",
+        sports_recent_results_cron,
+        name="sports-recent-results-cron",
+    ),
+
+    path(
+        "internal/cron/sports/catalog/",
+        sports_catalog_cron,
+        name="sports-catalog-cron",
+    ),
+
+    path(
+        "internal/cron/sports/upcoming/",
+        sports_upcoming_cron,
+        name="sports-upcoming-cron",
+    ),
+
+    path(
+        "internal/cron/sports/cleanup/",
+        sports_cleanup_cron,
+        name="sports-cleanup-cron",
+    ),
+
+    path(
+        "internal/cron/sports/players/",
+        sports_players_by_season_cron,
+        name="sports-players-by-season-cron",
+    ),
+
+    path(
+        "internal/cron/sports/players-sync/",
+        sports_players_cron,
+        name="sports-players-cron",
+    ),
+
+    path(
+        "internal/cron/sports/popular-competitions/",
+        sports_popular_competitions_cron,
+        name="sports-popular-competitions-cron",
+    ),
+
+    path(
+        "internal/cron/sports/standings/",
+        sports_standings_cron,
+        name="sports-standings-cron",
+    ),
+
 
     # =========================================================
     # FIXTURES
@@ -84,11 +183,6 @@ urlpatterns = [
         FixturesView.as_view(),
         name="fixtures",
     ),
-
-
-    # =========================================================
-    # RESULTS
-    # =========================================================
 
     path(
         "results/",
@@ -119,6 +213,30 @@ urlpatterns = [
         name="competition-standings",
     ),
 
+    path(
+        "competitions/<str:competition_id>/teams/",
+        CompetitionTeamsView.as_view(),
+        name="competition-teams",
+    ),
+
+    path(
+        "competitions/<int:competition_id>/matches/",
+        CompetitionMatchesView.as_view(),
+        name="competition-matches",
+    ),
+
+    path(
+        "competitions/<int:competition_id>/leaderboards/",
+        CompetitionLeaderboardView.as_view(),
+        name="competition-leaderboards",
+    ),
+
+    path(
+        "competitions/<int:competition_id>/seasons/",
+        CompetitionSeasonsView.as_view(),
+        name="competition-seasons",
+    ),
+
 
     # =========================================================
     # TEAMS
@@ -142,6 +260,24 @@ urlpatterns = [
         name="team-matches",
     ),
 
+    path(
+        "teams/<int:team_id>/players/",
+        TeamPlayersView.as_view(),
+        name="team-players",
+    ),
+
+    path(
+        "teams/<int:team_id>/statistics/",
+        TeamStatisticsView.as_view(),
+        name="team-statistics",
+    ),
+
+    path(
+        "teams/<int:team_id>/standings/",
+        TeamStandingsView.as_view(),
+        name="team-standings",
+    ),
+
 
     # =========================================================
     # PLAYERS
@@ -157,5 +293,11 @@ urlpatterns = [
         "players/<int:player_id>/",
         PlayerDetailView.as_view(),
         name="player-detail",
+    ),
+
+    path(
+        "players/search-suggestions/",
+        PlayerSearchSuggestionsView.as_view(),
+        name="player-search-suggestions",
     ),
 ]

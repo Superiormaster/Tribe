@@ -13,6 +13,7 @@ class Notification(models.Model):
         ("community", "Community"),
         ("recommendation", "Recommendation"),
         ("marketing", "Marketing"),
+        ("challenges", "Challenges"),
         ("announcement", "Announcement"),
         ("like", "Like"),
         ("comment_like", "Comment Like"),

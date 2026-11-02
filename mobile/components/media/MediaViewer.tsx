@@ -1,11 +1,10 @@
-"use client";
+import React, { useEffect, useState } from "react";
+import { DeviceEventEmitter, Modal, Pressable, View } from "react-native";
+import { X } from "lucide-react-native";
 
-import { useEffect, useState } from "react";
-import { X, MoreHorizontal } from "lucide-react";
 import MediaCarousel from "./MediaCarousel";
 import MediaCaption from "./MediaCaption";
 import MediaActions from "./MediaActions";
-import { createPortal } from "react-dom";
 
 interface Props {
   open: boolean;
@@ -43,76 +42,77 @@ export default function MediaViewer({
       setIndex(startIndex);
     }
   }, [startIndex, open]);
-  
-  useEffect(() => {
-    if (!open) return;
 
-    window.dispatchEvent(
-      new CustomEvent("media-viewer-change", {
-        detail: { open: true },
-      })
-    );
+  // Notify BottomNavWrapper and other native components
+  // that the media viewer is open/closed.
+  useEffect(() => {
+    DeviceEventEmitter.emit("media-viewer-change", {
+      open,
+    });
 
     return () => {
-      window.dispatchEvent(
-        new CustomEvent("media-viewer-change", {
-          detail: { open: false },
-        })
-      );
+      DeviceEventEmitter.emit("media-viewer-change", {
+        open: false,
+      });
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
+  if (!post) return null;
 
-    document.body.style.overflow = "hidden";
+  return (
+    <Modal
+      visible={open}
+      animationType="fade"
+      transparent={false}
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 border-t border-gray-600 bg-gray-200 dark:border-gray-800 dark:bg-gray-900">
+        {/* Header */}
+        <View className="flex-row items-center justify-between p-3">
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="h-10 w-10 items-center justify-center"
+            accessibilityRole="button"
+            accessibilityLabel="Close media viewer"
+          >
+            <X
+              size={28}
+              color="#6b7280"
+            />
+          </Pressable>
+        </View>
 
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
+        {/* Media */}
+        <View className="flex-1">
+          <MediaCarousel
+            media={post.media_files}
+            index={index}
+            setIndex={setIndex}
+          />
 
-  if (!open || !post) return null;
+          {/* Caption */}
+          <MediaCaption
+            caption={post.caption}
+            more={more}
+          />
 
-  return createPortal(
-    <div className="fixed border-t dark:border-gray-800 border-gray-600 inset-0 z-[999] bg-gray-200 dark:bg-gray-900 flex flex-col">
-
-      <div className="flex items-center justify-between p-3 text-gray-500">
-        <button onClick={(e) => {
-          e.stopPropagation();
-          onClose();
-        }}>
-          <X size={28}/>
-        </button>
-
-        {/*}<button onClick={onMore}>
-          <MoreHorizontal size={24}/>
-        </button>*/}
-      </div>
-
-      <MediaCarousel
-        media={post.media_files}
-        index={index}
-        setIndex={setIndex}
-      />
-
-      <MediaCaption 
-        caption={post.caption}
-        more={more}
-      />
-
-      <MediaActions
-        liked={liked}
-        likes={likes}
-        comments={post.comments_count}
-        views={post.views_count}
-        onLike={onLike}
-        onComment={onComment}
-        onShare={onShare}
-        onRepost={onRepost}
-      />
-
-    </div>,
-    document.body
+          {/* Actions */}
+          <MediaActions
+            liked={liked}
+            likes={likes}
+            comments={post.comments_count}
+            views={post.views_count}
+            onLike={onLike}
+            onComment={onComment}
+            onShare={onShare}
+            onRepost={onRepost}
+          />
+        </View>
+      </View>
+    </Modal>
   );
 }

@@ -47,12 +47,17 @@ export async function getMatch(
 /**
  * Get today's matches.
  */
-export async function getTodayMatches(): Promise<Match[]> {
-  const today = new Date().toISOString().split("T")[0];
+ export async function getTodayMatches(): Promise<Match[]> {
+  const data = await request<Match[] | { matches: Match[] }>(
+    "/matches/today/",
+    {
+      cache: "no-store",
+    }
+  );
 
-  return getMatches({
-    date: today,
-  });
+  return Array.isArray(data)
+    ? data
+    : data.matches ?? [];
 }
 
 /**

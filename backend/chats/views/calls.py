@@ -23,19 +23,33 @@ from chats.serializers import (
 def livekit_token(request):
     room = request.GET.get("room")
 
+    if not room:
+        return Response(
+            {"detail": "room is required"},
+            status=400,
+        )
+
     user = request.user
 
     token = AccessToken(
         api_key=settings.LIVEKIT_API_KEY,
         api_secret=settings.LIVEKIT_API_SECRET,
-        identity=str(user.id),
+    ).with_identity(
+        str(user.id)
+    ).with_name(
+        user.username or str(user.id)
+    ).with_grants(
+        VideoGrants(
+            room_join=True,
+            room=room,
+            can_publish=True,
+            can_subscribe=True,
+        )
     )
-
-    token.with_grants(VideoGrant(room_join=True, room=room))
 
     return Response({
         "token": token.to_jwt(),
-        "url": settings.LIVEKIT_URL
+        "url": settings.LIVEKIT_URL,
     })
 
 @api_view(["POST"])
@@ -50,22 +64,35 @@ def create_call(request):
         status="ringing"
     )
 
-    call.participants.add(request.user)
+    recipient_id = request.data["recipient_id"]
+
+    recipient = get_object_or_404(
+        User,
+        id=recipient_id,
+    )
+
+    call.participants.add(
+        request.user,
+        recipient,
+    )
 
     return Response({"id": call.id})
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def accept_call(request, call_id):
-    call = get_object_or_404(
-      Call,
-      id=call_id,
-    )
+    call = get_object_or_404(Call, id=call_id)
 
     call.status = "ongoing"
-    call.save()
+    call.started_at = timezone.now()
+    call.save(update_fields=[
+        "status",
+        "started_at",
+    ])
 
-    return Response({"status": "ongoing"})
+    return Response({
+        "status": "ongoing"
+    })
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -79,7 +106,10 @@ def end_call(request, call_id):
     call.status = "ended"
     call.ended_at = timezone.now()
 
-    call.duration = (call.ended_at - call.started_at).seconds
+    if call.started_at:
+      call.duration = int(
+          (call.ended_at - call.started_at).total_seconds()
+      )
     call.save()
 
     return Response({"status": "ended"})

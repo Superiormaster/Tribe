@@ -1,12 +1,12 @@
-'use client';
-
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 import {
   X,
   Pin,
   PinOff,
   Archive,
   Trash2,
-} from 'lucide-react';
+} from "lucide-react-native";
 
 type Props = {
   selectedCount: number;
@@ -36,82 +36,74 @@ export default function InboxSelectionBar({
   if (selectedCount === 0) return null;
 
   return (
-    <div
-      className="
-        fixed
-        top-0
-        left-0
-        right-0
-        md:left-64
-        z-[99999]
-        h-14
-        text-gray-700
-        dark:text-white
-        dark:bg-[#202c33]
-        bg-gray-200
-        flex
-        items-center
-        justify-between
-        px-4
-      "
-    >
-      <div className="flex items-center gap-4">
-        <button onClick={onClose}>
-          <X size={22} />
-        </button>
-
-        <span className="font-semibold">
-          {selectedCount}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-5">
-        {/*
-        {!hasMultiple && (
-          <button onClick={onArchive}>
-            <Archive size={20} />
-          </button>
-        )}
-        */}
-
-        {
-          allPinned ? (
-            <button
-              onClick={onUnpin}
-              className="
-                flex items-center gap-2
-                hover:text-blue-400
-              "
-            >
-              <PinOff size={20} />
-            </button>
-          ) : (
-            !hasMultiple && canPinMore && (
-              <button
-                onClick={onPin}
-                className="
-                  flex items-center gap-2
-                  hover:text-blue-400
-                "
-              >
-                <Pin size={20} />
-              </button>
-            )
-          )
-        }
-
-        <button
-          onClick={onDeleteChat}
-          className="
-            flex
-            items-center
-            gap-2
-            hover:text-red-400
-          "
+    <View className="absolute left-0 right-0 top-0 z-[99999] h-14 flex-row items-center justify-between bg-gray-200 px-4 dark:bg-[#202c33]">
+      {/* LEFT */}
+      <View className="flex-row items-center gap-4">
+        <Pressable
+          onPress={onClose}
+          className="h-10 w-10 items-center justify-center"
+          hitSlop={8}
         >
-          <Trash2 size={20} />
-        </button>
-      </div>
-    </div>
+          <X
+            size={22}
+            color="#374151"
+          />
+        </Pressable>
+
+        <Text className="font-semibold text-gray-700 dark:text-white">
+          {selectedCount}
+        </Text>
+      </View>
+
+      {/* RIGHT */}
+      <View className="flex-row items-center gap-5">
+        {!hasMultiple && (
+          <Pressable onPress={onArchive}>
+            <Archive
+              size={20}
+              color="#6b7280"
+            />
+          </Pressable>
+        )}
+
+        {allPinned ? (
+          <Pressable
+            onPress={onUnpin}
+            className="h-10 w-10 items-center justify-center"
+            hitSlop={8}
+          >
+            <PinOff
+              size={20}
+              color="#6b7280"
+            />
+          </Pressable>
+        ) : (
+          !hasMultiple &&
+          canPinMore && (
+            <Pressable
+              onPress={onPin}
+              className="h-10 w-10 items-center justify-center"
+              hitSlop={8}
+            >
+              <Pin
+                size={20}
+                color="#6b7280"
+              />
+            </Pressable>
+          )
+        )}
+
+        <Pressable
+          onPress={onDeleteChat}
+          className="h-10 w-10 items-center justify-center"
+          hitSlop={8}
+        >
+          <Trash2
+            size={20}
+            color="#ef4444"
+          />
+        </Pressable>
+      </View>
+    </View>
   );
 }

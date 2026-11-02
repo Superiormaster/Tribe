@@ -148,34 +148,121 @@ export function useHomeFeed({
   useEffect(() => {
     if (!starredUsers.size) return;
 
+    const normalPosts = (items: any[]) =>
+      items.filter(
+        post =>
+          post?.item_type !== "superior_ad" &&
+          post?.type !== "superior_ad" &&
+          post?.feed_type !== "superior_ad"
+      );
+
     setPosts(prev =>
-      prev.map(post => ({
-        ...post,
-        is_starred_by_user:
-          starredUsers.has(post.user?.id),
-      }))
+      prev.map(post => {
+        if (
+          post?.item_type === "superior_ad" ||
+          post?.type === "superior_ad" ||
+          post?.feed_type === "superior_ad"
+        ) {
+          return post;
+        }
+
+        return {
+          ...post,
+          is_starred_by_user: starredUsers.has(
+            Number(post.user?.id)
+          ),
+        };
+      })
     );
 
     const syncStarred = async () => {
-      const currentPosts = posts;
+      const currentPosts = normalPosts(posts);
 
       await Promise.all(
-        currentPosts.map(post =>
-          updateFeedPost(post.id, {
-            is_starred_by_user:
-              starredUsers.has(post.user?.id),
-          })
-        )
+        currentPosts
+          .filter(post => Number(post?.id) > 0)
+          .map(post =>
+            updateFeedPost(post.id, {
+              is_starred_by_user: starredUsers.has(
+                Number(post.user?.id)
+              ),
+            })
+          )
       );
     };
 
     syncStarred().catch(err =>
-      console.error(
-        "Failed to sync starred state",
-        err
-      )
+      console.error("Failed to sync starred state", err)
     );
   }, [starredUsers]);
+  
+   const isCampaignAd = useCallback((item: any): boolean => {
+    return (
+      item?.item_type === "superior_ad" ||
+      item?.type === "superior_ad" ||
+      item?.feed_type === "superior_ad"
+    );
+  }, []);
+
+  const normalizeFeedItem = useCallback(
+    (item: any) => {
+      // Ordinary Superior Ads are campaign objects,
+      // not Tribe posts.
+      if (isCampaignAd(item)) {
+        const campaignId = Number(item.campaign_id);
+
+        if (!Number.isInteger(campaignId) || campaignId <= 0) {
+          return null;
+        }
+
+        return {
+          ...item,
+          campaign_id: campaignId,
+          item_type: "superior_ad",
+          feed_type: "superior_ad",
+          reactKey: `ad-${campaignId}`,
+        };
+      }
+
+      const itemData = item?.data ?? item;
+      const type = item?.type ?? item?.feed_type ?? "post";
+
+      // Preserve promotion metadata attached to a boosted-post
+      // wrapper when the actual post is nested inside data.
+      const promotionFields =
+        item?.promotion !== undefined
+          ? {
+              is_promoted: item.is_promoted,
+              promotion: item.promotion,
+            }
+          : {};
+
+      const postId = Number(itemData?.id);
+
+      if (!Number.isInteger(postId) || postId <= 0) {
+        return null;
+      }
+
+      let reactKey = `post-${postId}`;
+
+      if (type === "repost") {
+        reactKey = `repost-${postId}`;
+      } else if (type === "share") {
+        reactKey = `share-${postId}`;
+      }
+
+      return {
+        ...itemData,
+        ...promotionFields,
+        reactKey,
+        feed_type: type,
+        is_starred_by_user: starredUsers.has(
+          Number(itemData?.user?.id)
+        ),
+      };
+    },
+    [isCampaignAd, starredUsers]
+  );
 
   const resetFeedState = useCallback(() => {
     /*
@@ -387,47 +474,9 @@ export function useHomeFeed({
         const results =
           data.results ?? [];
 
-        const newItems =
-          results.map(
-            (item: any) => {
-  
-              const itemData =
-                item?.data ?? item;
-  
-              const type =
-                item?.type ?? "post";
-  
-              let reactKey =
-                `post-${itemData.id}`;
-  
-              if (
-                type === "repost"
-              ) {
-                reactKey =
-                  `repost-${itemData.id}`;
-              }
-  
-              if (
-                type === "share"
-              ) {
-                reactKey =
-                  `share-${itemData.id}`;
-              }
-  
-              return {
-                ...itemData,
-  
-                reactKey,
-  
-                feed_type: type,
-  
-                is_starred_by_user:
-                  starredUsers.has(
-                    itemData.user?.id
-                  ),
-              };
-            }
-          );
+        const newItems = results
+          .map((item: any) => normalizeFeedItem(item))
+          .filter((item: any) => item !== null);
   
         let itemsToSave =
           newItems;
@@ -451,14 +500,16 @@ export function useHomeFeed({
                   Number(post.id)
                 )
             );
-  
-          const serverItems =
-            newItems.filter(
-              (post: any) =>
-                !protectedPostIdsRef.current.has(
-                  Number(post.id)
-                )
+
+          const serverItems = newItems.filter((item: any) => {
+            if (isCampaignAd(item)) {
+              return true;
+            }
+
+            return !protectedPostIdsRef.current.has(
+              Number(item.id)
             );
+          });
   
           itemsToSave = [
             ...protectedLocalPosts,
@@ -525,7 +576,15 @@ export function useHomeFeed({
                   ) {
                     return;
                   }
-  
+
+                  if (
+                    !isCampaignAd(post) &&
+                    Number(post.id) > 0 &&
+                    protectedPostIdsRef.current.has(Number(post.id))
+                  ) {
+                    return;
+                  }
+
                   const postId =
                     Number(post.id);
   
@@ -744,6 +803,7 @@ export function useHomeFeed({
       filter,
       selectedTribe,
       starredUsers,
+      normalizeFeedItem,
     ]
   );
 
@@ -1030,41 +1090,10 @@ export function useHomeFeed({
   
       const results =
         data.results ?? [];
-  
-      const newItems =
-        results.map((item: any) => {
-          const itemData =
-            item?.data ?? item;
-  
-          const type =
-            item?.type ?? "post";
-  
-          let reactKey =
-            `post-${itemData.id}`;
-  
-          if (type === "repost") {
-            reactKey =
-              `repost-${itemData.id}`;
-          }
-  
-          if (type === "share") {
-            reactKey =
-              `share-${itemData.id}`;
-          }
-  
-          return {
-            ...itemData,
-  
-            reactKey,
-  
-            feed_type: type,
-  
-            is_starred_by_user:
-              starredUsers.has(
-                itemData.user?.id
-              ),
-          };
-        });
+
+      const newItems = results
+        .map((item: any) => normalizeFeedItem(item))
+        .filter((item: any) => item !== null);
   
       setPosts(newItems);
   
@@ -1137,6 +1166,7 @@ export function useHomeFeed({
     starredUsers,
     fetchReels,
     posts.length,
+    normalizeFeedItem,
   ]);
 
   const loadMore =

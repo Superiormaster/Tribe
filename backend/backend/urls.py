@@ -33,8 +33,12 @@ urlpatterns = [
     path('api/search/', include('search.urls')),
     path('api/feedback/', include('feedback.urls')),
     path('api/media/', include('media.urls')),
-    path('api/', include('wallets.urls')),
+    path('api/wallets/', include('wallets.urls')),
+    path('api/referrals/', include('referrals.urls')),
+    path('api/wallets/', include("wallets.premium.urls")),
+    path('api/advertising/', include('ai.advertising.urls')),
     path('api/', include('dashboard.urls')),
+    path("api/challenges/", include("challenges.urls")),
     path('api/sports/', include('sports.urls')),
 ]
 

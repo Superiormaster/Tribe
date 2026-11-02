@@ -1,7 +1,5 @@
-"use client";
-
-import Image from "next/image";
-import { motion } from "framer-motion";
+import React from "react";
+import { Image, Pressable, Text, View } from "react-native";
 import {
   Eye,
   Heart,
@@ -11,7 +9,7 @@ import {
   ChevronRight,
   TrendingUp,
   Image as ImageIcon,
-} from "lucide-react";
+} from "lucide-react-native";
 
 interface TopPost {
   id: string;
@@ -42,123 +40,133 @@ export default function TopPosts({
   onView,
 }: TopPostsProps) {
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: .35 }}
-      className="rounded-3xl border border-indigo-300 dark:border-white/10 bg-gray-200 dark:bg-gray-900/70 backdrop-blur-xl p-6"
-    >
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold">
+    <View className="rounded-3xl border border-indigo-300 bg-gray-200 p-6 dark:border-white/10 dark:bg-gray-900/70">
+      {/* Header */}
+      <View className="mb-6 flex-row items-center justify-between">
+        <View className="flex-1">
+          <Text className="text-xl font-bold text-gray-900 dark:text-white">
             Top Posts
-          </h2>
+          </Text>
 
-          <p className="mt-1 text-sm text-muted-foreground">
+          <Text className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             Your best performing content.
-          </p>
-        </div>
+          </Text>
+        </View>
 
-        <TrendingUp
-          size={22}
-          className="text-primary"
-        />
-      </div>
+        <TrendingUp size={22} color="#6366f1" />
+      </View>
 
-      <div className="space-y-4">
-        {posts.map((post, index) => (
-          <motion.button
-            key={post.id}
-            type="button"
-            onClick={() => onView?.(post)}
-            initial={{
-              opacity: 0,
-              x: 20,
-            }}
-            animate={{
-              opacity: 1,
-              x: 0,
-            }}
-            transition={{
-              delay: index * .08,
-            }}
-            whileHover={{
-              scale: 1.01,
-            }}
-            className="w-full rounded-2xl border border-gray-700/15 dark:border-white/10 bg-gray-300 dark:bg-white/[0.03] p-4 text-left transition hover:border-primary/30"
-          >
-            <div className="flex gap-4">
-              <div className="relative h-20 w-20 overflow-hidden rounded-xl shrink-0 bg-muted">
-                {typeof post.thumbnail === "string" &&
-                post.thumbnail.trim() ? (
-                  <Image
-                    src={post.thumbnail}
-                    alt={post.title}
-                    fill
-                    sizes="80px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center">
-                    <ImageIcon
-                      size={24}
-                      className="text-muted-foreground"
+      {/* Posts */}
+      <View className="gap-4">
+        {posts.map((post) => {
+          const hasThumbnail =
+            typeof post.thumbnail === "string" &&
+            post.thumbnail.trim().length > 0;
+
+          return (
+            <Pressable
+              key={post.id}
+              onPress={() => onView?.(post)}
+              className="w-full rounded-2xl border border-gray-700/15 bg-gray-300 p-4 dark:border-white/10 dark:bg-white/[0.03]"
+            >
+              <View className="flex-row gap-4">
+                {/* Thumbnail */}
+                <View className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-gray-400 dark:bg-gray-800">
+                  {hasThumbnail ? (
+                    <Image
+                      source={{
+                        uri: post.thumbnail as string,
+                      }}
+                      accessibilityLabel={post.title}
+                      resizeMode="cover"
+                      className="h-full w-full"
                     />
-                  </div>
-                )}
-              </div>
+                  ) : (
+                    <View className="h-full w-full items-center justify-center">
+                      <ImageIcon
+                        size={24}
+                        color="#9ca3af"
+                      />
+                    </View>
+                  )}
+                </View>
 
-              <div className="flex-1 min-w-0">
-                <h3 className="line-clamp-2 font-semibold">
-                  {post.title}
-                </h3>
+                {/* Content */}
+                <View className="min-w-0 flex-1">
+                  <Text
+                    numberOfLines={2}
+                    className="font-semibold text-gray-900 dark:text-white"
+                  >
+                    {post.title}
+                  </Text>
 
-                <div className="mt-4 flex flex-wrap gap-4 text-xs text-muted-foreground">
+                  <View className="mt-4 flex-row flex-wrap gap-x-4 gap-y-2">
+                    <View className="flex-row items-center gap-1">
+                      <Eye size={14} color="#9ca3af" />
 
-                  <span className="flex items-center gap-1">
-                    <Eye size={14} />
-                    {formatNumber(post.impressions)}
-                  </span>
+                      <Text className="text-xs text-gray-600 dark:text-gray-400">
+                        {formatNumber(post.impressions)}
+                      </Text>
+                    </View>
 
-                  <span className="flex items-center gap-1">
-                    <Heart size={14} />
-                    {formatNumber(post.likes)}
-                  </span>
+                    <View className="flex-row items-center gap-1">
+                      <Heart size={14} color="#9ca3af" />
 
-                  <span className="flex items-center gap-1">
-                    <MessageCircle size={14} />
-                    {formatNumber(post.comments)}
-                  </span>
+                      <Text className="text-xs text-gray-600 dark:text-gray-400">
+                        {formatNumber(post.likes)}
+                      </Text>
+                    </View>
 
-                  <span className="flex items-center gap-1">
-                    <Repeat2 size={14} />
-                    {formatNumber(post.reposts)}
-                  </span>
+                    <View className="flex-row items-center gap-1">
+                      <MessageCircle
+                        size={14}
+                        color="#9ca3af"
+                      />
 
-                  <span className="flex items-center gap-1">
-                    <Bookmark size={14} />
-                    {formatNumber(post.bookmarks)}
-                  </span>
+                      <Text className="text-xs text-gray-600 dark:text-gray-400">
+                        {formatNumber(post.comments)}
+                      </Text>
+                    </View>
 
-                </div>
-              </div>
+                    <View className="flex-row items-center gap-1">
+                      <Repeat2 size={14} color="#9ca3af" />
 
-              <div className="flex flex-col items-end justify-between">
+                      <Text className="text-xs text-gray-600 dark:text-gray-400">
+                        {formatNumber(post.reposts)}
+                      </Text>
+                    </View>
 
-                <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  {post.engagementRate.toFixed(1)}%
-                </span>
+                    <View className="flex-row items-center gap-1">
+                      <Bookmark
+                        size={14}
+                        color="#9ca3af"
+                      />
 
-                <ChevronRight
-                  size={18}
-                  className="text-muted-foreground"
-                />
+                      <Text className="text-xs text-gray-600 dark:text-gray-400">
+                        {formatNumber(post.bookmarks)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
 
-              </div>
-            </div>
-          </motion.button>
-        ))}
-      </div>
-    </motion.section>
+                {/* Engagement / Arrow */}
+                <View className="items-end justify-between">
+                  <View className="rounded-full bg-indigo-500/10 px-3 py-1">
+                    <Text className="text-xs font-semibold text-indigo-500">
+                      {post.engagementRate.toFixed(1)}%
+                    </Text>
+                  </View>
+
+                  <ChevronRight
+                    size={18}
+                    color="#9ca3af"
+                  />
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }

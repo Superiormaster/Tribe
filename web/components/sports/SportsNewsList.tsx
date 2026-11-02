@@ -83,7 +83,10 @@ export default function SportsNewsList({
   showViewAll = true,
   viewAllHref = "/sports/news",
 }: SportsNewsListProps) {
-  const visibleNews = news.slice(0, limit);
+  const visibleNews =
+    limit > 0
+      ? news.slice(0, limit)
+      : news;
 
   return (
     <section className="w-full">
@@ -149,8 +152,10 @@ function NewsCard({
   article: SportsNews;
 }) {
   return (
-    <AppLink
-      href={`/sports/news/${article.id}`}
+    <a
+      href={article.superiorNewsUrl}
+      target="_blank"
+      rel="noopener noreferrer"
       className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-indigo-600 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500"
     >
       <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
@@ -197,7 +202,7 @@ function NewsCard({
           <ArrowRight className="h-4 w-4 shrink-0 text-gray-300 transition group-hover:translate-x-1 group-hover:text-indigo-600 dark:text-gray-600 dark:group-hover:text-indigo-400" />
         </div>
       </div>
-    </AppLink>
+    </a>
   );
 }
 

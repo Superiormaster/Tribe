@@ -1,8 +1,6 @@
-'use client';
-
 import { useState, useRef } from "react";
 import { apiRequest } from "@/utils/api";
-import { Send } from "lucide-react";
+import { Send } from "lucide-react-native";
 
 type ReplyTarget = {
   id: number | null;

@@ -119,10 +119,7 @@ class CompetitionSeason(models.Model):
         related_name="seasons",
     )
 
-    provider_id = models.PositiveBigIntegerField(
-        unique=True,
-        db_index=True,
-    )
+    provider_id = models.PositiveBigIntegerField()
 
     season = models.PositiveIntegerField(
         help_text="Example: 2026",

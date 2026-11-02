@@ -1,21 +1,32 @@
 // src/components/sports/SportsHeader.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
-import { usePathname } from "next/navigation";
-import { useNavigation } from "@/utils/useNavigation"
-import Image from "next/image";
+import React, { useState } from "react";
+import AppLink from "@/components/AppLink";
+import { usePathname } from "expo-router";
+import { useNavigation } from "@/utils/useNavigation";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { tribe2 } from "@/assets";
+import SportsMobileNav from "@/components/sports/SportsMobileNav";
+
 import {
   CalendarDays,
-  ChevronDown,
   Home,
+  Menu,
   Radio,
   Search,
   Trophy,
   Users,
-} from "lucide-react";
+  X,
+} from "lucide-react-native";
+
+import SportsSidebar from "@/components/sports/SportsSidebar";
 
 interface SportsHeaderProps {
   title?: string;
@@ -61,105 +72,146 @@ export default function SportsHeader({
   className = "",
 }: SportsHeaderProps) {
   const pathname = usePathname();
-  const { push, replace } = useNavigation();
+  const { push } = useNavigation();
+
+  const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header
-      className={`w-full border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950 ${className}`}
-    >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Top section */}
-        <div className="flex min-h-[72px] items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            {/* Logo */}
-            <AppLink
-              href="/sports"
-              aria-label="Tribe Sports"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 shadow-sm transition hover:bg-indigo-700"
+    <>
+      <View
+        className={[
+          "w-full border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950",
+          className,
+        ].join(" ")}
+      >
+        <View className="px-4">
+
+          {/* Top section */}
+          <View className="relative min-h-[150px] items-center justify-center py-5">
+          
+            {/* Menu button */}
+            <Pressable
+              onPress={() => setMenuOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Open sports menu"
+              className="absolute left-0 top-4 h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900"
             >
-              <Image
-                src={tribe2}
-                alt="Tribe Sports"
-                className="h-full w-full object-cover"
+              <Menu
+                size={20}
+                color="#4F46E5"
               />
-            </AppLink>
-
-            {/* Title */}
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-extrabold text-gray-900 dark:text-white sm:text-xl">
+            </Pressable>
+          
+            {/* Search */}
+            {showSearch && (
+              <Pressable
+                onPress={() => push("/sports/search")}
+                accessibilityRole="button"
+                accessibilityLabel="Search sports"
+                className="absolute right-0 top-4 h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900"
+              >
+                <Search
+                  size={17}
+                  color="#6B7280"
+                />
+              </Pressable>
+            )}
+          
+            {/* Center content */}
+            <View className="mt-2 items-center">
+          
+              {/* Logo */}
+              <AppLink
+                href="/sports"
+                className="h-14 w-14 items-center justify-center overflow-hidden rounded-2xl bg-indigo-600"
+              >
+                <Image
+                  source={tribe2}
+                  accessibilityLabel="Tribe Sports"
+                  resizeMode="cover"
+                  className="h-full w-full"
+                />
+              </AppLink>
+          
+              {/* Title */}
+              <Text
+                numberOfLines={1}
+                className="mt-3 text-xl font-extrabold tracking-tight text-gray-900 dark:text-white"
+              >
                 {title}
-              </h1>
-
-              <p className="hidden truncate text-xs text-gray-500 dark:text-gray-400 sm:block">
+              </Text>
+          
+              {/* Subtitle */}
+              <Text
+                numberOfLines={2}
+                className="mt-1 max-w-[280px] text-center text-xs leading-5 text-gray-500 dark:text-gray-400"
+              >
                 {subtitle}
-              </p>
-            </div>
-          </div>
+              </Text>
+          
+            </View>
+          </View>
 
-          {/* Search */}
-          {showSearch && (
-            <button
-              type="button"
-              onClick={() => push(`/sports/search/`)}
-              aria-label="Search sports"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-gray-500 transition hover:border-indigo-600 hover:text-indigo-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:text-indigo-400 sm:w-auto sm:gap-2 sm:px-3"
+          {/* Navigation */}
+          {showNavigation && <SportsMobileNav />}
+        </View>
+      </View>
+
+      {/* Drawer */}
+      {menuOpen && (
+        <View className="absolute inset-0 z-50 flex-row">
+      
+          {/* Sidebar drawer — LEFT */}
+          <View className="h-full w-[82%] max-w-[340px] bg-gray-50 dark:bg-gray-950">
+      
+            {/* Drawer header */}
+            <View className="flex-row items-center gap-3 border-b border-gray-200 bg-white px-4 py-4 dark:border-gray-800 dark:bg-gray-900">
+      
+              {/* Close button — LEFT */}
+              <Pressable
+                onPress={() => setMenuOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close sports menu"
+                className="h-10 w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-800"
+              >
+                <X
+                  size={20}
+                  color="#6B7280"
+                />
+              </Pressable>
+      
+              {/* Title */}
+              <View className="flex-1">
+                <Text className="text-lg font-extrabold text-gray-900 dark:text-white">
+                  Sports
+                </Text>
+      
+                <Text className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                  Explore sports
+                </Text>
+              </View>
+      
+            </View>
+      
+            {/* Sidebar */}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerClassName="p-4 pb-10"
             >
-              <Search className="h-4 w-4" />
-
-              <span className="hidden text-xs font-semibold sm:inline">
-                Search
-              </span>
-            </button>
-          )}
-        </div>
-
-        {/* Desktop navigation */}
-        {showNavigation && (
-          <div className="hidden items-center gap-1 overflow-x-auto lg:flex">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = isActive(
-                pathname,
-                item.href
-              );
-
-              return (
-                <AppLink
-                  key={item.href}
-                  href={item.href}
-                  className={`relative flex items-center gap-2 px-4 py-3 text-sm font-semibold transition-colors ${
-                    active
-                      ? "text-indigo-600 dark:text-indigo-400"
-                      : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-                  }`}
-                >
-                  <Icon
-                    className={`h-4 w-4 ${
-                      active ? "stroke-[2.5]" : ""
-                    }`}
-                  />
-
-                  {item.label}
-
-                  {active && (
-                    <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
-                  )}
-                </AppLink>
-              );
-            })}
-
-            {/* More dropdown trigger */}
-            <button
-              type="button"
-              className="flex items-center gap-1 px-4 py-3 text-sm font-semibold text-gray-500 transition hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-            >
-              More
-              <ChevronDown className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-      </div>
-    </header>
+              <SportsSidebar />
+            </ScrollView>
+      
+          </View>
+      
+          {/* Backdrop — RIGHT */}
+          <Pressable
+            onPress={() => setMenuOpen(false)}
+            className="flex-1 bg-black/40"
+          />
+      
+        </View>
+      )}
+    </>
   );
 }
 

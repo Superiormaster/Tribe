@@ -1,6 +1,6 @@
 import { waitForAccessToken } from "@/utils/api";
 
-const WS_BASE = process.env.NEXT_PUBLIC_WS_URL;
+const WS_BASE = process.env.EXPO_PUBLIC_WS_URL || "";
 
 export async function connectNotificationSocket() {
   const token = await waitForAccessToken();
@@ -10,7 +10,13 @@ export async function connectNotificationSocket() {
     return null;
   }
 
-  return new WebSocket(
-    `${WS_BASE}/ws/notifications/?token=${token}`
+  const url =
+    `${WS_BASE}/ws/notifications/?token=${encodeURIComponent(token)}`;
+
+  console.log(
+    "[NOTIFICATION WS] Connecting:",
+    url.replace(/token=[^&]+/, "token=[REDACTED]")
   );
+
+  return new WebSocket(url);
 }

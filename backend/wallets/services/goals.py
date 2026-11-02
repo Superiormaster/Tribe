@@ -1,6 +1,7 @@
 # wallet/services/goals.py
 
 from decimal import Decimal
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -20,12 +21,31 @@ class GoalError(Exception):
     """Base monetization goal error."""
 
 
+def _get_goal_end_date(
+    start_date,
+    period,
+):
+    if period == "monthly":
+        return start_date + timedelta(days=30)
+
+    if period == "quarterly":
+        return start_date + timedelta(days=90)
+
+    if period == "yearly":
+        return start_date + timedelta(days=365)
+
+    raise GoalError(
+        "Invalid goal period."
+    )
+
+
 @transaction.atomic
 def create_goal(
     user,
     title,
     target_amount,
     currency="NGN",
+    period="monthly",
 ):
     """
     Create a monetization goal.
@@ -35,12 +55,34 @@ def create_goal(
         target_amount
     )
 
+    valid_periods = {
+        choice[0]
+        for choice in MonetizationGoal.PERIOD_CHOICES
+    }
+
+    period = period.lower()
+
+    if period not in valid_periods:
+        raise GoalError(
+            "Invalid goal period."
+        )
+
+    start_date = timezone.now()
+
+    end_date = _get_goal_end_date(
+        start_date,
+        period,
+    )
+
     return MonetizationGoal.objects.create(
         user=user,
         title=title,
+        period=period,
         target_amount=target_amount,
         current_amount=Decimal("0.00"),
         currency=currency.upper(),
+        start_date=start_date,
+        end_date=end_date,
         is_active=True,
     )
 

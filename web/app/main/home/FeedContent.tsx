@@ -3,6 +3,9 @@ import { useState, useRef, useEffect, useContext } from 'react';
 import { useNavigation } from "@/utils/useNavigation"
 import PostCard from '@/components/PostCard';
 import ShareCard from '@/components/share/SharePostCard';
+import FeedAdCard, {
+  type CampaignAd,
+} from "@/components/advertising/FeedAdCard";
 import ExploreCommunities from '@/components/ExploreCommunities';
 import { Plus } from 'lucide-react'
 import ReelCard from '@/components/ReelCard';
@@ -81,6 +84,32 @@ export default function HomePage() {
     feed,
     cacheReady,
   } = useHomeFeedContext();
+  
+  const isCampaignAd = (item: any): boolean =>
+    item?.item_type === "superior_ad" ||
+    item?.type === "superior_ad";
+  
+  const getFeedItemKey = (item: any): string => {
+    if (isCampaignAd(item)) {
+      return `ad-${Number(item.campaign_id)}`;
+    }
+  
+    return item.reactKey
+      ? String(item.reactKey)
+      : `${item.type || item.feed_type || "post"}-${item.id}`;
+  };
+  
+  const handleRemoveCampaignAd = (campaignId: number) => {
+    setPosts((previous: any[]) =>
+      previous.filter(
+        (item: any) =>
+          !(
+            isCampaignAd(item) &&
+            Number(item.campaign_id) === Number(campaignId)
+          )
+      )
+    );
+  };
   
   const {
     suggestedCommunities,
@@ -278,7 +307,16 @@ export default function HomePage() {
   });
   
   const visiblePosts = posts.filter((post: any) => {
-
+    // Ordinary Superior Ads are not user posts.
+    // Keep them out of normal post-author filtering.
+    if (isCampaignAd(post)) {
+      return (
+        Number(post.campaign_id) > 0 &&
+        post.publisher === "tribe" &&
+        post.status === "active"
+      );
+    }
+  
     if (post.content_type === "short_video") {
       return false;
     }
@@ -858,10 +896,21 @@ export default function HomePage() {
                 <>
     
                   {visiblePosts.map((post: any, index: number) => {
+                    if (isCampaignAd(post)) {
+                      return (
+                        <FeedAdCard
+                          key={getFeedItemKey(post)}
+                          ad={post as CampaignAd}
+                          placement="in_feed"
+                          onRemove={handleRemoveCampaignAd}
+                        />
+                      );
+                    }
+  
                     if (post.content_type === "short_video") return null;
             
                     return (
-                      <div key={post.reactKey}>
+                      <div key={getFeedItemKey(post)}>
                         {/* REPOST */}
                         {post.feed_type === "share" ||
                           post.type === "share" ? (
@@ -898,12 +947,12 @@ export default function HomePage() {
                             }
                         
                             hideStarButton={
-                              (
-                                post.community_id &&
-                                !post.community_joined
-                              ) ||
-                              post.user.id === user?.id
-                            }
+                            (
+                              post.community_id &&
+                              !post.community_joined
+                            ) ||
+                            Number(post.user?.id) === Number(user?.id)
+                          }
                         
                             handlePostAction={handlePostAction}
                         

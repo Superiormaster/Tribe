@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   Clock,
@@ -45,6 +45,7 @@ export default function MatchCountdown({
     () => new Date(matchDate).getTime(),
     [matchDate]
   );
+  const completedRef = useRef(false);
 
   const [time, setTime] = useState<TimeRemaining>(() =>
     calculateTimeRemaining(targetTime)
@@ -54,21 +55,21 @@ export default function MatchCountdown({
     const update = () => {
       const remaining =
         calculateTimeRemaining(targetTime);
-
+  
       setTime(remaining);
-
-      if (remaining.completed) {
+  
+      if (remaining.completed && !completedRef.current) {
+        completedRef.current = true;
         onComplete?.();
       }
     };
-
+  
+    completedRef.current = false;
+  
     update();
-
-    const interval = window.setInterval(
-      update,
-      1000
-    );
-
+  
+    const interval = window.setInterval(update, 1000);
+  
     return () => {
       window.clearInterval(interval);
     };

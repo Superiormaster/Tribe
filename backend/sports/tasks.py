@@ -1,117 +1,49 @@
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
 
 
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_kwargs={"max_retries": 3},
-)
-def sync_today_matches(self):
+def get_sports_sync_date():
     """
-    Synchronize today's fixtures/results.
+    Return the date used for sports synchronization.
 
-    This does NOT continuously poll the provider.
-    Run it periodically, for example every 30-60 minutes.
+    Testing:
+        Uses SPORTS_TEST_DATE.
+
+    Production:
+        Uses today's local date.
     """
 
-    from sports.services.matches import MatchService
-
-    today = timezone.localdate()
-
-    service = MatchService()
-
-    matches = service.sync_matches(
-        date_value=today,
+    mode = getattr(
+        settings,
+        "SPORTS_FIXTURE_MODE",
+        "production",
     )
 
-    return {
-        "date": str(today),
-        "matches": len(matches),
-    }
+    if mode == "testing":
+        configured_date = getattr(
+            settings,
+            "SPORTS_TEST_DATE",
+            None,
+        )
 
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_kwargs={"max_retries": 3},
-)
-def sync_upcoming_matches(
-    self,
-    days: int = 7,
-):
-    """
-    Synchronize upcoming fixtures.
+        if not configured_date:
+            raise ValueError(
+                "SPORTS_TEST_DATE is required when "
+                "SPORTS_FIXTURE_MODE='testing'."
+            )
 
-    This can run once or twice per day because fixtures
-    don't change every few seconds.
-    """
+        return date.fromisoformat(str(configured_date))
 
-    from datetime import timedelta
+    return timezone.localdate()
 
-    from sports.services.matches import MatchService
-
-    today = timezone.localdate()
-
-    end_date = (
-        today
-        + timedelta(days=days)
-    )
-
-    service = MatchService()
-
-    matches = service.sync_matches(
-        from_date=today,
-        to_date=end_date,
-    )
-
-    return {
-        "from": str(today),
-        "to": str(end_date),
-        "matches": len(matches),
-    }
-
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_kwargs={"max_retries": 3},
-)
-def sync_recent_results(
-    self,
-):
-    """
-    Synchronize recent results.
-
-    Finished matches don't need frequent polling.
-    """
-
-    from datetime import timedelta
-
-    from sports.services.matches import MatchService
-
-    today = timezone.localdate()
-
-    start_date = (
-        today
-        - timedelta(days=2)
-    )
-
-    service = MatchService()
-
-    matches = service.sync_matches(
-        from_date=start_date,
-        to_date=today,
-    )
-
-    return {
-        "from": str(start_date),
-        "to": str(today),
-        "matches": len(matches),
-    }
+# ============================================================
+# LIVE MATCHES
+# ============================================================
 
 @shared_task(
     bind=True,
@@ -121,10 +53,9 @@ def sync_recent_results(
 )
 def sync_live_matches(self):
     """
-    Synchronize currently live matches in batches.
+    Synchronize currently live matches.
 
-    This task is demand-driven.
-    It should be triggered only when live monitoring is active.
+    This is provider-backed and should only run when needed.
     """
 
     from sports.services.live import LiveMatchService
@@ -144,91 +75,12 @@ def sync_live_matches(self):
 
     return {
         "matches": len(matches),
-        "provider_requests": service.provider_requests,
         "updated_at": timezone.now().isoformat(),
     }
 
-@classmethod
-def is_live_monitor_active(
-    cls,
-    match_id: int,
-) -> bool:
-    return bool(
-        cls.get(
-            cls.live_monitor_key(match_id)
-        )
-    )
-
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_kwargs={"max_retries": 3},
-)
-def sync_live_match_details(
-    self,
-    match_id: int,
-):
-    """
-    Synchronize events, lineups and statistics
-    for one live match.
-
-    This is intentionally separate from the general
-    live-match score synchronization.
-    """
-
-    from sports.services.live import (
-        LiveMatchService,
-    )
-
-    service = LiveMatchService()
-
-    data = service.sync_live_details(
-        match_id
-    )
-
-    return {
-        "match_id": match_id,
-        "events": len(
-            data.get("events", [])
-        ),
-        "lineups": len(
-            data.get("lineups", [])
-        ),
-        "statistics": len(
-            data.get("statistics", [])
-        ),
-    }
-
-@shared_task(
-    bind=True,
-    autoretry_for=(Exception,),
-    retry_backoff=True,
-    retry_kwargs={"max_retries": 3},
-)
-def cleanup_stale_live_matches(
-    self,
-):
-    """
-    Make sure matches that stopped receiving updates
-    are no longer marked as live.
-    """
-
-    from sports.services.live import (
-        LiveMatchService,
-    )
-
-    service = LiveMatchService()
-
-    cleaned = (
-        service.cleanup_stale_live_matches(
-            max_age_minutes=20
-        )
-    )
-
-    return {
-        "cleaned": cleaned,
-    }
+# ============================================================
+# STANDINGS
+# ============================================================
 
 @shared_task(
     bind=True,
@@ -243,18 +95,9 @@ def sync_competition_standings(
 ):
     """
     Synchronize one competition table.
-
-    Example:
-
-        sync_competition_standings.delay(
-            competition_id=39,
-            season=2026,
-        )
     """
 
-    from sports.services.standings import (
-        StandingService,
-    )
+    from sports.services.standings import StandingService
 
     service = StandingService()
 
@@ -269,6 +112,11 @@ def sync_competition_standings(
         "standings": len(standings),
     }
 
+
+# ============================================================
+# PLAYERS
+# ============================================================
+
 @shared_task(
     bind=True,
     autoretry_for=(Exception,),
@@ -282,14 +130,9 @@ def sync_team_players(
 ):
     """
     Synchronize players for a team.
-
-    Players don't change frequently, so this should run
-    much less frequently than live match synchronization.
     """
 
-    from sports.services.players import (
-        PlayerService,
-    )
+    from sports.services.players import PlayerService
 
     service = PlayerService()
 
@@ -303,6 +146,7 @@ def sync_team_players(
         "season": season,
         "players": len(players),
     }
+
 
 @shared_task(
     bind=True,
@@ -319,9 +163,7 @@ def sync_player(
     Synchronize one player.
     """
 
-    from sports.services.players import (
-        PlayerService,
-    )
+    from sports.services.players import PlayerService
 
     service = PlayerService()
 
@@ -334,3 +176,62 @@ def sync_player(
         "player_id": player_id,
         "synced": player is not None,
     }
+
+@shared_task(
+    bind=True,
+    autoretry_for=(),
+    max_retries=0,
+)
+def refresh_live_match(self, match_id):
+    from sports.services.live import LiveMatchService
+
+    service = LiveMatchService()
+
+    result = service.refresh_live_match_if_due(
+        match_id
+    )
+
+    service.queue_live_detail_refreshes(
+        match_id
+    )
+
+    return result
+
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 3},
+)
+def sync_requested_fixtures(
+    self,
+    date_string: str,
+    competition_id: int | None = None,
+):
+    from sports.services.matches import MatchService
+    from sports.services.cache import SportsCache
+
+    service = MatchService()
+
+    try:
+        if competition_id:
+            matches = service.sync_matches(
+                date_value=date_string,
+                competition_id=competition_id,
+            )
+        else:
+            matches = service.sync_matches(
+                date_value=date_string,
+            )
+
+        return {
+            "date": date_string,
+            "competition_id": competition_id,
+            "matches": len(matches),
+        }
+
+    finally:
+        SportsCache.release_fixtures_sync_lock(
+            date_string,
+            competition_id,
+        )

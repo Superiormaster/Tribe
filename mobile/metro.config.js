@@ -3,6 +3,11 @@ const { withNativeWind } = require("nativewind/metro");
 
 const config = getDefaultConfig(__dirname);
 
+config.resolver.blockList = [
+  /node_modules\/firebase\/compat\/.*/,
+  /node_modules\/react-native\/ReactCommon\/.*\/tests\/.*/,
+];
+
 module.exports = withNativeWind(config, {
   input: "./app/global.css",
 });

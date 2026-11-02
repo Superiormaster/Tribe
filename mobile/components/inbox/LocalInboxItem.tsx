@@ -1,3 +1,5 @@
+import React from "react";
+import { Image, Pressable, Text, View } from "react-native";
 import InboxChatBubble from "./InboxChatBubble";
 
 interface Props {
@@ -38,31 +40,37 @@ export default function LocalInboxItem({
   };
 
   return (
-    <div
+    <Pressable
       {...bind}
-      className={`flex items-start gap-3 p-3 rounded-lg touch-none cursor-pointer ${
+      className={`flex-row items-start gap-3 rounded-lg p-3 ${
         selected
           ? "bg-blue-100 dark:bg-blue-900"
-          : "hover:bg-gray-100 dark:hover:bg-gray-800"
+          : "bg-transparent dark:bg-transparent"
       }`}
     >
       {chat.avatar ? (
-        <img
-          src={chat.avatar}
-          className="w-12 h-12 rounded-full object-cover"
+        <Image
+          source={{ uri: chat.avatar }}
+          accessibilityLabel={chat.username}
+          resizeMode="cover"
+          className="h-12 w-12 shrink-0 rounded-full"
         />
       ) : (
-        <div className="w-12 h-12 rounded-full bg-gray-400 flex items-center justify-center text-white font-bold">
-          {chat.username.slice(0, 2).toUpperCase()}
-        </div>
+        <View className="h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-400">
+          <Text className="font-bold text-white">
+            {chat.username.slice(0, 2).toUpperCase()}
+          </Text>
+        </View>
       )}
 
-      <InboxChatBubble
-        chat={chat}
-        draft={draft}
-        pending={pending}
-        currentUserId={currentUserId}
-      />
-    </div>
+      <View className="min-w-0 flex-1">
+        <InboxChatBubble
+          chat={chat}
+          draft={draft}
+          pending={pending}
+          currentUserId={currentUserId}
+        />
+      </View>
+    </Pressable>
   );
 }

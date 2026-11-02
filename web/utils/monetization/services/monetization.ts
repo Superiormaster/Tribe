@@ -2,12 +2,17 @@ import { apiRequest } from "@/utils/api";
 
 import {
   MONETIZATION_ENDPOINTS,
+  TRIBE_COIN_ENDPOINTS,
   DEFAULT_REVENUE_PERIOD,
   DEFAULT_CHART_METRIC,
   TRANSACTIONS_PAGE_SIZE,
   PAYOUTS_PAGE_SIZE,
   TOP_CONTENT_LIMIT,
 } from "@/utils/monetization/constants/monetization";
+
+import type {
+  CurrencyCode,
+} from "@/utils/monetization/formatCurrency";
 
 import type {
   MonetizationDashboardResponse,
@@ -17,6 +22,8 @@ import type {
   RevenueSource,
   MonetizedContent,
   Wallet,
+  WithdrawalDetails,
+  PendingWithdrawalsResponse,
   Transaction,
   TransactionsResponse,
   Payout,
@@ -24,11 +31,27 @@ import type {
   CreatorGoal,
   MonetizationInsight,
   InsightsResponse,
+  MonetizationApplicationResponse,
+  TribeCoinWithdrawalLimits,
   WithdrawalRequest,
   WithdrawalResponse,
   BankAccount,
   MonetizationSettings,
+  TribeCoinBalance,
+  TribeCoinTransaction,
+  CoinConversionRate,
+  TribeCoinSpendRequest,
+  TribeCoinWithdrawalResponse,
+  TribeCoinSpendResponse,
+  TribeCoinPackagesResponse,
+  TribeCoinPurchaseRequest,
+  TribeCoinPurchaseResponse,
+  TribeCoinPurchaseVerifyRequest,
+  TribeCoinPurchaseVerifyResponse,
+  MonetizationProgressResponse,
 } from "@/utils/monetization/types/monetization";
+
+import { normalizePayout } from "@/utils/monetization/types/payout"
 
 type ApiResponse<T> = {
   ok: boolean;
@@ -43,55 +66,192 @@ async function request<T>(
     data?: unknown;
   }
 ): Promise<T> {
-  const response = await apiRequest(endpoint, {
-    method: options?.method ?? "GET",
-    ...(options?.data !== undefined
-      ? { data: options.data }
-      : {}),
-  });
+  try {
+    const response = await apiRequest(endpoint, {
+      method: options?.method ?? "GET",
+      ...(options?.data !== undefined
+        ? { data: options.data }
+        : {}),
+    });
 
-  if (!response.ok) {
-    let message = "Unable to complete monetization request.";
+    return response as T;
+  } catch (error: any) {
+    console.error(
+      "MONETIZATION API ERROR:",
+      endpoint,
+      error
+    );
 
-    try {
-      const errorData = await response.json();
-
-      if (typeof errorData?.detail === "string") {
-        message = errorData.detail;
-      } else if (typeof errorData?.message === "string") {
-        message = errorData.message;
-      }
-    } catch {
-      // Keep the default error message.
+    if (
+      typeof error?.detail === "string"
+    ) {
+      throw new Error(error.detail);
     }
 
-    throw new Error(message);
-  }
+    if (
+      typeof error?.message === "string"
+    ) {
+      throw new Error(error.message);
+    }
 
-  return response.json();
+    if (
+      typeof error === "string"
+    ) {
+      throw new Error(error);
+    }
+
+    throw new Error(
+      "Unable to complete monetization request."
+    );
+  }
 }
 
-export async function getMonetizationDashboard(): Promise<MonetizationDashboardResponse> {
+export async function getTribeCoinBalance(): Promise<TribeCoinBalance> {
+  return request<TribeCoinBalance>(
+    TRIBE_COIN_ENDPOINTS.balance
+  );
+}
+
+export async function getTribeCoinWithdrawalLimits(): Promise<TribeCoinWithdrawalLimits> {
+  return request<TribeCoinBalance>(
+    TRIBE_COIN_ENDPOINTS.limit
+  );
+}
+
+export async function getTribeCoinTransactions(): Promise<
+  TribeCoinTransaction[]
+> {
+  const response = await request<
+    TribeCoinTransaction[] | {
+      results: TribeCoinTransaction[];
+    }
+  >(TRIBE_COIN_ENDPOINTS.transactions);
+
+  return Array.isArray(response)
+    ? response
+    : response.results;
+}
+
+export async function getTribeCoinConversionRates(): Promise<
+  CoinConversionRate[]
+> {
+  const response = await request<
+    CoinConversionRate[] | {
+      results: CoinConversionRate[];
+    }
+  >(TRIBE_COIN_ENDPOINTS.conversion);
+
+  return Array.isArray(response)
+    ? response
+    : response.results;
+}
+
+export async function getTribeCoinRewards(): Promise<
+  TribeCoinTransaction[]
+> {
+  const response = await request<
+    TribeCoinTransaction[] | {
+      results: TribeCoinTransaction[];
+    }
+  >(TRIBE_COIN_ENDPOINTS.rewards);
+
+  return Array.isArray(response)
+    ? response
+    : response.results;
+}
+
+export async function spendTribeCoins(
+  payload: TribeCoinSpendRequest
+): Promise<TribeCoinSpendResponse> {
+  return request<TribeCoinSpendResponse>(
+    TRIBE_COIN_ENDPOINTS.spend,
+    {
+      method: "POST",
+      data: payload,
+    }
+  );
+}
+
+export type TribeCoinWithdrawalBalanceType =
+  | "earnings"
+  | "reward";
+
+export async function withdrawTribeCoins(
+  trbcAmount: string,
+  balanceType: TribeCoinWithdrawalBalanceType
+): Promise<TribeCoinWithdrawalResponse> {
+  return request<TribeCoinWithdrawalResponse>(
+    TRIBE_COIN_ENDPOINTS.withdraw,
+    {
+      method: "POST",
+      data: {
+        trbc_amount: trbcAmount,
+        balance_type: balanceType,
+      },
+    }
+  );
+}
+
+export async function getMonetizationDashboard(
+  currency?: string
+): Promise<MonetizationDashboardResponse> {
+  const query = new URLSearchParams();
+
+  if (currency) {
+    query.set("currency", currency);
+  }
+
+  const endpoint = query.toString()
+    ? `${MONETIZATION_ENDPOINTS.dashboard}?${query.toString()}`
+    : MONETIZATION_ENDPOINTS.dashboard;
+
   return request<MonetizationDashboardResponse>(
-    MONETIZATION_ENDPOINTS.dashboard
+    endpoint
+  );
+}
+
+export async function getMonetizationProgress(): Promise<MonetizationProgressResponse> {
+  return request<MonetizationProgressResponse>(
+    MONETIZATION_ENDPOINTS.progress
+  );
+}
+
+
+export async function applyForMonetization(): Promise <MonetizationApplicationResponse>{
+  return request<MonetizationApplicationResponse>(
+    MONETIZATION_ENDPOINTS.apply,
+    {
+      method: "POST",
+    }
   );
 }
 
 export interface RevenueChartParams {
   period?: RevenuePeriod;
   metric?: ChartMetric;
+  currency?: CurrencyCode;
 }
 
 export async function getRevenueChart(
   params: RevenueChartParams = {}
 ): Promise<RevenueChartResponse> {
-  const period = params.period ?? DEFAULT_REVENUE_PERIOD;
-  const metric = params.metric ?? DEFAULT_CHART_METRIC;
+  const period =
+    params.period ?? DEFAULT_REVENUE_PERIOD;
+
+  const metric =
+    params.metric ?? DEFAULT_CHART_METRIC;
 
   const query = new URLSearchParams({
     period,
     metric,
   });
+
+  if (params.currency) {
+    query.set(
+      "currency",
+      params.currency
+    );
+  }
 
   return request<RevenueChartResponse>(
     `${MONETIZATION_ENDPOINTS.chart}?${query.toString()}`
@@ -135,17 +295,9 @@ export async function getTopContent(
     : response.results;
 }
 
-/* -------------------------------------------------------------------------- */
-/* Wallet                                                                      */
-/* -------------------------------------------------------------------------- */
-
 export async function getWallet(): Promise<Wallet> {
   return request<Wallet>(MONETIZATION_ENDPOINTS.wallet);
 }
-
-/* -------------------------------------------------------------------------- */
-/* Transactions                                                                */
-/* -------------------------------------------------------------------------- */
 
 export interface TransactionParams {
   page?: number;
@@ -156,6 +308,7 @@ export interface TransactionParams {
   search?: string;
   startDate?: string;
   endDate?: string;
+  currency?: CurrencyCode;
 }
 
 export async function getTransactions(
@@ -191,15 +344,18 @@ export async function getTransactions(
   if (params.endDate) {
     query.set("end_date", params.endDate);
   }
+  
+  if (params.currency) {
+    query.set(
+      "currency",
+      params.currency
+    );
+  }
 
   return request<TransactionsResponse>(
     `${MONETIZATION_ENDPOINTS.transactions}?${query.toString()}`
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Single Transaction                                                          */
-/* -------------------------------------------------------------------------- */
 
 export async function getTransaction(
   transactionId: string
@@ -226,7 +382,10 @@ export async function getPayouts(
   });
 
   if (params.status) {
-    query.set("status", params.status);
+    query.set(
+      "status",
+      params.status
+    );
   }
 
   return request<PayoutsResponse>(
@@ -234,30 +393,116 @@ export async function getPayouts(
   );
 }
 
-export async function getPayout(
+export async function getPayoutById(
   payoutId: string
 ): Promise<Payout> {
-  return request<Payout>(
-    `${MONETIZATION_ENDPOINTS.payouts}${payoutId}/`
+  const response = await apiRequest(
+    `/api/wallets/payouts/${payoutId}/`
   );
+
+  return normalizePayout(response as PayoutApiResponse);
 }
 
 export async function withdraw(
   payload: WithdrawalRequest
 ): Promise<WithdrawalResponse> {
-  return request<WithdrawalResponse>(
+  const result = await request<{
+    detail: string;
+    withdrawal: {
+      id?: number;
+      reference?: string;
+      status: string;
+      currency: string;
+      payout_currency?: string;
+      amount?: string | number;
+      response_deadline?: string;
+      created_at?: string;
+    };
+  }>(
     MONETIZATION_ENDPOINTS.withdraw,
     {
       method: "POST",
-      data: payload,
+      data: {
+        amount: payload.amount,
+        bank_account_id: payload.bankAccountId,
+        currency: payload.currency,
+      },
     }
+  );
+
+  return {
+    success: true,
+    message:
+      result.detail ||
+      "Your withdrawal request has been submitted successfully.",
+    detail: result.detail,
+    withdrawal: result.withdrawal,
+  };
+}
+
+/**
+
+* Retrieve the authenticated user's pending withdrawals.
+* 
+* GET /api/wallets/withdrawals/pending/
+  */
+export async function getPendingWithdrawals(): Promise<PendingWithdrawalsResponse> {
+  const response = await request<
+  | WithdrawalDetails[]
+  | {
+    results: WithdrawalDetails[];
+    count?: number;
+    next?: string | null;
+    previous?: string | null;
+  }>
+  (
+    MONETIZATION_ENDPOINTS.pendingWithdrawals
+  );
+  
+  if (Array.isArray(response)) {
+    return {
+      results: response,
+      count: response.length,
+      next: null,
+      previous: null,
+    };
+  }
+
+  return {
+    results: response.results,
+    count: response.count ?? response.results.length,
+    next: response.next ?? null,
+    previous: response.previous ?? null,
+  };
+}
+
+/**
+
+* Retrieve one withdrawal with its bank account,
+* ledger transactions, and audit history.
+* 
+* GET /api/wallets/withdrawals/<id>/
+  */
+export async function getWithdrawalById(
+  withdrawalId: number | string
+): Promise<WithdrawalDetails> {
+  const id = String(withdrawalId);
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) {
+    throw new Error("A valid withdrawal ID is required.");
+  }
+  
+  return request<WithdrawalDetails>(
+    `${MONETIZATION_ENDPOINTS.withdrawalDetails}${id}/`
   );
 }
 
 export async function getBankAccounts(): Promise<BankAccount[]> {
   const response = await request<
     BankAccount[] | { results: BankAccount[] }
-  >("/api/payments/bank-accounts/");
+  >(
+    "/api/wallets/payments/"
+  );
 
   return Array.isArray(response)
     ? response
@@ -284,7 +529,7 @@ export async function getMonetizationInsights(): Promise<MonetizationInsight[]> 
 
 export async function getMonetizationSettings(): Promise<MonetizationSettings> {
   return request<MonetizationSettings>(
-    "/api/monetization/settings/"
+    MONETIZATION_ENDPOINTS.settings
   );
 }
 
@@ -292,7 +537,7 @@ export async function updateMonetizationSettings(
   data: Partial<MonetizationSettings>
 ): Promise<MonetizationSettings> {
   return request<MonetizationSettings>(
-    "/api/monetization/settings/",
+    MONETIZATION_ENDPOINTS.settings,
     {
       method: "PATCH",
       data,
@@ -300,32 +545,42 @@ export async function updateMonetizationSettings(
   );
 }
 
-export async function getMonetizationOverview() {
-  const [
-    dashboard,
-    wallet,
-    revenueSources,
-    chart,
-    topContent,
-    goal,
-    insights,
-  ] = await Promise.all([
-    getMonetizationDashboard(),
-    getWallet(),
-    getRevenueSources(),
-    getRevenueChart(),
-    getTopContent(),
-    getCreatorGoal(),
-    getMonetizationInsights(),
-  ]);
+export async function getMonetizationOverview(
+  currency?: string
+): Promise<MonetizationDashboardResponse> {
+  return getMonetizationDashboard(currency);
+}
 
-  return {
-    dashboard,
-    wallet,
-    revenueSources,
-    chart,
-    topContent,
-    goal,
-    insights,
-  };
+export async function getTribeCoinPackages(): Promise<
+  TribeCoinPackagesResponse
+> {
+  return request<TribeCoinPackagesResponse>(
+    TRIBE_COIN_ENDPOINTS.packages
+  );
+}
+
+
+export async function createTribeCoinPurchase(
+  payload: TribeCoinPurchaseRequest
+): Promise<TribeCoinPurchaseResponse> {
+  return request<TribeCoinPurchaseResponse>(
+    TRIBE_COIN_ENDPOINTS.purchase,
+    {
+      method: "POST",
+      data: payload,
+    }
+  );
+}
+
+
+export async function verifyTribeCoinPurchase(
+  payload: TribeCoinPurchaseVerifyRequest
+): Promise<TribeCoinPurchaseVerifyResponse> {
+  return request<TribeCoinPurchaseVerifyResponse>(
+    TRIBE_COIN_ENDPOINTS.verifyPurchase,
+    {
+      method: "POST",
+      data: payload,
+    }
+  );
 }

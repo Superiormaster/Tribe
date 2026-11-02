@@ -1,9 +1,8 @@
 // src/components/sports/SportsMobileNav.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
-import { usePathname } from "next/navigation";
+import React from "react";
+import AppLink from "@/components/AppLink";
+import { usePathname } from "expo-router";
 import {
   CalendarDays,
   ChevronRight,
@@ -11,7 +10,12 @@ import {
   Radio,
   Trophy,
   Users,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 interface SportsMobileNavProps {
   className?: string;
@@ -51,13 +55,20 @@ export default function SportsMobileNav({
   const pathname = usePathname();
 
   return (
-    <nav
-      aria-label="Sports navigation"
-      className={`sticky top-0 z-40 border-b border-gray-200 bg-white/95 backdrop-blur-md dark:border-gray-800 dark:bg-gray-950/95 lg:hidden ${className}`}
+    <View
+      className={[
+        "z-40 w-full border-b border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-950",
+        className,
+      ].join(" ")}
     >
-      <div className="mx-auto flex max-w-7xl items-center overflow-x-auto px-3 scrollbar-none">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerClassName="px-3"
+      >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
+
           const active = isActive(
             pathname,
             item.href
@@ -67,28 +78,40 @@ export default function SportsMobileNav({
             <AppLink
               key={item.href}
               href={item.href}
-              className={`relative flex min-w-[76px] shrink-0 flex-col items-center justify-center gap-1 px-3 py-3 transition-colors ${
+              className={[
+                "relative min-w-[76px] shrink-0 items-center justify-center px-3 py-3",
                 active
                   ? "text-indigo-600 dark:text-indigo-400"
-                  : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-              }`}
+                  : "text-gray-500 dark:text-gray-400",
+              ].join(" ")}
             >
-              <Icon
-                className={`h-5 w-5 ${
-                  active ? "stroke-[2.5]" : ""
-                }`}
-              />
+              <View className="items-center gap-1">
+                <Icon
+                  size={20}
+                  color={
+                    active
+                      ? "#4F46E5"
+                      : "#6B7280"
+                  }
+                  strokeWidth={
+                    active ? 2.5 : 2
+                  }
+                />
 
-              <span
-                className={`text-[10px] font-semibold ${
-                  active ? "font-bold" : ""
-                }`}
-              >
-                {item.label}
-              </span>
+                <Text
+                  className={[
+                    "text-[10px] font-semibold",
+                    active
+                      ? "font-bold text-indigo-600 dark:text-indigo-400"
+                      : "text-gray-500 dark:text-gray-400",
+                  ].join(" ")}
+                >
+                  {item.label}
+                </Text>
+              </View>
 
               {active && (
-                <span className="absolute bottom-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                <View className="absolute bottom-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-indigo-600 dark:bg-indigo-400" />
               )}
             </AppLink>
           );
@@ -97,20 +120,41 @@ export default function SportsMobileNav({
         {/* More */}
         <AppLink
           href="/sports/more"
-          className={`flex min-w-[76px] shrink-0 flex-col items-center justify-center gap-1 px-3 py-3 text-gray-500 transition-colors hover:text-gray-900 dark:text-gray-400 dark:hover:text-white ${
+          className={[
+            "min-w-[76px] shrink-0 items-center justify-center px-3 py-3",
             pathname.startsWith("/sports/more")
               ? "text-indigo-600 dark:text-indigo-400"
-              : ""
-          }`}
+              : "text-gray-500 dark:text-gray-400",
+          ].join(" ")}
         >
-          <ChevronRight className="h-5 w-5" />
+          <View className="items-center gap-1">
+            <ChevronRight
+              size={20}
+              color={
+                pathname.startsWith(
+                  "/sports/more"
+                )
+                  ? "#4F46E5"
+                  : "#6B7280"
+              }
+            />
 
-          <span className="text-[10px] font-semibold">
-            More
-          </span>
+            <Text
+              className={[
+                "text-[10px] font-semibold",
+                pathname.startsWith(
+                  "/sports/more"
+                )
+                  ? "text-indigo-600 dark:text-indigo-400"
+                  : "text-gray-500 dark:text-gray-400",
+              ].join(" ")}
+            >
+              More
+            </Text>
+          </View>
         </AppLink>
-      </div>
-    </nav>
+      </ScrollView>
+    </View>
   );
 }
 

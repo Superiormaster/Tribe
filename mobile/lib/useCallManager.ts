@@ -1,4 +1,4 @@
-import { Room } from "livekit-client";
+// import { Room } from "livekit-client";
 import {
   AppState,
   type AppStateStatus,
@@ -12,7 +12,7 @@ import {
 import type { CallState } from "./callStore";
 
 export function useCallManager() {
-  const roomRef = useRef<Room | null>(null);
+  const roomRef = useRef<any>(null);
 
   const [callState, setCallState] =
     useState<CallState>("idle");
@@ -32,6 +32,7 @@ export function useCallManager() {
 
       setCallState("connecting");
 
+      const { Room } = await import("livekit-client");
       const room = new Room();
       roomRef.current = room;
 

@@ -23,8 +23,7 @@ import TeamMatches from "@/components/sports/TeamMatches";
 import LeagueTable from "@/components/sports/LeagueTable";
 
 import { useTeam } from "@/hooks/sports/useTeam";
-import { useMatches } from "@/hooks/sports/useMatches";
-import { useStandings } from "@/hooks/sports/useStandings";
+import { useTeamMatches } from "@/hooks/sports/useTeamMatches";
 
 interface TeamPageProps {
   params: {
@@ -37,163 +36,191 @@ export default function TeamPage({
 }: TeamPageProps) {
   const {
     team,
+    data: teamData,
     loading: teamLoading,
     error: teamError,
     refetch: refetchTeam,
   } = useTeam({
     teamId: params.teamId,
   });
-
+  
   const {
     matches,
+    count,
     loading: matchesLoading,
     error: matchesError,
     refetch: refetchMatches,
-  } = useMatches();
-  
-  const competitionId =
-    team?.competition?.id;
-  
-  const {
-    standings,
-    loading: standingsLoading,
-    error: standingsError,
-    refetch: refetchStandings,
-  } = useStandings({
-    competitionId: competitionId
-      ? String(competitionId)
-      : undefined,
-    enabled: Boolean(competitionId),
+  } = useTeamMatches({
+    teamId: params.teamId,
+    page: 1,
+    pageSize: 20,
   });
 
-  const teamMatches = useMemo(() => {
-    if (!team || !matches) return [];
+  const competitionId =
+    teamData?.competition?.id;
 
-    return matches.filter((match: any) =>
-      matchBelongsToTeam(match, team.id)
-    );
-  }, [team, matches]);
-
-  const recentMatches = useMemo(() => {
-    return teamMatches
-      .filter(isFinishedMatch)
-      .sort(sortByDateDescending)
-      .slice(0, 5);
-  }, [teamMatches]);
+  const liveMatches = useMemo(
+    () => matches.filter((match) => match.is_live),
+    [matches]
+  );
   
+  const recentMatches = useMemo(
+    () => matches.filter((match) => match.is_finished),
+    [matches]
+  );
+  
+  const upcomingMatches = useMemo(
+    () =>
+      matches.filter(
+        (match) =>
+          !match.is_live &&
+          !match.is_finished
+      ),
+    [matches]
+  );
+  
+  const matchCountry = useMemo(() => {
+    for (const match of matches) {
+      const country =
+        match.competition?.country ??
+        match.competition_country ??
+        match.competition?.country_data;
+  
+      if (country?.name || country?.flag_url) {
+        return country;
+      }
+    }
+  
+    return null;
+  }, [matches]);
+  
+  const teamCountry = useMemo(() => {
+    const country = team?.country;
+  
+    return {
+      name: country?.name ?? matchCountry?.name ?? null,
+      flag_url:
+        country?.flag_url ??
+        matchCountry?.flag_url ??
+        null,
+    };
+  }, [team, matchCountry]);
+
+  const standings =
+    teamData?.standings ?? [];
+
+  const teamStanding =
+    teamData?.team_standing ?? null;
+
   const teamForm = useMemo(() => {
     if (!team) return [];
   
-    return recentMatches.map((match: any) => {
-      const homeTeam =
-        match.home_team ??
-        match.homeTeam;
+    const currentTeamIds = new Set(
+      [
+        team.id,
+        team.provider_id,
+      ]
+        .filter((id) => id !== undefined && id !== null)
+        .map(String)
+    );
   
-      const awayTeam =
-        match.away_team ??
-        match.awayTeam;
+    return recentMatches
+      .filter((match: any) => match.is_finished)
+      .map((match: any) => {
+        const homeTeam =
+          match.homeTeam ??
+          match.home_team ??
+          {};
   
-      const homeId = String(
-        homeTeam?.id ?? ""
-      );
+        const awayTeam =
+          match.awayTeam ??
+          match.away_team ??
+          {};
   
-      const teamId = String(team.id);
+        const homeId = String(
+          homeTeam.id ??
+          homeTeam.provider_id ??
+          match.home_team_id ??
+          ""
+        );
   
-      const isHome = homeId === teamId;
+        const awayId = String(
+          awayTeam.id ??
+          awayTeam.provider_id ??
+          match.away_team_id ??
+          ""
+        );
   
-      const opponent = isHome
-        ? awayTeam
-        : homeTeam;
+        const isHome = currentTeamIds.has(homeId);
+        const isAway = currentTeamIds.has(awayId);
   
-      const homeScore =
-        match.home_score ??
-        match.homeScore ??
-        match.score?.home ??
-        match.scores?.home ??
-        0;
+        // Ignore matches where this team cannot be identified.
+        if (!isHome && !isAway) {
+          return null;
+        }
   
-      const awayScore =
-        match.away_score ??
-        match.awayScore ??
-        match.score?.away ??
-        match.scores?.away ??
-        0;
+        const homeScore = Number(
+          match.home_score ??
+          match.score?.home ??
+          match.scores?.home ??
+          0
+        );
   
-      let result: "W" | "D" | "L";
+        const awayScore = Number(
+          match.away_score ??
+          match.score?.away ??
+          match.scores?.away ??
+          0
+        );
   
-      if (homeScore === awayScore) {
-        result = "D";
-      } else if (
-        (isHome && homeScore > awayScore) ||
-        (!isHome && awayScore > homeScore)
-      ) {
-        result = "W";
-      } else {
-        result = "L";
-      }
+        let result: "W" | "D" | "L";
   
-      return {
-        matchId: String(match.id),
-        opponent,
-        isHome,
-        result,
-        score: {
-          home: Number(homeScore),
-          away: Number(awayScore),
-        },
-        date:
-          match.date ??
-          match.start_time ??
-          match.startTime ??
-          match.match_date ??
-          "",
-      };
-    });
+        if (homeScore === awayScore) {
+          result = "D";
+        } else if (
+          (isHome && homeScore > awayScore) ||
+          (isAway && awayScore > homeScore)
+        ) {
+          result = "W";
+        } else {
+          result = "L";
+        }
+  
+        return {
+          matchId: String(
+            match.id ?? match.provider_id
+          ),
+          opponent: isHome ? awayTeam : homeTeam,
+          isHome,
+          result,
+          score: {
+            home: homeScore,
+            away: awayScore,
+          },
+          date:
+            match.kickoff_at ??
+            match.date ??
+            match.start_time ??
+            "",
+        };
+      })
+      .filter(Boolean)
+      .sort((a: any, b: any) => {
+        return (
+          new Date(a.date).getTime() -
+          new Date(b.date).getTime()
+        );
+      });
   }, [team, recentMatches]);
+  
+  const recentForm = teamForm.slice(-5);
 
-  const upcomingMatches = useMemo(() => {
-    return teamMatches
-      .filter(isUpcomingMatch)
-      .sort(sortByDateAscending)
-      .slice(0, 5);
-  }, [teamMatches]);
+  const loading = teamLoading;
 
-  const liveMatches = useMemo(() => {
-    return teamMatches.filter(isLiveMatch);
-  }, [teamMatches]);
-
-  const teamStanding = useMemo(() => {
-    if (!team || !standings) return null;
-
-    return standings.find((standing: any) => {
-      const standingTeam =
-        standing.team ??
-        standing.teams ??
-        standing;
-
-      return (
-        String(
-          standingTeam?.id ??
-            standingTeam?.team_id
-        ) === String(team.id)
-      );
-    });
-  }, [team, standings]);
-
-  const loading =
-    teamLoading ||
-    matchesLoading ||
-    standingsLoading;
-
-  const error =
-    teamError ||
-    matchesError ||
-    standingsError;
+  const error = teamError;
 
   const handleRefresh = () => {
     refetchTeam?.();
-    refetchMatches?.();
-    refetchStandings?.();
   };
 
   if (loading) {
@@ -254,7 +281,12 @@ export default function TeamPage({
             </div>
 
             {/* Team header */}
-            <TeamHeader team={team} />
+            <TeamHeader
+              team={team}
+              showBackButton={false}
+              teamId={params.teamId}
+              country={teamCountry}
+            />
 
             {/* Quick navigation */}
             <TeamNavigation
@@ -307,17 +339,19 @@ export default function TeamPage({
               </section>
 
               {/* Form */}
-              <section>
+              <section className="min-w-0">
                 <SectionHeading
                   title="Recent form"
                   href={`/sports/teams/${params.teamId}/matches`}
                 />
-
-                <div className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+              
+                <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                   <TeamForm
                     matches={recentMatches}
-                    form={teamForm}
-                    teamId={String(team.id)}
+                    form={recentForm}
+                    teamId={String(team.provider_id ?? team.id)}
+                    compact
+                    limit={5}
                   />
                 </div>
               </section>
@@ -339,7 +373,7 @@ export default function TeamPage({
               )}
             </section>
 
-            {/* League table */}
+            {/* League table */}{/*
             <section className="mt-8">
               <SectionHeading
                 title="League table"
@@ -348,15 +382,15 @@ export default function TeamPage({
             
               {competitionId ? (
                 <LeagueTable
-                  standings={standings ?? []}
-                  loading={standingsLoading}
+                  standings={standings}
+                  loading={teamLoading}
                   showViewAll
                   viewAllHref={`/sports/teams/${params.teamId}/table`}
                 />
               ) : (
                 <EmptyBox text="League standings are not available." />
               )}
-            </section>
+            </section>*/}
 
             {/* Team links */}
             <TeamResources
@@ -390,6 +424,9 @@ function TeamNavigation({
       href: `/sports/teams/${teamId}/matches`,
       icon: CalendarDays,
     },
+  ];
+  {/*
+  
     {
       label: "Table",
       href: `/sports/teams/${teamId}/table`,
@@ -400,7 +437,7 @@ function TeamNavigation({
       href: `/sports/teams/${teamId}/players`,
       icon: Users,
     },
-  ];
+    */}
 
   return (
     <div className="mt-5 overflow-x-auto">
@@ -574,7 +611,7 @@ function TeamResources({
           title="All matches"
           description="Fixtures and results"
         />
-
+{/*
         <ResourceLink
           href={`/sports/teams/${teamId}/table`}
           icon={Trophy}
@@ -587,7 +624,7 @@ function TeamResources({
           icon={Users}
           title="Squad"
           description="Players and team roster"
-        />
+        />*/}
       </div>
     </section>
   );

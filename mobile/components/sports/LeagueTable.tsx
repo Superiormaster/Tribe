@@ -1,12 +1,18 @@
 // src/components/sports/LeagueTable.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
+import React from "react";
+import AppLink from "@/components/AppLink";
 import {
   ArrowRight,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 import type { StandingRow } from "@/utils/sports/types/sports";
 
@@ -30,185 +36,230 @@ export default function LeagueTable({
   const visibleStandings = standings.slice(0, limit);
 
   return (
-    <section className="w-full">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-              <Trophy className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            </div>
+    <View className="w-full">
+      <View className="mb-4 flex-row items-center justify-between">
+        <View className="flex-1">
+          <View className="flex-row items-center gap-2">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
+              <Trophy
+                size={16}
+                color="#4f46e5"
+              />
+            </View>
 
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
+            <Text className="text-lg font-bold text-gray-900 dark:text-white">
               {title}
-            </h2>
-          </div>
+            </Text>
+          </View>
 
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <Text className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             Current standings and team positions
-          </p>
-        </div>
+          </Text>
+        </View>
 
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="hidden items-center gap-1 text-sm font-semibold text-indigo-600 transition hover:text-indigo-700 sm:flex dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="ml-3 flex-row items-center gap-1"
           >
-            Full table
-            <ArrowRight className="h-4 w-4" />
+            <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+              Full table
+            </Text>
+
+            <ArrowRight
+              size={16}
+              color="#4f46e5"
+            />
           </AppLink>
         )}
-      </div>
+      </View>
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         {loading ? (
           <LoadingState />
         ) : visibleStandings.length === 0 ? (
           <EmptyState />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse">
-              <thead>
-                <tr className="border-b border-gray-200 bg-gray-50 text-left text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:border-gray-800 dark:bg-gray-800/50 dark:text-gray-400">
-                  <th className="w-12 px-4 py-3 text-center">
-                    #
-                  </th>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+          >
+            <View className="min-w-[560px]">
+              <View className="flex-row border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-800/50">
+                <TableHeader
+                  label="#"
+                  width="w-12"
+                  center
+                />
 
-                  <th className="px-2 py-3">
-                    Team
-                  </th>
+                <TableHeader
+                  label="Team"
+                  width="w-[210px]"
+                />
 
-                  <th className="px-3 py-3 text-center">
-                    P
-                  </th>
+                <TableHeader label="P" width="w-12" center />
+                <TableHeader label="W" width="w-12" center />
+                <TableHeader label="D" width="w-12" center />
+                <TableHeader label="L" width="w-12" center />
+                <TableHeader label="GD" width="w-14" center />
+                <TableHeader label="Pts" width="w-14" center />
+              </View>
 
-                  <th className="px-3 py-3 text-center">
-                    W
-                  </th>
-
-                  <th className="px-3 py-3 text-center">
-                    D
-                  </th>
-
-                  <th className="px-3 py-3 text-center">
-                    L
-                  </th>
-
-                  <th className="px-3 py-3 text-center">
-                    GD
-                  </th>
-
-                  <th className="px-4 py-3 text-center">
-                    Pts
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                {visibleStandings.map(
-                  (standing) => (
-                    <StandingRowItem
-                      key={standing.team.id}
-                      standing={standing}
-                    />
-                  )
-                )}
-              </tbody>
-            </table>
-          </div>
+              <View>
+                {visibleStandings.map((standing, index) => (
+                  <StandingRowItem
+                    key={standing.team.id}
+                    standing={standing}
+                    isLast={
+                      index === visibleStandings.length - 1
+                    }
+                  />
+                ))}
+              </View>
+            </View>
+          </ScrollView>
         )}
-      </div>
+      </View>
 
       {showViewAll && (
         <AppLink
           href={viewAllHref}
-          className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-gray-50 sm:hidden dark:border-gray-800 dark:bg-gray-900 dark:text-indigo-400 dark:hover:bg-gray-800"
+          className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
         >
-          View full table
-          <ArrowRight className="h-4 w-4" />
+          <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+            View full table
+          </Text>
+
+          <ArrowRight
+            size={16}
+            color="#4f46e5"
+          />
         </AppLink>
       )}
-    </section>
+    </View>
+  );
+}
+
+function TableHeader({
+  label,
+  width,
+  center = false,
+}: {
+  label: string;
+  width: string;
+  center?: boolean;
+}) {
+  return (
+    <View
+      className={`${width} px-3 py-3 ${
+        center ? "items-center" : "items-start"
+      }`}
+    >
+      <Text className="text-[11px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        {label}
+      </Text>
+    </View>
   );
 }
 
 function StandingRowItem({
   standing,
+  isLast,
 }: {
   standing: StandingRow;
+  isLast: boolean;
 }) {
   const position = standing.position;
 
   return (
-    <tr className="group transition hover:bg-gray-50 dark:hover:bg-gray-800/50">
-      <td className="px-4 py-3 text-center">
-        <div className="flex items-center justify-center gap-1.5">
+    <View
+      className={[
+        "flex-row items-center",
+        !isLast
+          ? "border-b border-gray-200 dark:border-gray-800"
+          : "",
+      ].join(" ")}
+    >
+      <View className="w-12 items-center px-2 py-3">
+        <View className="flex-row items-center gap-1.5">
           <PositionIndicator position={position} />
 
-          <span className="text-sm font-semibold text-gray-600 dark:text-gray-400">
+          <Text className="text-sm font-semibold text-gray-600 dark:text-gray-400">
             {position}
-          </span>
-        </div>
-      </td>
+          </Text>
+        </View>
+      </View>
 
-      <td className="px-2 py-3">
+      <View className="w-[210px] px-2 py-3">
         <AppLink
           href={`/sports/teams/${standing.team.id}`}
-          className="flex min-w-0 items-center gap-3"
+          className="flex-row items-center gap-3"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+          <View className="h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
             {standing.team.logo ? (
-              <img
-                src={standing.team.logo}
-                alt=""
-                className="h-full w-full object-contain"
+              <Image
+                source={{ uri: standing.team.logo }}
+                className="h-full w-full"
+                resizeMode="contain"
               />
             ) : (
-              <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+              <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
                 {standing.team.name.charAt(0)}
-              </span>
+              </Text>
             )}
-          </div>
+          </View>
 
-          <span className="max-w-[180px] truncate text-sm font-semibold text-gray-900 transition group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+          <Text
+            className="flex-1 text-sm font-semibold text-gray-900 dark:text-white"
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
             {standing.team.name}
-          </span>
+          </Text>
         </AppLink>
-      </td>
+      </View>
 
-      <td className="px-3 py-3 text-center text-sm text-gray-600 dark:text-gray-400">
-        {standing.played}
-      </td>
+      <StatCell value={standing.played} />
+      <StatCell value={standing.wins} />
+      <StatCell value={standing.draws} />
+      <StatCell value={standing.losses} />
 
-      <td className="px-3 py-3 text-center text-sm text-gray-600 dark:text-gray-400">
-        {standing.wins}
-      </td>
+      <View className="w-14 items-center px-2 py-3">
+        <Text
+          className={`text-sm font-medium ${
+            standing.goalDifference > 0
+              ? "text-green-600 dark:text-green-400"
+              : standing.goalDifference < 0
+                ? "text-red-600 dark:text-red-400"
+                : "text-gray-500 dark:text-gray-400"
+          }`}
+        >
+          {standing.goalDifference > 0
+            ? `+${standing.goalDifference}`
+            : standing.goalDifference}
+        </Text>
+      </View>
 
-      <td className="px-3 py-3 text-center text-sm text-gray-600 dark:text-gray-400">
-        {standing.draws}
-      </td>
+      <View className="w-14 items-center px-2 py-3">
+        <Text className="text-sm font-extrabold text-gray-900 dark:text-white">
+          {standing.points}
+        </Text>
+      </View>
+    </View>
+  );
+}
 
-      <td className="px-3 py-3 text-center text-sm text-gray-600 dark:text-gray-400">
-        {standing.losses}
-      </td>
-
-      <td
-        className={`px-3 py-3 text-center text-sm font-medium ${
-          standing.goalDifference > 0
-            ? "text-green-600 dark:text-green-400"
-            : standing.goalDifference < 0
-              ? "text-red-600 dark:text-red-400"
-              : "text-gray-500 dark:text-gray-400"
-        }`}
-      >
-        {standing.goalDifference > 0
-          ? `+${standing.goalDifference}`
-          : standing.goalDifference}
-      </td>
-
-      <td className="px-4 py-3 text-center text-sm font-extrabold text-gray-900 dark:text-white">
-        {standing.points}
-      </td>
-    </tr>
+function StatCell({
+  value,
+}: {
+  value: number;
+}) {
+  return (
+    <View className="w-12 items-center px-2 py-3">
+      <Text className="text-sm text-gray-600 dark:text-gray-400">
+        {value}
+      </Text>
+    </View>
   );
 }
 
@@ -219,77 +270,75 @@ function PositionIndicator({
 }) {
   if (position === 1) {
     return (
-      <span
+      <View
         className="h-5 w-1 rounded-full bg-indigo-600"
-        aria-hidden="true"
+        accessible={false}
       />
     );
   }
 
   if (position >= 2 && position <= 4) {
     return (
-      <span
+      <View
         className="h-5 w-1 rounded-full bg-gray-400 dark:bg-gray-600"
-        aria-hidden="true"
+        accessible={false}
       />
     );
   }
 
   return (
-    <span
+    <View
       className="h-5 w-1 rounded-full bg-gray-200 dark:bg-gray-800"
-      aria-hidden="true"
+      accessible={false}
     />
   );
 }
 
 function LoadingState() {
   return (
-    <div className="animate-pulse">
-      <div className="flex items-center gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-800/50">
-        {Array.from({ length: 7 }).map(
-          (_, index) => (
-            <div
-              key={index}
-              className="h-3 flex-1 rounded bg-gray-200 dark:bg-gray-700"
-            />
-          )
-        )}
-      </div>
-
-      {Array.from({ length: 6 }).map(
-        (_, index) => (
-          <div
+    <View>
+      <View className="flex-row items-center gap-4 border-b border-gray-200 bg-gray-50 px-4 py-3 dark:border-gray-800 dark:bg-gray-800/50">
+        {Array.from({ length: 7 }).map((_, index) => (
+          <View
             key={index}
-            className="flex items-center gap-4 border-b border-gray-200 px-4 py-4 dark:border-gray-800"
-          >
-            <div className="h-4 w-6 rounded bg-gray-200 dark:bg-gray-800" />
+            className="h-3 flex-1 rounded bg-gray-200 dark:bg-gray-700"
+          />
+        ))}
+      </View>
 
-            <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-800" />
+      {Array.from({ length: 6 }).map((_, index) => (
+        <View
+          key={index}
+          className="flex-row items-center gap-4 border-b border-gray-200 px-4 py-4 dark:border-gray-800"
+        >
+          <View className="h-4 w-6 rounded bg-gray-200 dark:bg-gray-800" />
 
-            <div className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
+          <View className="h-8 w-8 rounded-full bg-gray-200 dark:bg-gray-800" />
 
-            <div className="ml-auto h-4 w-8 rounded bg-gray-200 dark:bg-gray-800" />
-          </div>
-        )
-      )}
-    </div>
+          <View className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
+
+          <View className="ml-auto h-4 w-8 rounded bg-gray-200 dark:bg-gray-800" />
+        </View>
+      ))}
+    </View>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="px-6 py-12 text-center">
-      <Trophy className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
+    <View className="items-center px-6 py-12">
+      <Trophy
+        size={40}
+        color="#d1d5db"
+      />
 
-      <h3 className="mt-3 font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-3 font-semibold text-gray-900 dark:text-gray-100">
         No standings available
-      </h3>
+      </Text>
 
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        League standings will appear here when
-        available.
-      </p>
-    </div>
+      <Text className="mt-1 text-center text-sm text-gray-500 dark:text-gray-400">
+        League standings will appear here when available.
+      </Text>
+    </View>
   );
 }

@@ -1,45 +1,80 @@
-"use client";
+import React from "react";
+import {
+  Linking,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
-import { useState } from "react";
-import Linkify from "linkify-react";
+interface Props {
+  caption?: string;
+  more: () => void;
+}
 
 export default function MediaCaption({
   caption,
   more,
-}:{
-  caption?:string;
-  more: () => void;
-}) {
+}: Props) {
+  if (!caption) return null;
 
-  if(!caption) return null;
+  const parts = caption.split(
+    /(https?:\/\/[^\s]+|www\.[^\s]+|[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:\/[^\s]*)?)/g
+  );
 
-  return(
-    <div className="px-4 py-3 text-white">
+  const openLink = async (url: string) => {
+    const normalizedUrl = url.startsWith("http")
+      ? url
+      : `https://${url}`;
 
-      <Linkify
-        options={{
-          defaultProtocol:"https",
-          target:"_blank",
-          rel:"noopener noreferrer",
-          attributes:{
-            class:"text-indigo-400 underline"
-          }
-        }}
+    try {
+      await Linking.openURL(normalizedUrl);
+    } catch {
+      // Ignore invalid/unopenable links
+    }
+  };
+
+  return (
+    <View className="px-4 py-3">
+      <Text
+        numberOfLines={3}
+        className="mb-2 text-gray-600 dark:text-gray-300"
       >
-        <p className="whitespace-pre-line mb-2 text-gray-600 dark:text-gray-300 line-clamp-3 overflow-hidden">
-          {caption}
-        </p>
-      </Linkify>
+        {parts.map((part, index) => {
+          const isLink =
+            /^https?:\/\//i.test(part) ||
+            /^www\./i.test(part) ||
+            /^[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(part);
+
+          if (!isLink) {
+            return (
+              <Text key={index}>
+                {part}
+              </Text>
+            );
+          }
+
+          return (
+            <Text
+              key={index}
+              onPress={() => openLink(part)}
+              className="text-indigo-400 underline"
+            >
+              {part}
+            </Text>
+          );
+        })}
+      </Text>
 
       {caption.length > 150 && (
-        <button
-          onClick={more}
-          className="mt-1 text-sm font-medium text-indigo-600 hover:underline"
+        <Pressable
+          onPress={more}
+          className="mt-1 self-start"
         >
-          More
-        </button>
+          <Text className="text-sm font-medium text-indigo-600">
+            More
+          </Text>
+        </Pressable>
       )}
-
-    </div>
-  )
+    </View>
+  );
 }

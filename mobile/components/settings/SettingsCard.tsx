@@ -1,3 +1,6 @@
+import React from "react";
+import { Image, Pressable, Text, View } from "react-native";
+
 interface SettingsCardProps {
   title: string;
   description?: string;
@@ -14,35 +17,44 @@ export default function SettingsCard({
   onClick,
 }: SettingsCardProps) {
   return (
-    <div className="rounded-xl border-indigo-600 border dark:bg-gray-900 bg-white p-4">
-      <div className="flex gap-3">
-        <img
-          src={avatar || "/default-avatar.png"}
-          alt=""
-          className="h-14 w-14 rounded-full object-cover"
+    <View className="rounded-xl border border-indigo-600 bg-white p-4 dark:bg-gray-900">
+      <View className="flex-row gap-3">
+        <Image
+          source={avatar ? { uri: avatar } : undefined}
+          accessibilityLabel=""
+          className="h-14 w-14 rounded-full"
+          resizeMode="cover"
         />
 
-        <div className="flex-1 min-w-0">
-          <h3 className="font-bold text-lg text-gray-700 dark:text-gray-300 truncate">
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            className="text-lg font-bold text-gray-700 dark:text-gray-300"
+          >
             {title}
-          </h3>
-        
+          </Text>
+
           {description && (
-            <p className="text-gray-500 truncate">
+            <Text
+              numberOfLines={1}
+              className="text-gray-500"
+            >
               {description}
-            </p>
+            </Text>
           )}
-        </div>
-      </div>
+        </View>
+      </View>
 
       {buttonText && (
-        <button
-          onClick={onClick}
-          className="mt-4 w-full rounded-xl text-gray-700 dark:text-gray-300 dark:bg-gray-600 bg-gray-200 py-3 font-semibold"
+        <Pressable
+          onPress={onClick}
+          className="mt-4 w-full rounded-xl bg-gray-200 py-3 dark:bg-gray-600"
         >
-          {buttonText}
-        </button>
+          <Text className="text-center font-semibold text-gray-700 dark:text-gray-300">
+            {buttonText}
+          </Text>
+        </Pressable>
       )}
-    </div>
+    </View>
   );
 }

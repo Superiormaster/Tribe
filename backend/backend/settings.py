@@ -9,7 +9,6 @@ from datetime import timedelta
 import sentry_sdk
 from sentry_sdk.integrations.django import DjangoIntegration
 import cloudinary
-from celery.schedules import crontab
 from dotenv import load_dotenv
 
 LANGUAGE_CODE = "en-us"
@@ -28,6 +27,33 @@ load_dotenv(BASE_DIR / ".env")
 
 REDIS_URL = os.getenv("REDIS_URL")
 
+TRIBE_REWARD_CRON_SECRET = os.environ.get(
+    "TRIBE_REWARD_CRON_SECRET",
+    "",
+)
+
+SPORTS_CRON_SECRET = os.environ.get(
+    "SPORTS_CRON_SECRET",
+    "",
+)
+
+FLW_SECRET_KEY = os.environ.get("FLW_SECRET_KEY", "")
+
+SUPERIOR_API_SERVICE_TOKEN = os.getenv(
+    "SUPERIOR_API_SERVICE_TOKEN",
+    "",
+).strip()
+
+TRIBE_API_BASE_URL = os.getenv(
+    "TRIBE_API_BASE_URL",
+    "",
+).strip()
+
+TRIBE_PAYMENT_REDIRECT_URL = os.environ.get(
+    "TRIBE_PAYMENT_REDIRECT_URL",
+    "https://tribe-app.app/payment/callback",
+)
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 BREVO_API_KEY = os.getenv("BREVO_API_KEY")
 NODE_URL = os.getenv("NODE_URL")
@@ -39,6 +65,8 @@ FRONTEND_URLS = os.getenv(
 
 # Primary frontend URL (used for emails)
 FRONTEND_URL = FRONTEND_URLS[0]
+FLW_PAYOUTS_ENABLED = True
+FLW_PAYOUT_QUOTE_MAX_AGE_SECONDS = 300
 
 LOGO_URL = f"{FRONTEND_URL}/tribe2.png"
 UNSUBSCRIBE_URL = f"{FRONTEND_URL}/unsubscribe"
@@ -51,15 +79,23 @@ IS_DEV = DEBUG
 # -----------------------------
 ALLOWED_HOSTS = os.getenv(
     "ALLOWED_HOSTS",
-    "127.0.0.1,localhost"
+    "127.0.0.1,localhost,192.168.1.10",
 ).split(",")
+
+ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS if host.strip()]
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = FRONTEND_URLS + [
-    "http://127.0.0.1:3000","http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3000",
+    "http://192.168.1.10:3000",
 ]
 CORS_ALLOW_HEADERS = [
+    "accept",
     "authorization",
     "content-type",
+    "user-agent",
+    "x-csrftoken",
+    "x-requested-with",
     "x-device-fingerprint",
 ]
 CELERY_BROKER_URL = REDIS_URL
@@ -79,45 +115,16 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
-CELERY_BEAT_SCHEDULE = {
 
-    # ==============================
-    # SPORTS
-    # ==============================
+SPORTS_CHALLENGE_MODE = "testing"
 
-    "sports-upcoming-fixtures": {
-        "task": "sports.tasks.sync_upcoming_matches",
-        "schedule": 60 * 60 * 12,
-    },
+SPORTS_CHALLENGE_TEST_DATE = "2026-09-29"
 
-    "sports-today": {
-        "task": "sports.tasks.sync_today_matches",
-        "schedule": 60 * 60 * 2,
-    },
+SPORTS_CHALLENGE_COMPETITION_ID = None
 
-    "sports-results": {
-        "task": "sports.tasks.sync_recent_results",
-        "schedule": 60 * 60 * 6,
-    },
+SPORTS_FIXTURE_MODE = "production"
 
-    "sports-live-cleanup": {
-        "task": "sports.tasks.cleanup_stale_live_matches",
-        "schedule": 60 * 10,
-    },
-
-
-    # ==============================
-    # USERS
-    # ==============================
-
-    "update-user-locations-daily": {
-        "task": "backend.tasks.update_user_locations_task",
-        "schedule": crontab(
-            hour=2,
-            minute=0,
-        ),
-    },
-}
+SPORTS_TEST_DATE = "2026-09-22"
 
 SPORTS_PROVIDER = os.getenv(
     "SPORTS_PROVIDER",
@@ -139,6 +146,92 @@ SPORTS_PROVIDER_TIMEOUT = int(
         "10",
     )
 )
+
+SPORTS_PROVIDER_PER_MINUTE_LIMIT = int(
+    os.getenv(
+        "SPORTS_PROVIDER_PER_MINUTE_LIMIT",
+        "10",
+    )
+)
+
+SPORTS_INTERNAL_DAILY_LIMIT = 100
+
+SPORTS_INITIAL_STANDINGS = [
+    39,   # Premier League
+    140,  # La Liga
+    135,  # Serie A
+    78,   # Bundesliga
+    61,   # Ligue 1
+    2,    # Champions League
+    3,    # Europa League
+    848,  # Conference League
+    94,   # Primeira Liga
+    88,   # Eredivisie
+    203,  # Süper Lig
+    253,  # MLS
+    71,   # Brazil Serie A
+    128,  # Argentina Primera
+]
+
+SPORTS_POPULAR_COMPETITIONS = [
+    # Major European leagues
+    39,   # Premier League
+    140,  # La Liga
+    135,  # Serie A
+    78,   # Bundesliga
+    61,   # Ligue 1
+    94,   # Primeira Liga
+    88,   # Eredivisie
+    203,  # Süper Lig
+
+    # Major European competitions
+    2,    # UEFA Champions League
+    3,    # UEFA Europa League
+    848,  # UEFA Conference League
+
+    # Major international competitions
+    1,    # World Cup
+    4,    # Euro Championship
+    6,    # Africa Cup of Nations
+    9,    # Copa America
+    5,    # UEFA Nations League
+
+    # Major African competitions
+    12,   # CAF Champions League
+    13,   # CAF Confederation Cup
+
+    # Major American competitions
+    71,   # Brazil Serie A
+    128,  # Argentina Primera
+    253,  # MLS
+
+    # Major Asian competition
+    7,    # AFC Asian Cup
+]
+
+SPORTS_CATALOG_SYNC = True
+
+SPORTS_CATALOG_PAGES_PER_RUN = 1
+
+# Catalog synchronization can run for several days.
+SPORTS_CATALOG_SYNC_DAYS = 3
+
+SPORTS_CATALOG_INCLUDE_CURRENT = True
+
+# Superior Ads integration
+
+TRIBE_API_SERVICE_TOKEN = os.getenv(
+    "TRIBE_API_SERVICE_TOKEN",
+    "",
+).rstrip("/")
+
+SUPERIOR_ADS_BASE_URL = os.getenv(
+    "SUPERIOR_ADS_BASE_URL",
+    "",
+).rstrip("/")
+
+SUPERIOR_ADS_TIMEOUT = 3
+TRIBE_ADVERTISING_ENABLED = True
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
@@ -184,6 +277,9 @@ INSTALLED_APPS = [
     'media.apps.MediaConfig',
     'dashboard',
     'sports',
+    'ai',
+    'challenges',
+    'referrals',
 ]
 
 # -----------------------------

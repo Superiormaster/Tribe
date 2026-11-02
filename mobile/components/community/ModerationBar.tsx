@@ -1,4 +1,5 @@
-'use client';
+import React from "react";
+import { Pressable, Text, View } from "react-native";
 
 type Props = {
   selectedCount: number;
@@ -16,47 +17,45 @@ export default function ModerationBar({
   onCancel,
 }: Props) {
   return (
-    <div className="fixed bottom-14 left-0 right-0 dark:bg-gray-800 bg-gray-200 dark:text-white text-gray-600 p-4 flex items-center justify-between z-50">
+    <View className="absolute bottom-14 left-0 right-0 z-50 flex-row items-center justify-between bg-gray-200 p-4 dark:bg-gray-800">
+      <Pressable onPress={onCancel} className="px-2 py-2">
+        <Text className="font-medium text-gray-600 dark:text-white">
+          Cancel
+        </Text>
+      </Pressable>
 
-      <button onClick={onCancel}>
-        Cancel
-      </button>
-    
-      <span>
+      <Text className="font-medium text-gray-600 dark:text-white">
         {selectedCount} selected
-      </span>
-    
-      <div className="flex gap-3">
-    
+      </Text>
+
+      <View className="flex-row gap-3">
         {onReject && (
-          <button
-            onClick={onReject}
-            className="bg-red-600 px-4 py-2 rounded"
+          <Pressable
+            onPress={onReject}
+            className="rounded bg-red-600 px-4 py-2"
           >
-            Reject
-          </button>
+            <Text className="font-medium text-white">Reject</Text>
+          </Pressable>
         )}
-    
+
         {onApprove && (
-          <button
-            onClick={onApprove}
-            className="bg-green-600 px-4 py-2 rounded"
+          <Pressable
+            onPress={onApprove}
+            className="rounded bg-green-600 px-4 py-2"
           >
-            Approve
-          </button>
+            <Text className="font-medium text-white">Approve</Text>
+          </Pressable>
         )}
-    
+
         {onDelete && (
-          <button
-            onClick={onDelete}
-            className="bg-red-500 dark:bg-red-700 text-gray-200 px-4 py-2 rounded"
+          <Pressable
+            onPress={onDelete}
+            className="rounded bg-red-500 px-4 py-2 dark:bg-red-700"
           >
-            Delete
-          </button>
+            <Text className="font-medium text-gray-200">Delete</Text>
+          </Pressable>
         )}
-    
-      </div>
-    
-    </div>
+      </View>
+    </View>
   );
 }

@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type {
   Competition,
@@ -9,7 +14,10 @@ import type {
 interface UseCompetitionsReturn {
   competitions: Competition[];
   loading: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
   error: string | null;
+  loadMore: () => Promise<void>;
   refetch: () => Promise<void>;
 }
 
@@ -17,83 +25,123 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 export function useCompetitions(): UseCompetitionsReturn {
   const [competitions, setCompetitions] = useState<Competition[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCompetitions = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const pageRef = useRef(1);
+  const hasMoreRef = useRef(true);
+  const loadingRef = useRef(false);
 
-    try {
-      const response = await fetch(
-        `${API_URL}/api/sports/competitions/`,
-        {
-          method: "GET",
-          credentials: "include",
-          headers: {
-            Accept: "application/json",
-          },
-        }
-      );
+  const fetchPage = useCallback(
+    async (page: number, reset = false) => {
+      if (loadingRef.current) return;
 
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch competitions (${response.status})`
-        );
+      if (!reset && !hasMoreRef.current) return;
+
+      loadingRef.current = true;
+
+      if (reset) {
+        setLoading(true);
+        setError(null);
+        pageRef.current = 1;
+        hasMoreRef.current = true;
+        setHasMore(true);
+      } else {
+        setLoadingMore(true);
       }
 
-      const result = await response.json();
+      try {
+        const response = await fetch(
+          `${API_URL}api/sports/competitions/?page=${page}&page_size=20`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+            },
+          }
+        );
 
-      /*
-       * Support either:
-       *
-       * [
-       *   {...},
-       *   {...}
-       * ]
-       *
-       * or:
-       *
-       * {
-       *   competitions: [...]
-       * }
-       *
-       * or:
-       *
-       * {
-       *   results: [...]
-       * }
-       */
-      const items = Array.isArray(result)
-        ? result
-        : Array.isArray(result.competitions)
-        ? result.competitions
-        : Array.isArray(result.results)
-        ? result.results
-        : [];
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch competitions (${response.status})`
+          );
+        }
 
-      setCompetitions(items);
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Failed to load competitions.";
+        const result = await response.json();
 
-      setError(message);
-      setCompetitions([]);
-    } finally {
-      setLoading(false);
+        const items = Array.isArray(result.results)
+          ? result.results
+          : [];
+
+        const moreAvailable = Boolean(result.next);
+
+        setCompetitions((current) => {
+          if (reset) {
+            return items;
+          }
+
+          // Prevent duplicate competitions when appending.
+          const existingIds = new Set(
+            current.map((item) => item.id)
+          );
+
+          const newItems = items.filter(
+            (item: Competition) =>
+              !existingIds.has(item.id)
+          );
+
+          return [...current, ...newItems];
+        });
+
+        pageRef.current = page;
+        hasMoreRef.current = moreAvailable;
+        setHasMore(moreAvailable);
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to load competitions.";
+
+        setError(message);
+      } finally {
+        loadingRef.current = false;
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    []
+  );
+
+  const refetch = useCallback(async () => {
+    if (loadingRef.current) return;
+
+    await fetchPage(1, true);
+  }, [fetchPage]);
+
+  const loadMore = useCallback(async () => {
+    if (
+      loadingRef.current ||
+      !hasMoreRef.current
+    ) {
+      return;
     }
-  }, []);
+
+    await fetchPage(pageRef.current + 1);
+  }, [fetchPage]);
 
   useEffect(() => {
-    fetchCompetitions();
-  }, [fetchCompetitions]);
+    void refetch();
+  }, [refetch]);
 
   return {
     competitions,
     loading,
+    loadingMore,
+    hasMore,
     error,
-    refetch: fetchCompetitions,
+    loadMore,
+    refetch,
   };
 }

@@ -10,11 +10,18 @@ from rest_framework.pagination import PageNumberPagination
 from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from wallets.premium.models import PremiumPlan
+from rest_framework import generics
 from users.serializers import ProfileSerializer
+from datetime import timedelta
+
+from django.utils import timezone
+from rest_framework.response import Response
+
+from sports.models import SportsProviderUsage
 import uuid
 from hashlib import sha256
-from django.utils import timezone
 from communities.models import TribeRequest, Tribe, Community, CommunityMembership
 from communities.serializers import TribeSerializer, CommunitySerializer
 from .serializers import (
@@ -27,6 +34,7 @@ from .serializers import (
     FeedbackSerializer,
     ContactMessageSerializer,
     SupportRequestSerializer,
+    AdminPremiumPlanSerializer,
 )
 from .models import ContactReply
 from feedback.models import Feedback, SupportRequest, Report, ProblemReport, ContactMessage
@@ -331,6 +339,122 @@ def resolve_report(request):
     report.status = 'resolved'
     report.save()
     return Response({"message": "Report resolved"})
+
+@api_view(["GET"])
+@permission_classes([IsAdmin])
+def sports_api_usage(request):
+    """
+    Return daily API-Football quota usage for the admin panel.
+
+    Example:
+        GET /api/admin/sports-api-usage/?days=3
+    """
+
+    provider = "api-football"
+
+    # Allow administrators to select 3–30 days.
+    try:
+        days = int(request.query_params.get("days", 3))
+    except (TypeError, ValueError):
+        return Response(
+            {"detail": "The days parameter must be an integer."},
+            status=400,
+        )
+
+    if not 3 <= days <= 30:
+        return Response(
+            {"detail": "Days must be between 3 and 30."},
+            status=400,
+        )
+
+    today = timezone.localdate()
+    start_date = today - timedelta(days=days - 1)
+
+    usage_records = {
+        record.date: record
+        for record in SportsProviderUsage.objects.filter(
+            provider=provider,
+            date__gte=start_date,
+            date__lte=today,
+        ).order_by("date")
+    }
+
+    history = []
+
+    for offset in range(days):
+        usage_date = start_date + timedelta(days=offset)
+        record = usage_records.get(usage_date)
+
+        if record is None:
+            history.append({
+                "date": usage_date.isoformat(),
+                "provider_limit": None,
+                "provider_remaining": None,
+                "provider_used_estimate": None,
+                "provider_usage_percent": None,
+                "internal_limit": None,
+                "internal_requests_reserved": 0,
+                "internal_remaining": None,
+                "last_request_at": None,
+            })
+            continue
+
+        provider_limit = record.provider_limit
+        provider_remaining = record.last_remaining
+
+        provider_used_estimate = None
+        provider_usage_percent = None
+
+        if (
+            provider_limit is not None
+            and provider_remaining is not None
+        ):
+            provider_used_estimate = max(
+                provider_limit - provider_remaining,
+                0,
+            )
+
+            if provider_limit > 0:
+                provider_usage_percent = round(
+                    provider_used_estimate
+                    / provider_limit
+                    * 100,
+                    2,
+                )
+
+        history.append({
+            "date": usage_date.isoformat(),
+            "provider_limit": provider_limit,
+            "provider_remaining": provider_remaining,
+            "provider_used_estimate": provider_used_estimate,
+            "provider_usage_percent": provider_usage_percent,
+            "internal_limit": record.internal_limit,
+            "internal_requests_reserved": record.request_count,
+            "internal_remaining": record.remaining_internal,
+            "last_request_at": (
+                record.last_request_at.isoformat()
+                if record.last_request_at
+                else None
+            ),
+        })
+
+    today_usage = usage_records.get(today)
+
+    today_data = next(
+        (
+            item
+            for item in history
+            if item["date"] == today.isoformat()
+        ),
+        None,
+    )
+
+    return Response({
+        "provider": provider,
+        "period_days": days,
+        "today": today_data,
+        "history": history,
+    })
 
 
 @api_view(['DELETE'])
@@ -1234,3 +1358,24 @@ def reply_contact_message(request, message_id):
             "reply": ContactReplySerializer(reply).data,
         }
     )
+
+class AdminPremiumPlanListCreateView(generics.ListCreateAPIView):
+    """
+    GET  /api/admin/premium/plans/
+    POST /api/admin/premium/plans/
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = AdminPremiumPlanSerializer
+    queryset = PremiumPlan.objects.all().order_by("-id")
+
+
+class AdminPremiumPlanDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """
+    GET    /api/admin/premium/plans/<pk>/
+    PATCH  /api/admin/premium/plans/<pk>/
+    PUT    /api/admin/premium/plans/<pk>/
+    DELETE /api/admin/premium/plans/<pk>/
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    serializer_class = AdminPremiumPlanSerializer
+    queryset = PremiumPlan.objects.all()

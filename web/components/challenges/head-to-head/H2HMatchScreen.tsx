@@ -1,0 +1,604 @@
+"use client";
+
+import {
+useCallback,
+useEffect,
+useMemo,
+useState,
+} from "react";
+
+import { AlertCircle, Loader2 } from "lucide-react";
+
+import { useHeadToHead } from "@/hooks/challenges/useHeadToHead";
+
+import type {
+  HeadToHeadGameType,
+  HeadToHeadMatch,
+} from "@/utils/types/challenges";
+
+import MemoryGame from "./MemoryGame";
+import ShiftGame from "./ShiftGame";
+import SignalGame from "./SignalGame";
+
+import type {
+  MemoryGameState,
+} from "./MemoryGame";
+
+import type {
+  SignalAction,
+  SignalGameState,
+} from "./SignalGame";
+
+import type {
+  HeadToHeadRoundWithGameState,
+} from "@/utils/types/challenges";
+
+import H2HMatchHeader from "./H2HMatchHeader";
+import H2HScoreboard from "./H2HScoreboard";
+import H2HRound from "./H2HRound";
+import H2HResult from "./H2HResult";
+
+type ShiftChoice = "A" | "B" | "C";
+
+type ShiftGameState = {
+  version: number;
+  game: "shift";
+  difficulty: "easy" | "medium" | "hard";
+  phase: "decision" | "completed" | "expired";
+  current_turn: number;
+  total_turns: number;
+  choices: ShiftChoice[];
+  your_state: {
+    score: string;
+    position: number;
+    energy: number;
+    current_turn: number;
+    submitted: boolean;
+  };
+  environment: {
+    pressure: number;
+    volatility: number;
+    safe_points: number;
+    risk_bonus: number;
+  };
+  history?: Array<{
+    turn: number;
+    choice: ShiftChoice;
+    points: string;
+    score_after: string;
+    position_after: number;
+    energy_after: number;
+  }>;
+  winner_id?: string | number | null;
+};
+
+type H2HMatchScreenProps = {
+  matchId: number;
+  
+  currentUserId?: number | null;
+  
+  gameType?: HeadToHeadGameType | string | null;
+  
+  playerOneName?: string | null;
+  playerOneUsername?: string | null;
+  playerOneAvatarUrl?: string | null;
+  
+  playerTwoName?: string | null;
+  playerTwoUsername?: string | null;
+  playerTwoAvatarUrl?: string | null;
+  
+  opponentOnline?: boolean;
+  
+  roundDurationSeconds?: number;
+  
+  onBack?: () => void;
+  onPlayAgain?: () => void;
+  onContinue?: () => void;
+};
+
+function LoadingState() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-200 bg-indigo-50 dark:border-indigo-400/10 dark:bg-indigo-500/[0.07]">
+        <Loader2 className="h-5 w-5 animate-spin text-indigo-600 dark:text-indigo-300" />
+        </div>
+    
+        <p className="mt-4 text-sm font-medium text-gray-500 dark:text-white/50">
+          Loading match
+        </p>
+    
+        <p className="mt-1 text-xs text-gray-400 dark:text-white/25">
+          Preparing the battlefield...
+        </p>
+      </div>
+    </div>
+  
+  );
+}
+
+function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center px-4">
+      <div className="w-full max-w-md rounded-3xl border border-red-200 bg-white p-6 text-center dark:border-red-400/10 dark:bg-gray-900">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-600 dark:bg-red-400/[0.07] dark:text-red-300">
+          <AlertCircle className="h-5 w-5" />
+        </div>
+    
+        <h2 className="mt-4 text-sm font-semibold text-gray-900 dark:text-white">
+          Unable to load match
+        </h2>
+    
+        <p className="mt-2 text-xs leading-5 text-gray-500 dark:text-white/35">
+          {message}
+        </p>
+    
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-5 h-10 rounded-xl border border-gray-200 bg-gray-50 px-5 text-xs font-semibold text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white/70 dark:hover:bg-gray-700 dark:hover:text-white"
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function UnsupportedGameState({
+  message,
+}: {
+  message: string;
+}) {
+  return (
+    <section className="rounded-3xl border border-amber-200 bg-amber-50 p-6 dark:border-amber-400/20 dark:bg-amber-500/10">
+      <h2 className="font-semibold text-amber-900 dark:text-amber-200">
+        Game state unavailable
+      </h2>
+    
+      <p className="mt-2 text-sm leading-6 text-amber-800 dark:text-amber-300">
+        {message}
+      </p>
+    </section>
+  
+  );
+}
+
+export default function H2HMatchScreen({
+  matchId,
+  currentUserId,
+  gameType,
+  
+  playerOneName,
+  playerOneUsername,
+  playerOneAvatarUrl,
+  
+  playerTwoName,
+  playerTwoUsername,
+  playerTwoAvatarUrl,
+  
+  opponentOnline,
+  
+  roundDurationSeconds = 30,
+  
+  onBack,
+  onPlayAgain,
+  onContinue,
+}: H2HMatchScreenProps) {
+  const {
+  match,
+  loading,
+  submitting,
+  error,
+  start,
+  submitAction,
+  heartbeat,
+  refetch,
+  } = useHeadToHead({
+  matchId,
+  enabled: true,
+  });
+  
+  const [actionError, setActionError] =
+    useState<string | null>(null);
+  
+  const activeRound = useMemo(() => {
+  if (!match) {
+  return null;
+  }
+  
+  const rounds =
+    (match.rounds ?? []) as HeadToHeadRoundWithGameState[];
+  
+  if (match.current_round != null) {
+    const current = rounds.find(
+      (round) =>
+        round.round_number === match.current_round
+    );
+  
+    if (current && current.status === "active") {
+      return current;
+    }
+  }
+  
+  return (
+    rounds.find(
+      (round) => round.status === "active"
+    ) ?? null
+  );
+  
+  }, [match]);
+  
+  const sendHeartbeat = useCallback(async () => {
+  try {
+  await heartbeat();
+  } catch {
+  // Presence failure must not interrupt gameplay.
+  }
+  }, [heartbeat]);
+  
+  useEffect(() => {
+  if (!match || match.status !== "active") {
+  return;
+  }
+  
+  void sendHeartbeat();
+  
+  const interval = window.setInterval(() => {
+    void sendHeartbeat();
+  }, 10000);
+  
+  return () => window.clearInterval(interval);
+  
+  }, [match?.status, sendHeartbeat]);
+  
+  const handleStart = async () => {
+  setActionError(null);
+  
+  try {
+    await start();
+    await refetch();
+  } catch (err) {
+    setActionError(
+      err instanceof Error
+        ? err.message
+        : "Unable to start this match."
+    );
+  }
+  
+  };
+
+    const sendGameAction = useCallback(
+    async (
+    action: string,
+    value: unknown
+    ) => {
+    if (!activeRound) {
+    throw new Error("There is no active round.");
+    }
+    
+    setActionError(null);
+    
+    const requestId =
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `${matchId}-${activeRound.id}-${Date.now()}`;
+    
+    try {
+      return await submitAction(
+        activeRound.id,
+        action,
+        value,
+        requestId
+      );
+    } catch (err) {
+    const message =
+    err instanceof Error
+    ? err.message
+    : "Your action could not be submitted.";
+    
+    setActionError(message);
+    
+    throw err;
+    }
+    },
+    [
+    activeRound,
+    matchId,
+    submitAction,
+    ]
+    );
+  
+  /*
+  
+  * MEMORY
+  * 
+  * Backend action:
+  * action = "select"
+  * value = { positions: [0, 3] }
+    */
+    const handleMemorySubmit = useCallback(
+    async (positions: number[]) => {
+    return sendGameAction("select", {
+    positions,
+    });
+    },
+    [sendGameAction]
+    );
+  
+  /*
+  
+  * SHIFT
+  * 
+  * This uses action = "choose" and value = { choice: "A" }.
+  * 
+  * IMPORTANT:
+  * The Shift backend's validate_action() must accept
+  * this exact action name and payload. If its contract
+  * differs, change this mapping to match the backend.
+    */
+    const handleShiftSubmit = useCallback(
+    async (choice: ShiftChoice) => {
+    return sendGameAction("choose", {
+    choice,
+    });
+    },
+    [sendGameAction]
+    );
+  
+  /*
+  
+  * SIGNAL
+  * 
+  * The Signal component sends either:
+  * solve:  { answer: string }
+  * signal: { signal_id: number }
+    */
+    const handleSignalAction = useCallback(
+    async (
+    action: SignalAction["action"],
+    value: SignalAction["value"]
+    ) => {
+    return sendGameAction(action, value);
+    },
+    [sendGameAction]
+    );
+  
+  if (loading && !match) {
+  return <LoadingState />;
+  }
+  
+  if (error && !match) {
+  return (
+  <ErrorState
+  message={error}
+  onRetry={() => void refetch()}
+  />
+  );
+  }
+  
+  if (!match) {
+    return (
+      <ErrorState
+        message="This match could not be found."
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+  
+  const isCompleted =
+    match.status === "completed" ||
+    match.status === "expired" ||
+    match.status === "cancelled";
+  
+  const isPending =
+    match.status === "pending" ||
+    match.status === "waiting" ||
+    match.status === "ready";
+  
+  const resolvedPlayerOneName =
+    match.player_one_name ||
+    match.player_one_username ||
+    playerOneName ||
+    playerOneUsername ||
+    "Player 1";
+  
+  const resolvedPlayerTwoName =
+    match.player_two_name ||
+    match.player_two_username ||
+    playerTwoName ||
+    playerTwoUsername ||
+    "Player 2";
+
+  const resolvedPlayerOneAvatar =
+    match.player_one_avatar_url ??
+    playerOneAvatarUrl ??
+    null;
+  
+  const resolvedPlayerTwoAvatar =
+    match.player_two_avatar_url ??
+    playerTwoAvatarUrl ??
+    null;
+
+  const activeGameType =
+    activeRound?.round_type ?? gameType;
+
+  const gameState =
+    activeRound?.game_state ?? null;
+  
+  const renderGame = () => {
+    if (!activeRound) {
+      return null;
+    }
+  
+    if (!gameState) {
+      return (
+        <UnsupportedGameState
+          message="The active round does not contain game_state. Update the Django round serializer to include the current player's public game state."
+        />
+      );
+    }
+  
+    const gameDisabled =
+      submitting ||
+      activeRound.status !== "active";
+  
+    switch (activeGameType) {
+      case "memory":
+        return (
+          <MemoryGame
+            gameState={
+              gameState as MemoryGameState
+            }
+            disabled={gameDisabled}
+            submitting={submitting}
+            onSubmit={handleMemorySubmit}
+          />
+        );
+    
+      case "shift":
+        return (
+          <ShiftGame
+            gameState={
+              gameState as ShiftGameState
+            }
+            disabled={gameDisabled}
+            submitting={submitting}
+            onMove={handleShiftSubmit}
+          />
+        );
+    
+      case "signal":
+        return (
+          <SignalGame
+            gameState={
+              gameState as SignalGameState
+            }
+            disabled={gameDisabled}
+            submitting={submitting}
+            onAction={handleSignalAction}
+          />
+        );
+    
+      default:
+        return (
+          <UnsupportedGameState
+            message={`Unsupported game type: ${String(activeGameType ?? "unknown")}.`}
+          />
+        );
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-gray-50 px-3 py-4 text-gray-900 dark:bg-gray-900 dark:text-white sm:px-5 sm:py-6">
+      <div className="mx-auto w-full max-w-5xl space-y-3 sm:space-y-4">
+        <H2HMatchHeader
+        match={match}
+        gameType={activeGameType}
+        opponentOnline={opponentOnline}
+        onBack={onBack}
+        />
+    
+        <H2HScoreboard
+          match={match}
+          currentUserId={currentUserId}
+          playerOneName={resolvedPlayerOneName}
+          playerOneUsername={
+            match.player_one_username ?? ""
+          }
+          playerOneAvatarUrl={resolvedPlayerOneAvatar}
+          playerTwoName={resolvedPlayerTwoName}
+          playerTwoUsername={
+            match.player_two_username ?? ""
+          }
+          playerTwoAvatarUrl={resolvedPlayerTwoAvatar}
+          opponentOnline={opponentOnline}
+        />
+    
+        {isPending && (
+          <section className="rounded-3xl border border-gray-200 bg-white p-6 text-center dark:border-gray-800 dark:bg-gray-900 sm:p-8">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-indigo-200 bg-indigo-50 dark:border-indigo-400/10 dark:bg-indigo-500/[0.07]">
+              <Loader2 className="h-6 w-6 text-indigo-600 dark:text-indigo-300" />
+            </div>
+    
+            <h2 className="mt-4 text-base font-semibold text-gray-900 dark:text-white">
+              Ready for battle?
+            </h2>
+    
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-gray-500 dark:text-white/30">
+              Both players are here. Start the match when you're ready.
+            </p>
+    
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleStart()}
+              className="mt-5 h-11 rounded-xl bg-indigo-600 px-6 text-xs font-semibold text-white shadow-lg shadow-indigo-950/30 transition hover:bg-indigo-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? "Starting..." : "Start match"}
+            </button>
+          </section>
+        )}
+    
+        {!isPending && !isCompleted && activeRound && (
+          <H2HRound
+            round={activeRound}
+            gameType={activeGameType}
+            durationSeconds={roundDurationSeconds}
+            game={renderGame()}
+          />
+        )}
+    
+        {!isPending && !isCompleted && !activeRound && (
+          <section className="rounded-3xl border border-gray-200 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-indigo-600 dark:text-indigo-300" />
+    
+            <p className="mt-3 text-sm font-medium text-gray-500 dark:text-white/50">
+              Synchronizing match state...
+            </p>
+    
+            <p className="mt-1 text-xs text-gray-400 dark:text-white/30">
+              Waiting for the next round or match result.
+            </p>
+    
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="mt-4 rounded-xl border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-600 dark:border-gray-700 dark:text-white/70"
+            >
+              Refresh match
+            </button>
+          </section>
+        )}
+    
+        {isCompleted && (
+          <H2HResult
+            match={match}
+            currentUserId={currentUserId}
+            playerOneName={resolvedPlayerOneName}
+            playerTwoName={resolvedPlayerTwoName}
+            onPlayAgain={onPlayAgain}
+            onContinue={onContinue}
+          />
+        )}
+    
+        {(actionError || (error && match)) && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-600 dark:border-red-400/10 dark:bg-red-400/[0.04] dark:text-red-300/80"
+          >
+            {actionError || error}
+          </div>
+        )}
+      </div>
+    </main>
+  
+  );
+}

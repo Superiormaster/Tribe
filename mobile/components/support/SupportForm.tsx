@@ -1,8 +1,15 @@
-"use client";
+import React, { useState } from "react";
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { Picker } from "@react-native-picker/picker";
 
-import { useState } from "react";
 import { apiRequest } from "@/utils/api";
-import toast from "react-hot-toast";
 
 export default function SupportForm() {
   const [loading, setLoading] = useState(false);
@@ -15,11 +22,19 @@ export default function SupportForm() {
 
   async function submit() {
     if (!form.subject.trim()) {
-      return toast.error("Enter a subject");
+      Alert.alert(
+        "Missing subject",
+        "Enter a subject."
+      );
+      return;
     }
 
     if (!form.message.trim()) {
-      return toast.error("Enter your request");
+      Alert.alert(
+        "Missing request",
+        "Enter your request."
+      );
+      return;
     }
 
     try {
@@ -33,8 +48,9 @@ export default function SupportForm() {
         }
       );
 
-      toast.success(
-        "Support request submitted."
+      Alert.alert(
+        "Request submitted",
+        "Your support request has been submitted."
       );
 
       setForm({
@@ -42,10 +58,15 @@ export default function SupportForm() {
         subject: "",
         message: "",
       });
+    } catch (error) {
+      console.error(
+        "Support request failed:",
+        error
+      );
 
-    } catch {
-      toast.error(
-        "Unable to submit request."
+      Alert.alert(
+        "Unable to submit",
+        "Unable to submit your request. Please try again."
       );
     } finally {
       setLoading(false);
@@ -53,96 +74,300 @@ export default function SupportForm() {
   }
 
   return (
-    <div className="rounded-xl border dark:border-gray-700 p-4 space-y-4">
+    <ScrollView
+      className="flex-1"
+      contentContainerClassName="p-4 pb-8"
+      keyboardShouldPersistTaps="handled"
+    >
+      <View className="
+        rounded-xl
+        border
+        border-gray-200
+        dark:border-gray-700
+        p-4
+      ">
+        <Text className="
+          text-lg
+          font-semibold
+          text-gray-900
+          dark:text-white
+          mb-4
+        ">
+          New Support Request
+        </Text>
 
-      <h2 className="font-semibold text-lg">
-        New Support Request
-      </h2>
-  
-      <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 p-4 text-sm">
-        <h3 className="font-semibold text-blue-700 dark:text-blue-300">
-          Before you submit
-        </h3>
-      
-        <ul className="mt-2 space-y-1 list-disc pl-5 text-gray-700 dark:text-gray-300">
-          <li>Choose the category that best matches your request.</li>
-          <li>Use a clear subject so we can identify your issue quickly.</li>
-          <li>Provide as much detail as possible, including usernames or community names if relevant.</li>
-          <li>Support is for account and community requests, not feature suggestions or reports.</li>
-          <li>We'll review your request and update its status in <strong>My Requests</strong>.</li>
-        </ul>
-      </div>
+        {/* Before you submit */}
+        <View className="
+          rounded-xl
+          border
+          border-blue-200
+          dark:border-blue-800
+          bg-blue-50
+          dark:bg-blue-950/40
+          p-4
+          mb-4
+        ">
+          <Text className="
+            font-semibold
+            text-blue-700
+            dark:text-blue-300
+          ">
+            Before you submit
+          </Text>
 
-      <select
-        value={form.category}
-        onChange={(e) =>
-          setForm({
-            ...form,
-            category: e.target.value,
-          })
-        }
-        className="w-full rounded-lg border p-2 dark:bg-gray-900"
-      >
-        <option value="community">Community</option>
-        <option value="media_change">Community Media Change</option>
-        <option value="account">Account</option>
-        <option value="other">Other</option>
-      </select>
-      
-     {/* <option value="ownership_transfer">Community Ownership Transfer</option>
-        <option value="verification">Verification</option>
-        <option value="billing">Billing</option>*/}
-      
-      {form.category === "media_change" && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-700 p-3 text-sm">
-          <p className="font-semibold text-amber-700 dark:text-amber-300">
-            ⚠️ Community Media Restoration
-          </p>
-      
-          <p className="mt-2 text-gray-700 dark:text-gray-300">
-            Use this option only if you want to restore your community's previous media type
-            (for example, change <strong>Videos</strong> back to <strong>Reels</strong>).
-            Each request is reviewed individually and approval is <strong>not guaranteed</strong>.
-            Please include your community name and explain why you want the media type restored.
-          </p>
-        </div>
-      )}
+          <View className="mt-2 gap-2">
+            <Text className="
+              text-sm
+              text-gray-700
+              dark:text-gray-300
+            ">
+              • Choose the category that best matches
+              your request.
+            </Text>
 
-      <input
-        placeholder="Subject"
-        value={form.subject}
-        onChange={(e)=>
-          setForm({
-            ...form,
-            subject:e.target.value,
-          })
-        }
-        className="w-full rounded-lg border p-2 dark:bg-gray-900"
-      />
+            <Text className="
+              text-sm
+              text-gray-700
+              dark:text-gray-300
+            ">
+              • Use a clear subject so we can identify
+              your issue quickly.
+            </Text>
 
-      <textarea
-        rows={6}
-        placeholder="Describe your request..."
-        value={form.message}
-        onChange={(e)=>
-          setForm({
-            ...form,
-            message:e.target.value,
-          })
-        }
-        className="w-full rounded-lg border p-2 dark:bg-gray-900"
-      />
+            <Text className="
+              text-sm
+              text-gray-700
+              dark:text-gray-300
+            ">
+              • Provide as much detail as possible,
+              including usernames or community names
+              if relevant.
+            </Text>
 
-      <button
-        onClick={submit}
-        disabled={loading}
-        className="w-full bg-indigo-600 text-white rounded-lg p-3"
-      >
-        {loading
-          ? "Submitting..."
-          : "Submit Request"}
-      </button>
+            <Text className="
+              text-sm
+              text-gray-700
+              dark:text-gray-300
+            ">
+              • Support is for account and community
+              requests, not feature suggestions or
+              reports.
+            </Text>
 
-    </div>
+            <Text className="
+              text-sm
+              text-gray-700
+              dark:text-gray-300
+            ">
+              • We'll review your request and update
+              its status in My Requests.
+            </Text>
+          </View>
+        </View>
+
+        {/* Category */}
+        <View className="
+          rounded-lg
+          border
+          border-gray-300
+          dark:border-gray-700
+          bg-white
+          dark:bg-gray-900
+          overflow-hidden
+          mb-4
+        ">
+          <Picker
+            selectedValue={form.category}
+            onValueChange={(value) =>
+              setForm({
+                ...form,
+                category: value,
+              })
+            }
+            dropdownIconColor="#6b7280"
+          >
+            <Picker.Item
+              label="Community"
+              value="community"
+            />
+
+            <Picker.Item
+              label="Community Media Change"
+              value="media_change"
+            />
+
+            <Picker.Item
+              label="Account"
+              value="account"
+            />
+
+            <Picker.Item
+              label="Other"
+              value="other"
+            />
+
+            {/*
+            <Picker.Item
+              label="Community Ownership Transfer"
+              value="ownership_transfer"
+            />
+
+            <Picker.Item
+              label="Verification"
+              value="verification"
+            />
+
+            <Picker.Item
+              label="Billing"
+              value="billing"
+            />
+            */}
+          </Picker>
+        </View>
+
+        {/* Media change warning */}
+        {form.category === "media_change" && (
+          <View className="
+            rounded-lg
+            border
+            border-amber-300
+            dark:border-amber-700
+            bg-amber-50
+            dark:bg-amber-900/20
+            p-3
+            mb-4
+          ">
+            <Text className="
+              font-semibold
+              text-amber-700
+              dark:text-amber-300
+            ">
+              ⚠️ Community Media Restoration
+            </Text>
+
+            <Text className="
+              mt-2
+              text-sm
+              leading-5
+              text-gray-700
+              dark:text-gray-300
+            ">
+              Use this option only if you want to
+              restore your community's previous media
+              type (for example, change Videos back to
+              Reels).
+            </Text>
+
+            <Text className="
+              mt-2
+              text-sm
+              leading-5
+              text-gray-700
+              dark:text-gray-300
+            ">
+              Each request is reviewed individually and
+              approval is not guaranteed.
+            </Text>
+
+            <Text className="
+              mt-2
+              text-sm
+              leading-5
+              text-gray-700
+              dark:text-gray-300
+            ">
+              Please include your community name and
+              explain why you want the media type
+              restored.
+            </Text>
+          </View>
+        )}
+
+        {/* Subject */}
+        <TextInput
+          value={form.subject}
+          onChangeText={(subject) =>
+            setForm({
+              ...form,
+              subject,
+            })
+          }
+          placeholder="Subject"
+          placeholderTextColor="#9ca3af"
+          editable={!loading}
+          className="
+            w-full
+            rounded-lg
+            border
+            border-gray-300
+            dark:border-gray-700
+            bg-white
+            dark:bg-gray-900
+            text-gray-900
+            dark:text-white
+            p-3
+            mb-4
+          "
+        />
+
+        {/* Message */}
+        <TextInput
+          value={form.message}
+          onChangeText={(message) =>
+            setForm({
+              ...form,
+              message,
+            })
+          }
+          placeholder="Describe your request..."
+          placeholderTextColor="#9ca3af"
+          editable={!loading}
+          multiline
+          textAlignVertical="top"
+          className="
+            w-full
+            min-h-[140px]
+            rounded-lg
+            border
+            border-gray-300
+            dark:border-gray-700
+            bg-white
+            dark:bg-gray-900
+            text-gray-900
+            dark:text-white
+            p-3
+            mb-4
+          "
+        />
+
+        {/* Submit */}
+        <Pressable
+          onPress={submit}
+          disabled={loading}
+          className={`
+            w-full
+            rounded-lg
+            p-3
+            items-center
+            justify-center
+            ${
+              loading
+                ? "bg-indigo-400"
+                : "bg-indigo-600"
+            }
+          `}
+        >
+          <Text className="
+            text-white
+            font-semibold
+            text-base
+          ">
+            {loading
+              ? "Submitting..."
+              : "Submit Request"}
+          </Text>
+        </Pressable>
+      </View>
+    </ScrollView>
   );
 }

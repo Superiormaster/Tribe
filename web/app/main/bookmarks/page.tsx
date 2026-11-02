@@ -10,16 +10,26 @@ import PostCard from '@/components/PostCard';
 import RepostCard from '@/components/repost/RepostCard';
 import ReelCard from '@/components/ReelCard';
 import ShareCard from '@/components/share/SharePostCard';
+import FeedAdCard, {
+  type CampaignAd,
+} from "@/components/advertising/FeedAdCard";
 import { Bookmark } from 'lucide-react';
 
 import { apiRequest } from '@/utils/api';
 
 type FeedItem = {
   id: number;
-  type: "post" | "reel" | "share" | "repost";
+  type:
+    | "post"
+    | "reel"
+    | "share"
+    | "repost"
+    | "campaign_ad";
+
   post?: any;
   repost?: any;
   share?: any;
+  campaign_ad?: CampaignAd;
   created_at?: string;
 };
 
@@ -213,6 +223,31 @@ export default function BookmarksPage() {
       >
 
         {posts.map((item) => {
+
+          if (item.type === "campaign_ad") {
+            const ad = item.campaign_ad;
+          
+            if (!ad) return null;
+          
+            return (
+              <div
+                key={`campaign-ad-${item.id}`}
+                className="
+                  relative
+                  w-full
+                  max-w-full
+                  overflow-hidden
+                "
+              >
+                <FeedAdCard
+                  ad={ad}
+                  placement="in_feed"
+                  savedSnapshot
+                  onRemove={() => removeBookmark(item.id)}
+                />
+              </div>
+            );
+          }
 
           if (item.type === "share") {
             const share = item.share;

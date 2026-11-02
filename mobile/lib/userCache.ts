@@ -1,4 +1,4 @@
-import { getDB } from '@/lib/chat/db';
+import { getDB } from '@/lib/db';
 
 const USER_STORE = 'users';
 
@@ -51,7 +51,7 @@ throw new Error(
 const updatedAt = Date.now();
 
 await db.runAsync(
-"INSERT OR REPLACE INTO ${USER_STORE} ( email, data_json, updatedAt ) VALUES (?, ?, ?)",
+  `INSERT OR REPLACE INTO ${USER_STORE} (email, data_json, updatedAt) VALUES (?, ?, ?)`,
 [
 user.email,
 serializeUser({
@@ -77,7 +77,7 @@ const db = await getDB();
 const row = await db.getFirstAsync<{
 data_json: string;
 }>(
-"SELECT data_json FROM ${USER_STORE} WHERE email = ? LIMIT 1",
+`SELECT data_json FROM ${USER_STORE} WHERE email = ? LIMIT 1`,
 [email]
 );
 
@@ -100,7 +100,7 @@ return deserializeUser(row.data_json);
 const db = await getDB();
 
 await db.runAsync(
-"DELETE FROM ${USER_STORE} WHERE email = ?",
+`DELETE FROM ${USER_STORE} WHERE email = ?`,
 [email]
 );
 }
@@ -115,7 +115,7 @@ await db.runAsync(
 const db = await getDB();
 
 await db.runAsync(
-"DELETE FROM ${USER_STORE}"
+`DELETE FROM ${USER_STORE}`
 );
 }
 
@@ -131,7 +131,7 @@ const db = await getDB();
 const rows = await db.getAllAsync<{
 data_json: string;
 }>(
-"SELECT data_json FROM ${USER_STORE} ORDER BY updatedAt DESC"
+`SELECT data_json FROM ${USER_STORE} ORDER BY updatedAt DESC`
 );
 
 return rows

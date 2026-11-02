@@ -1,3 +1,5 @@
+import React from "react";
+import { Image, Pressable, Text, View } from "react-native";
 import InboxChatBubble from "./InboxChatBubble";
 import type { CommunityChatMeta } from "@/hooks/communityInbox/useCommunityPendingMessages";
 
@@ -20,7 +22,6 @@ export default function CommunityInboxItem({
   bind,
   currentUserId,
 }: Props) {
-
   const communityCover =
     chat.cover_image_url ??
     chat.community_cover_image_url ??
@@ -48,44 +49,47 @@ export default function CommunityInboxItem({
       chat.community_id ??
       pending?.community_id,
 
-    community_name:
-      communityName,
+    community_name: communityName,
 
-    cover_image_url:
-      communityCover,
+    cover_image_url: communityCover,
   };
 
   return (
-    <div
+    <Pressable
       {...bind}
-      className={`flex items-start gap-3 p-3 rounded-lg touch-none cursor-pointer ${
+      className={`flex-row items-start gap-3 rounded-lg p-3 ${
         selected
           ? "bg-blue-100 dark:bg-blue-900"
-          : "hover:bg-gray-100 dark:hover:bg-gray-800"
+          : "bg-transparent dark:bg-transparent"
       }`}
     >
-
+      {/* COMMUNITY AVATAR */}
       {communityCover ? (
-        <img
-          src={communityCover}
-          alt={communityName}
-          className="w-12 h-12 rounded-full object-cover shrink-0"
+        <Image
+          source={{ uri: communityCover }}
+          accessibilityLabel={communityName}
+          resizeMode="cover"
+          className="h-12 w-12 shrink-0 rounded-full"
         />
       ) : (
-        <div className="w-12 h-12 rounded-full bg-gray-400 flex items-center justify-center text-white font-bold shrink-0">
-          {communityName
-            .slice(0, 2)
-            .toUpperCase()}
-        </div>
+        <View className="h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gray-400">
+          <Text className="font-bold text-white">
+            {communityName
+              .slice(0, 2)
+              .toUpperCase()}
+          </Text>
+        </View>
       )}
 
-      <InboxChatBubble
-        chat={communityChat}
-        draft={draft}
-        pending={pending}
-        currentUserId={currentUserId}
-      />
-
-    </div>
+      {/* CHAT CONTENT */}
+      <View className="min-w-0 flex-1">
+        <InboxChatBubble
+          chat={communityChat}
+          draft={draft}
+          pending={pending}
+          currentUserId={currentUserId}
+        />
+      </View>
+    </Pressable>
   );
 }

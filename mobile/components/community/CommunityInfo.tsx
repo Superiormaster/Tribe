@@ -1,882 +1,823 @@
-'use client';
+import React, {
+  useCallback,
+  useEffect,
+  useState,
+  useContext,
+} from "react";
 
 import {
-useCallback,
-useEffect,
-useState,
-} from 'react';
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
-import { useNavigation } from '@/utils/useNavigation';
-import { apiRequest } from '@/utils/api';
-import { useContext } from 'react';
-import { UserContext } from '@/components/UserContext';
-import { useShareSheet } from '@/components/share/ShareContext'
+import { useNavigation } from "@/utils/useNavigation";
+import { apiRequest } from "@/utils/api";
+import { UserContext } from "@/components/UserContext";
+import { useShareSheet } from "@/components/share/ShareContext";
 
 import {
-ArrowLeft,
-Bell,
-BellOff,
-CalendarDays,
-ChevronRight,
-Crown,
-Globe,
-LogOut,
-Share2,
-Shield,
-Users,
-} from 'lucide-react';
+  ArrowLeft,
+  Bell,
+  BellOff,
+  CalendarDays,
+  ChevronRight,
+  Crown,
+  Globe,
+  LogOut,
+  Share2,
+  Shield,
+  Users,
+} from "lucide-react-native";
 
 type CommunityPerson = {
-id: number;
-username: string;
-avatar?: string | null;
-role?: string | null;
+  id: number;
+  username: string;
+  avatar?: string | null;
+  role?: string | null;
 };
 
 type CommunityData = {
-id: number;
-name: string;
-description?: string | null;
-rules?: string | null;
+  id: number;
+  name: string;
+  description?: string | null;
+  rules?: string | null;
 
-cover_image_url?: string | null;
-intro_video_url?: string | null;
+  cover_image_url?: string | null;
+  intro_video_url?: string | null;
 
-website?: string | null;
+  website?: string | null;
 
-members_count?: number;
+  members_count?: number;
 
-owner?: CommunityPerson | null;
-admins?: CommunityPerson[];
-moderators?: CommunityPerson[];
+  owner?: CommunityPerson | null;
+  admins?: CommunityPerson[];
+  moderators?: CommunityPerson[];
 
-my_role?: string | null;
-joined?: boolean;
+  my_role?: string | null;
+  joined?: boolean;
 
-permissions?: {
-allow_reels?: boolean;
-allow_videos?: boolean;
-};
+  permissions?: {
+    allow_reels?: boolean;
+    allow_videos?: boolean;
+  };
+
+  is_muted?: boolean;
 };
 
 type Props = {
-communityId: number;
+  communityId: number;
 };
 
 export default function CommunityInfo({
-communityId,
+  communityId,
 }: Props) {
-const { user } = useContext(UserContext)!;
-const { back, push } = useNavigation();
-const { showShare } = useShareSheet();
+  const { user } = useContext(UserContext)!;
+  const { back, push } = useNavigation();
+  const { showShare } = useShareSheet();
 
-const [community, setCommunity] =
-useState<CommunityData | null>(null);
+  const [community, setCommunity] =
+    useState<CommunityData | null>(null);
 
-const [loading, setLoading] =
-useState(true);
+  const [loading, setLoading] =
+    useState(true);
 
-const [error, setError] =
-useState<string | null>(null);
+  const [error, setError] =
+    useState<string | null>(null);
 
-const [isMuted, setIsMuted] =
-useState(false);
+  const [isMuted, setIsMuted] =
+    useState(false);
 
-const [showAdmins, setShowAdmins] =
-useState(false);
+  const [showAdmins, setShowAdmins] =
+    useState(false);
 
-const [showModerators, setShowModerators] =
-useState(false);
+  const [showModerators, setShowModerators] =
+    useState(false);
 
-const currentUserId =
-Number(user?.id);
+  const currentUserId =
+    Number(user?.id);
 
-const isOwner =
-Number(community?.owner?.id) ===
-currentUserId ||
-community?.my_role === 'owner';
+  const isOwner =
+    Number(community?.owner?.id) === currentUserId ||
+    community?.my_role === "owner";
 
-const canManage =
-isOwner ||
-community?.my_role === 'admin' ||
-community?.my_role === 'moderator';
+  const canManage =
+    isOwner ||
+    community?.my_role === "admin" ||
+    community?.my_role === "moderator";
 
-// =========================
-// LOAD COMMUNITY INFO
-// =========================
+  // =========================
+  // LOAD COMMUNITY INFO
+  // =========================
 
-useEffect(() => {
-let cancelled = false;
+  useEffect(() => {
+    let cancelled = false;
 
-const loadCommunity = async () => {
-  try {
-    setLoading(true);
-    setError(null);
+    const loadCommunity = async () => {
+      try {
+        setLoading(true);
+        setError(null);
 
-    const data =
-      await apiRequest(
-        `api/communities/${communityId}/info/`
-      );
+        const data =
+          await apiRequest(
+            `api/communities/${communityId}/info/`
+          );
 
-    if (!cancelled) {
-      setCommunity(data);
+        if (!cancelled) {
+          setCommunity(data);
 
-      // Backend can return this later.
-      setIsMuted(
-        Boolean(data?.is_muted)
-      );
-    }
-  } catch (err) {
-    console.error(
-      '[COMMUNITY INFO] Failed to load:',
-      err
-    );
+          // Backend can return this later.
+          setIsMuted(
+            Boolean(data?.is_muted)
+          );
+        }
+      } catch (err) {
+        console.error(
+          "[COMMUNITY INFO] Failed to load:",
+          err
+        );
 
-    if (!cancelled) {
-      setError(
-        'Unable to load community information.'
-      );
-    }
-  } finally {
-    if (!cancelled) {
-      setLoading(false);
-    }
-  }
-};
-
-loadCommunity();
-
-return () => {
-  cancelled = true;
-};
-
-}, [communityId]);
-
-const handleLeave = async () => {
-  if (!community) return;
-
-  const confirmed = window.confirm(
-    `Are you sure you want to leave "${community.name}"?`
-  );
-
-  if (!confirmed) return;
-
-  try {
-    await apiRequest(
-      `api/communities/${communityId}/leave/`,
-      {
-        method: "POST",
+        if (!cancelled) {
+          setError(
+            "Unable to load community information."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
+    };
+
+    loadCommunity();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [communityId]);
+
+  // =========================
+  // LEAVE COMMUNITY
+  // =========================
+
+  const handleLeave = async () => {
+    if (!community) return;
+
+    Alert.alert(
+      "Leave Community",
+      `Are you sure you want to leave "${community.name}"?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await apiRequest(
+                `api/communities/${communityId}/leave/`,
+                {
+                  method: "POST",
+                }
+              );
+
+              push("/main/messages/");
+            } catch (err) {
+              console.error(
+                "[COMMUNITY INFO] Failed to leave community:",
+                err
+              );
+
+              Alert.alert(
+                "Error",
+                "Failed to leave community. Please try again."
+              );
+            }
+          },
+        },
+      ]
     );
+  };
 
-    push("/main/messages/");
+  const rules = (community?.rules || "")
+    .split("\n")
+    .map((rule: string) => rule.trim())
+    .filter(Boolean);
 
-  } catch (err) {
-    console.error(
-      "[COMMUNITY INFO] Failed to leave community:",
-      err
+  const handleShowAdmins = () => {
+    setShowAdmins((prev) => !prev);
+  };
+
+  const handleShowModerators = () => {
+    setShowModerators((prev) => !prev);
+  };
+
+  // =========================
+  // MUTE
+  // =========================
+
+  const handleMute = async () => {
+    try {
+      await apiRequest(
+        `api/communities/${communityId}/mute/`,
+        {
+          method: isMuted
+            ? "DELETE"
+            : "POST",
+        }
+      );
+
+      setIsMuted((prev) => !prev);
+    } catch (err) {
+      console.error(
+        "[COMMUNITY INFO] Mute failed:",
+        err
+      );
+    }
+  };
+
+  // =========================
+  // PROFILE
+  // =========================
+
+  const openProfile = (
+    username?: string | null
+  ) => {
+    if (!username) return;
+
+    push(
+      `/main/profile/${username}`
     );
+  };
 
-    alert(
-      "Failed to leave community. Please try again."
+  // =========================
+  // LOADING
+  // =========================
+
+  if (loading) {
+    return (
+      <View className="flex-1 bg-white dark:bg-[#0b141a]">
+        {/* HEADER */}
+        <View className="h-14 flex-row items-center border-b border-gray-200 px-4 dark:border-gray-800">
+          <View className="h-5 w-28 rounded bg-gray-200 dark:bg-gray-800" />
+        </View>
+
+        <View>
+          {/* COVER */}
+          <View className="h-52 bg-gray-200 dark:bg-gray-800" />
+
+          <View className="px-5 pt-5">
+            <View className="h-7 w-48 rounded bg-gray-200 dark:bg-gray-800" />
+
+            <View className="mt-3 h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
+
+            <View className="mt-5 h-16 w-full rounded bg-gray-200 dark:bg-gray-800" />
+          </View>
+        </View>
+      </View>
     );
   }
-};
 
-const rules = (community?.rules || "")
-  .split("\n")
-  .map((rule: string) => rule.trim())
-  .filter(Boolean);
+  // =========================
+  // ERROR
+  // =========================
 
-const handleShowAdmins = () => {
-  setShowAdmins(prev => !prev);
-};
+  if (error || !community) {
+    return (
+      <View className="flex-1 bg-white dark:bg-[#0b141a]">
+        <View className="h-14 flex-row items-center border-b border-gray-200 px-4 dark:border-gray-800">
+          <Pressable
+            onPress={back}
+            className="-ml-2 rounded-full p-2"
+          >
+            <ArrowLeft
+              size={22}
+              color="#6b7280"
+            />
+          </Pressable>
 
-const handleShowModerators = () => {
-  setShowModerators(prev => !prev);
-};
+          <Text className="ml-2 font-semibold text-gray-900 dark:text-gray-100">
+            Community Info
+          </Text>
+        </View>
 
-// =========================
-// MUTE
-// =========================
+        <View className="flex-1 items-center justify-center px-6">
+          <Text className="text-center text-gray-500 dark:text-gray-400">
+            {error || "Community not found."}
+          </Text>
 
-const handleMute = async () => {
-try {
-await apiRequest(
-`api/communities/${communityId}/mute/`,
-{
-method: isMuted
-? 'DELETE'
-: 'POST',
-}
-);
+          <Pressable
+            onPress={back}
+            className="mt-4 rounded-lg bg-gray-200 px-4 py-2 dark:bg-gray-800"
+          >
+            <Text className="font-medium text-gray-900 dark:text-gray-100">
+              Go Back
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
-  setIsMuted(prev => !prev);
-} catch (err) {
-  console.error(
-    '[COMMUNITY INFO] Mute failed:',
-    err
-  );
-}
+  return (
+    <View className="flex-1 bg-gray-100 dark:bg-[#0b141a]">
+      {/* =========================
+          HEADER
+      ========================= */}
 
-};
-
-// =========================
-// PROFILE
-// =========================
-
-const openProfile = (
-username?: string | null
-) => {
-if (!username) return;
-
-push(
-  `/main/profile/${username}`
-);
-
-};
-
-// =========================
-// LOADING
-// =========================
-
-if (loading) {
-return (
-<div className="min-h-screen bg-white dark:bg-[#0b141a]">
-<div className="h-14 border-b border-gray-200 dark:border-gray-800 flex items-center px-4">
-<div className="h-5 w-28 rounded bg-gray-200 dark:bg-gray-800 animate-pulse" />
-</div>
-
-    <div className="animate-pulse">
-      <div className="h-52 bg-gray-200 dark:bg-gray-800" />
-
-      <div className="px-5 pt-5">
-        <div className="h-7 w-48 rounded bg-gray-200 dark:bg-gray-800" />
-
-        <div className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800 mt-3" />
-
-        <div className="h-16 w-full rounded bg-gray-200 dark:bg-gray-800 mt-5" />
-      </div>
-    </div>
-  </div>
-);
-
-}
-
-// =========================
-// ERROR
-// =========================
-
-if (error || !community) {
-return (
-<div className="min-h-screen bg-white dark:bg-[#0b141a] flex flex-col">
-<header className="h-14 border-b border-gray-200 dark:border-gray-800 flex items-center px-4">
-<button
-onClick={back}
-className="p-2 -ml-2"
->
-<ArrowLeft size={22} />
-</button>
-
-      <h1 className="ml-2 font-semibold">
-        Community Info
-      </h1>
-    </header>
-
-    <div className="flex-1 flex items-center justify-center px-6 text-center">
-      <div>
-        <p className="text-gray-500">
-          {error ||
-            'Community not found.'}
-        </p>
-
-        <button
-          onClick={back}
-          className="mt-4 px-4 py-2 rounded-lg bg-gray-200 dark:bg-gray-800"
+      <View className="z-30 h-14 flex-row items-center border-b border-gray-200 bg-white px-4 dark:border-gray-800 dark:bg-gray-900">
+        <Pressable
+          onPress={back}
+          className="-ml-2 rounded-full p-2"
         >
-          Go Back
-        </button>
-      </div>
-    </div>
-  </div>
-);
+          <ArrowLeft
+            size={22}
+            color="#6b7280"
+          />
+        </Pressable>
 
-}
+        <Text className="ml-2 font-semibold text-gray-900 dark:text-gray-100">
+          Community Info
+        </Text>
+      </View>
 
-return (
-<div className="min-h-screen bg-gray-100 dark:bg-[#0b141a] text-gray-900 dark:text-gray-100">
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        contentContainerClassName="pb-10"
+      >
+        <View className="mx-auto w-full max-w-2xl">
+          {/* =========================
+              COVER
+          ========================= */}
 
-  {/* =========================
-      HEADER
-  ========================= */}
-
-  <header className="
-    sticky
-    top-0
-    z-30
-    h-14
-    bg-white
-    dark:bg-gray-900
-    border-b
-    border-gray-200
-    dark:border-gray-800
-    flex
-    items-center
-    px-4
-  ">
-    <button
-      onClick={back}
-      className="p-2 -ml-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
-    >
-      <ArrowLeft size={22} />
-    </button>
-
-    <h1 className="ml-2 font-semibold">
-      Community Info
-    </h1>
-  </header>
-
-  <main className="max-w-2xl mx-auto pb-10">
-
-    {/* =========================
-        COVER
-    ========================= */}
-
-    <div className="relative h-52 bg-gray-300 dark:bg-gray-800 overflow-hidden">
-
-      {community.cover_image_url ? (
-        <img
-          src={community.cover_image_url}
-          alt=""
-          className="w-full h-full object-cover"
-        />
-      ) : (
-        <div className="w-full h-full flex items-center justify-center text-5xl font-bold">
-          {community.name
-            ?.charAt(0)
-            ?.toUpperCase()}
-        </div>
-      )}
-    </div>
-
-    {/* =========================
-        BASIC INFO
-    ========================= */}
-
-    <section className="bg-white dark:bg-gray-900 px-5 py-5">
-
-      <div className="flex items-start justify-between gap-4">
-
-        <div className="min-w-0">
-
-          <h2 className="text-2xl font-bold break-words">
-            {community.name}
-          </h2>
-
-          <div className="flex items-center gap-2 mt-2 text-sm text-gray-500">
-            <Users size={16} />
-
-            <span>
-              {community.members_count ?? 0} members
-            </span>
-          </div>
-
-        </div>
-
-        {/*<button
-          onClick={showShare}
-          className="p-2.5 rounded-full bg-gray-100 dark:bg-gray-800 shrink-0"
-          aria-label="Share community"
-        >
-          <Share2 size={19} />
-        </button>*/}
-
-      </div>
-
-      {community.description && (
-        <p className="mt-4 text-sm leading-6 text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
-          {community.description}
-        </p>
-      )}
-
-      {community.website && (
-        <a
-          href={community.website}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400 break-all"
-        >
-          <Globe size={17} />
-          <span>
-            {community.website}
-          </span>
-        </a>
-      )}
-
-    </section>
-
-    {/* =========================
-        RULES
-    ========================= */}
-    
-    {rules.length > 0 && (
-      <section className="mt-2 bg-white dark:bg-gray-900">
-    
-        <div className="px-5 py-4">
-    
-          <h3 className="font-semibold">
-            Community Rules
-          </h3>
-    
-          <div className="mt-3 space-y-3">
-            {rules.map((rule: string, index: number) => (
-              <div
-                key={index}
-                className="flex gap-3 text-sm leading-6"
-              >
-                <span className="font-semibold shrink-0">
-                  {index + 1}.
-                </span>
-    
-                <p className="whitespace-pre-wrap">
-                  {rule}
-                </p>
-              </div>
-            ))}
-          </div>
-    
-        </div>
-    
-      </section>
-    )}
-
-    {/* =========================
-        OWNER
-    ========================= */}
-
-    {community.owner && (
-      <section className="mt-2 bg-white dark:bg-gray-900">
-
-        <div className="px-5 py-4">
-          <h3 className="text-sm font-semibold text-gray-500">
-            Owner
-          </h3>
-        </div>
-
-        <button
-          onClick={() =>
-            openProfile(
-              community.owner?.username
-            )
-          }
-          className="
-            w-full
-            px-5
-            py-3
-            flex
-            items-center
-            gap-3
-            text-left
-            hover:bg-gray-50
-            dark:hover:bg-gray-800
-          "
-        >
-
-          <div className="
-            h-11
-            w-11
-            rounded-full
-            overflow-hidden
-            bg-gray-300
-            dark:bg-gray-700
-            flex
-            items-center
-            justify-center
-            shrink-0
-          ">
-            {community.owner.avatar ? (
-              <img
-                src={community.owner.avatar}
-                alt=""
-                className="w-full h-full object-cover"
+          <View className="h-52 overflow-hidden bg-gray-300 dark:bg-gray-800">
+            {community.cover_image_url ? (
+              <Image
+                source={{
+                  uri: community.cover_image_url,
+                }}
+                resizeMode="cover"
+                className="h-full w-full"
               />
             ) : (
-              <span className="font-semibold">
-                {community.owner.username
-                  ?.charAt(0)
-                  ?.toUpperCase()}
-              </span>
+              <View className="h-full w-full items-center justify-center">
+                <Text className="text-5xl font-bold text-gray-700 dark:text-gray-200">
+                  {community.name
+                    ?.charAt(0)
+                    ?.toUpperCase()}
+                </Text>
+              </View>
             )}
-          </div>
+          </View>
 
-          <div className="flex-1 min-w-0">
-            <p className="font-medium truncate">
-              @{community.owner.username}
-            </p>
+          {/* =========================
+              BASIC INFO
+          ========================= */}
 
-            <p className="text-xs text-gray-500">
-              Community owner
-            </p>
-          </div>
+          <View className="bg-white px-5 py-5 dark:bg-gray-900">
+            <View className="flex-row items-start justify-between gap-4">
+              <View className="min-w-0 flex-1">
+                <Text className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                  {community.name}
+                </Text>
 
-          <Crown
-            size={18}
-            className="text-yellow-500"
-          />
+                <View className="mt-2 flex-row items-center gap-2">
+                  <Users
+                    size={16}
+                    color="#6b7280"
+                  />
 
-        </button>
+                  <Text className="text-sm text-gray-500">
+                    {community.members_count ?? 0} members
+                  </Text>
+                </View>
+              </View>
 
-      </section>
-    )}
-
-    {/* =========================
-        ADMINS
-    ========================= */}
-    
-    <section className="mt-2 bg-white dark:bg-gray-900">
-    
-      <button
-        onClick={handleShowAdmins}
-        className="
-          w-full
-          px-5
-          py-4
-          flex
-          items-center
-          gap-3
-          text-left
-          hover:bg-gray-50
-          dark:hover:bg-gray-800
-        "
-      >
-    
-        <Shield size={20} />
-    
-        <div className="flex-1">
-          <p className="font-medium">
-            Admins
-          </p>
-    
-          <p className="text-xs text-gray-500">
-            {community.admins?.length || 0} community administrator
-            {(community.admins?.length || 0) !== 1 ? "s" : ""}
-          </p>
-        </div>
-    
-        <ChevronRight
-          size={19}
-          className={`
-            transition-transform
-            ${showAdmins ? "rotate-90" : ""}
-          `}
-        />
-    
-      </button>
-    
-      {showAdmins && (
-        <div className="border-t border-gray-100 dark:border-gray-800">
-    
-          {!community.admins?.length ? (
-            <div className="px-5 py-6 text-sm text-gray-500 text-center">
-              No administrators found.
-            </div>
-          ) : (
-            community.admins.map(admin => (
-              <button
-                key={admin.id}
-                onClick={() =>
-                  openProfile(admin.username)
-                }
-                className="
-                  w-full
-                  px-5
-                  py-3
-                  flex
-                  items-center
-                  gap-3
-                  text-left
-                  hover:bg-gray-50
-                  dark:hover:bg-gray-800
-                "
+              {/* SHARE
+              <Pressable
+                onPress={() => showShare(community)}
+                className="shrink-0 rounded-full bg-gray-100 p-2.5 dark:bg-gray-800"
               >
-    
-                <div className="
-                  h-10
-                  w-10
-                  rounded-full
-                  overflow-hidden
-                  bg-gray-300
-                  dark:bg-gray-700
-                  flex
-                  items-center
-                  justify-center
-                  shrink-0
-                ">
-    
-                  {admin.avatar ? (
-                    <img
-                      src={admin.avatar}
-                      alt=""
-                      className="w-full h-full object-cover"
+                <Share2
+                  size={19}
+                  color="#6b7280"
+                />
+              </Pressable>
+              */}
+            </View>
+
+            {community.description && (
+              <Text className="mt-4 text-sm leading-6 text-gray-600 dark:text-gray-400">
+                {community.description}
+              </Text>
+            )}
+
+            {community.website && (
+              <Pressable
+                onPress={() => {
+                  // Keep website visible here.
+                  // External linking can be handled
+                  // with Linking if needed.
+                }}
+                className="mt-4 flex-row items-center gap-2"
+              >
+                <Globe
+                  size={17}
+                  color="#2563eb"
+                />
+
+                <Text
+                  numberOfLines={3}
+                  className="flex-1 text-sm text-blue-600 dark:text-blue-400"
+                >
+                  {community.website}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* =========================
+              RULES
+          ========================= */}
+
+          {rules.length > 0 && (
+            <View className="mt-2 bg-white dark:bg-gray-900">
+              <View className="px-5 py-4">
+                <Text className="font-semibold text-gray-900 dark:text-gray-100">
+                  Community Rules
+                </Text>
+
+                <View className="mt-3 gap-3">
+                  {rules.map(
+                    (
+                      rule: string,
+                      index: number
+                    ) => (
+                      <View
+                        key={index}
+                        className="flex-row gap-3"
+                      >
+                        <Text className="shrink-0 font-semibold text-gray-900 dark:text-gray-100">
+                          {index + 1}.
+                        </Text>
+
+                        <Text className="flex-1 text-sm leading-6 text-gray-900 dark:text-gray-100">
+                          {rule}
+                        </Text>
+                      </View>
+                    )
+                  )}
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* =========================
+              OWNER
+          ========================= */}
+
+          {community.owner && (
+            <View className="mt-2 bg-white dark:bg-gray-900">
+              <View className="px-5 py-4">
+                <Text className="text-sm font-semibold text-gray-500">
+                  Owner
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={() =>
+                  openProfile(
+                    community.owner?.username
+                  )
+                }
+                className="w-full flex-row items-center gap-3 px-5 py-3"
+              >
+                <View className="h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700">
+                  {community.owner.avatar ? (
+                    <Image
+                      source={{
+                        uri: community.owner.avatar,
+                      }}
+                      resizeMode="cover"
+                      className="h-full w-full"
                     />
                   ) : (
-                    <span className="font-medium">
-                      {admin.username
+                    <Text className="font-semibold text-gray-900 dark:text-gray-100">
+                      {community.owner.username
                         ?.charAt(0)
                         ?.toUpperCase()}
-                    </span>
+                    </Text>
                   )}
-    
-                </div>
-    
-                <div className="flex-1 min-w-0">
-    
-                  <p className="font-medium truncate">
-                    @{admin.username}
-                  </p>
-    
-                  <p className="text-xs text-gray-500">
-                    Administrator
-                  </p>
-    
-                </div>
-    
-              </button>
-            ))
-          )}
-    
-        </div>
-      )}
-    
-    </section>
+                </View>
 
-    {/* =========================
-        MODERATORS
-    ========================= */}
-    
-    <section className="mt-2 bg-white dark:bg-gray-900">
-    
-      <button
-        onClick={handleShowModerators}
-        className="
-          w-full
-          px-5
-          py-4
-          flex
-          items-center
-          gap-3
-          text-left
-          hover:bg-gray-50
-          dark:hover:bg-gray-800
-        "
-      >
-    
-        <Shield size={20} />
-    
-        <div className="flex-1">
-    
-          <p className="font-medium">
-            Moderators
-          </p>
-    
-          <p className="text-xs text-gray-500">
-            {community.moderators?.length || 0} community moderator
-            {(community.moderators?.length || 0) !== 1 ? "s" : ""}
-          </p>
-    
-        </div>
-    
-        <ChevronRight
-          size={19}
-          className={`
-            transition-transform
-            ${showModerators ? "rotate-90" : ""}
-          `}
-        />
-    
-      </button>
-    
-      {showModerators && (
-        <div className="border-t border-gray-100 dark:border-gray-800">
-    
-          {!community.moderators?.length ? (
-            <div className="px-5 py-6 text-sm text-gray-500 text-center">
-              No moderators found.
-            </div>
-          ) : (
-            community.moderators.map(moderator => (
-              <button
-                key={moderator.id}
-                onClick={() =>
-                  openProfile(moderator.username)
+                <View className="min-w-0 flex-1">
+                  <Text
+                    numberOfLines={1}
+                    className="font-medium text-gray-900 dark:text-gray-100"
+                  >
+                    @{community.owner.username}
+                  </Text>
+
+                  <Text className="text-xs text-gray-500">
+                    Community owner
+                  </Text>
+                </View>
+
+                <Crown
+                  size={18}
+                  color="#eab308"
+                />
+              </Pressable>
+            </View>
+          )}
+
+          {/* =========================
+              ADMINS
+          ========================= */}
+
+          <View className="mt-2 bg-white dark:bg-gray-900">
+            <Pressable
+              onPress={handleShowAdmins}
+              className="w-full flex-row items-center gap-3 px-5 py-4"
+            >
+              <Shield
+                size={20}
+                color="#6b7280"
+              />
+
+              <View className="flex-1">
+                <Text className="font-medium text-gray-900 dark:text-gray-100">
+                  Admins
+                </Text>
+
+                <Text className="text-xs text-gray-500">
+                  {community.admins?.length || 0} community
+                  administrator
+                  {(community.admins?.length || 0) !==
+                  1
+                    ? "s"
+                    : ""}
+                </Text>
+              </View>
+
+              <View
+                className={
+                  showAdmins
+                    ? "rotate-90"
+                    : ""
                 }
-                className="
-                  w-full
-                  px-5
-                  py-3
-                  flex
-                  items-center
-                  gap-3
-                  text-left
-                  hover:bg-gray-50
-                  dark:hover:bg-gray-800
-                "
               >
-    
-                <div className="
-                  h-10
-                  w-10
-                  rounded-full
-                  overflow-hidden
-                  bg-gray-300
-                  dark:bg-gray-700
-                  flex
-                  items-center
-                  justify-center
-                  shrink-0
-                ">
-    
-                  {moderator.avatar ? (
-                    <img
-                      src={moderator.avatar}
-                      alt=""
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <span className="font-medium">
-                      {moderator.username
-                        ?.charAt(0)
-                        ?.toUpperCase()}
-                    </span>
-                  )}
-    
-                </div>
-    
-                <div className="flex-1 min-w-0">
-    
-                  <p className="font-medium truncate">
-                    @{moderator.username}
-                  </p>
-    
-                  <p className="text-xs text-gray-500">
-                    Moderator
-                  </p>
-    
-                </div>
-    
-              </button>
-            ))
-          )}
-    
-        </div>
-      )}
-    
-    </section>
+                <ChevronRight
+                  size={19}
+                  color="#6b7280"
+                />
+              </View>
+            </Pressable>
 
-    {/* =========================
-        ACTIONS
-    ========================= */}
+            {showAdmins && (
+              <View className="border-t border-gray-100 dark:border-gray-800">
+                {!community.admins?.length ? (
+                  <View className="px-5 py-6">
+                    <Text className="text-center text-sm text-gray-500">
+                      No administrators found.
+                    </Text>
+                  </View>
+                ) : (
+                  community.admins.map(
+                    (admin) => (
+                      <Pressable
+                        key={admin.id}
+                        onPress={() =>
+                          openProfile(
+                            admin.username
+                          )
+                        }
+                        className="w-full flex-row items-center gap-3 px-5 py-3"
+                      >
+                        <View className="h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700">
+                          {admin.avatar ? (
+                            <Image
+                              source={{
+                                uri: admin.avatar,
+                              }}
+                              resizeMode="cover"
+                              className="h-full w-full"
+                            />
+                          ) : (
+                            <Text className="font-medium text-gray-900 dark:text-gray-100">
+                              {admin.username
+                                ?.charAt(0)
+                                ?.toUpperCase()}
+                            </Text>
+                          )}
+                        </View>
 
-    <section className="mt-2 bg-white dark:bg-gray-900">
+                        <View className="min-w-0 flex-1">
+                          <Text
+                            numberOfLines={1}
+                            className="font-medium text-gray-900 dark:text-gray-100"
+                          >
+                            @{admin.username}
+                          </Text>
 
-      {/* MUTE */}
+                          <Text className="text-xs text-gray-500">
+                            Administrator
+                          </Text>
+                        </View>
+                      </Pressable>
+                    )
+                  )
+                )}
+              </View>
+            )}
+          </View>
 
-      {/*}{!isOwner && (
-        <button
-          onClick={handleMute}
-          className="
-            w-full
-            px-5
-            py-4
-            flex
-            items-center
-            gap-3
-            text-left
-            hover:bg-gray-50
-            dark:hover:bg-gray-800
-          "
-        >
-  
-          {isMuted ? (
-            <Bell size={20} />
-          ) : (
-            <BellOff size={20} />
-          )}
-  
-          <span>
-            {isMuted
-              ? 'Unmute notifications'
-              : 'Mute notifications'}
-          </span>
-  
-        </button>
-      )}*/}
+          {/* =========================
+              MODERATORS
+          ========================= */}
 
-      {/* MANAGE */}
+          <View className="mt-2 bg-white dark:bg-gray-900">
+            <Pressable
+              onPress={handleShowModerators}
+              className="w-full flex-row items-center gap-3 px-5 py-4"
+            >
+              <Shield
+                size={20}
+                color="#6b7280"
+              />
 
-      {canManage && (
-        <button
-          onClick={() =>
-            push(
-              `/main/community/${communityId}/settings`
-            )
-          }
-          className="
-            w-full
-            px-5
-            py-4
-            flex
-            items-center
-            gap-3
-            text-left
-            hover:bg-gray-50
-            dark:hover:bg-gray-800
-          "
-        >
+              <View className="flex-1">
+                <Text className="font-medium text-gray-900 dark:text-gray-100">
+                  Moderators
+                </Text>
 
-          <Shield size={20} />
+                <Text className="text-xs text-gray-500">
+                  {community.moderators?.length || 0} community
+                  moderator
+                  {(community.moderators?.length || 0) !==
+                  1
+                    ? "s"
+                    : ""}
+                </Text>
+              </View>
 
-          <span className="flex-1">
-            Manage Community
-          </span>
+              <View
+                className={
+                  showModerators
+                    ? "rotate-90"
+                    : ""
+                }
+              >
+                <ChevronRight
+                  size={19}
+                  color="#6b7280"
+                />
+              </View>
+            </Pressable>
 
-          <ChevronRight size={19} />
+            {showModerators && (
+              <View className="border-t border-gray-100 dark:border-gray-800">
+                {!community.moderators?.length ? (
+                  <View className="px-5 py-6">
+                    <Text className="text-center text-sm text-gray-500">
+                      No moderators found.
+                    </Text>
+                  </View>
+                ) : (
+                  community.moderators.map(
+                    (moderator) => (
+                      <Pressable
+                        key={moderator.id}
+                        onPress={() =>
+                          openProfile(
+                            moderator.username
+                          )
+                        }
+                        className="w-full flex-row items-center gap-3 px-5 py-3"
+                      >
+                        <View className="h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700">
+                          {moderator.avatar ? (
+                            <Image
+                              source={{
+                                uri: moderator.avatar,
+                              }}
+                              resizeMode="cover"
+                              className="h-full w-full"
+                            />
+                          ) : (
+                            <Text className="font-medium text-gray-900 dark:text-gray-100">
+                              {moderator.username
+                                ?.charAt(0)
+                                ?.toUpperCase()}
+                            </Text>
+                          )}
+                        </View>
 
-        </button>
-      )}
+                        <View className="min-w-0 flex-1">
+                          <Text
+                            numberOfLines={1}
+                            className="font-medium text-gray-900 dark:text-gray-100"
+                          >
+                            @{moderator.username}
+                          </Text>
 
-      {/* LEAVE */}
+                          <Text className="text-xs text-gray-500">
+                            Moderator
+                          </Text>
+                        </View>
+                      </Pressable>
+                    )
+                  )
+                )}
+              </View>
+            )}
+          </View>
 
-      {!isOwner && (
-        <button
-          onClick={handleLeave}
-          className="
-            w-full
-            px-5
-            py-4
-            flex
-            items-center
-            gap-3
-            text-left
-            text-red-600
-            hover:bg-red-50
-            dark:hover:bg-red-950/20
-          "
-        >
+          {/* =========================
+              ACTIONS
+          ========================= */}
 
-          <LogOut size={20} />
+          <View className="mt-2 bg-white dark:bg-gray-900">
+            {/* MUTE
+            {!isOwner && (
+              <Pressable
+                onPress={handleMute}
+                className="w-full flex-row items-center gap-3 px-5 py-4"
+              >
+                {isMuted ? (
+                  <Bell
+                    size={20}
+                    color="#6b7280"
+                  />
+                ) : (
+                  <BellOff
+                    size={20}
+                    color="#6b7280"
+                  />
+                )}
 
-          <span>
-            Leave Community
-          </span>
+                <Text className="text-gray-900 dark:text-gray-100">
+                  {isMuted
+                    ? "Unmute notifications"
+                    : "Mute notifications"}
+                </Text>
+              </Pressable>
+            )}
+            */}
 
-        </button>
-      )}
+            {/* MANAGE */}
 
-    </section>
+            {canManage && (
+              <Pressable
+                onPress={() =>
+                  push(
+                    `/main/community/${communityId}/settings`
+                  )
+                }
+                className="w-full flex-row items-center gap-3 px-5 py-4"
+              >
+                <Shield
+                  size={20}
+                  color="#6b7280"
+                />
 
-  </main>
-</div>
+                <Text className="flex-1 text-gray-900 dark:text-gray-100">
+                  Manage Community
+                </Text>
 
-);
+                <ChevronRight
+                  size={19}
+                  color="#6b7280"
+                />
+              </Pressable>
+            )}
+
+            {/* LEAVE */}
+
+            {!isOwner && (
+              <Pressable
+                onPress={handleLeave}
+                className="w-full flex-row items-center gap-3 px-5 py-4"
+              >
+                <LogOut
+                  size={20}
+                  color="#dc2626"
+                />
+
+                <Text className="text-red-600">
+                  Leave Community
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  );
 }

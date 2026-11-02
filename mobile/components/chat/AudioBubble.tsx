@@ -1,19 +1,29 @@
-'use client';
+import React, {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import {
   Play,
   Upload,
   Pause,
   Mic,
-} from 'lucide-react';
+} from "lucide-react-native";
 
 import {
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+  useAudioPlayer,
+  useAudioPlayerStatus,
+} from "expo-audio";
 
-import AudioWaveform from '@/components/AudioWaveform';
+import AudioWaveform from "@/components/AudioWaveform";
 
 type Props = {
   url: string;
@@ -25,8 +35,7 @@ type Props = {
   onRetry?: () => void;
 };
 
-const AUDIO_PLAY_EVENT =
-  'tribe-audio-play';
+const AUDIO_PLAY_EVENT = "tribe-audio-play";
 
 export default function AudioBubble({
   url,
@@ -37,9 +46,6 @@ export default function AudioBubble({
   status,
   onRetry,
 }: Props) {
-  const audioRef =
-    useRef<HTMLAudioElement>(null);
-
   const [playing, setPlaying] =
     useState(false);
 
@@ -50,254 +56,183 @@ export default function AudioBubble({
     useState(duration ?? 0);
 
   /*
-   * Each AudioBubble gets its own unique
-   * identifier so it can ignore its own
-   * global play event.
+   * Every AudioBubble gets its own ID
+   * so it can ignore its own global
+   * playback event.
    */
-  const audioIdRef =
-    useRef(
-      `tribe-audio-${Math.random()
-        .toString(36)
-        .slice(2)}`
-    );
+  const audioIdRef = useRef(
+    `tribe-audio-${Math.random()
+      .toString(36)
+      .slice(2)}`
+  );
 
   /*
-   * Audio events + global single-player
-   * coordination.
+   * expo-audio player.
+   */
+  const player = useAudioPlayer(
+    {
+      uri: url,
+    },
+    {
+      updateInterval: 250,
+      downloadFirst: priority,
+    }
+  );
+
+  const playerStatus =
+    useAudioPlayerStatus(player);
+
+  /*
+   * Keep React state synchronized with
+   * native audio playback.
    */
   useEffect(() => {
-    const audio =
-      audioRef.current;
+    if (!playerStatus) return;
 
-    if (!audio) return;
+    const currentTime =
+      playerStatus.currentTime ?? 0;
 
-    /*
-     * Metadata loaded
-     */
-    const loaded = () => {
-      if (
-        !duration &&
-        Number.isFinite(audio.duration)
-      ) {
-        setTotal(
-          Math.floor(audio.duration)
-        );
-      }
-    };
+    const durationValue =
+      playerStatus.duration ?? 0;
 
-    /*
-     * Playback progress
-     */
-    const time = () => {
-      setCurrent(
-        audio.currentTime
-      );
-    };
+    setCurrent(currentTime);
 
-    /*
-     * Playback ended
-     */
-    const ended = () => {
+    if (
+      !duration &&
+      Number.isFinite(durationValue) &&
+      durationValue > 0
+    ) {
+      setTotal(Math.floor(durationValue));
+    }
+
+    setPlaying(
+      Boolean(playerStatus.playing)
+    );
+
+    if (
+      playerStatus.didJustFinish ||
+      (durationValue > 0 &&
+        currentTime >= durationValue)
+    ) {
       setPlaying(false);
       setCurrent(0);
-    };
+    }
+  }, [
+    playerStatus,
+    duration,
+  ]);
 
-    /*
-     * Native pause event.
-     *
-     * This also fires when another
-     * AudioBubble pauses this audio.
-     */
-    const paused = () => {
-      setPlaying(false);
-    };
-
-    /*
-     * Native play event.
-     */
-    const started = () => {
-      setPlaying(true);
-    };
-
-    audio.addEventListener(
-      'loadedmetadata',
-      loaded
-    );
-
-    audio.addEventListener(
-      'timeupdate',
-      time
-    );
-
-    audio.addEventListener(
-      'ended',
-      ended
-    );
-
-    audio.addEventListener(
-      'pause',
-      paused
-    );
-
-    audio.addEventListener(
-      'play',
-      started
-    );
-
-    /*
-     * Listen for another Tribe audio
-     * starting playback.
-     */
-    const handleOtherAudio =
-      (event: Event) => {
-        const customEvent =
-          event as CustomEvent<{
-            id: string;
-          }>;
-
-        /*
-         * Ignore our own event.
-         */
-        if (
-          customEvent.detail?.id ===
-          audioIdRef.current
-        ) {
-          return;
-        }
-
-        /*
-         * Another audio started.
-         * Pause this one.
-         */
-        if (!audio.paused) {
-          audio.pause();
-        }
-
-        setPlaying(false);
-      };
-
-    window.addEventListener(
-      AUDIO_PLAY_EVENT,
-      handleOtherAudio
-    );
-
-    return () => {
-      audio.removeEventListener(
-        'loadedmetadata',
-        loaded
-      );
-
-      audio.removeEventListener(
-        'timeupdate',
-        time
-      );
-
-      audio.removeEventListener(
-        'ended',
-        ended
-      );
-
-      audio.removeEventListener(
-        'pause',
-        paused
-      );
-
-      audio.removeEventListener(
-        'play',
-        started
-      );
-
-      window.removeEventListener(
+  /*
+   * Global single-player coordination.
+   *
+   * When another AudioBubble starts,
+   * pause this one.
+   */
+  useEffect(() => {
+    const subscription =
+      DeviceEventEmitter.addListener(
         AUDIO_PLAY_EVENT,
-        handleOtherAudio
+        (event: { id?: string }) => {
+          if (
+            event?.id ===
+            audioIdRef.current
+          ) {
+            return;
+          }
+
+          try {
+            player.pause();
+          } catch (error) {
+            console.error(
+              "[AudioBubble] Pause failed:",
+              error
+            );
+          }
+
+          setPlaying(false);
+        }
       );
-    };
-  }, [duration]);
-
-  /*
-   * Duration fallback.
-   */
-  useEffect(() => {
-    if (duration) return;
-
-    const audio =
-      audioRef.current;
-
-    if (!audio) return;
-
-    const loaded = () => {
-      if (
-        Number.isFinite(audio.duration)
-      ) {
-        setTotal(
-          Math.floor(audio.duration)
-        );
-      }
-    };
-
-    audio.addEventListener(
-      'loadedmetadata',
-      loaded
-    );
-
-    return () =>
-      audio.removeEventListener(
-        'loadedmetadata',
-        loaded
-      );
-  }, [duration]);
-
-  /*
-   * Metadata preloading.
-   */
-  useEffect(() => {
-    if (!priority) return;
-
-    const audio =
-      new Audio(url);
-
-    audio.preload = 'metadata';
 
     return () => {
-      audio.src = '';
+      subscription.remove();
     };
-  }, [priority, url]);
+  }, [player]);
+
+  /*
+   * Keep supplied duration as the initial
+   * fallback.
+   */
+  useEffect(() => {
+    if (
+      duration !== undefined &&
+      duration !== null
+    ) {
+      setTotal(duration);
+    }
+  }, [duration]);
+
+  /*
+   * Reset audio state when the URL changes.
+   */
+  useEffect(() => {
+    setCurrent(0);
+    setPlaying(false);
+
+    if (
+      duration !== undefined &&
+      duration !== null
+    ) {
+      setTotal(duration);
+    } else {
+      setTotal(0);
+    }
+  }, [url, duration]);
 
   /*
    * Play / pause.
    */
   const toggle = async () => {
-    const audio =
-      audioRef.current;
+    try {
+      /*
+       * Pause current audio.
+       */
+      if (player.playing) {
+        player.pause();
+        setPlaying(false);
+        return;
+      }
 
-    if (!audio) return;
-
-    /*
-     * Pause current audio.
-     */
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
-
-    window.dispatchEvent(
-      new CustomEvent(
+      /*
+       * Tell every other AudioBubble to pause.
+       */
+      DeviceEventEmitter.emit(
         AUDIO_PLAY_EVENT,
         {
-          detail: {
-            id: audioIdRef.current,
-          },
+          id: audioIdRef.current,
         }
-      )
-    );
+      );
 
-    try {
-      await audio.play();
+      /*
+       * If playback reached the end,
+       * start again from the beginning.
+       */
+      const durationValue =
+        playerStatus?.duration ?? total;
+
+      if (
+        durationValue > 0 &&
+        playerStatus.currentTime >=
+          durationValue
+      ) {
+        player.seekTo(0);
+      }
+
+      player.play();
 
       setPlaying(true);
     } catch (error) {
       console.error(
-        '[AudioBubble] Playback failed:',
+        "[AudioBubble] Playback failed:",
         error
       );
 
@@ -315,196 +250,156 @@ export default function AudioBubble({
       !Number.isFinite(sec) ||
       sec < 0
     ) {
-      return '0:00';
+      return "0:00";
     }
 
-    const m =
-      Math.floor(sec / 60);
+    const m = Math.floor(
+      sec / 60
+    );
 
-    const s =
-      Math.floor(sec % 60);
+    const s = Math.floor(
+      sec % 60
+    );
 
     return `${m}:${s
       .toString()
-      .padStart(2, '0')}`;
+      .padStart(2, "0")}`;
   };
 
+  const progress =
+    total > 0
+      ? Math.min(
+          1,
+          Math.max(
+            0,
+            current / total
+          )
+        )
+      : 0;
+
   return (
-    <div
+    <View
       className={`
-        flex
+        flex-row
         items-center
         gap-1
         rounded-2xl
         px-3
         py-2
-        w-auto
         min-w-[100px]
         max-w-[320px]
         ${
           isMe
-            ? 'bg-gray-400 dark:bg-indigo-700'
-            : 'dark:bg-indigo-500/5 bg-gray-200'
+            ? "bg-gray-400 dark:bg-indigo-700"
+            : "bg-gray-200 dark:bg-indigo-500/5"
         }
       `}
     >
-      <audio
-        ref={audioRef}
-        src={url}
-        preload={
-          priority
-            ? 'auto'
-            : 'metadata'
-        }
-      />
-
       {/* CONTROLS */}
-      <div
-        className="
-          flex
-          items-center
-          gap-2
-          shrink-0
-        "
-      >
-        <button
-          type="button"
-          onClick={toggle}
+      <View className="shrink-0 flex-row items-center gap-2">
+        <Pressable
+          onPress={toggle}
+          accessibilityRole="button"
+          accessibilityLabel={
+            playing
+              ? "Pause voice message"
+              : "Play voice message"
+          }
           className="
-            w-11
             h-11
-            rounded-full
-            bg-white/15
-            flex
+            w-11
+            shrink-0
             items-center
             justify-center
-            shrink-0
+            rounded-full
+            bg-white/15
           "
-          aria-label={
-            playing
-              ? 'Pause voice message'
-              : 'Play voice message'
-          }
         >
           {playing ? (
             <Pause
               size={18}
-              className="text-white"
+              color="#ffffff"
             />
           ) : (
-            <Play
-              size={18}
-              className="
-                text-white
-                ml-0.5
-              "
-            />
+            <View className="ml-0.5">
+              <Play
+                size={18}
+                color="#ffffff"
+              />
+            </View>
           )}
-        </button>
-      </div>
+        </Pressable>
+      </View>
 
       {/* UPLOAD STATUS */}
-      {(status === 'uploading' ||
-        status === 'sending') && (
-        <div
+      {(status === "uploading" ||
+        status === "sending") && (
+        <View
+          accessibilityLabel="Uploading"
           className="
-            w-11
             h-11
-            rounded-full
-            flex
+            w-11
+            shrink-0
             items-center
             justify-center
-            shrink-0
+            rounded-full
           "
-          aria-label="Uploading"
         >
-          <div
-            className="
-              w-6
-              h-6
-              border-3
-              border-white/30
-              border-t-white
-              rounded-full
-              animate-spin
-            "
+          <ActivityIndicator
+            size="small"
+            color="#ffffff"
           />
-        </div>
+        </View>
       )}
 
       {/* RETRY */}
-      {(status === 'pending' ||
-        status === 'failed') && (
-        <button
-          type="button"
-          onClick={onRetry}
+      {(status === "pending" ||
+        status === "failed") && (
+        <Pressable
+          onPress={onRetry}
+          accessibilityRole="button"
+          accessibilityLabel="Retry upload"
           className="
-            w-11
             h-11
-            rounded-full
-            flex
+            w-11
+            shrink-0
             items-center
             justify-center
-            shrink-0
-            transition
-            active:scale-95
+            rounded-full
+            active:opacity-70
           "
-          aria-label="Retry upload"
-          title="Retry upload"
         >
           <Upload
             size={18}
-            className="text-red-500"
+            color="#ef4444"
           />
-        </button>
+        </Pressable>
       )}
 
       {/* WAVEFORM */}
-      <div className="flex-1">
+      <View className="min-w-0 flex-1">
         <AudioWaveform
           waveform={waveform}
-          progress={
-            total
-              ? current / total
-              : 0
-          }
+          progress={progress}
         />
 
-        <div
-          className="
-            flex
-            items-center
-            justify-between
-            mt-1
-          "
-        >
+        <View className="mt-1 flex-row items-center justify-between">
           {playing ? (
-            <span
-              className="
-                text-[11px]
-                text-gray-500
-                dark:text-gray-300
-              "
-            >
+            <Text className="text-[11px] text-gray-500 dark:text-gray-300">
               {format(current)}
-            </span>
+            </Text>
           ) : (
-            <span
-              className="
-                text-[11px]
-                text-gray-300
-              "
-            >
+            <Text className="text-[11px] text-gray-300">
               {format(total)}
-            </span>
+            </Text>
           )}
 
           <Mic
             size={14}
-            className="text-cyan-400"
+            color="#22d3ee"
           />
-        </div>
-      </div>
-    </div>
+        </View>
+      </View>
+    </View>
   );
 }

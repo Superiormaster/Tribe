@@ -1,13 +1,14 @@
-// src/components/sports/LiveMatches.tsx
-
-"use client";
-
-import AppLink from '@/components/AppLink';
+import AppLink from "@/components/AppLink";
 import {
   ChevronRight,
   CircleDot,
   Radio,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 import type { Match } from "@/utils/sports/types/sports";
 
@@ -31,68 +32,96 @@ export default function LiveMatches({
   const visibleMatches = matches.slice(0, limit);
 
   return (
-    <section className="w-full">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/30">
-              <Radio className="h-4 w-4 text-red-600 dark:text-red-400" />
-            </div>
+    <View className="w-full">
+      {/* Header */}
+      <View className="mb-4 flex-row items-center justify-between">
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-2">
+            <View className="h-7 w-7 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/30">
+              <Radio
+                size={16}
+                color="#dc2626"
+              />
+            </View>
 
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
+            <Text className="text-lg font-bold text-gray-900 dark:text-white">
               {title}
-            </h2>
+            </Text>
 
             {visibleMatches.length > 0 && (
-              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-600 dark:bg-red-950/30 dark:text-red-400">
-                Live
-              </span>
+              <View className="rounded-full bg-red-50 px-2 py-0.5 dark:bg-red-950/30">
+                <Text className="text-[10px] font-bold uppercase tracking-wide text-red-600 dark:text-red-400">
+                  Live
+                </Text>
+              </View>
             )}
-          </div>
+          </View>
 
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <Text className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             Follow matches happening right now
-          </p>
-        </div>
+          </Text>
+        </View>
 
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="hidden items-center gap-1 text-sm font-semibold text-indigo-600 transition hover:text-indigo-700 sm:flex dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="ml-3 flex-row items-center gap-1"
           >
-            View all
-            <ChevronRight className="h-4 w-4" />
+            <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+              View all
+            </Text>
+
+            <ChevronRight
+              size={16}
+              color="#4f46e5"
+            />
           </AppLink>
         )}
-      </div>
+      </View>
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      {/* Matches */}
+      <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         {loading ? (
           <LoadingState />
         ) : visibleMatches.length === 0 ? (
           <EmptyState />
         ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-800">
-            {visibleMatches.map((match) => (
-              <LiveMatchRow
-                key={match.id}
-                match={match}
-              />
-            ))}
-          </div>
+          <View>
+            {visibleMatches.map(
+              (match, index) => (
+                <View
+                  key={match.id}
+                  className={
+                    index < visibleMatches.length - 1
+                      ? "border-b border-gray-200 dark:border-gray-800"
+                      : ""
+                  }
+                >
+                  <LiveMatchRow match={match} />
+                </View>
+              )
+            )}
+          </View>
         )}
-      </div>
+      </View>
 
+      {/* Mobile View All */}
       {showViewAll && (
         <AppLink
           href={viewAllHref}
-          className="mt-3 flex items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-gray-50 sm:hidden dark:border-gray-800 dark:bg-gray-900 dark:text-indigo-400 dark:hover:bg-gray-800"
+          className="mt-3 flex-row items-center justify-center gap-1 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
         >
-          View all live matches
-          <ChevronRight className="h-4 w-4" />
+          <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+            View all live matches
+          </Text>
+
+          <ChevronRight
+            size={16}
+            color="#4f46e5"
+          />
         </AppLink>
       )}
-    </section>
+    </View>
   );
 }
 
@@ -114,45 +143,62 @@ function LiveMatchRow({
   return (
     <AppLink
       href={`/sports/matches/${match.id}`}
-      className="group block p-4 transition hover:bg-gray-50 dark:hover:bg-gray-800/50"
+      className="w-full p-4"
     >
-      <div className="flex items-center gap-4">
-        <div className="flex w-16 shrink-0 flex-col items-center justify-center">
-          <span className="flex items-center gap-1.5 text-xs font-bold uppercase text-red-600 dark:text-red-400">
-            <CircleDot className="h-3.5 w-3.5 animate-pulse" />
-            {minute}
-          </span>
+      <View className="flex-row items-center gap-4">
+        {/* Minute */}
+        <View className="w-16 shrink-0 items-center justify-center">
+          <View className="flex-row items-center gap-1.5">
+            <CircleDot
+              size={14}
+              color="#dc2626"
+            />
 
-          <span className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
+            <Text className="text-xs font-bold uppercase text-red-600 dark:text-red-400">
+              {minute}
+            </Text>
+          </View>
+
+          <Text
+            numberOfLines={1}
+            className="mt-1 max-w-16 text-center text-[11px] text-gray-400 dark:text-gray-500"
+          >
             {match.competition.shortName ||
               match.competition.name}
-          </span>
-        </div>
+          </Text>
+        </View>
 
-        <div className="min-w-0 flex-1">
+        {/* Teams */}
+        <View className="min-w-0 flex-1">
           <TeamRow
             name={match.homeTeam.name}
             logo={match.homeTeam.logo}
             score={homeScore}
           />
 
-          <div className="my-2 border-t border-gray-100 dark:border-gray-800" />
+          <View className="my-2 h-px bg-gray-100 dark:bg-gray-800" />
 
           <TeamRow
             name={match.awayTeam.name}
             logo={match.awayTeam.logo}
             score={awayScore}
           />
-        </div>
+        </View>
 
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase text-red-600 sm:block dark:bg-red-950/30 dark:text-red-400">
-            Live
-          </span>
+        {/* Status / Arrow */}
+        <View className="shrink-0 flex-row items-center gap-2">
+          <View className="rounded-full bg-red-50 px-2.5 py-1 dark:bg-red-950/30">
+            <Text className="text-[10px] font-bold uppercase text-red-600 dark:text-red-400">
+              Live
+            </Text>
+          </View>
 
-          <ChevronRight className="h-5 w-5 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:text-gray-600 dark:group-hover:text-indigo-400" />
-        </div>
-      </div>
+          <ChevronRight
+            size={20}
+            color="#9ca3af"
+          />
+        </View>
+      </View>
     </AppLink>
   );
 }
@@ -167,72 +213,89 @@ function TeamRow({
   score: number;
 }) {
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+    <View className="flex-row items-center gap-3">
+      <View className="h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
         {logo ? (
-          <img
-            src={logo}
-            alt=""
-            className="h-full w-full object-contain"
+          <Image
+            source={{ uri: logo }}
+            accessibilityLabel={name}
+            resizeMode="contain"
+            className="h-full w-full"
           />
         ) : (
-          <span className="text-xs font-bold text-gray-400">
+          <Text className="text-xs font-bold text-gray-400">
             {name.charAt(0)}
-          </span>
+          </Text>
         )}
-      </div>
+      </View>
 
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
+      <Text
+        numberOfLines={1}
+        ellipsizeMode="tail"
+        className="min-w-0 flex-1 text-sm font-semibold text-gray-900 dark:text-gray-100"
+      >
         {name}
-      </span>
+      </Text>
 
-      <span className="min-w-[20px] text-right text-base font-bold text-gray-900 dark:text-white">
+      <Text className="min-w-[20px] text-right text-base font-bold text-gray-900 dark:text-white">
         {score}
-      </span>
-    </div>
+      </Text>
+    </View>
   );
 }
 
 function LoadingState() {
   return (
-    <div className="divide-y divide-gray-200 dark:divide-gray-800">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <div
-          key={index}
-          className="animate-pulse p-4"
-        >
-          <div className="flex items-center gap-4">
-            <div className="h-8 w-12 rounded bg-gray-200 dark:bg-gray-800" />
+    <View>
+      {Array.from({ length: 4 }).map(
+        (_, index) => (
+          <View
+            key={index}
+            className={[
+              "p-4",
+              index < 3
+                ? "border-b border-gray-200 dark:border-gray-800"
+                : "",
+            ].join(" ")}
+          >
+            <View className="flex-row items-center gap-4">
+              <View className="h-8 w-12 rounded bg-gray-200 dark:bg-gray-800" />
 
-            <div className="flex-1 space-y-3">
-              <div className="h-4 w-3/4 rounded bg-gray-200 dark:bg-gray-800" />
-              <div className="h-px w-full bg-gray-200 dark:bg-gray-800" />
-              <div className="h-4 w-2/3 rounded bg-gray-200 dark:bg-gray-800" />
-            </div>
+              <View className="flex-1 gap-3">
+                <View className="h-4 w-3/4 rounded bg-gray-200 dark:bg-gray-800" />
 
-            <div className="h-5 w-5 rounded bg-gray-200 dark:bg-gray-800" />
-          </div>
-        </div>
-      ))}
-    </div>
+                <View className="h-px w-full bg-gray-200 dark:bg-gray-800" />
+
+                <View className="h-4 w-2/3 rounded bg-gray-200 dark:bg-gray-800" />
+              </View>
+
+              <View className="h-5 w-5 rounded bg-gray-200 dark:bg-gray-800" />
+            </View>
+          </View>
+        )
+      )}
+    </View>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
-        <Radio className="h-6 w-6 text-gray-400 dark:text-gray-500" />
-      </div>
+    <View className="items-center justify-center px-6 py-12">
+      <View className="h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
+        <Radio
+          size={24}
+          color="#9ca3af"
+        />
+      </View>
 
-      <h3 className="mt-3 font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-gray-100">
         No live matches
-      </h3>
+      </Text>
 
-      <p className="mt-1 max-w-sm text-sm text-gray-500 dark:text-gray-400">
+      <Text className="mt-1 max-w-sm text-center text-sm text-gray-500 dark:text-gray-400">
         There are no matches being played right now.
         Check back during match time.
-      </p>
-    </div>
+      </Text>
+    </View>
   );
 }

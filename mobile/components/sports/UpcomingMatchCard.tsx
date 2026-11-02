@@ -1,16 +1,18 @@
-// src/components/sports/UpcomingMatchCard.tsx
-
-"use client";
-
-import AppLink from '@/components/AppLink';
 import {
   CalendarDays,
   ChevronRight,
   Clock3,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import type { Match } from "@/utils/sports/types/sports";
+import { useNavigation } from "@/utils/useNavigation";
 
 interface UpcomingMatchCardProps {
   match: Match;
@@ -29,95 +31,144 @@ export default function UpcomingMatchCard({
   showVenue = false,
   showCountdown = true,
 }: UpcomingMatchCardProps) {
+  const navigation = useNavigation();
+
   const matchHref =
     href ?? `/sports/matches/${match.id}`;
 
+  const handlePress = () => {
+    navigation.push(matchHref);
+  };
+
   return (
-    <AppLink
-      href={matchHref}
-      className={`group block rounded-2xl border border-gray-200 bg-white transition hover:border-indigo-600 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500 ${className}`}
+    <Pressable
+      onPress={handlePress}
+      className={[
+        "w-full rounded-2xl",
+        "border border-gray-200 bg-white",
+        "dark:border-gray-800 dark:bg-gray-900",
+        "active:border-indigo-600 dark:active:border-indigo-500",
+        className,
+      ].join(" ")}
     >
-      <div className="p-4 sm:p-5">
+      <View className="p-4">
         {/* Header */}
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        <View className="mb-4 flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1">
             {showCompetition &&
               match.competition && (
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <Trophy className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                <View className="flex-row items-center gap-1.5">
+                  <Trophy
+                    size={14}
+                    color="#6366F1"
+                  />
 
-                  <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">
+                  <Text
+                    numberOfLines={1}
+                    className="flex-1 text-xs font-bold text-gray-500 dark:text-gray-400"
+                  >
                     {match.competition.shortName ||
                       match.competition.name}
-                  </span>
-                </div>
+                  </Text>
+                </View>
               )}
 
             {match.date && (
-              <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-gray-400 dark:text-gray-500">
-                <span className="flex items-center gap-1">
-                  <CalendarDays className="h-3 w-3" />
-                  {formatDate(match.date)}
-                </span>
+              <View className="mt-1.5 flex-row flex-wrap items-center gap-3">
+                <View className="flex-row items-center gap-1">
+                  <CalendarDays
+                    size={12}
+                    color="#9CA3AF"
+                  />
 
-                <span className="flex items-center gap-1">
-                  <Clock3 className="h-3 w-3" />
-                  {formatTime(match.date)}
-                </span>
-              </div>
+                  <Text className="text-[11px] text-gray-400 dark:text-gray-500">
+                    {formatDate(match.date)}
+                  </Text>
+                </View>
+
+                <View className="flex-row items-center gap-1">
+                  <Clock3
+                    size={12}
+                    color="#9CA3AF"
+                  />
+
+                  <Text className="text-[11px] text-gray-400 dark:text-gray-500">
+                    {formatTime(match.date)}
+                  </Text>
+                </View>
+              </View>
             )}
-          </div>
+          </View>
 
-          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-extrabold uppercase text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-            Upcoming
-          </span>
-        </div>
+          <View className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 dark:bg-indigo-950/40">
+            <Text className="text-[10px] font-extrabold uppercase text-indigo-600 dark:text-indigo-400">
+              Upcoming
+            </Text>
+          </View>
+        </View>
 
         {/* Teams */}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <View className="flex-row items-center gap-3">
+          {/* Home team */}
           <Team
             name={match.homeTeam.name}
             logo={match.homeTeam.logo}
             align="right"
           />
 
-          <div className="flex min-w-[58px] flex-col items-center">
-            <div className="flex h-9 items-center justify-center rounded-xl bg-gray-50 px-3 dark:bg-gray-800">
-              <span className="text-xs font-extrabold text-gray-500 dark:text-gray-400">
+          {/* VS */}
+          <View className="min-w-[58px] items-center">
+            <View className="h-9 items-center justify-center rounded-xl bg-gray-50 px-3 dark:bg-gray-800">
+              <Text className="text-xs font-extrabold text-gray-500 dark:text-gray-400">
                 VS
-              </span>
-            </div>
+              </Text>
+            </View>
 
             {showCountdown &&
               match.date && (
-                <span className="mt-2 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
-                  {getCountdownText(match.date)}
-                </span>
+                <Text className="mt-2 text-center text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                  {getCountdownText(
+                    match.date
+                  )}
+                </Text>
               )}
-          </div>
+          </View>
 
+          {/* Away team */}
           <Team
             name={match.awayTeam.name}
             logo={match.awayTeam.logo}
             align="left"
           />
-        </div>
+        </View>
 
-        {/* Footer */}
-        {(showVenue && match.venue) && (
-          <div className="mt-4 border-t border-gray-100 pt-3 text-[11px] text-gray-400 dark:border-gray-800 dark:text-gray-500">
-            {match.venue}
-          </div>
+        {/* Venue */}
+        {showVenue && match.venue && (
+          <View className="mt-4 border-t border-gray-100 pt-3 dark:border-gray-800">
+            <Text
+              numberOfLines={1}
+              className="text-[11px] text-gray-400 dark:text-gray-500"
+            >
+              {match.venue}
+            </Text>
+          </View>
         )}
 
-        <div className="mt-4 flex items-center justify-end">
-          <span className="flex items-center gap-1 text-xs font-semibold text-indigo-600 transition group-hover:gap-1.5 dark:text-indigo-400">
-            Match details
-            <ChevronRight className="h-3.5 w-3.5" />
-          </span>
-        </div>
-      </div>
-    </AppLink>
+        {/* Footer */}
+        <View className="mt-4 flex-row items-center justify-end">
+          <View className="flex-row items-center gap-1">
+            <Text className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              Match details
+            </Text>
+
+            <ChevronRight
+              size={14}
+              color="#6366F1"
+            />
+          </View>
+        </View>
+      </View>
+    </Pressable>
   );
 }
 
@@ -130,18 +181,24 @@ function Team({
   logo?: string;
   align: "left" | "right";
 }) {
+  const isRight = align === "right";
+
   return (
-    <div
-      className={`flex min-w-0 items-center gap-2.5 ${
-        align === "right"
-          ? "justify-end text-right"
-          : "justify-start text-left"
-      }`}
+    <View
+      className={[
+        "min-w-0 flex-1 flex-row items-center gap-2.5",
+        isRight
+          ? "justify-end"
+          : "justify-start",
+      ].join(" ")}
     >
-      {align === "right" && (
-        <p className="max-w-[130px] truncate text-xs font-bold text-gray-900 dark:text-white sm:max-w-[180px] sm:text-sm">
+      {isRight && (
+        <Text
+          numberOfLines={2}
+          className="flex-1 text-right text-xs font-bold text-gray-900 dark:text-white"
+        >
           {name}
-        </p>
+        </Text>
       )}
 
       <TeamLogo
@@ -149,12 +206,15 @@ function Team({
         logo={logo}
       />
 
-      {align === "left" && (
-        <p className="max-w-[130px] truncate text-xs font-bold text-gray-900 dark:text-white sm:max-w-[180px] sm:text-sm">
+      {!isRight && (
+        <Text
+          numberOfLines={2}
+          className="flex-1 text-left text-xs font-bold text-gray-900 dark:text-white"
+        >
           {name}
-        </p>
+        </Text>
       )}
-    </div>
+    </View>
   );
 }
 
@@ -166,19 +226,20 @@ function TeamLogo({
   logo?: string;
 }) {
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-800">
+    <View className="h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-2 dark:border-gray-700 dark:bg-gray-800">
       {logo ? (
-        <img
-          src={logo}
-          alt={name}
-          className="h-full w-full object-contain"
+        <Image
+          source={{ uri: logo }}
+          accessibilityLabel={name}
+          resizeMode="contain"
+          className="h-full w-full"
         />
       ) : (
-        <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+        <Text className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
           {name.charAt(0)}
-        </span>
+        </Text>
       )}
-    </div>
+    </View>
   );
 }
 

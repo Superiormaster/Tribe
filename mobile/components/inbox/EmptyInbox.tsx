@@ -1,7 +1,7 @@
-'use client';
-
-import AppLink from '@/components/AppLink';
-import { MessageCircle, Users } from 'lucide-react';
+import React from "react";
+import { Text, View } from "react-native";
+import AppLink from "@/components/AppLink";
+import { MessageCircle, Users } from "lucide-react-native";
 
 interface EmptyInboxProps {
   openConnectionsPanel: () => void | Promise<void>;
@@ -11,44 +11,41 @@ export default function EmptyInbox({
   openConnectionsPanel,
 }: EmptyInboxProps) {
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6 text-center">
-      <div className="w-24 h-24 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center mb-6">
+    <View className="h-full flex-1 items-center justify-center px-6">
+      {/* ICON */}
+      <View className="mb-6 h-24 w-24 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-900/30">
         <MessageCircle
           size={42}
-          className="text-indigo-600"
+          color="#4f46e5"
         />
-      </div>
+      </View>
 
-      <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
+      {/* TITLE */}
+      <Text className="text-center text-2xl font-bold text-gray-800 dark:text-white">
         No messages yet
-      </h2>
+      </Text>
 
-      <p className="mt-3 max-w-sm text-gray-500 dark:text-gray-400">
+      {/* DESCRIPTION */}
+      <Text className="mt-3 max-w-sm text-center text-gray-500 dark:text-gray-400">
         Start a conversation with your connections.
         Once someone sends a message, your chats will
         appear here.
-      </p>
+      </Text>
 
+      {/* FIND PEOPLE */}
       <AppLink
         href="/main/discover"
-        prefetch={false}
-        className="
-          mt-8
-          inline-flex
-          items-center
-          gap-2
-          px-5
-          py-3
-          rounded-lg
-          bg-indigo-600
-          text-white
-          hover:bg-indigo-700
-          transition
-        "
+        className="mt-8 flex-row items-center gap-2 rounded-lg bg-indigo-600 px-5 py-3"
       >
-        <Users size={18} />
-        Find People
+        <Users
+          size={18}
+          color="#ffffff"
+        />
+
+        <Text className="font-medium text-white">
+          Find People
+        </Text>
       </AppLink>
-    </div>
+    </View>
   );
 }

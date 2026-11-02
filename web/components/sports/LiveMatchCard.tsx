@@ -9,12 +9,17 @@ import {
   CircleDot,
   Trophy,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { Match } from "@/utils/sports/types/sports";
+import {
+  getLiveElapsed,
+} from "@/utils/sports/liveTime";
 
 interface LiveMatchCardProps {
   match: Match;
   href?: string;
+  now?: number;
   className?: string;
   showCompetition?: boolean;
   showVenue?: boolean;
@@ -25,6 +30,7 @@ export default function LiveMatchCard({
   match,
   href,
   className = "",
+  now = Date.now(),
   showCompetition = true,
   showVenue = false,
   compact = false,
@@ -62,9 +68,9 @@ export default function LiveMatchCard({
             {showCompetition &&
               match.competition && (
                 <div className="flex min-w-0 items-center gap-1.5">
-                  {match.competition.logo ? (
+                  {match.competition.logo_url ? (
                     <img
-                      src={match.competition.logo}
+                      src={match.competition.logo_url}
                       alt=""
                       className="h-4 w-4 shrink-0 object-contain"
                     />
@@ -91,7 +97,7 @@ export default function LiveMatchCard({
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            logo={match.homeTeam.logo_url}
             score={homeScore}
             align="right"
             compact={compact}
@@ -113,15 +119,13 @@ export default function LiveMatchCard({
             <div className="mt-1.5 flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 dark:bg-indigo-950/40">
               <Activity className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
 
-              <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
-                {getMinute(match)}
-              </span>
+              <LiveMinute now={now} match={match} />
             </div>
           </div>
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            logo={match.awayTeam.logo_url}
             score={awayScore}
             align="left"
             compact={compact}
@@ -244,36 +248,22 @@ function TeamName({
   );
 }
 
-function getMinute(match: Match) {
-  const rawMatch = match as Match & {
-    minute?: number;
-    elapsed?: number;
-    extraMinute?: number;
-    period?: string;
-  };
+function LiveMinute({
+  match,
+  now,
+}: {
+  match: Match;
+  now?: number;
+}) {
 
-  const minute =
-    rawMatch.minute ??
-    rawMatch.elapsed;
+  const liveTime = getLiveElapsed(
+    match,
+    now
+  );
 
-  const extraMinute =
-    rawMatch.extraMinute;
-
-  if (rawMatch.period) {
-    const period =
-      rawMatch.period.toLowerCase();
-
-    if (
-      period.includes("half") &&
-      period.includes("time")
-    ) {
-      return "HT";
-    }
-  }
-
-  if (minute === undefined) {
-    return "LIVE";
-  }
-
-  return `${minute}${extraMinute ? `+${extraMinute}` : ""}'`;
+  return (
+    <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
+      {liveTime.label}
+    </span>
+  );
 }

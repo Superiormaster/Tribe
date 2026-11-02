@@ -1,13 +1,17 @@
 // src/components/sports/SportsNewsList.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
+import React from "react";
+import AppLink from "@/components/AppLink";
 import {
   ArrowRight,
   Clock,
   Newspaper,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 import type { SportsNews } from "@/utils/sports/types/sports";
 
@@ -86,60 +90,81 @@ export default function SportsNewsList({
   const visibleNews = news.slice(0, limit);
 
   return (
-    <section className="w-full">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-              <Newspaper className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            </div>
+    <View className="w-full">
+      {/* Header */}
+      <View className="mb-4 flex-row items-center justify-between">
+        <View className="flex-1">
+          <View className="flex-row items-center gap-2">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
+              <Newspaper
+                size={16}
+                color="#4F46E5"
+              />
+            </View>
 
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-lg font-bold text-gray-900 dark:text-white"
+            >
               {title}
-            </h2>
-          </div>
+            </Text>
+          </View>
 
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <Text className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             Latest stories from the world of sports
-          </p>
-        </div>
+          </Text>
+        </View>
 
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="hidden items-center gap-1 text-sm font-semibold text-indigo-600 transition hover:text-indigo-700 sm:flex dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="ml-3 flex-row items-center gap-1"
           >
-            View all
-            <ArrowRight className="h-4 w-4" />
+            <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+              View all
+            </Text>
+
+            <ArrowRight
+              size={16}
+              color="#4F46E5"
+            />
           </AppLink>
         )}
-      </div>
+      </View>
 
+      {/* Content */}
       {loading ? (
         <LoadingState />
       ) : visibleNews.length === 0 ? (
         <EmptyState />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <View className="gap-4">
           {visibleNews.map((article) => (
             <NewsCard
               key={article.id}
               article={article}
             />
           ))}
-        </div>
+        </View>
       )}
 
+      {/* View all */}
       {showViewAll && (
         <AppLink
           href={viewAllHref}
-          className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-gray-50 sm:hidden dark:border-gray-800 dark:bg-gray-900 dark:text-indigo-400 dark:hover:bg-gray-800"
+          className="mt-4 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
-          View all sports news
-          <ArrowRight className="h-4 w-4" />
+          <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+            View all sports news
+          </Text>
+
+          <ArrowRight
+            size={16}
+            color="#4F46E5"
+          />
         </AppLink>
       )}
-    </section>
+    </View>
   );
 }
 
@@ -151,90 +176,120 @@ function NewsCard({
   return (
     <AppLink
       href={`/sports/news/${article.id}`}
-      className="group overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:border-indigo-600 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500"
+      className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
     >
-      <div className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
+      {/* Image */}
+      <View className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
         {article.image ? (
-          <img
-            src={article.image}
-            alt={article.title}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+          <Image
+            source={{ uri: article.image }}
+            accessibilityLabel={article.title}
+            resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <Newspaper className="h-10 w-10 text-gray-300 dark:text-gray-600" />
-          </div>
+          <View className="h-full w-full items-center justify-center">
+            <Newspaper
+              size={40}
+              color="#D1D5DB"
+            />
+          </View>
         )}
 
         {article.category && (
-          <span className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
-            {article.category}
-          </span>
+          <View className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1">
+            <Text className="text-[10px] font-bold uppercase tracking-wide text-white">
+              {article.category}
+            </Text>
+          </View>
         )}
-      </div>
+      </View>
 
-      <div className="p-4">
-        <h3 className="line-clamp-2 text-base font-bold leading-6 text-gray-900 transition group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+      {/* Content */}
+      <View className="p-4">
+        <Text
+          numberOfLines={2}
+          className="text-base font-bold leading-6 text-gray-900 dark:text-white"
+        >
           {article.title}
-        </h3>
+        </Text>
 
         {article.excerpt && (
-          <p className="mt-2 line-clamp-2 text-sm leading-5 text-gray-500 dark:text-gray-400">
+          <Text
+            numberOfLines={2}
+            className="mt-2 text-sm leading-5 text-gray-500 dark:text-gray-400"
+          >
             {article.excerpt}
-          </p>
+          </Text>
         )}
 
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+        {/* Meta */}
+        <View className="mt-4 flex-row items-center justify-between gap-3">
+          <View className="min-w-0 flex-1 flex-row items-center gap-2">
             {article.publishedAt && (
-              <span className="flex shrink-0 items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
-                {getTimeAgo(article.publishedAt)}
-              </span>
-            )}
-          </div>
+              <View className="flex-row items-center gap-1">
+                <Clock
+                  size={14}
+                  color="#6B7280"
+                />
 
-          <ArrowRight className="h-4 w-4 shrink-0 text-gray-300 transition group-hover:translate-x-1 group-hover:text-indigo-600 dark:text-gray-600 dark:group-hover:text-indigo-400" />
-        </div>
-      </div>
+                <Text className="text-xs text-gray-500 dark:text-gray-400">
+                  {getTimeAgo(article.publishedAt)}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <ArrowRight
+            size={16}
+            color="#9CA3AF"
+          />
+        </View>
+      </View>
     </AppLink>
   );
 }
 
 function LoadingState() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <View className="gap-4">
       {Array.from({ length: 6 }).map((_, index) => (
-        <div
+        <View
           key={index}
-          className="animate-pulse overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
-          <div className="aspect-[16/9] bg-gray-200 dark:bg-gray-800" />
+          {/* Image skeleton */}
+          <View className="aspect-[16/9] bg-gray-200 dark:bg-gray-800" />
 
-          <div className="p-4">
-            <div className="h-5 w-full rounded bg-gray-200 dark:bg-gray-800" />
-            <div className="mt-2 h-5 w-4/5 rounded bg-gray-200 dark:bg-gray-800" />
+          {/* Text skeleton */}
+          <View className="p-4">
+            <View className="h-5 w-full rounded bg-gray-200 dark:bg-gray-800" />
 
-            <div className="mt-4 h-3 w-1/2 rounded bg-gray-200 dark:bg-gray-800" />
-          </div>
-        </div>
+            <View className="mt-2 h-5 w-4/5 rounded bg-gray-200 dark:bg-gray-800" />
+
+            <View className="mt-4 h-3 w-1/2 rounded bg-gray-200 dark:bg-gray-800" />
+          </View>
+        </View>
       ))}
-    </div>
+    </View>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
-      <Newspaper className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
+    <View className="items-center rounded-2xl border border-gray-200 bg-white px-6 py-12 dark:border-gray-800 dark:bg-gray-900">
+      <Newspaper
+        size={40}
+        color="#D1D5DB"
+      />
 
-      <h3 className="mt-3 font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-gray-100">
         No sports news yet
-      </h3>
+      </Text>
 
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      <Text className="mt-1 text-center text-sm text-gray-500 dark:text-gray-400">
         The latest sports stories will appear here.
-      </p>
-    </div>
+      </Text>
+    </View>
   );
 }

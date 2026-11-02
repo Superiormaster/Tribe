@@ -1,10 +1,30 @@
-'use client';
+import React, { useState } from "react";
+import {
+  Image,
+  Linking,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
-import { useState } from "react";
-import { MoreVertical, VolumeX, Volume2, Search } from "lucide-react";
-import AppLink from '@/components/AppLink';
-import { formatCount } from '@/utils/formatCount';
-import { websiteToUrl, websiteDisplay  } from "@/utils/normalizeWebsite";
+import {
+  MoreVertical,
+  VolumeX,
+  Volume2,
+  Search,
+} from "lucide-react-native";
+
+import AppLink from "@/components/AppLink";
+import { formatCount } from "@/utils/formatCount";
+import {
+  websiteToUrl,
+  websiteDisplay,
+} from "@/utils/normalizeWebsite";
+
+import {
+  useVideoPlayer,
+  VideoView,
+} from "expo-video";
 
 type Props = {
   community: any;
@@ -26,7 +46,29 @@ export default function CommunityHeader({
   canManage,
 }: Props) {
   const [muted, setMuted] = useState(true);
-  
+
+  const player = useVideoPlayer(
+    community?.intro_video_url || null,
+    (player) => {
+      player.loop = true;
+      player.muted = true;
+
+      if (community?.intro_video_url) {
+        player.play();
+      }
+    }
+  );
+
+  const handleMuteToggle = () => {
+    const nextMuted = !muted;
+
+    setMuted(nextMuted);
+
+    if (player) {
+      player.muted = nextMuted;
+    }
+  };
+
   const handleJoin = async () => {
     try {
       await onJoin();
@@ -34,123 +76,264 @@ export default function CommunityHeader({
       console.error(err);
     }
   };
-  
-  return (
-    <div className="relative p-2 w-full rounded-xl overflow-hidden h-72">
 
-      <button
-        onClick={() => setMuted(prev => !prev)}
-        className="absolute top-4 right-4 z-30 bg-black/50 text-white px-3 py-1 rounded-full text-xs"
-      >
-        {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-      </button>
-      {community.intro_video_url && (
-        <video
-          src={community.intro_video_url}
-          className="absolute top-0 left-0 w-full h-full object-cover"
-          autoPlay
-          loop
-          muted={muted}
-          playsInline
-        />
+  const handleWebsite = async () => {
+    if (!community?.website) return;
+
+    try {
+      const url = websiteToUrl(
+        community.website
+      );
+
+      await Linking.openURL(url);
+    } catch (err) {
+      console.error(
+        "Failed to open community website:",
+        err
+      );
+    }
+  };
+
+  return (
+    <View className="relative h-72 w-full overflow-hidden rounded-xl p-2">
+      {/* =========================
+          INTRO VIDEO
+      ========================= */}
+
+      {community?.intro_video_url && (
+        <View className="absolute inset-0">
+          <VideoView
+            player={player}
+            nativeControls={false}
+            contentFit="cover"
+            className="h-full w-full"
+          />
+        </View>
       )}
 
-      <div className="absolute inset-0 bg-black/30" />
+      {/* =========================
+          COVER FALLBACK
+      ========================= */}
 
-      <div className="absolute top-4 left-4 w-24 h-24 rounded-full overflow-hidden border-4 border-white z-20">
-        {community.cover_image_url ? (
-          <img
-            src={community.cover_image_url}
-            className="w-full h-full object-cover"
+      {!community?.intro_video_url &&
+        community?.cover_image_url && (
+          <Image
+            source={{
+              uri: community.cover_image_url,
+            }}
+            resizeMode="cover"
+            className="absolute inset-0 h-full w-full"
+          />
+        )}
+
+      {!community?.intro_video_url &&
+        !community?.cover_image_url && (
+          <View className="absolute inset-0 items-center justify-center bg-gray-400">
+            <Text className="text-5xl font-bold text-white">
+              {community?.name?.[0]?.toUpperCase()}
+            </Text>
+          </View>
+        )}
+
+      {/* =========================
+          DARK OVERLAY
+      ========================= */}
+
+      <View className="absolute inset-0 bg-black/30" />
+
+      {/* =========================
+          MUTE BUTTON
+      ========================= */}
+
+      {community?.intro_video_url && (
+        <Pressable
+          onPress={handleMuteToggle}
+          className="absolute right-4 top-4 z-30 flex-row items-center justify-center rounded-full bg-black/50 px-3 py-1"
+        >
+          {muted ? (
+            <VolumeX
+              size={14}
+              color="#ffffff"
+            />
+          ) : (
+            <Volume2
+              size={14}
+              color="#ffffff"
+            />
+          )}
+        </Pressable>
+      )}
+
+      {/* =========================
+          COMMUNITY AVATAR
+      ========================= */}
+
+      <View className="absolute left-4 top-4 z-20 h-24 w-24 overflow-hidden rounded-full border-4 border-white">
+        {community?.cover_image_url ? (
+          <Image
+            source={{
+              uri: community.cover_image_url,
+            }}
+            resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <div className="w-full h-full bg-gray-400 flex items-center justify-center text-white text-xl">
-            {community.name?.[0]}
-          </div>
+          <View className="h-full w-full items-center justify-center bg-gray-400">
+            <Text className="text-xl text-white">
+              {community?.name?.[0]?.toUpperCase()}
+            </Text>
+          </View>
         )}
-      </div>
+      </View>
 
-      <div className="absolute bottom-4 left-4 right-4 z-20">
+      {/* =========================
+          CONTENT
+      ========================= */}
 
-        <h1 className="text-3xl font-bold text-white">
+      <View className="absolute bottom-4 left-4 right-4 z-20">
+        {/* NAME */}
+
+        <Text
+          numberOfLines={1}
+          className="text-3xl font-bold text-white"
+        >
           {community.name}
-        </h1>
+        </Text>
 
-        <p className="text-sm text-gray-200">
-          {community.description}
-        </p>
+        {/* DESCRIPTION */}
 
-        <div>
-          {community.website && (
-            <a
-              href={websiteToUrl(community.website)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-indigo-600"
+        {community.description && (
+          <Text
+            numberOfLines={2}
+            className="mt-1 text-sm text-gray-200"
+          >
+            {community.description}
+          </Text>
+        )}
+
+        {/* WEBSITE */}
+
+        {community.website && (
+          <Pressable
+            onPress={handleWebsite}
+            className="mt-1 self-start"
+          >
+            <Text
+              numberOfLines={1}
+              className="text-sm text-indigo-300"
             >
-              {websiteDisplay(community.website)}
-            </a>
-          )}
-        </div>
-        <div className="flex items-center justify-between mt-3">
+              {websiteDisplay(
+                community.website
+              )}
+            </Text>
+          </Pressable>
+        )}
 
-          <div className="flex items-center gap-3">
+        {/* =========================
+            BOTTOM ACTION ROW
+        ========================= */}
 
-            <span className="text-white text-sm">
+        <View className="mt-3 flex-row items-center justify-between">
+          <View className="flex-1 flex-row items-center gap-3">
+            {/* MEMBERS */}
+
+            <Text
+              numberOfLines={1}
+              className="text-sm text-white"
+            >
               {formatCount(membersCount)} members
-            </span>
+            </Text>
 
-            {!community.joined && !community.requested && !community.invited && (
-              <button
-                onClick={handleJoin}
-                className="px-3 py-1 bg-indigo-600 text-white rounded-full text-sm"
-              >
-                Join
-              </button>
-            )}
-            
-            {!community.joined && community.requested && (
-              <span className="px-3 py-1 bg-gray-500 text-white rounded-full text-sm">
-                Requested
-              </span>
-            )}
-            
-            {!community.joined && community.invited && (
-              <span className="px-3 py-1 bg-yellow-500 text-black rounded-full text-sm">
-                Invited
-              </span>
-            )}
+            {/* =========================
+                JOIN
+            ========================= */}
+
+            {!community.joined &&
+              !community.requested &&
+              !community.invited && (
+                <Pressable
+                  onPress={handleJoin}
+                  className="rounded-full bg-indigo-600 px-3 py-1"
+                >
+                  <Text className="text-sm text-white">
+                    Join
+                  </Text>
+                </Pressable>
+              )}
+
+            {/* =========================
+                REQUESTED
+            ========================= */}
+
+            {!community.joined &&
+              community.requested && (
+                <View className="rounded-full bg-gray-500 px-3 py-1">
+                  <Text className="text-sm text-white">
+                    Requested
+                  </Text>
+                </View>
+              )}
+
+            {/* =========================
+                INVITED
+            ========================= */}
+
+            {!community.joined &&
+              community.invited && (
+                <View className="rounded-full bg-yellow-500 px-3 py-1">
+                  <Text className="text-sm text-black">
+                    Invited
+                  </Text>
+                </View>
+              )}
+
+            {/* =========================
+                SEARCH
+            ========================= */}
 
             <AppLink
               href="/main/search"
               prefetch={false}
-              className="p-2 rounded-lg bg-gray-200 text-gray-900 dark:text-gray-200 dark:bg-gray-800"
+              className="rounded-lg bg-gray-200 p-2 dark:bg-gray-800"
             >
-              <Search size={18} />
+              <Search
+                size={18}
+                color="#111827"
+              />
             </AppLink>
-    
+
+            {/* =========================
+                INVITE
+            ========================= */}
+
             {canManage && (
               <AppLink
-                className="text-xs px-2 py-1 bg-yellow-500 text-black rounded"
                 href={`/main/community/${communityId}/invite`}
                 prefetch={false}
+                className="rounded bg-yellow-500 px-2 py-1"
               >
-                Invite
+                <Text className="text-xs text-black">
+                  Invite
+                </Text>
               </AppLink>
             )}
+          </View>
 
-          </div>
+          {/* =========================
+              MENU
+          ========================= */}
 
-          <button
-            onClick={onOpenMenu}
-            className="p-2 rounded-lg bg-black/40 text-white"
+          <Pressable
+            onPress={onOpenMenu}
+            className="ml-2 rounded-lg bg-black/40 p-2"
           >
-            <MoreVertical />
-          </button>
-
-        </div>
-
-      </div>
-    </div>
+            <MoreVertical
+              size={22}
+              color="#ffffff"
+            />
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }

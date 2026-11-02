@@ -65,8 +65,10 @@ export default function SportsNewsCard({
   className = "",
 }: SportsNewsCardProps) {
   return (
-    <AppLink
-      href={`/sports/news/${article.id}`}
+    <a
+      href={article.superiorNewsUrl}
+      target="_blank"
+      rel="noopener noreferrer"
       className={`group block overflow-hidden rounded-2xl border border-gray-200 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-indigo-600 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500 ${
         featured ? "sm:flex" : ""
       } ${className}`}
@@ -144,6 +146,6 @@ export default function SportsNewsCard({
           </span>
         </div>
       </div>
-    </AppLink>
+    </a>
   );
 }

@@ -1,4 +1,5 @@
-// components/settings/SettingsSection.tsx
+import React from "react";
+import { Text, View } from "react-native";
 
 type Props = {
   title: string;
@@ -12,20 +13,20 @@ export default function SettingsSection({
   children,
 }: Props) {
   return (
-    <section>
-      <h2 className="text-lg text-gray-700 dark:text-gray-400 font-semibold">
+    <View>
+      <Text className="text-lg font-semibold text-gray-700 dark:text-gray-400">
         {title}
-      </h2>
+      </Text>
 
       {description && (
-        <p className="text-sm text-gray-600 dark:text-gray-500 text-muted-foreground mb-3">
+        <Text className="mb-3 text-sm text-gray-600 dark:text-gray-500">
           {description}
-        </p>
+        </Text>
       )}
 
-      <div className="space-y-2">
+      <View className="gap-2">
         {children}
-      </div>
-    </section>
+      </View>
+    </View>
   );
 }

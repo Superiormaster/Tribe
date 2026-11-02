@@ -1,6 +1,12 @@
-"use client";
-
-import { useState } from "react";
+import React, { useState } from "react";
+import {
+  Alert,
+  Modal,
+  Pressable,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { apiRequest } from "@/utils/api";
 
 interface Props {
@@ -8,16 +14,17 @@ interface Props {
   onClose: () => void;
 }
 
-export default function FeedbackModal({ open, onClose }: Props) {
+export default function FeedbackModal({
+  open,
+  onClose,
+}: Props) {
   const [rating, setRating] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  if (!open) return null;
-
   const submitFeedback = async () => {
     if (!rating) {
-      alert("Please select a rating");
+      Alert.alert("Feedback", "Please select a rating");
       return;
     }
 
@@ -37,87 +44,108 @@ export default function FeedbackModal({ open, onClose }: Props) {
       onClose();
     } catch (err) {
       console.error(err);
-      alert("Failed to send feedback");
+      Alert.alert("Error", "Failed to send feedback");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl w-full max-w-md p-5">
+    <Modal
+      visible={open}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 items-center justify-center bg-black/40 px-4">
+        <View className="w-full max-w-md rounded-2xl bg-white p-5 dark:bg-gray-900">
+          <Text className="text-xl font-bold text-gray-800 dark:text-gray-100">
+            Share Feedback
+          </Text>
 
-        <h2 className="text-xl font-bold text-gray-800 dark:text-gray-100">
-          Share Feedback
-        </h2>
+          <Text className="mt-1 text-gray-500">
+            How has your experience been?
+          </Text>
 
-        <p className="text-gray-500 mt-1">
-          How has your experience been?
-        </p>
+          {/* RATINGS */}
+          <View className="mt-4 gap-2">
+            <Pressable
+              onPress={() => setRating("very_satisfied")}
+              className={`w-full rounded-xl border p-3 ${
+                rating === "very_satisfied"
+                  ? "border-green-500 bg-green-50 dark:bg-green-950"
+                  : "border-gray-300 dark:border-gray-700"
+              }`}
+            >
+              <Text className="text-gray-800 dark:text-gray-200">
+                😊 Very Satisfied
+              </Text>
+            </Pressable>
 
-        {/* RATINGS */}
-        <div className="mt-4 space-y-2">
-          
-          <button
-            onClick={() => setRating("very_satisfied")}
-            className={`w-full p-3 rounded-xl border text-left ${
-              rating === "very_satisfied"
-                ? "border-green-500 bg-green-50 dark:bg-green-950"
-                : ""
-            }`}
-          >
-            😊 Very Satisfied
-          </button>
+            <Pressable
+              onPress={() => setRating("satisfied")}
+              className={`w-full rounded-xl border p-3 ${
+                rating === "satisfied"
+                  ? "border-yellow-500 bg-yellow-50 dark:bg-yellow-950"
+                  : "border-gray-300 dark:border-gray-700"
+              }`}
+            >
+              <Text className="text-gray-800 dark:text-gray-200">
+                🙂 Satisfied
+              </Text>
+            </Pressable>
 
-          <button
-            onClick={() => setRating("satisfied")}
-            className={`w-full p-3 rounded-xl border text-left ${
-              rating === "satisfied"
-                ? "border-yellow-500 bg-yellow-50 dark:bg-yellow-950"
-                : ""
-            }`}
-          >
-            🙂 Satisfied
-          </button>
+            <Pressable
+              onPress={() => setRating("not_satisfied")}
+              className={`w-full rounded-xl border p-3 ${
+                rating === "not_satisfied"
+                  ? "border-red-500 bg-red-50 dark:bg-red-950"
+                  : "border-gray-300 dark:border-gray-700"
+              }`}
+            >
+              <Text className="text-gray-800 dark:text-gray-200">
+                😐 Not Satisfied
+              </Text>
+            </Pressable>
+          </View>
 
-          <button
-            onClick={() => setRating("not_satisfied")}
-            className={`w-full p-3 rounded-xl border text-left ${
-              rating === "not_satisfied"
-                ? "border-red-500 bg-red-50 dark:bg-red-950"
-                : ""
-            }`}
-          >
-            😐 Not Satisfied
-          </button>
-        </div>
+          {/* MESSAGE */}
+          <TextInput
+            value={message}
+            onChangeText={setMessage}
+            placeholder="Tell us more (optional)..."
+            placeholderTextColor="#6b7280"
+            multiline
+            textAlignVertical="top"
+            className="mt-4 h-28 w-full rounded-xl border border-gray-300 p-3 text-gray-800 dark:border-gray-700 dark:text-gray-200"
+          />
 
-        {/* MESSAGE */}
-        <textarea
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="Tell us more (optional)..."
-          className="w-full h-28 mt-4 border rounded-xl p-3 resize-none"
-        />
+          {/* ACTIONS */}
+          <View className="mt-5 flex-row gap-3">
+            <Pressable
+              onPress={onClose}
+              disabled={loading}
+              className="flex-1 rounded-xl border border-gray-300 py-3 dark:border-gray-700"
+            >
+              <Text className="text-center font-semibold text-gray-700 dark:text-gray-300">
+                Cancel
+              </Text>
+            </Pressable>
 
-        {/* ACTIONS */}
-        <div className="flex gap-3 mt-5">
-          <button
-            onClick={onClose}
-            className="flex-1 border rounded-xl py-3"
-          >
-            Cancel
-          </button>
-
-          <button
-            onClick={submitFeedback}
-            disabled={loading}
-            className="flex-1 bg-indigo-600 text-white rounded-xl py-3"
-          >
-            {loading ? "Sending..." : "Send"}
-          </button>
-        </div>
-      </div>
-    </div>
+            <Pressable
+              onPress={submitFeedback}
+              disabled={loading}
+              className={`flex-1 rounded-xl bg-indigo-600 py-3 ${
+                loading ? "opacity-60" : ""
+              }`}
+            >
+              <Text className="text-center font-semibold text-white">
+                {loading ? "Sending..." : "Send"}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }

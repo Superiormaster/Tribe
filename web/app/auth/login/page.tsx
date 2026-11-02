@@ -2,6 +2,11 @@
 
 import { useState, useEffect, useContext } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
+import {
+  captureReferralCode,
+  getPendingReferralCode,
+  clearPendingReferralCode,
+} from "@/lib/referrals";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { faGoogle } from "@fortawesome/free-brands-svg-icons"
 import { apiRequest, setAccessToken } from '@/utils/api'
@@ -42,6 +47,10 @@ export default function LoginPage() {
   const [error,setError] = useState('')
   const [message,setMessage] = useState('')
   const [showResend,setShowResend] = useState(false)
+  
+  useEffect(() => {
+    captureReferralCode();
+  }, []);
   
   const initGoogle = () => {
     if (!window.google?.accounts?.id) return;
@@ -119,11 +128,23 @@ export default function LoginPage() {
   const handleGoogleResponse = async (googleRes: any) => {
     setAuthLoading(true)
     try {
+      const pendingCode = getPendingReferralCode();
+
       const res = await apiRequest("api/users/google-login/", {
         method: "POST",
-        data: { token: googleRes.credential },
+        data: {
+          token: googleRes.credential,
+          ...(pendingCode
+            ? { referral_code: pendingCode }
+            : {}),
+        },
       });
+
       const { access, refresh, user } = res;
+  
+      if (pendingCode) {
+        clearPendingReferralCode();
+      }
 
       await storeRefreshToken(user.email, refresh);
       setAccessToken(access);

@@ -100,15 +100,20 @@ function MatchRow({
   match: Match;
 }) {
   const isLive =
+    match.is_live ||
     match.status === "live" ||
     match.status === "halftime";
 
   const isFinished =
+    match.is_finished ||
     match.status === "finished";
 
   const hasScore =
     match.score !== undefined &&
     match.score !== null;
+
+  const kickoff = getKickoffDate(match);
+  const venue = getVenueName(match);
 
   return (
     <AppLink
@@ -126,11 +131,7 @@ function MatchRow({
               </span>
 
               <span className="mt-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
-                {match.minute !== undefined
-                  ? `${match.minute}'`
-                  : match.status === "halftime"
-                    ? "HT"
-                    : ""}
+                {getMatchMinute(match)}
               </span>
             </>
           ) : isFinished ? (
@@ -140,7 +141,7 @@ function MatchRow({
               </span>
 
               <span className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-                {formatDate(match.date)}
+                {formatDate(kickoff)}
               </span>
             </>
           ) : (
@@ -148,14 +149,11 @@ function MatchRow({
               <Clock className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
 
               <span className="mt-1 text-xs font-bold text-gray-900 dark:text-white">
-                {formatTime(
-                  match.date,
-                  match.kickoffTime
-                )}
+                {formatTime(kickoff)}
               </span>
 
               <span className="mt-0.5 text-[10px] text-gray-400 dark:text-gray-500">
-                {formatDate(match.date)}
+                {formatDate(kickoff)}
               </span>
             </>
           )}
@@ -165,16 +163,18 @@ function MatchRow({
         <div className="min-w-0 flex-1">
           <p className="mb-2 flex items-center gap-1.5 truncate text-[11px] font-medium text-gray-400 dark:text-gray-500">
             <Trophy className="h-3 w-3 shrink-0 text-indigo-600 dark:text-indigo-400" />
-            {match.competition.shortName ||
-              match.competition.name}
+
+            {match.competition?.short_name ||
+              match.competition?.name ||
+              "Football"}
           </p>
 
           <TeamRow
-            name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            name={match.homeTeam?.name ?? match.home_team?.name ?? "Home"}
+            logo={match.homeTeam?.logo_url ?? match.home_team?.logo_url}
             score={
               hasScore
-                ? match.score?.home
+                ? match.score?.home ?? match.home_score
                 : undefined
             }
           />
@@ -182,21 +182,28 @@ function MatchRow({
           <div className="my-1.5 border-t border-gray-100 dark:border-gray-800" />
 
           <TeamRow
-            name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            name={match.awayTeam?.name ?? match.away_team?.name ?? "Away"}
+            logo={match.awayTeam?.logo_url ?? match.away_team?.logo_url}
             score={
               hasScore
-                ? match.score?.away
+                ? match.score?.away ?? match.away_score
                 : undefined
             }
           />
+
+          {/* Venue on mobile */}
+          {venue && (
+            <p className="mt-2 truncate text-[10px] text-gray-400 dark:text-gray-500 sm:hidden">
+              {venue}
+            </p>
+          )}
         </div>
 
         {/* Match info */}
         <div className="hidden shrink-0 items-center gap-3 sm:flex">
-          {match.venue && (
-            <span className="max-w-[120px] truncate text-xs text-gray-400 dark:text-gray-500">
-              {match.venue}
+          {venue && (
+            <span className="max-w-[140px] truncate text-xs text-gray-400 dark:text-gray-500">
+              {venue}
             </span>
           )}
 
@@ -207,6 +214,89 @@ function MatchRow({
       </div>
     </AppLink>
   );
+}
+
+function getKickoffDate(match: any): string | null {
+  return (
+    match.kickoff_at ??
+    match.kickoffAt ??
+    match.date ??
+    match.start_time ??
+    match.startTime ??
+    match.match_date ??
+    null
+  );
+}
+
+function formatDate(date?: string | null) {
+  if (!date) return "";
+
+  const value = new Date(date);
+
+  if (Number.isNaN(value.getTime())) {
+    return "";
+  }
+
+  return value.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function formatTime(date?: string | null) {
+  if (!date) return "";
+
+  const value = new Date(date);
+
+  if (Number.isNaN(value.getTime())) {
+    return "";
+  }
+
+  return value.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function getVenueName(match: any): string {
+  const venue =
+    match.venue ??
+    match.venue_name ??
+    match.venueName ??
+    match.stadium ??
+    match.stadium_name ??
+    null;
+
+  if (typeof venue === "string") {
+    return venue;
+  }
+
+  if (venue && typeof venue === "object") {
+    return (
+      venue.name ??
+      venue.venue_name ??
+      venue.stadium ??
+      ""
+    );
+  }
+
+  return "";
+}
+
+function getMatchMinute(match: any): string {
+  if (
+    match.elapsed_minutes !== undefined &&
+    match.elapsed_minutes !== null
+  ) {
+    return `${match.elapsed_minutes}'`;
+  }
+
+  if (match.status === "halftime") {
+    return "HT";
+  }
+
+  return "";
 }
 
 function TeamRow({
@@ -245,43 +335,6 @@ function TeamRow({
       )}
     </div>
   );
-}
-
-function formatDate(date?: string) {
-  if (!date) return "";
-
-  const value = new Date(date);
-
-  if (Number.isNaN(value.getTime())) {
-    return "";
-  }
-
-  return value.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-  });
-}
-
-function formatTime(
-  date?: string,
-  kickoffTime?: string
-) {
-  if (kickoffTime) {
-    return kickoffTime;
-  }
-
-  if (!date) return "";
-
-  const value = new Date(date);
-
-  if (Number.isNaN(value.getTime())) {
-    return "";
-  }
-
-  return value.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function LoadingState() {

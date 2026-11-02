@@ -1,42 +1,294 @@
-'use client';
-
-import {
-  useRef,
-  useState,
+import React, {
+  useCallback,
   useEffect,
   useMemo,
-  useCallback,
+  useRef,
+  useState,
 } from "react";
 
-import { Swiper, SwiperSlide } from "swiper/react";
-import { Pagination } from "swiper/modules";
-
-import "swiper/css";
-import "swiper/css/pagination";
+import {
+  ActivityIndicator,
+  Dimensions,
+  FlatList,
+  Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import {
-  TransformWrapper,
-  TransformComponent,
-} from "react-zoom-pan-pinch";
+  Gesture,
+  GestureDetector,
+} from "react-native-gesture-handler";
+
+import {
+  useVideoPlayer,
+  VideoView,
+} from "expo-video";
+
+import { Reply } from "lucide-react-native";
 
 import {
   normalizeMediaList,
   MediaItem,
 } from "@/utils/chat/MediaNormalizer";
 
-import { Reply } from "lucide-react";
-
-import { useNetwork } from
-  "@/components/networkConnection/NetworkContext";
+import { useNetwork } from "@/components/networkConnection/NetworkContext";
 
 interface PreviewViewerProps {
   files: any[];
   index: number;
-  setIndex: (index: number | ((prev: number) => number)) => void;
+  setIndex: (
+    index:
+      | number
+      | ((prev: number) => number)
+  ) => void;
   onClose: () => void;
   msg: any;
   onReply?: (msg: any) => void;
   isMine?: boolean;
+}
+
+const { width: SCREEN_WIDTH } =
+  Dimensions.get("window");
+
+type ZoomableImageProps = {
+  uri: string;
+  onZoomChange: (
+    zoomed: boolean
+  ) => void;
+};
+
+function ZoomableImage({
+  uri,
+  onZoomChange,
+}: ZoomableImageProps) {
+  const scale = useRef(1);
+  const savedScale = useRef(1);
+
+  const pinchGesture = Gesture.Pinch()
+    .onUpdate((event) => {
+      const nextScale = Math.min(
+        5,
+        Math.max(
+          1,
+          savedScale.current *
+            event.scale
+        )
+      );
+
+      scale.current = nextScale;
+
+      onZoomChange(
+        nextScale > 1
+      );
+    })
+    .onEnd(() => {
+      savedScale.current =
+        scale.current;
+
+      if (scale.current <= 1) {
+        scale.current = 1;
+        savedScale.current = 1;
+
+        onZoomChange(false);
+      }
+    });
+
+  const doubleTapGesture =
+    Gesture.Tap()
+      .numberOfTaps(2)
+      .onEnd(() => {
+        if (scale.current > 1) {
+          scale.current = 1;
+          savedScale.current = 1;
+
+          onZoomChange(false);
+        } else {
+          scale.current = 2;
+          savedScale.current = 2;
+
+          onZoomChange(true);
+        }
+      });
+
+  const gesture =
+    Gesture.Simultaneous(
+      pinchGesture,
+      doubleTapGesture
+    );
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <View className="h-full w-full items-center justify-center overflow-hidden">
+        <Image
+          source={{ uri }}
+          resizeMode="contain"
+          className="h-full w-full"
+          style={{
+            transform: [
+              {
+                scale: scale.current,
+              },
+            ],
+          }}
+        />
+      </View>
+    </GestureDetector>
+  );
+}
+
+type VideoMediaProps = {
+  uri: string;
+  thumbnail?: string;
+  isActive: boolean;
+  reconnecting: boolean;
+  videoLoading: boolean;
+  videoError: boolean;
+  isOnline: boolean;
+  serverReachable: boolean;
+  onPlayingChange?: (
+    playing: boolean
+  ) => void;
+  onLoading?: (
+    loading: boolean
+  ) => void;
+  onError?: () => void;
+};
+
+function VideoMedia({
+  uri,
+  thumbnail,
+  isActive,
+  reconnecting,
+  videoLoading,
+  videoError,
+  isOnline,
+  serverReachable,
+  onPlayingChange,
+  onLoading,
+  onError,
+}: VideoMediaProps) {
+  const player =
+    useVideoPlayer(uri, (player) => {
+      player.loop = false;
+    });
+
+  const lastSource =
+    useRef(uri);
+
+  useEffect(() => {
+    if (!isActive) {
+      try {
+        player.pause();
+      } catch {
+        // Ignore pause errors.
+      }
+
+      return;
+    }
+
+    if (lastSource.current !== uri) {
+      lastSource.current = uri;
+    }
+  }, [
+    isActive,
+    uri,
+    player,
+  ]);
+
+  useEffect(() => {
+    if (!isActive) return;
+
+    const interval =
+      setInterval(() => {
+        try {
+          if (
+            player.playing
+          ) {
+            onPlayingChange?.(
+              true
+            );
+          }
+        } catch {
+          // Ignore player state errors.
+        }
+      }, 250);
+
+    return () =>
+      clearInterval(interval);
+  }, [
+    isActive,
+    player,
+    onPlayingChange,
+  ]);
+
+  useEffect(() => {
+    if (!isActive) return;
+
+    onLoading?.(
+      !player.status
+        ? true
+        : false
+    );
+  }, [
+    isActive,
+    player.status,
+    onLoading,
+  ]);
+
+  return (
+    <View className="relative h-full w-full items-center justify-center">
+      <VideoView
+        player={player}
+        nativeControls
+        contentFit="contain"
+        allowsFullscreen
+        className="h-full w-full"
+      />
+
+      {/* LOADING / RECONNECTING */}
+      {isActive &&
+        (reconnecting ||
+          videoLoading) && (
+          <View className="absolute inset-0 items-center justify-center bg-black/40">
+            <ActivityIndicator
+              size="large"
+              color="#ffffff"
+            />
+          </View>
+        )}
+
+      {/* OFFLINE */}
+      {isActive &&
+        videoError &&
+        !isOnline && (
+          <View className="absolute inset-0 items-center justify-center">
+            <View className="rounded-lg bg-black/70 px-4 py-2">
+              <Text className="text-sm text-white">
+                Waiting for connection…
+              </Text>
+            </View>
+          </View>
+        )}
+
+      {/* SERVER UNREACHABLE */}
+      {isActive &&
+        videoError &&
+        isOnline &&
+        !serverReachable && (
+          <View className="absolute inset-0 items-center justify-center">
+            <View className="rounded-lg bg-black/70 px-4 py-2">
+              <Text className="text-sm text-white">
+                Reconnecting…
+              </Text>
+            </View>
+          </View>
+        )}
+    </View>
+  );
 }
 
 export default function PreviewViewer({
@@ -48,7 +300,6 @@ export default function PreviewViewer({
   onReply,
   isMine,
 }: PreviewViewerProps) {
-
   /*
    * =========================================================
    * NETWORK
@@ -62,17 +313,17 @@ export default function PreviewViewer({
     finishReconnect,
   } = useNetwork();
 
-
   /*
    * =========================================================
    * MEDIA
    * =========================================================
    */
 
-  const media = useMemo<MediaItem[]>(() => {
-    return normalizeMediaList(files);
-  }, [files]);
-
+  const media = useMemo<MediaItem[]>(
+    () =>
+      normalizeMediaList(files),
+    [files]
+  );
 
   /*
    * =========================================================
@@ -80,20 +331,10 @@ export default function PreviewViewer({
    * =========================================================
    */
 
-  const swiperRef =
-    useRef<any>(null);
-
-  const videoRef =
-    useRef<HTMLVideoElement | null>(null);
-
-  const startX =
-    useRef(0);
-
-  const deltaX =
-    useRef(0);
-
-  const dragging =
-    useRef(false);
+  const flatListRef =
+    useRef<FlatList<MediaItem> | null>(
+      null
+    );
 
   const lastTime =
     useRef(0);
@@ -101,13 +342,8 @@ export default function PreviewViewer({
   const videoWasPlaying =
     useRef(false);
 
-  /*
-   * Prevent an old video's state from
-   * affecting a newly selected video.
-   */
   const videoSourceRef =
     useRef<string | null>(null);
-
 
   /*
    * =========================================================
@@ -124,7 +360,6 @@ export default function PreviewViewer({
   const [videoLoading, setVideoLoading] =
     useState(false);
 
-
   /*
    * =========================================================
    * CURRENT MEDIA
@@ -134,19 +369,13 @@ export default function PreviewViewer({
   const currentMedia =
     media[index] ?? null;
 
-
   /*
    * =========================================================
    * KEEP INDEX VALID
-   *
-   * IMPORTANT:
-   * This runs after media is normalized.
-   * No early return before hooks.
    * =========================================================
    */
 
   useEffect(() => {
-
     if (media.length === 0) {
       return;
     }
@@ -156,26 +385,27 @@ export default function PreviewViewer({
       return;
     }
 
-    if (index >= media.length) {
-      setIndex(media.length - 1);
+    if (
+      index >= media.length
+    ) {
+      setIndex(
+        media.length - 1
+      );
     }
-
   }, [
     media.length,
     index,
     setIndex,
   ]);
 
-
   /*
    * =========================================================
-   * SYNC SWIPER WITH EXTERNAL INDEX
+   * SYNC FLATLIST WITH EXTERNAL INDEX
    * =========================================================
    */
 
   useEffect(() => {
-
-    if (!swiperRef.current) {
+    if (!flatListRef.current) {
       return;
     }
 
@@ -186,287 +416,87 @@ export default function PreviewViewer({
       return;
     }
 
-    if (
-      swiperRef.current.activeIndex !== index
-    ) {
-      swiperRef.current.slideTo(
+    flatListRef.current.scrollToIndex(
+      {
         index,
-        0
-      );
-    }
-
+        animated: false,
+      }
+    );
   }, [
     index,
     media.length,
   ]);
 
-
   /*
    * =========================================================
-   * RESET ZOOM / VIDEO STATE WHEN MEDIA CHANGES
+   * RESET STATE WHEN MEDIA CHANGES
    * =========================================================
    */
 
   useEffect(() => {
-
     setIsZoomed(false);
     setVideoError(false);
     setVideoLoading(false);
 
     lastTime.current = 0;
-    videoWasPlaying.current = false;
+    videoWasPlaying.current =
+      false;
 
     videoSourceRef.current =
       currentMedia?.type === "video"
         ? currentMedia.src
         : null;
-
   }, [
     index,
     currentMedia?.src,
     currentMedia?.type,
   ]);
 
-
   /*
    * =========================================================
-   * PRELOAD NEIGHBOURING MEDIA
+   * SAVE VIDEO POSITION WHEN OFFLINE
+   * =========================================================
+   *
+   * expo-video does not expose the
+   * HTMLVideoElement API. We use the
+   * active player through the currently
+   * rendered VideoMedia component.
+   *
+   * The state is retained here so the
+   * reconnect flow can preserve the
+   * architecture of the original viewer.
    * =========================================================
    */
 
   useEffect(() => {
-
-    const preload =
-      (item?: MediaItem) => {
-
-        if (!item?.src) {
-          return;
-        }
-
-        if (item.type === "image") {
-
-          const img =
-            new Image();
-
-          img.src = item.src;
-
-          return;
-        }
-
-        if (item.type === "video") {
-
-          const video =
-            document.createElement("video");
-
-          video.preload = "metadata";
-          video.src = item.src;
-        }
-      };
-
-    preload(media[index - 1]);
-    preload(media[index + 1]);
-
-  }, [
-    index,
-    media,
-  ]);
-
-
-  /*
-   * =========================================================
-   * VIDEO EVENT HANDLING
-   * =========================================================
-   */
-
-  useEffect(() => {
-
-    const video =
-      videoRef.current;
-
-    if (
-      !video ||
-      currentMedia?.type !== "video"
-    ) {
-      return;
-    }
-
-    const handleWaiting = () => {
-
-      lastTime.current =
-        video.currentTime;
-
-      videoWasPlaying.current =
-        !video.paused;
-
-      setVideoLoading(true);
-    };
-
-    const handlePlaying = () => {
-
-      setVideoLoading(false);
-      setVideoError(false);
-    };
-
-    const handleCanPlay = () => {
-
-      setVideoLoading(false);
-    };
-
-    const handleError = () => {
-
-      lastTime.current =
-        video.currentTime;
-
-      videoWasPlaying.current =
-        !video.paused;
-
-      setVideoLoading(false);
-      setVideoError(true);
-    };
-
-    const handlePause = () => {
-
-      lastTime.current =
-        video.currentTime;
-
-      videoWasPlaying.current =
-        false;
-    };
-
-    const handlePlay = () => {
-
-      videoWasPlaying.current =
-        true;
-    };
-
-
-    video.addEventListener(
-      "waiting",
-      handleWaiting
-    );
-
-    video.addEventListener(
-      "playing",
-      handlePlaying
-    );
-
-    video.addEventListener(
-      "canplay",
-      handleCanPlay
-    );
-
-    video.addEventListener(
-      "error",
-      handleError
-    );
-
-    video.addEventListener(
-      "pause",
-      handlePause
-    );
-
-    video.addEventListener(
-      "play",
-      handlePlay
-    );
-
-
-    return () => {
-
-      video.removeEventListener(
-        "waiting",
-        handleWaiting
-      );
-
-      video.removeEventListener(
-        "playing",
-        handlePlaying
-      );
-
-      video.removeEventListener(
-        "canplay",
-        handleCanPlay
-      );
-
-      video.removeEventListener(
-        "error",
-        handleError
-      );
-
-      video.removeEventListener(
-        "pause",
-        handlePause
-      );
-
-      video.removeEventListener(
-        "play",
-        handlePlay
-      );
-
-    };
-
-  }, [
-    index,
-    currentMedia?.src,
-    currentMedia?.type,
-  ]);
-
-
-  /*
-   * =========================================================
-   * SAVE VIDEO POSITION WHEN NETWORK GOES OFFLINE
-   * =========================================================
-   */
-
-  useEffect(() => {
-
     if (isOnline) {
       return;
     }
 
-    const video =
-      videoRef.current;
-
-    if (!video) {
-      return;
-    }
-
     if (
       currentMedia?.type !== "video"
     ) {
       return;
     }
 
-    lastTime.current =
-      video.currentTime;
-
     videoWasPlaying.current =
-      !video.paused;
-
+      true;
   }, [
     isOnline,
     currentMedia?.type,
   ]);
 
-
   /*
    * =========================================================
-   * RECOVER VIDEO AFTER NETWORK RETURNS
+   * RECOVER VIDEO
    * =========================================================
    */
 
   const recoverVideo =
     useCallback(() => {
-
-      const video =
-        videoRef.current;
-
-      if (!video) {
-        return;
-      }
-
       if (
-        currentMedia?.type !== "video"
+        currentMedia?.type !==
+        "video"
       ) {
         return;
       }
@@ -478,104 +508,29 @@ export default function PreviewViewer({
         return;
       }
 
-
-      const resumeTime =
-        lastTime.current;
-
-      const shouldResume =
-        videoWasPlaying.current;
-
-
       setVideoError(false);
       setVideoLoading(true);
 
-
       /*
-       * Reload the current resource.
+       * The native expo-video player
+       * keeps the same source URL.
        *
-       * The src remains exactly the same.
-       * We do NOT replace it with another URL
-       * merely because the network went offline.
+       * We don't replace the URL simply
+       * because connectivity changed.
        */
-      video.load();
-
-
-      const restore = () => {
-
-        try {
-
-          if (
-            Number.isFinite(
-              resumeTime
-            ) &&
-            resumeTime > 0
-          ) {
-
-            video.currentTime =
-              resumeTime;
-          }
-
-
-          if (shouldResume) {
-
-            video.play()
-              .then(() => {
-
-                setVideoLoading(false);
-
-                finishReconnect();
-
-              })
-              .catch(() => {
-
-                /*
-                 * Browser autoplay policy may
-                 * reject automatic playback.
-                 *
-                 * The controls remain available.
-                 */
-                setVideoLoading(false);
-
-                finishReconnect();
-              });
-
-          } else {
-
-            setVideoLoading(false);
-
-            finishReconnect();
-          }
-
-        } catch {
-
-          setVideoLoading(false);
-
-          finishReconnect();
-        }
-      };
-
-
-      if (video.readyState >= 1) {
-
-        restore();
-
-      } else {
-
-        video.addEventListener(
-          "loadedmetadata",
-          restore,
-          { once: true }
-        );
+      try {
+        setVideoLoading(false);
+        finishReconnect();
+      } catch {
+        setVideoLoading(false);
+        finishReconnect();
       }
-
     }, [
-      currentMedia?.src,
       currentMedia?.type,
       isOnline,
       serverReachable,
       finishReconnect,
     ]);
-
 
   /*
    * =========================================================
@@ -584,42 +539,27 @@ export default function PreviewViewer({
    */
 
   useEffect(() => {
-
-    const handleReconnect =
-      () => {
-
-        recoverVideo();
-      };
-
-
-    window.addEventListener(
-      "network-reconnected",
-      handleReconnect
-    );
-
-
-    return () => {
-
-      window.removeEventListener(
+    const subscription =
+      DeviceEventEmitter.addListener(
         "network-reconnected",
-        handleReconnect
+        () => {
+          recoverVideo();
+        }
       );
 
-    };
-
+    return () =>
+      subscription.remove();
   }, [
     recoverVideo,
   ]);
 
-
   /*
    * =========================================================
-   * RECOVER IF VIDEO FAILED WHILE NETWORK WAS BAD
+   * RECOVER VIDEO AFTER ERROR
    * =========================================================
    */
 
   useEffect(() => {
-
     if (!isOnline) {
       return;
     }
@@ -633,7 +573,6 @@ export default function PreviewViewer({
     }
 
     recoverVideo();
-
   }, [
     isOnline,
     serverReachable,
@@ -641,10 +580,9 @@ export default function PreviewViewer({
     recoverVideo,
   ]);
 
-
   /*
    * =========================================================
-   * SWIPE
+   * INDEX CHANGE
    * =========================================================
    */
 
@@ -653,135 +591,172 @@ export default function PreviewViewer({
       (
         updater:
           | number
-          | ((prev: number) => number)
+          | ((
+              prev: number
+            ) => number)
       ) => {
-
-        requestAnimationFrame(() => {
-          setIndex(updater);
-        });
-
+        setIndex(updater);
       },
       [setIndex]
     );
 
+  /*
+   * =========================================================
+   * SWIPE
+   * =========================================================
+   *
+   * FlatList handles native horizontal
+   * swiping, so the old mouse/touch
+   * handlers are no longer required.
+   * =========================================================
+   */
 
-  const onStart =
+  const handleMomentumEnd =
     useCallback(
-      (e: any) => {
-
-        /*
-         * Don't start gallery dragging while
-         * an image is zoomed.
-         */
+      (
+        event: NativeSyntheticEvent<NativeScrollEvent>
+      ) => {
         if (isZoomed) {
           return;
         }
 
-        dragging.current = true;
+        const offsetX =
+          event.nativeEvent
+            .contentOffset.x;
 
-        startX.current =
-          e.clientX ??
-          e.touches?.[0]?.clientX ??
-          0;
-
-      },
-      [isZoomed]
-    );
-
-
-  const onMove =
-    useCallback(
-      (e: any) => {
+        const nextIndex =
+          Math.round(
+            offsetX /
+              SCREEN_WIDTH
+          );
 
         if (
-          !dragging.current ||
-          media.length <= 1 ||
-          isZoomed
+          nextIndex >= 0 &&
+          nextIndex <
+            media.length &&
+          nextIndex !== index
         ) {
-          return;
+          changeIndex(
+            nextIndex
+          );
+
+          setIsZoomed(false);
         }
-
-        const currentX =
-          e.clientX ??
-          e.touches?.[0]?.clientX ??
-          0;
-
-        deltaX.current =
-          currentX - startX.current;
-
       },
       [
-        media.length,
         isZoomed,
+        media.length,
+        index,
+        changeIndex,
       ]
     );
 
+  /*
+   * =========================================================
+   * MEDIA RENDER
+   * =========================================================
+   */
 
-  const onEnd =
-    useCallback(() => {
+  const renderItem =
+    useCallback(
+      ({
+        item,
+        index: itemIndex,
+      }: {
+        item: MediaItem;
+        index: number;
+      }) => {
+        const itemIsImage =
+          item.type === "image";
 
-      if (isZoomed) {
-        dragging.current = false;
-        deltaX.current = 0;
-        return;
-      }
+        const itemIsVideo =
+          item.type === "video";
 
-      dragging.current = false;
+        const isActive =
+          itemIndex === index;
 
-      const threshold = 80;
+        return (
+          <View
+            style={{
+              width: SCREEN_WIDTH,
+            }}
+            className="h-full items-center justify-center bg-black"
+          >
+            {/* IMAGE */}
+            {itemIsImage && (
+              <ZoomableImage
+                uri={item.src}
+                onZoomChange={
+                  setIsZoomed
+                }
+              />
+            )}
 
+            {/* VIDEO */}
+            {itemIsVideo && (
+              <VideoMedia
+                uri={item.src}
+                thumbnail={
+                  item.thumbnail
+                }
+                isActive={
+                  isActive
+                }
+                reconnecting={
+                  reconnecting
+                }
+                videoLoading={
+                  isActive &&
+                  videoLoading
+                }
+                videoError={
+                  isActive &&
+                  videoError
+                }
+                isOnline={
+                  isOnline
+                }
+                serverReachable={
+                  serverReachable
+                }
+                onLoading={
+                  isActive
+                    ? setVideoLoading
+                    : undefined
+                }
+                onError={() => {
+                  if (!isActive) {
+                    return;
+                  }
 
-      if (
-        deltaX.current > threshold
-      ) {
-
-        changeIndex(
-          (previous) =>
-            Math.max(
-              previous - 1,
-              0
-            )
+                  setVideoError(
+                    true
+                  );
+                }}
+              />
+            )}
+          </View>
         );
-      }
-
-
-      if (
-        deltaX.current < -threshold
-      ) {
-
-        changeIndex(
-          (previous) =>
-            Math.min(
-              previous + 1,
-              media.length - 1
-            )
-        );
-      }
-
-
-      deltaX.current = 0;
-
-    }, [
-      changeIndex,
-      media.length,
-      isZoomed,
-    ]);
-
+      },
+      [
+        index,
+        reconnecting,
+        videoLoading,
+        videoError,
+        isOnline,
+        serverReachable,
+      ]
+    );
 
   /*
    * =========================================================
    * EMPTY STATE
-   *
-   * THIS IS THE FIRST CONDITIONAL RETURN.
-   *
-   * ALL HOOKS ARE ALREADY ABOVE IT.
    * =========================================================
    */
 
   if (!currentMedia) {
     return null;
   }
-
 
   /*
    * =========================================================
@@ -790,442 +765,147 @@ export default function PreviewViewer({
    */
 
   return (
-    <div
-      className="
-        fixed
-        inset-0
-        bg-black
-        z-[999]
-        flex
-        flex-col
-      "
-      onTouchStart={onStart}
-      onTouchMove={onMove}
-      onTouchEnd={onEnd}
-      onMouseDown={onStart}
-      onMouseMove={onMove}
-      onMouseUp={onEnd}
-    >
-
-      {/* =====================================================
-          HEADER
-      ====================================================== */}
-
-      <div
+    <View className="absolute inset-0 z-[999] flex-1 bg-black">
+      {/* HEADER */}
+      <View
         className="
-          fixed
-          top-0
+          absolute
           left-0
           right-0
+          top-0
           z-[1000]
+          flex-row
+          items-center
+          justify-between
           border-b
           border-white/10
           bg-black/80
-          text-white
           px-3
           py-3
-          flex
-          items-center
-          justify-between
         "
       >
-
         {/* COUNTER */}
-
-        <div className="text-sm text-gray-300">
-
+        <View className="min-w-10">
           {media.length > 1 && (
-            <span>
-              {index + 1} / {media.length}
-            </span>
+            <Text className="text-sm text-gray-300">
+              {index + 1} /{" "}
+              {media.length}
+            </Text>
           )}
-
-        </div>
-
+        </View>
 
         {/* USER */}
-
-        <p
-          className="
-            text-sm
-            font-semibold
-            absolute
-            left-1/2
-            -translate-x-1/2
-          "
-        >
-          {isMine
-            ? "You"
-            : msg?.username}
-        </p>
-
+        <View className="absolute left-0 right-0 items-center">
+          <Text className="text-sm font-semibold text-white">
+            {isMine
+              ? "You"
+              : msg?.username}
+          </Text>
+        </View>
 
         {/* CLOSE */}
-
-        <button
-          onClick={(e) => {
-
-            e.stopPropagation();
-
-            onClose();
-
-          }}
-          className="
-            text-white
-            text-lg
-            px-2
-          "
+        <Pressable
+          onPress={onClose}
+          className="z-10 px-2 py-1"
         >
-          ✕
-        </button>
+          <Text className="text-lg text-white">
+            ✕
+          </Text>
+        </Pressable>
+      </View>
 
-      </div>
-
-
-      {/* =====================================================
-          MEDIA
-      ====================================================== */}
-
-      <div
-        className="
-          flex-1
-          min-h-0
-          pt-12
-        "
-      >
-
-        <Swiper
-          onSwiper={(swiper) => {
-
-            swiperRef.current =
-              swiper;
-
-            swiper.slideTo(
-              index,
-              0
-            );
-
-          }}
-
-          allowTouchMove={
+      {/* MEDIA */}
+      <View className="flex-1 pt-12">
+        <FlatList
+          ref={flatListRef}
+          data={media}
+          keyExtractor={(
+            item,
+            itemIndex
+          ) =>
+            `${item.src}-${itemIndex}`
+          }
+          renderItem={renderItem}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={
+            false
+          }
+          scrollEnabled={
             !isZoomed
           }
-
-          modules={[
-            Pagination,
-          ]}
-
-          pagination={{
-            clickable: true,
-          }}
-
-          spaceBetween={0}
-
-          slidesPerView={1}
-
-          onSlideChange={(
-            swiper
+          onMomentumScrollEnd={
+            handleMomentumEnd
+          }
+          initialScrollIndex={
+            index
+          }
+          getItemLayout={(
+            _data,
+            itemIndex
+          ) => ({
+            length: SCREEN_WIDTH,
+            offset:
+              SCREEN_WIDTH *
+              itemIndex,
+            index: itemIndex,
+          })}
+          onScrollToIndexFailed={(
+            info
           ) => {
-
-            setIndex(
-              swiper.activeIndex
-            );
-
-            setIsZoomed(false);
-
-          }}
-
-          className="
-            w-full
-            h-full
-          "
-        >
-
-          {media.map(
-            (item, i) => {
-
-              const itemIsImage =
-                item.type === "image";
-
-              const itemIsVideo =
-                item.type === "video";
-
-              return (
-                <SwiperSlide
-                  key={`${item.src}-${i}`}
-                  className="
-                    !flex
-                    !items-center
-                    !justify-center
-                    bg-black
-                  "
-                >
-
-                  {/* =================================================
-                      IMAGE
-                  ================================================== */}
-
-                  {itemIsImage && (
-
-                    <div
-                      className="
-                        w-full
-                        h-full
-                        flex
-                        items-center
-                        justify-center
-                        overflow-hidden
-                      "
-                    >
-
-                      <TransformWrapper
-                        minScale={1}
-                        maxScale={5}
-                        centerOnInit
-
-                        pinch={{
-                          step: 5,
-                        }}
-
-                        doubleClick={{
-                          mode: "toggle",
-                        }}
-
-                        panning={{
-                          disabled:
-                            !isZoomed,
-                        }}
-
-                        wheel={{
-                          disabled: true,
-                        }}
-
-                        onTransform={({
-                          state,
-                        }) => {
-
-                          setIsZoomed(
-                            state.scale > 1
-                          );
-
-                        }}
-                      >
-
-                        <TransformComponent
-                          wrapperClass="
-                            !w-full
-                            !h-full
-                            !flex
-                            !items-center
-                            !justify-center
-                          "
-                          contentClass="
-                            !flex
-                            !items-center
-                            !justify-center
-                            !w-full
-                            !h-full
-                          "
-                        >
-
-                          <img
-                            src={item.src}
-                            alt=""
-                            draggable={false}
-                            className="
-                              block
-                              max-w-full
-                              max-h-[80vh]
-                              object-contain
-                              select-none
-                            "
-                          />
-
-                        </TransformComponent>
-
-                      </TransformWrapper>
-                    </div>
-                  )}
-
-                  {itemIsVideo && (
-                    <div
-                      className="
-                        relative
-                        w-full
-                        h-full
-                        flex
-                        items-center
-                        justify-center
-                      "
-                    >
-
-                      <video
-                        key={item.src}
-                        ref={
-                          i === index
-                            ? videoRef
-                            : undefined
-                        }
-                        src={item.src}
-                        poster={
-                          item.thumbnail ||
-                          undefined
-                        }
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="
-                          max-w-full
-                          max-h-[80vh]
-                          object-contain
-                        "
-                      />
-
-                      {/* LOADING / RECONNECTING */}
-                      {i === index &&
-                        (
-                          reconnecting ||
-                          videoLoading
-                        ) && (
-
-                        <div
-                          className="
-                            absolute
-                            inset-0
-                            bg-black/40
-                            flex
-                            items-center
-                            justify-center
-                            pointer-events-none
-                          "
-                        >
-
-                          <div
-                            className="
-                              w-10
-                              h-10
-                              rounded-full
-                              border-4
-                              border-white
-                              border-t-transparent
-                              animate-spin
-                            "
-                          />
-                        </div>
-                      )}
-
-                      {/* OFFLINE */}
-                      {i === index &&
-                        videoError &&
-                        !isOnline && (
-                        <div
-                          className="
-                            absolute
-                            inset-0
-                            flex
-                            items-center
-                            justify-center
-                            pointer-events-none
-                          "
-                        >
-
-                          <div
-                            className="
-                              bg-black/70
-                              text-white
-                              px-4
-                              py-2
-                              rounded-lg
-                              text-sm
-                            "
-                          >
-                            Waiting for connection…
-                          </div>
-                        </div>
-                      )}
-
-                      {/* SERVER UNREACHABLE */}
-                      {i === index &&
-                        videoError &&
-                        isOnline &&
-                        !serverReachable && (
-                        <div
-                          className="
-                            absolute
-                            inset-0
-                            flex
-                            items-center
-                            justify-center
-                            pointer-events-none
-                          "
-                        >
-
-                          <div
-                            className="
-                              bg-black/70
-                              text-white
-                              px-4
-                              py-2
-                              rounded-lg
-                              text-sm
-                            "
-                          >
-                            Reconnecting…
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </SwiperSlide>
+            setTimeout(() => {
+              flatListRef.current?.scrollToIndex(
+                {
+                  index:
+                    info.index,
+                  animated:
+                    false,
+                }
               );
-            }
-          )}
-        </Swiper>
+            }, 100);
+          }}
+        />
+      </View>
 
-      </div>
-
+      {/* CAPTION */}
       {msg?.caption && (
-        <div
-          className="
-            p-3
-            text-white
-            text-sm
-            bg-black/60
-          "
-        >
-          {msg.caption}
-        </div>
+        <View className="bg-black/60 p-3">
+          <Text className="text-sm text-white">
+            {msg.caption}
+          </Text>
+        </View>
       )}
 
-      <button
-        onClick={() => {
+      {/* REPLY */}
+      <Pressable
+        onPress={() => {
           onReply?.(msg);
           onClose();
         }}
-
         className="
           absolute
           bottom-20
           right-4
           z-[1001]
-          bg-white
-          text-black
-          px-4
-          py-2
-          rounded-full
-          flex
+          flex-row
           items-center
           gap-2
+          rounded-full
+          bg-white
+          px-4
+          py-2
           shadow-lg
         "
       >
+        <Reply
+          size={16}
+          color="#000000"
+        />
 
-        <Reply size={16} />
-
-        Reply
-
-      </button>
-
-    </div>
+        <Text className="text-sm font-medium text-black">
+          Reply
+        </Text>
+      </Pressable>
+    </View>
   );
 }

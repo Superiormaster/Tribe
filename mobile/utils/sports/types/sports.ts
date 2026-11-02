@@ -252,13 +252,17 @@ export interface SportsNews {
   id: string;
   title: string;
   slug: string;
+
   excerpt?: string;
   image?: string;
 
   category?: string;
   tags?: string[];
 
+  superiorNewsUrl: string;
+
   publishedAt: string;
+  featured?: boolean;
 
   team?: Team;
   competition?: Competition;

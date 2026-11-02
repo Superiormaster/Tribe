@@ -1,11 +1,11 @@
-"use client";
-
 import {
   CheckCircle2,
   CircleDollarSign,
   Target,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+
+import { Text, Pressable, View } from "react-native";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
@@ -76,9 +76,12 @@ export default function GoalProgress({
   onCreateGoal,
   className = "",
 }: GoalProgressProps) {
+  /*
+   * Loading
+   */
   if (loading) {
     return (
-      <section
+      <View
         className={[
           "w-full rounded-2xl",
           "border border-white/[0.08]",
@@ -86,34 +89,33 @@ export default function GoalProgress({
           className,
         ].join(" ")}
       >
-        <div className="animate-pulse">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-white/[0.06]" />
+        <View>
+          <View className="flex-row items-center gap-3">
+            <View className="h-10 w-10 rounded-xl bg-white/[0.06]" />
 
-            <div>
-              <div className="h-3 w-28 rounded bg-white/[0.07]" />
-              <div className="mt-2 h-2.5 w-20 rounded bg-white/[0.05]" />
-            </div>
-          </div>
+            <View>
+              <View className="h-3 w-28 rounded bg-white/[0.07]" />
+              <View className="mt-2 h-2.5 w-20 rounded bg-white/[0.05]" />
+            </View>
+          </View>
 
-          <div className="mt-6 h-3 w-full rounded-full bg-white/[0.06]" />
+          <View className="mt-6 h-3 w-full rounded-full bg-white/[0.06]" />
 
-          <div className="mt-4 flex justify-between">
-            <div className="h-3 w-20 rounded bg-white/[0.06]" />
-            <div className="h-3 w-24 rounded bg-white/[0.06]" />
-          </div>
-        </div>
-      </section>
+          <View className="mt-4 flex-row items-center justify-between">
+            <View className="h-3 w-20 rounded bg-white/[0.06]" />
+            <View className="h-3 w-24 rounded bg-white/[0.06]" />
+          </View>
+        </View>
+      </View>
     );
   }
 
-  /* ------------------------------------------------------------------------ */
-  /* No goal                                                                  */
-  /* ------------------------------------------------------------------------ */
-
+  /*
+   * No goal
+   */
   if (!goal) {
     return (
-      <section
+      <View
         className={[
           "w-full rounded-2xl",
           "border border-white/[0.08]",
@@ -121,32 +123,40 @@ export default function GoalProgress({
           className,
         ].join(" ")}
       >
-        <div className="flex flex-col items-center text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
-            <Target className="h-6 w-6 text-[#FFD84D]" />
-          </div>
+        <View className="items-center">
+          <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
+            <Target
+              size={24}
+              color="#FFD84D"
+            />
+          </View>
 
-          <h3 className="mt-4 text-sm font-semibold text-white">
+          <Text className="mt-4 text-center text-sm font-semibold text-white">
             Set an earning goal
-          </h3>
+          </Text>
 
-          <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/40">
+          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
             Set a target for your Tribe earnings and
             track your progress throughout the period.
-          </p>
+          </Text>
 
           {onCreateGoal && (
-            <button
-              type="button"
-              onClick={onCreateGoal}
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-[#FFD84D] px-4 text-xs font-semibold text-black transition hover:bg-[#FFE066] active:scale-[0.98]"
+            <Pressable
+              onPress={onCreateGoal}
+              className="mt-5 h-10 flex-row items-center gap-2 rounded-xl bg-[#FFD84D] px-4 active:bg-[#FFE066]"
             >
-              <Target className="h-4 w-4" />
-              Create goal
-            </button>
+              <Target
+                size={16}
+                color="#000000"
+              />
+
+              <Text className="text-xs font-semibold text-black">
+                Create goal
+              </Text>
+            </Pressable>
           )}
-        </div>
-      </section>
+        </View>
+      </View>
     );
   }
 
@@ -159,11 +169,17 @@ export default function GoalProgress({
     goal.completed || percentage >= 100;
 
   const displayPercentage = Math.round(
-    Math.min(100, Math.max(0, goal.percentage ?? percentage))
+    Math.min(
+      100,
+      Math.max(
+        0,
+        goal.percentage ?? percentage
+      )
+    )
   );
 
   return (
-    <section
+    <View
       className={[
         "relative w-full overflow-hidden",
         "rounded-2xl border border-white/[0.08]",
@@ -172,124 +188,138 @@ export default function GoalProgress({
       ].join(" ")}
     >
       {/* Tribe accent */}
-      <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#FFD84D]/[0.05] blur-3xl" />
+      <View className="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#FFD84D]/[0.05]" />
 
-      <div className="relative">
+      <View>
         {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+        <View className="flex-row items-start justify-between gap-4">
+          <View className="flex-1 flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
               {completed ? (
-                <Trophy className="h-5 w-5 text-[#FFD84D]" />
+                <Trophy
+                  size={20}
+                  color="#FFD84D"
+                />
               ) : (
-                <Target className="h-5 w-5 text-[#FFD84D]" />
+                <Target
+                  size={20}
+                  color="#FFD84D"
+                />
               )}
-            </div>
+            </View>
 
-            <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-white/35">
+            <View className="min-w-0 flex-1">
+              <Text className="text-xs font-medium uppercase tracking-wide text-white/35">
                 {PERIOD_LABELS[goal.period]}
-              </p>
+              </Text>
 
-              <h2 className="mt-1 text-base font-semibold text-white">
+              <Text className="mt-1 text-base font-semibold text-white">
                 {goal.title}
-              </h2>
-            </div>
-          </div>
+              </Text>
+            </View>
+          </View>
 
           {completed && (
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Reached
-            </div>
+            <View className="flex-row items-center gap-1.5 rounded-lg bg-emerald-400/10 px-2.5 py-1.5">
+              <CheckCircle2
+                size={14}
+                color="#34D399"
+              />
+
+              <Text className="text-xs font-semibold text-emerald-400">
+                Reached
+              </Text>
+            </View>
           )}
-        </div>
+        </View>
 
         {/* Amounts */}
-        <div className="mt-6 flex items-end justify-between gap-4">
-          <div>
-            <p className="text-xs text-white/35">
+        <View className="mt-6 flex-row items-end justify-between gap-4">
+          <View className="flex-1">
+            <Text className="text-xs text-white/35">
               Current earnings
-            </p>
+            </Text>
 
-            <p className="mt-1 text-2xl font-bold tracking-tight text-white">
+            <Text className="mt-1 text-2xl font-bold tracking-tight text-white">
               {formatCurrency(
                 goal.current,
                 goal.currency
               )}
-            </p>
-          </div>
+            </Text>
+          </View>
 
-          <div className="text-right">
-            <p className="text-xs text-white/35">
+          <View className="items-end">
+            <Text className="text-xs text-white/35">
               Target
-            </p>
+            </Text>
 
-            <p className="mt-1 text-sm font-semibold text-white/70">
+            <Text className="mt-1 text-sm font-semibold text-white/70">
               {formatCurrency(
                 goal.target,
                 goal.currency
               )}
-            </p>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
 
         {/* Progress */}
-        <div className="mt-5">
-          <div
+        <View className="mt-5">
+          <View
             className="h-2.5 w-full overflow-hidden rounded-full bg-white/[0.07]"
-            role="progressbar"
-            aria-valuenow={displayPercentage}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`${goal.title} progress`}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityValue={{
+              min: 0,
+              max: 100,
+              now: displayPercentage,
+            }}
+            accessibilityLabel={`${goal.title} progress`}
           >
-            <div
-              className={[
-                "h-full rounded-full",
-                "bg-[#FFD84D]",
-                "transition-all duration-500",
-              ].join(" ")}
+            <View
+              className="h-full rounded-full bg-[#FFD84D]"
               style={{
                 width: `${displayPercentage}%`,
               }}
             />
-          </div>
+          </View>
 
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="text-xs font-medium text-[#FFD84D]">
+          <View className="mt-2 flex-row items-center justify-between gap-3">
+            <Text className="text-xs font-medium text-[#FFD84D]">
               {displayPercentage}% complete
-            </span>
+            </Text>
 
-            <span className="text-xs text-white/30">
+            <Text className="flex-1 text-right text-xs text-white/30">
               {formatRemaining(
                 goal.current,
                 goal.target,
                 goal.currency
               )}
-            </span>
-          </div>
-        </div>
+            </Text>
+          </View>
+        </View>
 
         {/* Period */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-4">
-          <div className="flex items-center gap-2 text-xs text-white/35">
-            <CircleDollarSign className="h-3.5 w-3.5 text-[#FFD84D]/70" />
+        <View className="mt-5 flex-row flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-4">
+          <View className="flex-row items-center gap-2">
+            <CircleDollarSign
+              size={14}
+              color="rgba(255,216,77,0.7)"
+            />
 
-            <span>
+            <Text className="text-xs text-white/35">
               {formatDate(goal.startDate)}
               {" — "}
               {formatDate(goal.endDate)}
-            </span>
-          </div>
+            </Text>
+          </View>
 
           {completed && (
-            <span className="text-xs font-medium text-emerald-400">
+            <Text className="text-xs font-medium text-emerald-400">
               Keep going 🚀
-            </span>
+            </Text>
           )}
-        </div>
-      </div>
-    </section>
+        </View>
+      </View>
+    </View>
   );
 }

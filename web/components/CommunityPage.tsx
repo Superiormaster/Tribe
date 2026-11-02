@@ -155,7 +155,6 @@ export default function CommunityPage({
       );
     };
   
-  
     const handleShareDeleted = (event: Event) => {
       const customEvent =
         event as CustomEvent<{
@@ -201,7 +200,6 @@ export default function CommunityPage({
       SHARE_DELETED_EVENT,
       handleShareDeleted
     );
-  
   
     return () => {
   
@@ -482,6 +480,25 @@ export default function CommunityPage({
         item.media_files || [],
     };
   };
+  
+  const mapCommunityFeedItem = (item: any) => {
+    if (
+      item?.item_type === "superior_ad" ||
+      item?.type === "superior_ad"
+    ) {
+      if (!Number(item.campaign_id)) {
+        return null;
+      }
+  
+      return {
+        ...item,
+        item_type: "superior_ad",
+        campaign_id: Number(item.campaign_id),
+      };
+    }
+  
+    return mapCommunityPost(item);
+  };
 
   const fetchPosts = async () => {
     setLoading(true);
@@ -493,9 +510,14 @@ export default function CommunityPage({
       );
   
       const results = data.results || data;
+      console.log("community POST results", results)
 
-      const mapped = results.map(mapCommunityPost);
-
+      const mapped = results
+        .map(mapCommunityFeedItem)
+        .filter((item: any) => item !== null);
+      
+      console.log("mapped community POST", mapped)
+      
       setPosts(mapped);
     } catch (err) {
       console.error(err);
@@ -508,7 +530,7 @@ export default function CommunityPage({
     try {
   
       await apiRequest(
-        `api/communities/${communityId}/refresh_feed/`,
+        `api/communities/${communityId}/refresh-feed/`,
         {
           method: "POST",
         }
@@ -535,17 +557,29 @@ export default function CommunityPage({
       );
   
       const newPosts = (data.results || [])
-        .map(mapCommunityPost);
+        .map(mapCommunityFeedItem)
+        .filter((item: any) => item !== null);
   
       if (newPosts.length === 0) {
         setHasMore(false);
         return;
       }
   
-      setPosts(prev => [
-        ...prev,
-        ...newPosts,
-      ]);
+      setPosts((prev) => {
+        const getKey = (item: any) =>
+          item?.item_type === "superior_ad" ||
+          item?.type === "superior_ad"
+            ? `ad-${item.campaign_id}`
+            : `${item.type || "post"}-${item.id}`;
+      
+        const existingKeys = new Set(prev.map(getKey));
+      
+        const fresh = newPosts.filter(
+          (item: any) => !existingKeys.has(getKey(item))
+        );
+      
+        return [...prev, ...fresh];
+      });
   
       setPageCount(nextPage);
   
@@ -558,6 +592,21 @@ export default function CommunityPage({
       // page doesn't exist
       setHasMore(false);
     }
+  };
+  
+  const handleRemoveCampaignAd = (campaignId: number) => {
+    setPosts((prev) =>
+      prev.filter((item: any) => {
+        const isAd =
+          item?.item_type === "superior_ad" ||
+          item?.type === "superior_ad";
+  
+        return !(
+          isAd &&
+          Number(item.campaign_id) === Number(campaignId)
+        );
+      })
+    );
   };
   
   const showSuggestions =
@@ -1011,6 +1060,7 @@ export default function CommunityPage({
             loading={loading}
             onToggleCommunityPin={handleToggleCommunityPin}
             handleJoinCommunity={(id) => handleJoinCommunity(id)}
+            onRemoveCampaignAd={handleRemoveCampaignAd}
             currentUser={user}
             canDelete={canModerate}
             canRepost={true}

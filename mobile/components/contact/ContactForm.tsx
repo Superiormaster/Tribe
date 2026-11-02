@@ -1,7 +1,16 @@
-"use client";
+import React, { useState } from "react";
+import {
+  ActivityIndicator,
+  Text,
+  TextInput,
+  Pressable,
+  View,
+} from "react-native";
 
-import { useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import {
+  Send,
+} from "lucide-react-native";
+
 import { apiRequest } from "@/utils/api";
 
 export default function ContactForm() {
@@ -12,31 +21,51 @@ export default function ContactForm() {
     message: "",
   });
 
-  const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState("");
-  const [error, setError] = useState("");
+  const [loading, setLoading] =
+    useState(false);
 
-  function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) {
+  const [success, setSuccess] =
+    useState("");
+
+  const [error, setError] =
+    useState("");
+
+  const handleChange = (
+    field: keyof typeof form,
+    value: string
+  ) => {
     setForm((prev) => ({
       ...prev,
-      [e.target.name]: e.target.value,
+      [field]: value,
     }));
-  }
+  };
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-
-    setLoading(true);
+  const handleSubmit = async () => {
     setSuccess("");
     setError("");
 
+    if (
+      !form.name.trim() ||
+      !form.email.trim() ||
+      !form.subject.trim() ||
+      !form.message.trim()
+    ) {
+      setError(
+        "Please fill in all fields."
+      );
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      await apiRequest("api/feedback/support/contact/", {
-        method: "POST",
-        data: form,
-      });
+      await apiRequest(
+        "api/feedback/support/contact/",
+        {
+          method: "POST",
+          data: form,
+        }
+      );
 
       setSuccess(
         "Your message has been sent successfully. We'll get back to you soon."
@@ -56,103 +85,133 @@ export default function ContactForm() {
     } finally {
       setLoading(false);
     }
-  }
+  };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
-      {success && (
-        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700 dark:border-green-700 dark:bg-green-900/20 dark:text-green-300">
-          {success}
-        </div>
-      )}
+    <View className="gap-5">
+      {success ? (
+        <View className="rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-700 dark:bg-green-900/20">
+          <Text className="text-sm text-green-700 dark:text-green-300">
+            {success}
+          </Text>
+        </View>
+      ) : null}
 
-      {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-          {error}
-        </div>
-      )}
+      {error ? (
+        <View className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-700 dark:bg-red-900/20">
+          <Text className="text-sm text-red-700 dark:text-red-300">
+            {error}
+          </Text>
+        </View>
+      ) : null}
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">
+      {/* Full Name */}
+      <View>
+        <Text className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
           Full Name
-        </label>
+        </Text>
 
-        <input
-          type="text"
-          name="name"
-          required
+        <TextInput
           value={form.name}
-          onChange={handleChange}
+          onChangeText={(value) =>
+            handleChange("name", value)
+          }
           placeholder="John Doe"
-          className="w-full rounded-2xl border bg-background px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          placeholderTextColor="#9ca3af"
+          autoCapitalize="words"
+          className="w-full rounded-2xl border border-gray-300 bg-white px-4 py-3 text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
-      </div>
+      </View>
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">
+      {/* Email */}
+      <View>
+        <Text className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
           Email Address
-        </label>
+        </Text>
 
-        <input
-          type="email"
-          name="email"
-          required
+        <TextInput
           value={form.email}
-          onChange={handleChange}
+          onChangeText={(value) =>
+            handleChange("email", value)
+          }
           placeholder="john@example.com"
-          className="w-full rounded-2xl border bg-background px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          placeholderTextColor="#9ca3af"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          className="w-full rounded-2xl border border-gray-300 bg-white px-4 py-3 text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
-      </div>
+      </View>
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">
+      {/* Subject */}
+      <View>
+        <Text className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
           Subject
-        </label>
+        </Text>
 
-        <input
-          type="text"
-          name="subject"
-          required
+        <TextInput
           value={form.subject}
-          onChange={handleChange}
+          onChangeText={(value) =>
+            handleChange("subject", value)
+          }
           placeholder="How can we help?"
-          className="w-full rounded-2xl border bg-background px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          placeholderTextColor="#9ca3af"
+          className="w-full rounded-2xl border border-gray-300 bg-white px-4 py-3 text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
-      </div>
+      </View>
 
-      <div>
-        <label className="mb-2 block text-sm font-medium">
+      {/* Message */}
+      <View>
+        <Text className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
           Message
-        </label>
+        </Text>
 
-        <textarea
-          name="message"
-          required
-          rows={6}
+        <TextInput
           value={form.message}
-          onChange={handleChange}
+          onChangeText={(value) =>
+            handleChange("message", value)
+          }
           placeholder="Tell us more about your question..."
-          className="w-full resize-none rounded-2xl border bg-background px-4 py-3 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          placeholderTextColor="#9ca3af"
+          multiline
+          numberOfLines={6}
+          textAlignVertical="top"
+          className="min-h-[150px] w-full rounded-2xl border border-gray-300 bg-white px-4 py-3 text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
-      </div>
+      </View>
 
-      <button
-        type="submit"
+      {/* Submit */}
+      <Pressable
+        onPress={handleSubmit}
         disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-3 font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
+        className={`w-full flex-row items-center justify-center gap-2 rounded-full bg-indigo-600 px-6 py-3 ${
+          loading ? "opacity-70" : ""
+        }`}
       >
         {loading ? (
           <>
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Sending...
+            <ActivityIndicator
+              size="small"
+              color="#ffffff"
+            />
+
+            <Text className="font-semibold text-white">
+              Sending...
+            </Text>
           </>
         ) : (
           <>
-            <Send className="h-5 w-5" />
-            Send Message
+            <Send
+              size={20}
+              color="#ffffff"
+            />
+
+            <Text className="font-semibold text-white">
+              Send Message
+            </Text>
           </>
         )}
-      </button>
-    </form>
+      </Pressable>
+    </View>
   );
 }

@@ -1,12 +1,13 @@
-# wallets/services/insights.py
-
 from datetime import timedelta
 from decimal import Decimal
 
 from django.db.models import Count, Sum
 from django.utils import timezone
 
-from wallets.constants import PERIOD_30D, PERIOD_DAYS
+from wallets.constants import (
+    PERIOD_30D,
+    PERIOD_DAYS,
+)
 from wallets.models import (
     Revenue,
     WalletTransaction,
@@ -14,17 +15,9 @@ from wallets.models import (
 )
 
 
-def get_period_days(period: str = PERIOD_30D) -> int:
-    """
-    Convert frontend period values into number of days.
-
-    Supported:
-        7d
-        30d
-        90d
-        1y
-    """
-
+def get_period_days(
+    period: str = PERIOD_30D,
+) -> int:
     return PERIOD_DAYS.get(
         period,
         PERIOD_DAYS[PERIOD_30D],
@@ -35,11 +28,6 @@ def get_revenue_growth(
     user,
     days: int = 30,
 ):
-    """
-    Compare current revenue against the
-    previous equivalent period.
-    """
-
     now = timezone.now()
 
     current_start = (
@@ -55,6 +43,7 @@ def get_revenue_growth(
         Revenue.objects
         .filter(
             user=user,
+            status="confirmed",
             created_at__gte=current_start,
             created_at__lte=now,
         )
@@ -68,6 +57,7 @@ def get_revenue_growth(
         Revenue.objects
         .filter(
             user=user,
+            status="confirmed",
             created_at__gte=previous_start,
             created_at__lt=current_start,
         )
@@ -78,14 +68,12 @@ def get_revenue_growth(
     )
 
     if previous == 0:
-
-        if current > 0:
-            growth = Decimal("100")
-        else:
-            growth = Decimal("0")
-
+        growth = (
+            Decimal("100")
+            if current > 0
+            else Decimal("0")
+        )
     else:
-
         growth = (
             (current - previous)
             / previous
@@ -103,11 +91,6 @@ def get_top_revenue_sources(
     days: int = 30,
     limit: int = 5,
 ):
-    """
-    Return the creator's strongest
-    revenue sources.
-    """
-
     start = (
         timezone.now()
         - timedelta(days=days)
@@ -117,6 +100,7 @@ def get_top_revenue_sources(
         Revenue.objects
         .filter(
             user=user,
+            status="confirmed",
             created_at__gte=start,
         )
         .values(
@@ -127,9 +111,7 @@ def get_top_revenue_sources(
             total=Sum("amount"),
             count=Count("id"),
         )
-        .order_by(
-            "-total",
-        )[:limit]
+        .order_by("-total")[:limit]
     )
 
 
@@ -137,11 +119,6 @@ def get_transaction_summary(
     user,
     days: int = 30,
 ):
-    """
-    Return transaction counts grouped
-    by status.
-    """
-
     start = (
         timezone.now()
         - timedelta(days=days)
@@ -180,10 +157,6 @@ def get_withdrawal_summary(
     user,
     days: int = 30,
 ):
-    """
-    Return withdrawal statistics.
-    """
-
     start = (
         timezone.now()
         - timedelta(days=days)
@@ -233,68 +206,32 @@ def build_insight_list(
     withdrawals,
 ):
     """
-    Convert raw analytics into the compact
-    insight cards consumed by the frontend.
+    Build insights using the exact InsightType
+    values expected by the frontend.
     """
 
     insights = []
 
-    growth_percent = growth[
-        "growth_percent"
-    ]
+    growth_percent = float(
+        growth["growth_percent"]
+    )
 
-    # ========================================================
-    # REVENUE GROWTH
-    # ========================================================
-
-    if growth_percent > 0:
-
+    if growth_percent != 0:
         insights.append({
             "id": "revenue-growth",
-            "type": "positive",
-            "title": "Revenue is growing",
+            "type": "best_rpm",
+            "title": (
+                "Revenue performance"
+            ),
             "description": (
-                "Your revenue is higher than "
-                "the previous period."
+                "Your revenue changed "
+                "compared with the previous period."
             ),
             "value": growth_percent,
             "unit": "percent",
         })
-
-    elif growth_percent < 0:
-
-        insights.append({
-            "id": "revenue-decline",
-            "type": "warning",
-            "title": "Revenue has declined",
-            "description": (
-                "Your revenue is lower than "
-                "the previous period."
-            ),
-            "value": growth_percent,
-            "unit": "percent",
-        })
-
-    else:
-
-        insights.append({
-            "id": "revenue-stable",
-            "type": "neutral",
-            "title": "Revenue is stable",
-            "description": (
-                "Your revenue has remained "
-                "relatively stable."
-            ),
-            "value": growth_percent,
-            "unit": "percent",
-        })
-
-    # ========================================================
-    # TOP REVENUE SOURCE
-    # ========================================================
 
     if sources:
-
         top_source = sources[0]
 
         source_name = (
@@ -305,51 +242,43 @@ def build_insight_list(
 
         insights.append({
             "id": "top-revenue-source",
-            "type": "positive",
+            "type": "best_content_type",
             "title": "Top revenue source",
             "description": (
-                f"{source_name} is your "
-                "strongest revenue source."
+                f"{source_name} generated "
+                "the most revenue during this period."
             ),
-            "value": top_source["total"],
+            "value": float(
+                top_source["total"]
+            ),
             "unit": "currency",
         })
 
-    # ========================================================
-    # PENDING TRANSACTIONS
-    # ========================================================
-
     if transactions["pending"] > 0:
-
         insights.append({
             "id": "pending-transactions",
-            "type": "neutral",
+            "type": "highest_engagement",
             "title": "Pending transactions",
             "description": (
-                "Some of your earnings are "
-                "still being processed."
+                "Some earnings are still "
+                "being processed."
             ),
             "value": transactions["pending"],
             "unit": "count",
         })
 
-    # ========================================================
-    # SUCCESSFUL PAYOUTS
-    # ========================================================
-
     if withdrawals["completed"] > 0:
-
         insights.append({
             "id": "successful-payouts",
-            "type": "positive",
+            "type": "highest_paying_tribe",
             "title": "Successful payouts",
             "description": (
                 "You have successfully "
                 "withdrawn earnings."
             ),
-            "value": withdrawals[
-                "total_amount"
-            ],
+            "value": float(
+                withdrawals["total_amount"]
+            ),
             "unit": "currency",
         })
 
@@ -360,11 +289,6 @@ def get_creator_insights(
     user,
     days: int = 30,
 ):
-    """
-    Build the complete monetization insight
-    payload.
-    """
-
     growth = get_revenue_growth(
         user=user,
         days=days,
@@ -408,22 +332,7 @@ def get_insights(
     user,
     period: str = PERIOD_30D,
 ):
-    """
-    Public service used by InsightListView.
-
-    Converts:
-        7d
-        30d
-        90d
-        1y
-
-    into the number of days expected by
-    get_creator_insights().
-    """
-
-    days = get_period_days(
-        period
-    )
+    days = get_period_days(period)
 
     return get_creator_insights(
         user=user,

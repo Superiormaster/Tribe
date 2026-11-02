@@ -1,15 +1,22 @@
 // src/components/sports/CompetitionHeader.tsx
 
-"use client";
+import React from "react";
 
-import Link from "next/link";
 import {
   ArrowLeft,
   CalendarDays,
   Globe2,
   Trophy,
-} from "lucide-react";
-import AppLink from '@/components/AppLink';
+} from "lucide-react-native";
+
+import {
+  Image,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+
+import AppLink from "@/components/AppLink";
 
 import type { Competition } from "@/utils/sports/types/sports";
 
@@ -27,88 +34,125 @@ export default function CompetitionHeader({
   className = "",
 }: CompetitionHeaderProps) {
   return (
-    <section
-      className={`relative overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${className}`}
+    <View
+      className={[
+        "relative overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
+        className,
+      ].join(" ")}
     >
       {/* Decorative background */}
-      <div className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-600/10" />
-      <div className="absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-gray-200/50 dark:bg-gray-800/50" />
+      <View className="absolute -right-24 -top-24 h-64 w-64 rounded-full bg-indigo-600/10" />
 
-      <div className="relative px-5 py-6 sm:px-8 sm:py-8">
+      <View className="absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-gray-200/50 dark:bg-gray-800/50" />
+
+      <View className="relative px-5 py-6">
         {/* Back button */}
         {showBackButton && (
           <AppLink
             href={backHref}
-            className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400"
+            className="mb-6 flex-row items-center gap-2 self-start"
           >
-            <ArrowLeft className="h-4 w-4" />
-            Competitions
+            <ArrowLeft
+              size={16}
+              color="#6b7280"
+            />
+
+            <Text className="text-sm font-semibold text-gray-500 dark:text-gray-400">
+              Competitions
+            </Text>
           </AppLink>
         )}
 
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+        <View className="flex-col gap-6">
           {/* Competition logo */}
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 p-4 shadow-sm sm:h-28 sm:w-28 dark:border-gray-700 dark:bg-gray-800">
+          <View className="h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800">
             {competition.logo ? (
-              <img
-                src={competition.logo}
-                alt={competition.name}
-                className="h-full w-full object-contain"
+              <Image
+                source={{
+                  uri: competition.logo,
+                }}
+                accessibilityLabel={competition.name}
+                className="h-full w-full"
+                resizeMode="contain"
               />
             ) : (
-              <Trophy className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
+              <Trophy
+                size={40}
+                color="#4f46e5"
+              />
             )}
-          </div>
+          </View>
 
           {/* Information */}
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-                <Trophy className="h-3.5 w-3.5" />
-                Competition
-              </span>
+          <View className="min-w-0 flex-1">
+            <View className="flex-row flex-wrap items-center gap-2">
+              <View className="flex-row items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 dark:bg-indigo-950/40">
+                <Trophy
+                  size={14}
+                  color="#4f46e5"
+                />
+
+                <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                  Competition
+                </Text>
+              </View>
 
               {competition.season && (
-                <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                  {competition.season}
-                </span>
+                <View className="rounded-full bg-gray-100 px-3 py-1 dark:bg-gray-800">
+                  <Text className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                    {competition.season}
+                  </Text>
+                </View>
               )}
-            </div>
+            </View>
 
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl lg:text-4xl dark:text-white">
+            <Text className="mt-3 text-2xl font-extrabold tracking-tight text-gray-900 dark:text-white">
               {competition.name}
-            </h1>
+            </Text>
 
             {competition.shortName &&
-              competition.shortName !==
-                competition.name && (
-                <p className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
+              competition.shortName !== competition.name && (
+                <Text className="mt-1 text-sm font-medium text-gray-500 dark:text-gray-400">
                   {competition.shortName}
-                </p>
+                </Text>
               )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <View className="mt-4 flex-row flex-wrap items-center gap-x-5 gap-y-2">
               {competition.country && (
-                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                  <Globe2 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>{competition.country}</span>
-                </div>
+                <View className="flex-row items-center gap-2">
+                  <Globe2
+                    size={16}
+                    color="#4f46e5"
+                  />
+
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    {competition.country}
+                  </Text>
+                </View>
               )}
 
               {competition.season && (
-                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                  <CalendarDays className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-                  <span>{competition.season} Season</span>
-                </div>
+                <View className="flex-row items-center gap-2">
+                  <CalendarDays
+                    size={16}
+                    color="#4f46e5"
+                  />
+
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    {competition.season} Season
+                  </Text>
+                </View>
               )}
-            </div>
-          </div>
-        </div>
-      </div>
+            </View>
+          </View>
+        </View>
+      </View>
 
       {/* Navigation */}
-      <CompetitionNavigation competitionId={competition.id} />
-    </section>
+      <CompetitionNavigation
+        competitionId={competition.id}
+      />
+    </View>
   );
 }
 
@@ -141,16 +185,22 @@ function CompetitionNavigation({
   ];
 
   return (
-    <nav className="flex overflow-x-auto border-t border-gray-200 px-4 dark:border-gray-800 sm:px-6">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerClassName="border-t border-gray-200 px-2 dark:border-gray-800"
+    >
       {links.map((link) => (
         <AppLink
           key={link.href}
           href={link.href}
-          className="whitespace-nowrap border-b-2 border-transparent px-4 py-4 text-sm font-semibold text-gray-500 transition hover:border-indigo-600 hover:text-indigo-600 dark:text-gray-400 dark:hover:border-indigo-400 dark:hover:text-indigo-400"
+          className="border-b-2 border-transparent px-4 py-4"
         >
-          {link.label}
+          <Text className="whitespace-nowrap text-sm font-semibold text-gray-500 dark:text-gray-400">
+            {link.label}
+          </Text>
         </AppLink>
       ))}
-    </nav>
+    </ScrollView>
   );
 }

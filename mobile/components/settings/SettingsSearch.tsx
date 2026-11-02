@@ -1,6 +1,6 @@
-"use client";
-
-import { Search } from "lucide-react";
+import React from "react";
+import { TextInput, View } from "react-native";
+import { Search } from "lucide-react-native";
 
 interface SettingsSearchProps {
   value: string;
@@ -14,33 +14,34 @@ export default function SettingsSearch({
   placeholder = "Search settings",
 }: SettingsSearchProps) {
   return (
-    <div className="relative px-4 pb-4">
-      <Search
-        size={18}
-        className="absolute left-8 top-5 -translate-y-1/2 text-gray-500"
-      />
+    <View className="px-4 pb-4">
+      <View className="relative justify-center">
+        <View className="absolute left-4 z-10">
+          <Search
+            size={18}
+            color="#6b7280"
+          />
+        </View>
 
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="
-          w-full
-          rounded-full
-          dark:bg-gray-800
-          bg-gray-100
-          py-3
-          pl-11
-          pr-4
-          text-sm
-          text-gray-700
-          dark:text-gray-300
-          outline-none
-          focus:ring-2
-          focus:ring-blue-500
-        "
-      />
-    </div>
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor="#6b7280"
+          className="
+            w-full
+            rounded-full
+            bg-gray-100
+            py-3
+            pl-11
+            pr-4
+            text-sm
+            text-gray-700
+            dark:bg-gray-800
+            dark:text-gray-300
+          "
+        />
+      </View>
+    </View>
   );
 }

@@ -1,9 +1,14 @@
-# wallet/views/withdrawals.py
+import logging
 
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from wallets.serializers import (
+    WithdrawalSerializer,
+    WithdrawalCreateSerializer,
+)
 
 from wallets.services.withdrawals import (
     create_withdrawal,
@@ -12,9 +17,8 @@ from wallets.services.withdrawals import (
     InvalidBankAccountError,
 )
 
-from wallets.serializers import (
-    WithdrawalSerializer,
-)
+
+logger = logging.getLogger(__name__)
 
 
 class WithdrawalCreateView(APIView):
@@ -23,10 +27,9 @@ class WithdrawalCreateView(APIView):
 
     POST /withdraw/
 
-    Expected body:
-
+    Example:
     {
-        "amount": 50000,
+        "amount": "50000.00",
         "bank_account_id": 12
     }
     """
@@ -36,98 +39,82 @@ class WithdrawalCreateView(APIView):
     ]
 
     def post(self, request):
-
-        amount = request.data.get(
-            "amount"
+        input_serializer = WithdrawalCreateSerializer(
+            data=request.data
         )
 
-        bank_account_id = request.data.get(
-            "bank_account_id"
+        input_serializer.is_valid(
+            raise_exception=True
         )
 
-        if amount is None:
-            return Response(
-                {
-                    "detail": "Amount is required."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        validated_data = input_serializer.validated_data
 
-        if bank_account_id is None:
-            return Response(
-                {
-                    "detail": (
-                        "Bank account is required."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        metadata = {
+            "ip_address": request.META.get(
+                "REMOTE_ADDR"
+            ),
+            "user_agent": request.META.get(
+                "HTTP_USER_AGENT",
+                "",
+            )[:500],
+        }
 
         try:
-
             result = create_withdrawal(
                 user=request.user,
-                amount=amount,
-                bank_account_id=bank_account_id,
-                metadata={
-                    "ip_address": (
-                        request.META.get(
-                            "REMOTE_ADDR"
-                        )
-                    ),
-                    "user_agent": (
-                        request.META.get(
-                            "HTTP_USER_AGENT",
-                            "",
-                        )[:500]
-                    ),
-                },
+                amount=validated_data["amount"],
+                bank_account_id=validated_data[
+                    "bank_account_id"
+                ],
+                currency=validated_data["currency"],
+                metadata=metadata,
             )
 
         except InsufficientBalanceError as exc:
-
             return Response(
-                {
-                    "detail": str(exc)
-                },
+                {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         except InvalidBankAccountError as exc:
-
             return Response(
-                {
-                    "detail": str(exc)
-                },
+                {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         except WithdrawalError as exc:
-
             return Response(
-                {
-                    "detail": str(exc)
-                },
+                {"detail": str(exc)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         except Exception:
+            logger.exception(
+                "Failed to create withdrawal request for user %s",
+                request.user.pk,
+            )
 
             return Response(
                 {
                     "detail": (
-                        "Unable to create withdrawal "
-                        "request."
+                        "Unable to create withdrawal request. "
+                        "Please try again later."
                     )
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
-        serializer = WithdrawalSerializer(
+        output_serializer = WithdrawalSerializer(
             result["withdrawal"]
         )
 
         return Response(
-            serializer.data,
+            {
+                "detail": (
+                    "Your withdrawal request has been submitted. "
+                    "Tribe will respond within seven days."
+                ),
+                "withdrawal": output_serializer.data,
+            },
             status=status.HTTP_201_CREATED,
         )

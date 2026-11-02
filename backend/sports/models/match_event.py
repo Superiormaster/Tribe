@@ -40,6 +40,13 @@ class MatchEvent(models.Model):
         db_index=True,
     )
 
+    provider_key = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        db_index=True,
+    )
+
     event_type = models.CharField(
         max_length=30,
         choices=EventType.choices,
@@ -181,9 +188,9 @@ class MatchEvent(models.Model):
             models.UniqueConstraint(
                 fields=[
                     "match",
-                    "provider_id",
+                    "provider_key",
                 ],
-                name="unique_match_provider_event",
+                name="unique_match_provider_event_key",
             )
         ]
 

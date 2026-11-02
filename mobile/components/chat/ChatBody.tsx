@@ -1,9 +1,10 @@
-'use client';
-
-import React, { forwardRef } from 'react';
-import MessageBubbles, { MessageBubblesHandle } from '@/components/MessageBubbles';
+import React, { forwardRef } from "react";
+import {
+  MessageBubbles,
+  MessageBubblesHandle,
+} from "@/components/MessageBubbles";
 import { Message } from "@/utils/chat/messageContract";
-import CommunityChatSkeleton from '@/components/Com-Pri-Chat/ChatSkeleton';
+import CommunityChatSkeleton from "@/components/Com-Pri-Chat/ChatSkeleton";
 import { isRenderableMessage } from "@/utils/chat/isRenderableMessage";
 
 type Props = {
@@ -17,7 +18,7 @@ type Props = {
   showDrawer: boolean;
   setShowDrawer: (value: boolean) => void;
   setDrawerMode: (
-    mode: 'plus' | 'emoji' | null
+    mode: "plus" | "emoji" | null
   ) => void;
   loadMessageWindow: (
     messageId: number
@@ -86,6 +87,7 @@ const ChatBody = forwardRef<
       page,
       hasMore,
       hasNewer,
+      initializing,
       loadMore,
       loadNewer,
       closeReactionPicker,
@@ -100,46 +102,57 @@ const ChatBody = forwardRef<
       clearSelection,
       replyingTo,
       setReplyingTo,
-      initializing,
       onForward,
       onReaction,
     },
     ref
   ) => {
+    const renderableMessages =
+      messages.filter(
+        isRenderableMessage
+      );
+
     return (
-      <div
-        className={`
-          flex-1
-          min-h-0
-          transition-all
-          duration-300
-          ${
-            showDrawer
-              ? 'pb-[420px]'
-              : 'pb-[72px]'
-          }
-        `}
+      <View
+        className={`flex-1 min-h-0 ${
+          showDrawer
+            ? "pb-[420px]"
+            : "pb-[72px]"
+        }`}
       >
-        {initializing && messages.length === 0 ? (
+        {initializing &&
+        messages.length === 0 ? (
           <CommunityChatSkeleton />
         ) : (
           <MessageBubbles
             ref={ref}
             chatId={chatId}
-            messages={messages.filter(isRenderableMessage)}
-            currentUserId={currentUser.id}
-            onCloseReactionPicker={closeReactionPicker}
+            messages={renderableMessages}
+            currentUserId={
+              currentUser.id
+            }
+            onCloseReactionPicker={
+              closeReactionPicker
+            }
             loadMore={loadMore}
             loadNewer={loadNewer}
             onOpenDrawer={(mode) => {
               setDrawerMode(mode);
               setShowDrawer(true);
             }}
-            loadMessageWindow={loadMessageWindow}
+            loadMessageWindow={
+              loadMessageWindow
+            }
             onForward={onForward}
-            selectedMessages={selectedMessages}
-            previewState={previewState}
-            setPreviewState={setPreviewState}
+            selectedMessages={
+              selectedMessages
+            }
+            previewState={
+              previewState
+            }
+            setPreviewState={
+              setPreviewState
+            }
             resendPendingMessage={
               resendPendingMessage
             }
@@ -150,7 +163,9 @@ const ChatBody = forwardRef<
             toggleSelectMessage={
               toggleSelectMessage
             }
-            clearSelection={clearSelection}
+            clearSelection={
+              clearSelection
+            }
             replyingTo={replyingTo}
             onReply={setReplyingTo}
             hasMore={hasMore}
@@ -158,11 +173,11 @@ const ChatBody = forwardRef<
             onReaction={onReaction}
           />
         )}
-      </div>
+      </View>
     );
   }
 );
 
-ChatBody.displayName = 'ChatBody';
+ChatBody.displayName = "ChatBody";
 
 export default ChatBody;

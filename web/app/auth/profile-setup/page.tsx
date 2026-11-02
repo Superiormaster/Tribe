@@ -16,6 +16,7 @@ export default function ProfileSetup() {
 
   const [fullName, setFullName] = useState("");
   const [country, setCountry] = useState("");
+  const [countryCode, setCountryCode] = useState("");
   const [city, setCity] = useState("");
   const [website, setWebsite] = useState("");
   const [whatDoYouDo, setWhatDoYouDo] = useState("");
@@ -71,6 +72,14 @@ export default function ProfileSetup() {
     .sort((a, b) =>
       a.name.localeCompare(b.name)
     );
+  
+  const selectedCountryCode =
+    countryCode ||
+    countryList.find(
+      (item) =>
+        item.name.toLowerCase() === country.toLowerCase()
+    )?.code ||
+    "";
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -85,6 +94,9 @@ export default function ProfileSetup() {
         setFullName(profile.full_name || "");
         setBio(profile.bio || "");
         setCountry(profile.country || "");
+        setCountryCode(
+          profile.country_code || ""
+        );
         setCity(profile.city || "");
         setWebsite(profile.website || "");
         setWhatDoYouDo(
@@ -356,6 +368,7 @@ export default function ProfileSetup() {
         email: email.trim(),
         full_name: fullName.trim(),
         country: country.trim(),
+        country_code: countryCode.trim().toUpperCase(),
         city: city.trim(),
         gender: gender.trim(),
         what_do_you_do:
@@ -961,31 +974,32 @@ export default function ProfileSetup() {
           <div className="grid grid-cols-2 gap-4">
 
             <select
-              value={country}
-              onChange={(e) =>
-                setCountry(
-                  e.target.value
-                )
-              }
+              value={selectedCountryCode}
+              onChange={(e) => {
+                const selectedCode = e.target.value;
+            
+                const selectedCountry = countryList.find(
+                  (item) => item.code === selectedCode
+                );
+            
+                setCountryCode(selectedCode);
+                setCountry(selectedCountry?.name || "");
+              }}
               required
               className="w-full px-4 py-2 rounded-lg border bg-gray-100 dark:bg-gray-800"
             >
-
               <option value="">
                 Select Country
               </option>
-
-              {countryList.map(
-                (c) => (
-                  <option
-                    key={c.code}
-                    value={c.name}
-                  >
-                    {c.name}
-                  </option>
-                )
-              )}
-
+            
+              {countryList.map((c) => (
+                <option
+                  key={c.code}
+                  value={c.code}
+                >
+                  {c.name}
+                </option>
+              ))}
             </select>
 
             <input

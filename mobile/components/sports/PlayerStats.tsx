@@ -1,15 +1,19 @@
 // src/components/sports/PlayerStats.tsx
 
-"use client";
-
-import AppLink from '@/components/AppLink';
+import React from "react";
+import AppLink from "@/components/AppLink";
 import {
   ArrowRight,
   BarChart3,
   Goal,
   Shield,
   Trophy,
-} from "lucide-react";
+} from "lucide-react-native";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
 
 import type { PlayerStats as PlayerStatsType } from "@/utils/sports/types/sports";
 
@@ -33,63 +37,89 @@ export default function PlayerStats({
   const visiblePlayers = players.slice(0, limit);
 
   return (
-    <section className="w-full">
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-              <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            </div>
+    <View className="w-full">
+      {/* Header */}
+      <View className="mb-4 flex-row items-center justify-between">
+        <View className="flex-1">
+          <View className="flex-row items-center gap-2">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
+              <BarChart3
+                size={16}
+                color="#4f46e5"
+              />
+            </View>
 
-            <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
+            <Text className="text-lg font-bold text-gray-900 dark:text-white">
               {title}
-            </h2>
-          </div>
+            </Text>
+          </View>
 
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+          <Text className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             Top performers and player statistics
-          </p>
-        </div>
+          </Text>
+        </View>
 
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="hidden items-center gap-1 text-sm font-semibold text-indigo-600 transition hover:text-indigo-700 sm:flex dark:text-indigo-400 dark:hover:text-indigo-300"
+            className="ml-3 flex-row items-center gap-1"
           >
-            View all
-            <ArrowRight className="h-4 w-4" />
+            <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+              View all
+            </Text>
+
+            <ArrowRight
+              size={16}
+              color="#4f46e5"
+            />
           </AppLink>
         )}
-      </div>
+      </View>
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+      {/* Players */}
+      <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         {loading ? (
           <LoadingState />
         ) : visiblePlayers.length === 0 ? (
           <EmptyState />
         ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-800">
+          <View>
             {visiblePlayers.map((player, index) => (
-              <PlayerRow
+              <View
                 key={player.player.id}
-                player={player}
-                position={index + 1}
-              />
+                className={
+                  index < visiblePlayers.length - 1
+                    ? "border-b border-gray-200 dark:border-gray-800"
+                    : ""
+                }
+              >
+                <PlayerRow
+                  player={player}
+                  position={index + 1}
+                />
+              </View>
             ))}
-          </div>
+          </View>
         )}
-      </div>
+      </View>
 
+      {/* View all */}
       {showViewAll && (
         <AppLink
           href={viewAllHref}
-          className="mt-3 flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-gray-50 sm:hidden dark:border-gray-800 dark:bg-gray-900 dark:text-indigo-400 dark:hover:bg-gray-800"
+          className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
         >
-          View all players
-          <ArrowRight className="h-4 w-4" />
+          <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+            View all players
+          </Text>
+
+          <ArrowRight
+            size={16}
+            color="#4f46e5"
+          />
         </AppLink>
       )}
-    </section>
+    </View>
   );
 }
 
@@ -105,92 +135,113 @@ function PlayerRow({
   return (
     <AppLink
       href={`/sports/players/${stats.id}`}
-      className="group flex items-center gap-3 p-4 transition hover:bg-gray-50 dark:hover:bg-gray-800/50"
+      className="flex-row items-center gap-3 p-4"
     >
       {/* Position */}
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center">
+      <View className="h-8 w-8 shrink-0 items-center justify-center">
         {position <= 3 ? (
           <Trophy
-            className={`h-4 w-4 ${
+            size={16}
+            color={
               position === 1
-                ? "text-indigo-600 dark:text-indigo-400"
-                : "text-gray-400 dark:text-gray-500"
-            }`}
+                ? "#4f46e5"
+                : "#9ca3af"
+            }
           />
         ) : (
-          <span className="text-sm font-bold text-gray-400 dark:text-gray-500">
+          <Text className="text-sm font-bold text-gray-400 dark:text-gray-500">
             {position}
-          </span>
+          </Text>
         )}
-      </div>
+      </View>
 
       {/* Avatar */}
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+      <View className="h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
         {stats.photo ? (
-          <img
-            src={stats.photo}
-            alt={stats.name}
-            className="h-full w-full object-cover"
+          <Image
+            source={{ uri: stats.photo }}
+            accessibilityLabel={stats.name}
+            resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <span className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
+          <Text className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
             {stats.name.charAt(0)}
-          </span>
+          </Text>
         )}
-      </div>
+      </View>
 
       {/* Player */}
-      <div className="min-w-0 flex-1">
-        <h3 className="truncate text-sm font-bold text-gray-900 transition group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+      <View className="min-w-0 flex-1">
+        <Text
+          numberOfLines={1}
+          className="text-sm font-bold text-gray-900 dark:text-white"
+        >
           {stats.name}
-        </h3>
+        </Text>
 
-        <div className="mt-0.5 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+        <View className="mt-0.5 flex-row items-center gap-2">
           {stats.position && (
-            <span>{stats.position}</span>
+            <Text className="text-xs text-gray-500 dark:text-gray-400">
+              {stats.position}
+            </Text>
           )}
-        </div>
-      </div>
+        </View>
+      </View>
 
-      {/* Stats */}
-      <div className="hidden items-center gap-5 sm:flex">
+      {/* Desktop-style stats */}
+      <View className="hidden flex-row items-center gap-5">
         <Stat
-          icon={<Goal className="h-3.5 w-3.5" />}
+          icon={
+            <Goal
+              size={14}
+              color="#4f46e5"
+            />
+          }
           label="Goals"
           value={player.goals ?? 0}
         />
 
         <Stat
-          icon={<Shield className="h-3.5 w-3.5" />}
+          icon={
+            <Shield
+              size={14}
+              color="#4f46e5"
+            />
+          }
           label="Assists"
           value={player.assists ?? 0}
         />
 
         {player.rating !== undefined &&
           player.rating !== null && (
-            <div className="min-w-[42px] text-center">
-              <span className="block text-sm font-bold text-gray-900 dark:text-white">
+            <View className="min-w-[42px] items-center">
+              <Text className="text-sm font-bold text-gray-900 dark:text-white">
                 {Number(player.rating).toFixed(1)}
-              </span>
-              <span className="text-[10px] text-gray-400 dark:text-gray-500">
+              </Text>
+
+              <Text className="text-[10px] text-gray-400 dark:text-gray-500">
                 Rating
-              </span>
-            </div>
+              </Text>
+            </View>
           )}
-      </div>
+      </View>
 
       {/* Mobile goals */}
-      <div className="text-right sm:hidden">
-        <span className="block text-sm font-bold text-gray-900 dark:text-white">
+      <View className="items-end">
+        <Text className="text-sm font-bold text-gray-900 dark:text-white">
           {player.goals ?? 0}
-        </span>
+        </Text>
 
-        <span className="text-[10px] text-gray-400 dark:text-gray-500">
+        <Text className="text-[10px] text-gray-400 dark:text-gray-500">
           Goals
-        </span>
-      </div>
+        </Text>
+      </View>
 
-      <ArrowRight className="h-4 w-4 shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 dark:text-gray-600 dark:group-hover:text-indigo-400" />
+      <ArrowRight
+        size={16}
+        color="#d1d5db"
+      />
     </AppLink>
   );
 }
@@ -205,58 +256,73 @@ function Stat({
   value: number;
 }) {
   return (
-    <div className="min-w-[42px] text-center">
-      <div className="flex items-center justify-center gap-1 text-indigo-600 dark:text-indigo-400">
+    <View className="min-w-[42px] items-center">
+      <View className="flex-row items-center gap-1">
         {icon}
 
-        <span className="text-sm font-bold text-gray-900 dark:text-white">
+        <Text className="text-sm font-bold text-gray-900 dark:text-white">
           {value}
-        </span>
-      </div>
+        </Text>
+      </View>
 
-      <span className="text-[10px] text-gray-400 dark:text-gray-500">
+      <Text className="text-[10px] text-gray-400 dark:text-gray-500">
         {label}
-      </span>
-    </div>
+      </Text>
+    </View>
   );
 }
 
 function LoadingState() {
   return (
-    <div className="divide-y divide-gray-200 dark:divide-gray-800">
+    <View>
       {Array.from({ length: 5 }).map((_, index) => (
-        <div
+        <View
           key={index}
-          className="flex animate-pulse items-center gap-3 p-4"
+          className={
+            index < 4
+              ? "flex-row items-center gap-3 border-b border-gray-200 p-4 dark:border-gray-800"
+              : "flex-row items-center gap-3 p-4"
+          }
         >
-          <div className="h-8 w-8 rounded bg-gray-200 dark:bg-gray-800" />
+          {/* Position */}
+          <View className="h-8 w-8 rounded bg-gray-200 dark:bg-gray-800" />
 
-          <div className="h-11 w-11 rounded-full bg-gray-200 dark:bg-gray-800" />
+          {/* Avatar */}
+          <View className="h-11 w-11 rounded-full bg-gray-200 dark:bg-gray-800" />
 
-          <div className="flex-1 space-y-2">
-            <div className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
-            <div className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
-          </div>
+          {/* Player */}
+          <View className="flex-1">
+            <View className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
 
-          <div className="h-5 w-10 rounded bg-gray-200 dark:bg-gray-800" />
-        </div>
+            <View className="mt-2 h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
+          </View>
+
+          {/* Goals */}
+          <View className="h-5 w-10 rounded bg-gray-200 dark:bg-gray-800" />
+
+          {/* Arrow */}
+          <View className="h-4 w-4 rounded bg-gray-200 dark:bg-gray-800" />
+        </View>
       ))}
-    </div>
+    </View>
   );
 }
 
 function EmptyState() {
   return (
-    <div className="px-6 py-12 text-center">
-      <BarChart3 className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
+    <View className="items-center px-6 py-12">
+      <BarChart3
+        size={40}
+        color="#d1d5db"
+      />
 
-      <h3 className="mt-3 font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-gray-100">
         No player statistics
-      </h3>
+      </Text>
 
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      <Text className="mt-1 text-center text-sm text-gray-500 dark:text-gray-400">
         Player statistics will appear here when available.
-      </p>
-    </div>
+      </Text>
+    </View>
   );
 }

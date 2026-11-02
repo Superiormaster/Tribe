@@ -1,13 +1,16 @@
-"use client";
+import React from "react";
+import {
+  Text,
+  View,
+} from "react-native";
 
-import { motion } from "framer-motion";
 import {
   Star,
   Plus,
   Minus,
   Activity,
   TrendingUp,
-} from "lucide-react";
+} from "lucide-react-native";
 
 import GrowthBadge from "./GrowthBadge";
 
@@ -37,27 +40,32 @@ export default function AudienceSection({
     {
       title: "Total Stars",
       value: stars,
-      icon: <Star size={22} />,
-      color: "text-primary",
+      icon: (
+        <Star
+          size={22}
+          color="#4f46e5"
+        />
+      ),
+      color: "text-indigo-600 dark:text-indigo-400",
     },
     {
       title: "New Stars",
       value: newStars,
       icon: (
-        <span className="relative inline-flex">
-          <Star size={22} />
-          <Plus
-            size={11}
-            strokeWidth={3}
-            className="
-              absolute
-              -right-2
-              -top-2
-              rounded-full
-              bg-background
-            "
+        <View className="relative">
+          <Star
+            size={22}
+            color="#22c55e"
           />
-        </span>
+
+          <View className="absolute -right-2 -top-2 rounded-full bg-gray-300 p-0.5 dark:bg-gray-800">
+            <Plus
+              size={11}
+              strokeWidth={3}
+              color="#22c55e"
+            />
+          </View>
+        </View>
       ),
       color: "text-green-500",
     },
@@ -65,20 +73,20 @@ export default function AudienceSection({
       title: "Lost Stars",
       value: lostStars,
       icon: (
-        <span className="relative inline-flex">
-          <Star size={22} />
-          <Minus
-            size={11}
-            strokeWidth={3}
-            className="
-              absolute
-              -right-2
-              -top-2
-              rounded-full
-              bg-background
-            "
+        <View className="relative">
+          <Star
+            size={22}
+            color="#ef4444"
           />
-        </span>
+
+          <View className="absolute -right-2 -top-2 rounded-full bg-gray-300 p-0.5 dark:bg-gray-800">
+            <Minus
+              size={11}
+              strokeWidth={3}
+              color="#ef4444"
+            />
+          </View>
+        </View>
       ),
       color: "text-red-500",
     },
@@ -86,124 +94,177 @@ export default function AudienceSection({
       title: "Active Stars",
       value: activeStars,
       icon: (
-        <span className="relative inline-flex">
-          <Star size={22} />
-          <Activity
-            size={11}
-            strokeWidth={3}
-            className="
-              absolute
-              -right-2
-              -top-2
-              rounded-full
-              bg-background
-            "
+        <View className="relative">
+          <Star
+            size={22}
+            color="#eab308"
           />
-        </span>
+
+          <View className="absolute -right-2 -top-2 rounded-full bg-gray-300 p-0.5 dark:bg-gray-800">
+            <Activity
+              size={11}
+              strokeWidth={3}
+              color="#eab308"
+            />
+          </View>
+        </View>
       ),
       color: "text-yellow-500",
     },
   ];
-  
+
   const activePercentage =
     (activeStars / Math.max(stars, 1)) * 100;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: .35 }}
-      className="rounded-3xl border border-indigo-300 dark:border-white/10 bg-gray-200 dark:bg-gray-900/70 backdrop-blur-xl p-6"
+    <View
+      className="
+        rounded-3xl
+        border
+        border-indigo-300
+        bg-gray-200
+        p-6
+        dark:border-white/10
+        dark:bg-gray-900/70
+      "
     >
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h2 className="text-xl font-bold">
+      {/* Header */}
+
+      <View className="mb-8 flex-row items-center justify-between">
+        <View className="flex-1">
+          <Text
+            className="
+              text-xl
+              font-bold
+              text-gray-900
+              dark:text-white
+            "
+          >
             Audience
-          </h2>
+          </Text>
 
-          <p className="mt-1 text-sm text-muted-foreground">
+          <Text
+            className="
+              mt-1
+              text-sm
+              text-gray-500
+              dark:text-gray-400
+            "
+          >
             Your Star growth and engagement.
-          </p>
-        </div>
+          </Text>
+        </View>
 
-        <div className="flex items-center gap-3">
+        <View className="flex-row items-center gap-3">
           <TrendingUp
-            className="text-primary"
             size={22}
+            color="#4f46e5"
           />
 
           <GrowthBadge
             value={growth}
             size="md"
           />
-        </div>
-      </div>
+        </View>
+      </View>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {cards.map((card, index) => (
-          <motion.div
+      {/* Audience cards */}
+
+      <View className="flex-row flex-wrap gap-4">
+        {cards.map((card) => (
+          <View
             key={card.title}
-            initial={{
-              opacity: 0,
-              y: 18,
-            }}
-            animate={{
-              opacity: 1,
-              y: 0,
-            }}
-            transition={{
-              delay: index * .08,
-            }}
-            className="rounded-2xl border border-gray-700/15 dark:border-white/10 bg-gray-300 dark:bg-white/[0.03] p-5"
+            className="
+              min-h-[150px]
+              flex-1
+              basis-[45%]
+              rounded-2xl
+              border
+              border-gray-700/15
+              bg-gray-300
+              p-5
+              dark:border-white/10
+              dark:bg-white/[0.03]
+            "
           >
-            <div
-              className={`mb-4 ${card.color}`}
-            >
+            <View className="mb-4">
               {card.icon}
-            </div>
+            </View>
 
-            <h3 className="text-sm text-muted-foreground">
+            <Text
+              className="
+                text-sm
+                text-gray-500
+                dark:text-gray-400
+              "
+            >
               {card.title}
-            </h3>
+            </Text>
 
-            <p className="mt-2 text-3xl font-bold">
+            <Text
+              className="
+                mt-2
+                text-3xl
+                font-bold
+                text-gray-900
+                dark:text-white
+              "
+            >
               {card.value.toLocaleString()}
-            </p>
-          </motion.div>
+            </Text>
+          </View>
         ))}
-      </div>
+      </View>
 
-      <div className="mt-8">
-        <h3 className="mb-3 text-sm font-medium text-muted-foreground">
+      {/* Star Health */}
+
+      <View className="mt-8">
+        <Text
+          className="
+            mb-3
+            text-sm
+            font-medium
+            text-gray-500
+            dark:text-gray-400
+          "
+        >
           Star Health
-        </h3>
+        </Text>
 
-        <div className="h-3 overflow-hidden rounded-full bg-gray-300 dark:bg-white/10">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{
+        <View className="h-3 overflow-hidden rounded-full bg-gray-300 dark:bg-white/10">
+          <View
+            className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500"
+            style={{
               width: `${Math.min(
                 activePercentage,
                 100
               )}%`,
             }}
-            transition={{
-              duration: 1,
-            }}
-            className="h-full rounded-full bg-primary"
           />
-        </div>
+        </View>
 
-        <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-          <span>
+        <View className="mt-2 flex-row items-center justify-between">
+          <Text
+            className="
+              text-xs
+              text-gray-500
+              dark:text-gray-400
+            "
+          >
             {activePercentage.toFixed(1)}% Active
-          </span>
+          </Text>
 
-          <span>
+          <Text
+            className="
+              text-xs
+              text-gray-500
+              dark:text-gray-400
+            "
+          >
             {stars.toLocaleString()} Total
-          </span>
-        </div>
-      </div>
-    </motion.section>
+          </Text>
+        </View>
+      </View>
+    </View>
   );
 }

@@ -1,6 +1,6 @@
-'use client';
-
-import { Repeat, MessageCircle } from 'lucide-react';
+import React from "react";
+import { Pressable, Text, View } from "react-native";
+import { Repeat, MessageCircle } from "lucide-react-native";
 
 interface RepostActionsProps {
   onNormal: () => void;
@@ -12,24 +12,28 @@ export default function RepostActions({
   onQuote,
 }: RepostActionsProps) {
   return (
-    <div className="flex flex-col space-y-2">
+    <View className="flex-col space-y-2">
       {/* NORMAL REPOST */}
-      <button
-        onClick={onNormal}
-        className="flex gap-1 text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:rounded-lg dark:hover:bg-gray-700 items-center"
+      <Pressable
+        onPress={onNormal}
+        className="flex-row items-center gap-1 rounded-lg px-2 py-2 active:bg-gray-100 dark:active:bg-gray-700"
       >
-        <Repeat size={18} />
-        Repost
-      </button>
+        <Repeat size={18} color="#4b5563" />
+        <Text className="text-gray-700 dark:text-gray-400">
+          Repost
+        </Text>
+      </Pressable>
 
       {/* QUOTE REPOST */}
-      <button
-        onClick={onQuote}
-        className="flex gap-1 text-gray-700 dark:text-gray-400 hover:bg-gray-100 hover:rounded-lg dark:hover:bg-gray-700 items-center"
+      <Pressable
+        onPress={onQuote}
+        className="flex-row items-center gap-1 rounded-lg px-2 py-2 active:bg-gray-100 dark:active:bg-gray-700"
       >
-        <MessageCircle size={18} />
-        Quote Repost
-      </button>
-    </div>
+        <MessageCircle size={18} color="#4b5563" />
+        <Text className="text-gray-700 dark:text-gray-400">
+          Quote Repost
+        </Text>
+      </Pressable>
+    </View>
   );
 }

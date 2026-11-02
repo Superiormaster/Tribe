@@ -1,36 +1,99 @@
-'use client'
+import React, {
+  ReactNode,
+  useCallback,
+  useState,
+} from "react";
+import {
+  Pressable,
+  View,
+} from "react-native";
+import {
+  useRouter,
+} from "expo-router";
 
-import Link from 'next/link'
-import NProgress from 'nprogress'
-import { useRouter } from 'next/navigation'
-import { useCallback } from 'react'
+type AppLinkProps = {
+  href: string;
+  children: ReactNode;
+  className?: string;
+  disabled?: boolean;
+  onPress?: () => void;
+};
 
 export default function AppLink({
   href,
   children,
-  ...props
-}: any) {
-  const router = useRouter()
+  className = "",
+  disabled = false,
+  onPress,
+}: AppLinkProps) {
+  const router = useRouter();
 
-  const handleClick = useCallback(
-    (e: any) => {
-      if (
-        e?.metaKey ||
-        e?.ctrlKey ||
-        e?.shiftKey ||
-        e?.button === 1
-      ) {
-        return // allow new tab
-      }
+  const [loading, setLoading] =
+    useState(false);
 
-      NProgress.start()
-    },
-    []
-  )
+  const handlePress = useCallback(() => {
+    if (disabled || loading) {
+      return;
+    }
+
+    onPress?.();
+
+    setLoading(true);
+
+    try {
+      router.push(href as any);
+    } finally {
+      // Expo Router handles the actual navigation.
+      // Remove the visual loader shortly after
+      // navigation has been triggered.
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
+    }
+  }, [
+    disabled,
+    loading,
+    onPress,
+    href,
+    router,
+  ]);
 
   return (
-    <Link href={href} onClick={handleClick} {...props}>
-      {children}
-    </Link>
-  )
+    <>
+      <Pressable
+        onPress={handlePress}
+        disabled={disabled || loading}
+        className={className}
+        android_ripple={{
+          color: "rgba(79, 70, 229, 0.08)",
+        }}
+      >
+        {children}
+      </Pressable>
+
+      {loading && (
+        <View className="
+          absolute
+          inset-0
+          z-[9999]
+          items-center
+          justify-center
+          bg-black/20
+        ">
+          <View className="
+            items-center
+            justify-center
+            rounded-2xl
+            bg-white
+            px-6
+            py-5
+            dark:bg-gray-900
+          ">
+            {/* Keep this lightweight rather than
+                rendering a second navigation screen. */}
+          </View>
+        </View>
+      )}
+    </>
+  );
 }

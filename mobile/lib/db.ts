@@ -203,7 +203,7 @@ PRAGMA user_version = ${DB_VERSION};
 `);
 
 console.log(
-"[SQLite] Database initialized at version ${DB_VERSION}"
+  `[SQLite] Database initialized at version ${DB_VERSION}`
 );
 }
 

@@ -1,39 +1,68 @@
-'use client'
+import React from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Text,
+  View,
+} from "react-native";
 
-import Image from "next/image";
 import { tribe2 } from "@/assets";
 
 interface AuthLoadingProps {
-  show: boolean
-  text?: string
+  show: boolean;
+  text?: string;
 }
 
 export default function AuthLoading({
   show,
-  text = "Signing you in..."
+  text = "Signing you in...",
 }: AuthLoadingProps) {
-
-  if (!show) return null
+  if (!show) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div className="flex flex-col items-center">
+    <View className="
+      absolute
+      inset-0
+      z-[9999]
+      items-center
+      justify-center
+      bg-black/60
+    ">
+      <View className="items-center">
 
-        <div className="w-16 h-16 border border-indigo-600 rounded-full overflow-hidden shadow">
+        <View className="
+          w-16
+          h-16
+          rounded-full
+          overflow-hidden
+          border
+          border-indigo-600
+        ">
           <Image
-            src={tribe2}
-            alt="Tribe Logo"
-            className="w-full h-full object-cover"
+            source={tribe2}
+            accessibilityLabel="Tribe Logo"
+            className="w-full h-full"
+            resizeMode="cover"
           />
-        </div>
+        </View>
 
-        <div className="mt-6 h-10 w-10 rounded-full border-4 border-white/30 border-t-white animate-spin" />
+        <View className="mt-6">
+          <ActivityIndicator
+            size="large"
+            color="#ffffff"
+          />
+        </View>
 
-        <p className="mt-5 text-white text-lg font-medium">
+        <Text className="
+          mt-5
+          text-white
+          text-lg
+          font-medium
+        ">
           {text}
-        </p>
+        </Text>
 
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }
