@@ -8,6 +8,7 @@ View,
 } from "react-native";
 import { usePathname } from "expo-router";
 import { useColorScheme } from "nativewind";
+import { useAppearance } from "@/components/AppearanceContext";
 
 import { useNavigation } from "@/utils/useNavigation";
 import AppLink from "@/components/AppLink";
@@ -48,27 +49,29 @@ closeMenu: () => void;
 }
 
 export default function Sidebar({ closeMenu }: SidebarProps) {
-const {
-isOnline,
-latency,
-} = useNetwork();
+  const { isOnline, latency } = useNetwork();
 
-const { openSwitcher } = useAccountSwitcher();
-const { push } = useNavigation();
-const pathname = usePathname();
-const { showInvite } = useInviteSheet();
-const { colorScheme, setColorScheme } = useColorScheme();
+  const { openSwitcher } = useAccountSwitcher();
+  const { push } = useNavigation();
 
-const context = useContext(UserContext);
+  const pathname = usePathname();
 
-const [inviteCount, setInviteCount] = useState(0);
-const [invites, setInvites] = useState<any[]>([]);
+  const { showInvite } = useInviteSheet();
 
-const [tribes, setTribes] = useState<any[]>([]);
-const [tribeOpen, setTribeOpen] = useState(false);
+  const { colorScheme } = useColorScheme();
 
-const [hasPremium, setHasPremium] = useState(false);
+  const { selectedAppearance, setAppearance } = useAppearance();
 
+  const context = useContext(UserContext);
+
+  const [inviteCount, setInviteCount] = useState(0);
+
+  const [tribes, setTribes] = useState<any[]>([]);
+  const [tribeOpen, setTribeOpen] = useState(false);
+
+  const [hasPremium, setHasPremium] = useState(false);
+
+  // Premium subscription
   useEffect(() => {
     const loadPremiumStatus = async () => {
       try {
@@ -90,65 +93,87 @@ const [hasPremium, setHasPremium] = useState(false);
     loadPremiumStatus();
   }, []);
 
-if (!context) return null;
+  // Load tribes
+  useEffect(() => {
+    const loadTribes = async () => {
+      try {
+        const data = await apiRequest("api/tribes/");
 
-const { user } = context;
+        setTribes(
+          Array.isArray(data)
+            ? data
+            : data?.results ?? []
+        );
+      } catch (error) {
+        console.error("Failed to load tribes:", error);
+      }
+    };
 
-const isActive = (path: string) =>
-pathname === path || pathname.startsWith("${path}/");
+    loadTribes();
+  }, []);
 
-const links = [
-{
-name: "Dashboard",
-path: "/main/dashboard",
-icon: LayoutDashboard,
-},
-];
+  // Load invitations
+  useEffect(() => {
+    const loadInvites = async () => {
+      try {
+        const data = await apiRequest(
+          "api/communities/invites/"
+        );
 
-useEffect(() => {
-const loadTribes = async () => {
-try {
-const data = await apiRequest("api/tribes/");
-setTribes(data.results ?? data);
-} catch (error) {
-console.error("Failed to load tribes:", error);
-}
-};
+        const list = Array.isArray(data)
+          ? data
+          : data?.results ?? [];
 
-loadTribes();
+        setInviteCount(list.length);
+      } catch (error) {
+        console.error(
+          "Failed to load invitations:",
+          error
+        );
+      }
+    };
 
-}, []);
+    loadInvites();
+  }, []);
 
-useEffect(() => {
-const loadInvites = async () => {
-try {
-const data = await apiRequest("api/communities/invites/");
+  // Navigation matching
+  const isActive = (path: string) =>
+    pathname === path || pathname.startsWith(`${path}/`);
 
-    const list = Array.isArray(data)
-      ? data
-      : data.results ?? [];
+  const links = [
+    {
+      name: "Dashboard",
+      path: "/main/dashboard",
+      icon: LayoutDashboard,
+    },
+  ];
 
-    setInvites(list);
-    setInviteCount(list.length);
-  } catch (error) {
-    console.error("Failed to load invitations:", error);
-  }
-};
+  const navItem =
+    "flex-row items-center gap-3 rounded-lg px-4 py-3";
 
-loadInvites();
+  const activeNavItem = "bg-indigo-600";
 
-}, []);
+  const handleNavigation = (path: string) => {
+    closeMenu();
+    push(path);
+  };
 
-const navItem =
-"flex-row items-center gap-3 rounded-lg px-4 py-3";
+  // IMPORTANT: All hooks must be called before this return.
+  if (!context) return null;
 
-const activeNavItem =
-"bg-indigo-600";
+  const { user } = context;
 
-const handleNavigation = (path: string) => {
-closeMenu();
-push(path);
-};
+  const iconColor = (active: boolean) =>
+    active
+      ? "#ffffff"
+      : colorScheme === "dark"
+        ? "#f3f4f6"
+        : "#111827";
+
+  const textColor = (active: boolean) =>
+    active
+      ? "text-white"
+      : "text-gray-900 dark:text-gray-100";
 
 return (
 <View className="flex-1 mt-10 bg-white dark:bg-gray-900">
@@ -205,7 +230,7 @@ className="h-full w-full"
       {/* Search */}
       <AppLink
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
           isActive("/main/search")
             ? activeNavItem
@@ -238,7 +263,7 @@ className="h-full w-full"
       {/* Bookmarks */}
       <AppLink
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
           isActive("/main/bookmarks")
             ? activeNavItem
@@ -279,7 +304,7 @@ className="h-full w-full"
         <AppLink
           className="flex-1 flex-row items-center gap-3"
           prefetch={false}
-          onClick={closeMenu}
+          onPress={closeMenu}
           href="/main/switch-account"
         >
           <Repeat
@@ -332,7 +357,7 @@ className="h-full w-full"
             key={name}
             href={path}
             prefetch={false}
-            onClick={closeMenu}
+            onPress={closeMenu}
             className={`relative ${navItem} ${
               active
                 ? activeNavItem
@@ -371,15 +396,19 @@ className="h-full w-full"
       <AppLink
         href="/main/premium/tribe"
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
-          isActive("/main/premium") &&
-          !isActive("/main/premium/creator")
+          isActive("/main/premium/tribe")
             ? "bg-indigo-600 text-white"
             : ""
         }`}
       >
-        <Crown size={20} />
+        <Crown
+          size={20}
+          color={iconColor(
+            isActive("/main/premium/tribe")
+          )}
+        />
         <Text
           className={
             isActive("/main/premium/tribe")
@@ -396,14 +425,19 @@ className="h-full w-full"
         <AppLink
           href="/main/premium/creator"
           prefetch={false}
-          onClick={closeMenu}
+          onPress={closeMenu}
           className={`${navItem} ${
             isActive("/main/premium/creator")
               ? "bg-indigo-600 text-white"
               : ""
           }`}
         >
-          <Sparkles size={20} />
+          <Sparkles
+            size={20}
+            color={iconColor(
+              isActive("/main/premium/creator")
+            )}
+          />
           <Text
             className={
               isActive("/main/premium/creator")
@@ -420,30 +454,30 @@ className="h-full w-full"
       <AppLink
         href="/main/premium/market"
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
           isActive("/main/premium/market")
             ? "bg-indigo-600 text-white"
             : ""
         }`}
       >
-        <Store size={20} />
+        <Store
+          size={20}
+          color={iconColor(isActive("/main/premium/market"))}
+        />
+  
         <Text
-          className={
-            isActive("/main/premium/market")
-              ? "text-white"
-              : "text-gray-900 dark:text-gray-100"
-          }
+          className={textColor(isActive("/main/premium/market"))}
         >
           Market
-        </span>
+        </Text>
       </AppLink>
 
       {/* Settings */}
       <AppLink
         href="/main/settings"
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
           isActive("/main/settings")
             ? activeNavItem
@@ -476,7 +510,7 @@ className="h-full w-full"
       <AppLink
         href="/sports"
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
           isActive("/sports")
             ? activeNavItem
@@ -509,15 +543,23 @@ className="h-full w-full"
       <AppLink
         href="/challenges"
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         className={`${navItem} ${
           isActive("/challenges")
-            ? "bg-indigo-600 text-white"
-            : ""
+            ? activeNavItem
+            : "active:bg-gray-200 dark:active:bg-zinc-800"
         }`}
       >
-        <Sparkles size={20} />
-        <span>Challenges</span>
+        <Sparkles
+          size={20}
+          color={iconColor(isActive("/challenges"))}
+        />
+      
+        <Text
+          className={textColor(isActive("/challenges"))}
+        >
+          Challenges
+        </Text>
       </AppLink>
 
       {/* Tribe Dropdown */}
@@ -576,7 +618,7 @@ className="h-full w-full"
               className="flex-row items-center rounded-lg px-4 py-2 active:bg-gray-200 dark:active:bg-zinc-800"
               href="/main/tribe_request"
               prefetch={false}
-              onClick={closeMenu}
+              onPress={closeMenu}
             >
               <Plus
                 size={18}
@@ -621,7 +663,7 @@ className="h-full w-full"
             ? activeNavItem
             : "active:bg-gray-200 dark:active:bg-zinc-800"
         }`}
-        onClick={closeMenu}
+        onPress={closeMenu}
         href="/main/requests"
       >
         <Handshake
@@ -654,7 +696,7 @@ className="h-full w-full"
             : "active:bg-gray-200 dark:active:bg-zinc-800"
         }`}
         prefetch={false}
-        onClick={closeMenu}
+        onPress={closeMenu}
         href="/main/invitation"
       >
         <Mail
@@ -685,6 +727,29 @@ className="h-full w-full"
             </Text>
           </View>
         )}
+      </AppLink>
+
+      {/* Referrals */}
+      <AppLink
+        href="/main/referrals"
+        prefetch={false}
+        onPress={closeMenu}
+        className={`${navItem} ${
+          isActive("/main/referrals")
+            ? activeNavItem
+            : "active:bg-gray-200 dark:active:bg-zinc-800"
+        }`}
+      >
+        <Users
+          size={20}
+          color={iconColor(isActive("/main/referrals"))}
+        />
+      
+        <Text
+          className={textColor(isActive("/main/referrals"))}
+        >
+          Referrals
+        </Text>
       </AppLink>
 
       {/* Invite Friends */}
@@ -718,9 +783,9 @@ className="h-full w-full"
 
       {/* System */}
       <Pressable
-        onPress={() => setColorScheme("system")}
+        onPress={() => void setAppearance("system")}
         className={`flex-row items-center gap-3 rounded-lg px-4 py-2 ${
-          colorScheme === "system"
+          selectedAppearance === "system"
             ? "bg-gray-200 dark:bg-zinc-800"
             : "active:bg-gray-200 dark:active:bg-zinc-800"
         }`}
@@ -741,9 +806,9 @@ className="h-full w-full"
 
       {/* Light */}
       <Pressable
-        onPress={() => setColorScheme("light")}
+        onPress={() => void setAppearance("light")}
         className={`flex-row items-center gap-3 rounded-lg px-4 py-2 ${
-          colorScheme === "light"
+          selectedAppearance === "light"
             ? "bg-gray-200 dark:bg-zinc-800"
             : "active:bg-gray-200 dark:active:bg-zinc-800"
         }`}
@@ -764,9 +829,9 @@ className="h-full w-full"
 
       {/* Dark */}
       <Pressable
-        onPress={() => setColorScheme("dark")}
+        onPress={() => void setAppearance("dark")}
         className={`flex-row items-center gap-3 rounded-lg px-4 py-2 ${
-          colorScheme === "dark"
+          selectedAppearance === "dark"
             ? "bg-gray-200 dark:bg-zinc-800"
             : "active:bg-gray-200 dark:active:bg-zinc-800"
         }`}

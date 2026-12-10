@@ -7,10 +7,17 @@ import {
   getMyFootballBetPredictions,
 } from "@/lib/challenges/football";
 import type {
+  FootballBetPredictionDetail,
+} from "@/lib/challenges/football";
+import type {
   FootballPrediction,
   FootballPredictionAnswer,
   SubmitFootballPredictionRequest,
 } from "@/utils/types/challenges";
+
+type FootballPredictionRecord =
+  | FootballPredictionAnswer
+  | FootballBetPredictionDetail;
 
 type UseFootballPredictionOptions = {
   challengeId?: number | null;
@@ -20,7 +27,7 @@ type UseFootballPredictionOptions = {
 
 type UseFootballPredictionResult = {
   predictions: FootballPrediction[];
-  answers: FootballPredictionAnswer[];
+  answers: FootballPredictionRecord[];
   loading: boolean;
   submitting: boolean;
   error: string | null;
@@ -41,7 +48,7 @@ export function useFootballPrediction(
   } = options;
 
   const [predictions, setPredictions] = useState<FootballPrediction[]>([]);
-  const [answers, setAnswers] = useState<FootballPredictionAnswer[]>([]);
+  const [answers, setAnswers] = useState<FootballPredictionRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);

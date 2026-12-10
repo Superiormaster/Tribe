@@ -757,6 +757,7 @@ def media_response(asset, **extra):
         "thumbnail_url": first_url(
             asset.thumbnail_url
         ),
+        "duration": asset.duration,
         "media_type": asset.media_type,
         "content_type": asset.content_type,
         "size": asset.size,

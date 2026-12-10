@@ -1,28 +1,33 @@
 import {
-  BarChart3,
-  ChevronDown,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react-native";
-import {
   useMemo,
   useState,
 } from "react";
+
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
+
 import Svg, {
   Circle,
   Defs,
-  LinearGradient,
   Line,
+  LinearGradient,
   Polygon,
   Polyline,
   Stop,
 } from "react-native-svg";
+
+import {
+  BarChart3,
+  ChevronDown,
+  TrendingDown,
+  TrendingUp,
+  X,
+} from "lucide-react-native";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
@@ -80,21 +85,15 @@ function formatShortDate(
   }
 
   if (period === "1y") {
-    return new Intl.DateTimeFormat(
-      "en-NG",
-      {
-        month: "short",
-      }
-    ).format(parsed);
+    return new Intl.DateTimeFormat("en-NG", {
+      month: "short",
+    }).format(parsed);
   }
 
-  return new Intl.DateTimeFormat(
-    "en-NG",
-    {
-      day: "numeric",
-      month: "short",
-    }
-  ).format(parsed);
+  return new Intl.DateTimeFormat("en-NG", {
+    day: "numeric",
+    month: "short",
+  }).format(parsed);
 }
 
 function formatTooltipDate(date: string) {
@@ -104,19 +103,14 @@ function formatTooltipDate(date: string) {
     return date;
   }
 
-  return new Intl.DateTimeFormat(
-    "en-NG",
-    {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    }
-  ).format(parsed);
+  return new Intl.DateTimeFormat("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(parsed);
 }
 
-function getNiceStep(
-  maxValue: number
-) {
+function getNiceStep(maxValue: number) {
   if (maxValue <= 0) {
     return 1;
   }
@@ -124,13 +118,9 @@ function getNiceStep(
   const roughStep = maxValue / 4;
 
   const magnitude =
-    10 **
-    Math.floor(
-      Math.log10(roughStep)
-    );
+    10 ** Math.floor(Math.log10(roughStep));
 
-  const normalized =
-    roughStep / magnitude;
+  const normalized = roughStep / magnitude;
 
   let niceNormalized = 1;
 
@@ -186,97 +176,15 @@ function ChartSkeleton() {
     <View>
       <View className="mb-5 flex-row items-end justify-between gap-4">
         <View>
-          <View className="h-7 w-32 rounded bg-white/[0.07]" />
+          <View className="h-7 w-32 rounded bg-gray-200 dark:bg-white/[0.07]" />
 
-          <View className="mt-2 h-3 w-24 rounded bg-white/[0.05]" />
+          <View className="mt-2 h-3 w-24 rounded bg-gray-200 dark:bg-white/[0.05]" />
         </View>
 
-        <View className="h-9 w-24 rounded-xl bg-white/[0.06]" />
+        <View className="h-9 w-24 rounded-xl bg-gray-200 dark:bg-white/[0.06]" />
       </View>
 
-      <View className="h-[260px] rounded-xl bg-white/[0.025]" />
-    </View>
-  );
-}
-
-function PeriodSelector({
-  value,
-  onChange,
-}: {
-  value: RevenuePeriod;
-  onChange: (value: RevenuePeriod) => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  const selected =
-    PERIODS.find(
-      (item) => item.value === value
-    ) ?? PERIODS[2];
-
-  return (
-    <View className="relative z-50">
-      <Pressable
-        onPress={() =>
-          setOpen((current) => !current)
-        }
-        className="h-9 min-w-[110px] flex-row items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 active:border-[#FFD84D]/30"
-        accessibilityRole="button"
-        accessibilityLabel="Revenue period"
-      >
-        <Text className="text-xs font-medium text-white/60">
-          {selected.label}
-        </Text>
-
-        <ChevronDown
-          size={14}
-          color="rgba(255,255,255,0.3)"
-          style={{
-            transform: [
-              {
-                rotate: open
-                  ? "180deg"
-                  : "0deg",
-              },
-            ],
-          }}
-        />
-      </Pressable>
-
-      {open && (
-        <View className="absolute right-0 top-11 z-50 min-w-[150px] overflow-hidden rounded-xl border border-white/[0.08] bg-[#1b1b1b] p-1.5 shadow-2xl">
-          {PERIODS.map((item) => {
-            const active =
-              item.value === value;
-
-            return (
-              <Pressable
-                key={item.value}
-                onPress={() => {
-                  onChange(item.value);
-                  setOpen(false);
-                }}
-                className={[
-                  "rounded-lg px-3 py-2.5",
-                  active
-                    ? "bg-[#FFD84D]/10"
-                    : "active:bg-white/[0.05]",
-                ].join(" ")}
-              >
-                <Text
-                  className={[
-                    "text-xs font-medium",
-                    active
-                      ? "text-[#FFD84D]"
-                      : "text-white/60",
-                  ].join(" ")}
-                >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      <View className="h-[260px] rounded-xl bg-gray-200 dark:bg-white/[0.025]" />
     </View>
   );
 }
@@ -303,22 +211,19 @@ export default function RevenueChart({
   const [hoveredIndex, setHoveredIndex] =
     useState<number | null>(null);
 
-  /*
-   * Kept for API compatibility.
-   * Metric selection is handled by the parent/data source.
-   */
-  void metric;
-  void onMetricChange;
+  const [periodMenuOpen, setPeriodMenuOpen] =
+    useState(false);
 
-  const activePeriod =
-    onPeriodChange
-      ? period
-      : internalPeriod;
+  const activePeriod = onPeriodChange
+    ? period
+    : internalPeriod;
 
   const handlePeriodChange = (
     value: RevenuePeriod
   ) => {
     setInternalPeriod(value);
+    setHoveredIndex(null);
+    setPeriodMenuOpen(false);
     onPeriodChange?.(value);
   };
 
@@ -326,8 +231,7 @@ export default function RevenueChart({
     return data
       .map((item) => ({
         ...item,
-        amount:
-          Number(item.amount) || 0,
+        amount: Number(item.amount) || 0,
       }))
       .sort(
         (a, b) =>
@@ -338,8 +242,7 @@ export default function RevenueChart({
 
   const summary = useMemo(() => {
     const total = chartData.reduce(
-      (sum, item) =>
-        sum + item.amount,
+      (sum, item) => sum + item.amount,
       0
     );
 
@@ -358,16 +261,14 @@ export default function RevenueChart({
     const previous = chartData
       .slice(0, midpoint)
       .reduce(
-        (sum, item) =>
-          sum + item.amount,
+        (sum, item) => sum + item.amount,
         0
       );
 
     const current = chartData
       .slice(midpoint)
       .reduce(
-        (sum, item) =>
-          sum + item.amount,
+        (sum, item) => sum + item.amount,
         0
       );
 
@@ -376,9 +277,7 @@ export default function RevenueChart({
         ? current > 0
           ? 100
           : 0
-        : ((current - previous) /
-            previous) *
-          100;
+        : ((current - previous) / previous) * 100;
 
     return {
       total,
@@ -400,9 +299,7 @@ export default function RevenueChart({
     }
 
     const rawMax = Math.max(
-      ...chartData.map(
-        (item) => item.amount
-      ),
+      ...chartData.map((item) => item.amount),
       0
     );
 
@@ -411,9 +308,7 @@ export default function RevenueChart({
     const maxValue =
       Math.max(
         step * 4,
-        Math.ceil(
-          rawMax / step
-        ) * step
+        Math.ceil(rawMax / step) * step
       ) || 1;
 
     const width = 1000;
@@ -423,59 +318,46 @@ export default function RevenueChart({
     const verticalPadding = 20;
 
     const graphWidth =
-      width -
-      horizontalPadding * 2;
+      width - horizontalPadding * 2;
 
     const graphHeight =
-      height -
-      verticalPadding * 2;
+      height - verticalPadding * 2;
 
-    const coordinates =
-      chartData.map(
-        (item, index) => {
-          const x =
-            chartData.length === 1
-              ? width / 2
-              : horizontalPadding +
-                (index /
-                  (chartData.length -
-                    1)) *
-                  graphWidth;
+    const coordinates = chartData.map(
+      (item, index) => {
+        const x =
+          chartData.length === 1
+            ? width / 2
+            : horizontalPadding +
+              (index / (chartData.length - 1)) *
+                graphWidth;
 
-          const y =
-            verticalPadding +
-            graphHeight -
-            (item.amount /
-              maxValue) *
-              graphHeight;
+        const y =
+          verticalPadding +
+          graphHeight -
+          (item.amount / maxValue) * graphHeight;
 
-          return {
-            x,
-            y,
-            item,
-          };
-        }
-      );
+        return {
+          x,
+          y,
+          item,
+        };
+      }
+    );
 
     const points = coordinates
-      .map(
-        (point) =>
-          `${point.x},${point.y}`
-      )
+      .map((point) => `${point.x},${point.y}`)
       .join(" ");
 
     const first = coordinates[0];
 
     const last =
-      coordinates[
-        coordinates.length - 1
-      ];
+      coordinates[coordinates.length - 1];
 
     const areaPoints = [
       `${first.x},${height - verticalPadding}`,
       ...coordinates.map(
-        (point) =>
-          `${point.x},${point.y}`
+        (point) => `${point.x},${point.y}`
       ),
       `${last.x},${height - verticalPadding}`,
     ].join(" ");
@@ -483,23 +365,17 @@ export default function RevenueChart({
     const labels =
       chartData.length <= 7
         ? chartData
-        : chartData.filter(
-            (_, index) => {
-              const interval =
-                Math.ceil(
-                  chartData.length /
-                    6
-                );
+        : chartData.filter((_, index) => {
+            const interval = Math.ceil(
+              chartData.length / 6
+            );
 
-              return (
-                index === 0 ||
-                index ===
-                  chartData.length - 1 ||
-                index % interval ===
-                  0
-              );
-            }
-          );
+            return (
+              index === 0 ||
+              index === chartData.length - 1 ||
+              index % interval === 0
+            );
+          });
 
     return {
       maxValue,
@@ -511,14 +387,22 @@ export default function RevenueChart({
     };
   }, [chartData]);
 
+  const selectedPoint =
+    hoveredIndex !== null
+      ? chart.coordinates[hoveredIndex]
+      : null;
+
+  const selectedPeriod = PERIODS.find(
+    (item) => item.value === activePeriod
+  );
+
   if (loading) {
     return (
       <View
         className={[
           "w-full overflow-hidden rounded-2xl",
-          "border border-white/[0.08]",
-          "bg-[#121212]",
-          "p-5",
+          "border border-gray-200 dark:border-white/[0.08]",
+          "bg-gray-100 p-5 dark:bg-[#121212]",
           className,
         ].join(" ")}
       >
@@ -531,94 +415,156 @@ export default function RevenueChart({
     <View
       className={[
         "w-full overflow-hidden rounded-2xl",
-        "border border-white/[0.08]",
-        "bg-[#121212]",
+        "border border-gray-200 dark:border-white/[0.08]",
+        "bg-gray-100 dark:bg-[#121212]",
         className,
       ].join(" ")}
     >
       {/* Header */}
-      <View className="border-b border-white/[0.07] p-4">
-        <View className="flex-row items-start justify-between gap-4">
-          <View className="min-w-0 flex-1">
-            <View className="flex-row items-center gap-2">
-              <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                <BarChart3
-                  size={16}
-                  color="#FFD84D"
-                />
-              </View>
+      <View className="border-b border-gray-200 p-4 dark:border-white/[0.07]">
+        <View className="gap-4">
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="min-w-0 flex-1">
+              <View className="flex-row items-center gap-2">
+                <View className="h-9 w-9 items-center justify-center rounded-xl bg-yellow-600/10 dark:bg-[#FFD84D]/10">
+                  <BarChart3
+                    size={17}
+                    color="#CA8A04"
+                  />
+                </View>
 
-              <View className="min-w-0 flex-1">
-                <Text className="text-base font-semibold text-white">
-                  {title}
-                </Text>
+                <View className="min-w-0 flex-1">
+                  <Text className="text-base font-semibold text-gray-800 dark:text-white">
+                    {title}
+                  </Text>
 
-                <Text className="mt-1 text-xs text-white/40">
-                  {subtitle}
-                </Text>
+                  <Text className="mt-1 text-xs text-gray-600 dark:text-white/40">
+                    {subtitle}
+                  </Text>
+                </View>
               </View>
             </View>
 
-            {showSummary &&
-              !error &&
-              chartData.length > 0 && (
-                <View className="mt-5">
-                  <Text className="text-[10px] font-medium uppercase tracking-wide text-white/30">
-                    Total revenue
-                  </Text>
+            {/* Period selector */}
+            <View className="relative z-20">
+              <Pressable
+                onPress={() =>
+                  setPeriodMenuOpen((previous) => !previous)
+                }
+                className="h-9 min-w-[100px] flex-row items-center justify-between gap-2 rounded-xl border border-gray-300 bg-white px-3 dark:border-white/[0.08] dark:bg-white/[0.025]"
+                accessibilityRole="button"
+                accessibilityLabel="Select revenue period"
+                accessibilityState={{
+                  expanded: periodMenuOpen,
+                }}
+              >
+                <Text className="text-xs font-medium text-gray-700 dark:text-white/60">
+                  {selectedPeriod?.label ?? "30 days"}
+                </Text>
 
-                  <View className="mt-1 flex-row flex-wrap items-center gap-3">
-                    <Text className="text-2xl font-bold tracking-tight text-white">
-                      {formatCurrency(
-                        summary.total,
-                        currency
-                      )}
-                    </Text>
+                <ChevronDown
+                  size={14}
+                  color="#9CA3AF"
+                />
+              </Pressable>
 
-                    <View
-                      className={[
-                        "flex-row items-center gap-1 rounded-lg px-2 py-1",
-                        summary.positive
-                          ? "bg-emerald-400/10"
-                          : "bg-red-400/10",
-                      ].join(" ")}
-                    >
-                      {summary.positive ? (
-                        <TrendingUp
-                          size={12}
-                          color="#34d399"
-                        />
-                      ) : (
-                        <TrendingDown
-                          size={12}
-                          color="#f87171"
-                        />
-                      )}
+              {periodMenuOpen && (
+                <>
+                  <Pressable
+                    onPress={() => setPeriodMenuOpen(false)}
+                    className="absolute -top-20 -bottom-[220px] -left-40 -right-40 z-10"
+                  />
 
-                      <Text
-                        className={[
-                          "text-[10px] font-semibold",
-                          summary.positive
-                            ? "text-emerald-400"
-                            : "text-red-400",
-                        ].join(" ")}
-                      >
-                        {Math.abs(
-                          summary.change
-                        ).toFixed(1)}
-                        %
-                      </Text>
-                    </View>
+                  <View className="absolute right-0 top-11 z-20 min-w-[140px] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-white/[0.08] dark:bg-[#1b1b1b]">
+                    {PERIODS.map((item) => {
+                      const selected =
+                        item.value === activePeriod;
+
+                      return (
+                        <Pressable
+                          key={item.value}
+                          onPress={() =>
+                            handlePeriodChange(
+                              item.value as RevenuePeriod
+                            )
+                          }
+                          className={[
+                            "px-4 py-3",
+                            selected
+                              ? "bg-yellow-50 dark:bg-[#FFD84D]/10"
+                              : "",
+                          ].join(" ")}
+                        >
+                          <Text
+                            className={[
+                              "text-xs font-medium",
+                              selected
+                                ? "text-yellow-700 dark:text-[#FFD84D]"
+                                : "text-gray-700 dark:text-white/70",
+                            ].join(" ")}
+                          >
+                            {item.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
-                </View>
+                </>
               )}
+            </View>
           </View>
 
-          {/* Period selector */}
-          <PeriodSelector
-            value={activePeriod}
-            onChange={handlePeriodChange}
-          />
+          {/* Summary */}
+          {showSummary &&
+            !error &&
+            chartData.length > 0 && (
+              <View className="mt-1">
+                <Text className="text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-white/30">
+                  Total revenue
+                </Text>
+
+                <View className="mt-1 flex-row flex-wrap items-center gap-3">
+                  <Text className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+                    {formatCurrency(
+                      summary.total,
+                      currency
+                    )}
+                  </Text>
+
+                  <View
+                    className={[
+                      "flex-row items-center gap-1 rounded-lg px-2 py-1",
+                      summary.positive
+                        ? "bg-emerald-600/10 dark:bg-emerald-400/10"
+                        : "bg-red-400/10",
+                    ].join(" ")}
+                  >
+                    {summary.positive ? (
+                      <TrendingUp
+                        size={12}
+                        color="#059669"
+                      />
+                    ) : (
+                      <TrendingDown
+                        size={12}
+                        color="#DC2626"
+                      />
+                    )}
+
+                    <Text
+                      className={[
+                        "text-[10px] font-semibold",
+                        summary.positive
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-500 dark:text-red-400",
+                      ].join(" ")}
+                    >
+                      {Math.abs(summary.change).toFixed(1)}%
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
         </View>
       </View>
 
@@ -627,25 +573,25 @@ export default function RevenueChart({
         <View className="items-center justify-center px-5 py-14">
           <View className="h-12 w-12 items-center justify-center rounded-2xl bg-red-400/10">
             <TrendingDown
-              size={20}
-              color="#f87171"
+              size={21}
+              color="#DC2626"
             />
           </View>
 
-          <Text className="mt-4 text-sm font-semibold text-white">
+          <Text className="mt-4 text-sm font-semibold text-gray-800 dark:text-white">
             Unable to load revenue
           </Text>
 
-          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
+          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-gray-600 dark:text-white/40">
             {error}
           </Text>
 
           {onRetry && (
             <Pressable
               onPress={() => void onRetry()}
-              className="mt-4 rounded-lg bg-[#FFD84D]/10 px-3 py-2 active:bg-[#FFD84D]/15"
+              className="mt-4 rounded-lg bg-[#FFD84D]/10 px-3 py-2"
             >
-              <Text className="text-xs font-semibold text-[#FFD84D]">
+              <Text className="text-xs font-semibold text-yellow-700 dark:text-[#FFD84D]">
                 Try again
               </Text>
             </Pressable>
@@ -654,54 +600,48 @@ export default function RevenueChart({
       )}
 
       {/* Empty */}
-      {!error &&
-        chartData.length === 0 && (
-          <View className="items-center justify-center px-5 py-14">
-            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
-              <BarChart3
-                size={24}
-                color="#FFD84D"
-              />
-            </View>
-
-            <Text className="mt-4 text-sm font-semibold text-white">
-              No revenue data yet
-            </Text>
-
-            <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
-              Your earnings will appear here as
-              your content starts generating
-              revenue.
-            </Text>
+      {!error && chartData.length === 0 && (
+        <View className="items-center justify-center px-5 py-14">
+          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
+            <BarChart3
+              size={25}
+              color="#CA8A04"
+            />
           </View>
-        )}
+
+          <Text className="mt-4 text-sm font-semibold text-gray-800 dark:text-white">
+            No revenue data yet
+          </Text>
+
+          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-gray-600 dark:text-white/40">
+            Your earnings will appear here as your content starts generating revenue.
+          </Text>
+        </View>
+      )}
 
       {/* Chart */}
-      {!error &&
-        chartData.length > 0 && (
-          <View className="p-4">
-            <View className="relative h-[270px] w-full">
-              {/* Y-axis */}
-              <View className="absolute bottom-5 left-0 top-0 w-12 justify-between">
-                {[4, 3, 2, 1, 0].map(
-                  (multiplier) => (
-                    <Text
-                      key={multiplier}
-                      className="text-[9px] text-white/25"
-                    >
-                      {formatAxisValue(
-                        chart.maxValue *
-                          (multiplier /
-                            4),
-                        currency
-                      )}
-                    </Text>
-                  )
-                )}
-              </View>
+      {!error && chartData.length > 0 && (
+        <View className="p-4">
+          <View className="h-[270px] w-full flex-row">
+            {/* Y-axis */}
+            <View className="w-12 justify-between pb-5 pt-0">
+              {[4, 3, 2, 1, 0].map((multiplier) => (
+                <Text
+                  key={multiplier}
+                  numberOfLines={1}
+                  className="text-[9px] text-gray-400 dark:text-white/25"
+                >
+                  {formatAxisValue(
+                    chart.maxValue * (multiplier / 4),
+                    currency
+                  )}
+                </Text>
+              ))}
+            </View>
 
-              {/* SVG Chart */}
-              <View className="absolute bottom-5 left-12 right-0 top-0">
+            {/* Chart area */}
+            <View className="min-w-0 flex-1">
+              <View className="relative flex-1">
                 <Svg
                   viewBox="0 0 1000 300"
                   preserveAspectRatio="none"
@@ -731,27 +671,23 @@ export default function RevenueChart({
                   </Defs>
 
                   {/* Grid */}
-                  {[0, 1, 2, 3, 4].map(
-                    (line) => {
-                      const y =
-                        20 +
-                        ((300 - 40) *
-                          line) /
-                          4;
+                  {[0, 1, 2, 3, 4].map((line) => {
+                    const y =
+                      20 + ((300 - 40) * line) / 4;
 
-                      return (
-                        <Line
-                          key={line}
-                          x1="25"
-                          x2="975"
-                          y1={y}
-                          y2={y}
-                          stroke="rgba(255,255,255,0.055)"
-                          strokeWidth="1"
-                        />
-                      );
-                    }
-                  )}
+                    return (
+                      <Line
+                        key={line}
+                        x1="25"
+                        x2="975"
+                        y1={y}
+                        y2={y}
+                        stroke="#9CA3AF"
+                        strokeOpacity={0.16}
+                        strokeWidth={1}
+                      />
+                    );
+                  })}
 
                   {/* Area */}
                   <Polygon
@@ -764,127 +700,97 @@ export default function RevenueChart({
                     points={chart.points}
                     fill="none"
                     stroke="#FFD84D"
-                    strokeWidth="3"
+                    strokeWidth={3}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
 
                   {/* Points */}
-                  {chart.coordinates.map(
-                    (
-                      point,
-                      index
-                    ) => {
-                      const active =
-                        hoveredIndex ===
-                        index;
+                  {chart.coordinates.map((point, index) => {
+                    const active =
+                      hoveredIndex === index;
 
-                      return (
-                        <Circle
-                          key={`${point.item.date}-${index}`}
-                          cx={point.x}
-                          cy={point.y}
-                          r={
-                            active
-                              ? 6
-                              : 4
+                    return (
+                      <Circle
+                        key={`${point.item.date}-${index}`}
+                        cx={point.x}
+                        cy={point.y}
+                        r={active ? 7 : 5}
+                        fill="#121212"
+                        stroke="#FFD84D"
+                        strokeWidth={active ? 4 : 3}
+                        onPress={() => {
+                          if (showTooltip) {
+                            setHoveredIndex(
+                              active ? null : index
+                            );
                           }
-                          fill="#121212"
-                          stroke="#FFD84D"
-                          strokeWidth={
-                            active
-                              ? 3
-                              : 2
-                          }
-                          onPress={() => {
-                            if (
-                              showTooltip
-                            ) {
-                              setHoveredIndex(
-                                active
-                                  ? null
-                                  : index
-                              );
-                            }
-                          }}
-                        />
-                      );
-                    }
-                  )}
+                        }}
+                      />
+                    );
+                  })}
                 </Svg>
 
                 {/* Tooltip */}
-                {showTooltip &&
-                  hoveredIndex !==
-                    null &&
-                  chart.coordinates[
-                    hoveredIndex
-                  ] && (
-                    <View
-                      className="absolute z-10 min-w-[145px] -translate-x-1/2 -translate-y-full rounded-xl border border-white/[0.08] bg-[#1b1b1b] px-3 py-2.5 shadow-2xl"
-                      style={{
-                        left: `${(chart.coordinates[hoveredIndex].x / 1000) * 100}%`,
-                        top: `${(chart.coordinates[hoveredIndex].y / 300) * 100}%`,
-                      }}
-                    >
-                      <Text className="text-[10px] text-white/35">
+                {showTooltip && selectedPoint && (
+                  <View
+                    className="absolute z-10 min-w-[145px] rounded-xl border border-gray-200 bg-white px-3 py-2.5 shadow-lg dark:border-white/[0.08] dark:bg-[#1b1b1b]"
+                    style={{
+                      left: `${(selectedPoint.x / 1000) * 100}%`,
+                      top: `${(selectedPoint.y / 300) * 100}%`,
+                      transform: [
+                        { translateX: -65 },
+                        { translateY: -65 },
+                      ],
+                    }}
+                  >
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className="text-[10px] text-gray-500 dark:text-white/35">
                         {formatTooltipDate(
-                          chart
-                            .coordinates[
-                              hoveredIndex
-                            ].item.date
+                          selectedPoint.item.date
                         )}
                       </Text>
 
-                      <Text className="mt-1 text-sm font-semibold text-white">
-                        {formatCurrency(
-                          chart
-                            .coordinates[
-                              hoveredIndex
-                            ].item.amount,
-                          currency
-                        )}
-                      </Text>
+                      <Pressable
+                        onPress={() => setHoveredIndex(null)}
+                        hitSlop={8}
+                      >
+                        <X
+                          size={12}
+                          color="#9CA3AF"
+                        />
+                      </Pressable>
                     </View>
-                  )}
+
+                    <Text className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
+                      {formatCurrency(
+                        selectedPoint.item.amount,
+                        currency
+                      )}
+                    </Text>
+                  </View>
+                )}
               </View>
 
               {/* X-axis */}
-              <View className="absolute bottom-0 left-12 right-0 flex-row items-center justify-between">
-                {chart.labels.map(
-                  (item, index) => (
-                    <Text
-                      key={`${item.date}-${index}`}
-                      numberOfLines={1}
-                      className="max-w-[70px] text-[9px] text-white/25"
-                    >
-                      {formatShortDate(
-                        item.date,
-                        activePeriod
-                      )}
-                    </Text>
-                  )
-                )}
+              <View className="h-5 flex-row items-center justify-between">
+                {chart.labels.map((item, index) => (
+                  <Text
+                    key={`${item.date}-${index}`}
+                    numberOfLines={1}
+                    className="max-w-[70px] text-[9px] text-gray-400 dark:text-white/25"
+                  >
+                    {formatShortDate(
+                      item.date,
+                      activePeriod
+                    )}
+                  </Text>
+                ))}
               </View>
             </View>
-
-            {/* Mobile tooltip dismissal */}
-            {hoveredIndex !== null &&
-              showTooltip && (
-                <Pressable
-                  onPress={() =>
-                    setHoveredIndex(null)
-                  }
-                  className="mt-2 self-center"
-                >
-                  <Text className="text-[10px] text-white/25">
-                    Tap the chart point again
-                    to hide details
-                  </Text>
-                </Pressable>
-              )}
           </View>
-        )}
+        </View>
+      )}
     </View>
   );
 }

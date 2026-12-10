@@ -18,6 +18,7 @@ import {
   safeEmit,
 } from "@/utils/chat/safeEmit";
 
+
 import {
   sortMessages,
 } from "@/utils/chat/messageMerger";
@@ -65,9 +66,24 @@ export const emitCommunitySocketMessage = async (
   // MENTIONS
   // ----------------------------------------
 
-  const mentionUserIds =
-    msg?.mention_user_ids ??
-    [];
+  const mentionUserIds = [
+    ...new Set(
+      [
+        ...(Array.isArray(msg?.mention_user_ids)
+          ? msg.mention_user_ids
+          : []),
+  
+        ...(Array.isArray(msg?.mentions)
+          ? msg.mentions.map((mention: any) => mention?.id)
+          : []),
+      ]
+        .map(Number)
+        .filter(
+          (id: number) =>
+            Number.isInteger(id) && id > 0
+        )
+    ),
+  ];
 
   const mentionAll =
     msg?.mention_all ??
@@ -140,7 +156,12 @@ export const emitCommunitySocketMessage = async (
           ? [msg.media_url]
           : [],
 
-
+    document_ids: Array.isArray(msg.documents)
+      ? msg.documents
+          .map((doc: any) => doc.document_id)
+          .filter(Boolean)
+      : [],
+  
     thumbnail:
       Array.isArray(
         msg.thumbnail
@@ -399,6 +420,29 @@ export const emitCommunitySocketMessage = async (
                       ? "uploaded"
                       : "none"
                   ) as MediaStatus,
+
+                documents: Array.isArray(serverMessage.documents)
+                  ? serverMessage.documents
+                  : msg.documents ?? [],
+
+                // Preserve server-confirmed media metadata.
+                media_assets: Array.isArray(serverMessage.media_assets)
+                  ? serverMessage.media_assets
+                  : msg.media_assets ?? [],
+
+                duration:
+                  Array.isArray(serverMessage.duration) &&
+                  serverMessage.duration.some(
+                    (value: number) => Number(value) > 0
+                  )
+                    ? serverMessage.duration
+                    : msg.duration ?? [],
+                
+                waveform:
+                  Array.isArray(serverMessage.waveform) &&
+                  serverMessage.waveform.length > 0
+                    ? serverMessage.waveform
+                    : msg.waveform ?? [],
 
                 retryable:
                   false,

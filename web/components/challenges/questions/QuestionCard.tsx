@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChallengeQuestion } from "@/types/challenges";
+import type { ChallengeQuestion } from "@/utils/types/challenges";
 import OptionButton from "./OptionButton";
 
 interface QuestionCardProps {

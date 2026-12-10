@@ -1,15 +1,13 @@
-import React from "react";
-import {
-  Pressable,
-  Text,
-  View,
-} from "react-native";
-
 import {
   Check,
   Coins,
   Sparkles,
 } from "lucide-react-native";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import type { TribeCoinPurchasePackage } from "@/utils/monetization/types/monetization";
 
@@ -31,13 +29,10 @@ export default function TribeCoinPackageCard({
   return (
     <Pressable
       onPress={onSelect}
-      accessibilityRole="radio"
-      accessibilityState={{
-        selected,
-      }}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       className={[
-        "relative mb-3 w-full overflow-hidden rounded-2xl border p-4",
-        "active:opacity-90",
+        "relative w-full overflow-hidden rounded-2xl border p-4",
         selected
           ? "border-indigo-500 bg-indigo-500/[0.07] dark:border-indigo-400 dark:bg-indigo-400/[0.08]"
           : "border-gray-200 bg-white dark:border-white/[0.07] dark:bg-[#111111]",
@@ -45,7 +40,7 @@ export default function TribeCoinPackageCard({
     >
       {/* Selected indicator */}
       {selected && (
-        <View className="absolute right-3 top-3 h-6 w-6 items-center justify-center rounded-full bg-indigo-500 dark:bg-indigo-400">
+        <View className="absolute right-3 top-3 z-10 h-6 w-6 items-center justify-center rounded-full bg-indigo-500 dark:bg-indigo-400">
           <Check
             size={14}
             color="#ffffff"
@@ -54,7 +49,17 @@ export default function TribeCoinPackageCard({
         </View>
       )}
 
-      <View>
+      {/* Decorative glow */}
+      <View
+        className={[
+          "absolute -right-8 -top-8 h-24 w-24 rounded-full",
+          selected
+            ? "bg-indigo-500/20"
+            : "bg-indigo-500/10",
+        ].join(" ")}
+      />
+
+      <View className="relative">
         {/* Icon */}
         <View
           className={[
@@ -66,14 +71,14 @@ export default function TribeCoinPackageCard({
         >
           <Coins
             size={21}
-            color={selected ? "#ffffff" : "#6366f1"}
+            color={selected ? "#ffffff" : "#818cf8"}
             strokeWidth={2}
           />
         </View>
 
         {/* Coins */}
         <View className="mt-4">
-          <Text className="text-xl font-bold text-gray-900 dark:text-white">
+          <Text className="text-xl font-bold tracking-tight text-gray-900 dark:text-white">
             {formattedCoins}
           </Text>
 
@@ -83,13 +88,13 @@ export default function TribeCoinPackageCard({
         </View>
 
         {/* Reference price */}
-        <View className="mt-4 flex-row items-center">
+        <View className="mt-4 flex-row items-center gap-1.5">
           <Sparkles
             size={13}
             color="#f59e0b"
           />
 
-          <Text className="ml-1.5 text-xs text-gray-500 dark:text-white/40">
+          <Text className="text-xs text-gray-500 dark:text-white/40">
             ${coinPackage.reference_price} reference
           </Text>
         </View>
@@ -112,9 +117,7 @@ export default function TribeCoinPackageCard({
                   : "text-gray-500 dark:text-white/40",
               ].join(" ")}
             >
-              {selected
-                ? "Selected"
-                : "Select package"}
+              {selected ? "Selected" : "Select package"}
             </Text>
           </View>
         </View>

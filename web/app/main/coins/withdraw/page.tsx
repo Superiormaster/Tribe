@@ -14,7 +14,7 @@ import type {
   TribeCoinBalance,
   TribeCoinWithdrawalResponse,
   TribeCoinWithdrawalLimits,
-} from "@/utils/monetization/services/monetization";
+} from "@/utils/monetization/types/monetization";
 
 type WithdrawalBalanceType = "earnings" | "reward";
 

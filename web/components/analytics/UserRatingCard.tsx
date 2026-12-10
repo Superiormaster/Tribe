@@ -102,8 +102,12 @@ export default function UserRatingCard({
   const reputation = safeNumber(reputationPoints);
   const tier = getReputationTier(reputation);
 
+  const safeChallengeRatings = Array.isArray(challengeRatings)
+    ? challengeRatings
+    : [];
+  
   const ratingsByType = new Map(
-    challengeRatings.map((rating) => [
+    safeChallengeRatings.map((rating) => [
       rating.game_type,
       rating,
     ])

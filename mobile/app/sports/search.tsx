@@ -1,5 +1,14 @@
 import AppLink from "@/components/AppLink";
-import { ReactNode, useMemo, useState } from "react";
+
+import {
+  useState,
+} from "react";
+
+import {
+  useSportsSearch,
+  type CategoryPagination,
+} from "@/hooks/sports/useSportsSearch";
+
 import {
   ArrowLeft,
   CalendarDays,
@@ -9,9 +18,11 @@ import {
   ChevronRight,
   X,
 } from "lucide-react-native";
+
 import {
-  Pressable,
+  ActivityIndicator,
   Image,
+  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -20,10 +31,6 @@ import {
 
 import SportsHeader from "@/components/sports/SportsHeader";
 import SportsAd from "@/components/sports/SportsAd";
-
-import { useTeams } from "@/hooks/sports/useTeams";
-import { useCompetitions } from "@/hooks/sports/useCompetitions";
-import { useMatches } from "@/hooks/sports/useMatches";
 
 type SearchTab =
   | "all"
@@ -37,127 +44,71 @@ export default function SportsSearchPage() {
 
   const [activeTab, setActiveTab] =
     useState<SearchTab>("all");
+  
+  const [page, setPage] = useState(1);
+  
+  const PAGE_SIZE = 8;
 
+  // Backend search
   const {
-    teams = [],
-    loading: teamsLoading,
-  } = useTeams();
+    results,
+    counts,
+    pagination,
+    total,
+    loading: isLoading,
+    error,
+    refetch,
+  } = useSportsSearch(
+    submittedQuery,
+    "all",
+    Boolean(submittedQuery.trim()),
+    page,
+    PAGE_SIZE
+  );
 
-  const {
-    competitions = [],
-    loading: competitionsLoading,
-  } = useCompetitions();
+  const filteredTeams = results.teams ?? [];
 
-  const {
-    matches = [],
-    loading: matchesLoading,
-  } = useMatches();
+  const filteredCompetitions =
+    results.competitions ?? [];
 
-  const isLoading =
-    teamsLoading ||
-    competitionsLoading ||
-    matchesLoading;
-
-  const normalizedQuery =
-    submittedQuery.trim().toLowerCase();
-
-  const filteredTeams = useMemo(() => {
-    if (!normalizedQuery) return [];
-
-    return teams
-      .filter((team: any) => {
-        const name =
-          team.name ??
-          team.team_name ??
-          "";
-
-        const shortName =
-          team.short_name ??
-          team.shortName ??
-          "";
-
-        return (
-          String(name)
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          String(shortName)
-            .toLowerCase()
-            .includes(normalizedQuery)
-        );
-      })
-      .slice(0, 8);
-  }, [teams, normalizedQuery]);
-
-  const filteredCompetitions = useMemo(() => {
-    if (!normalizedQuery) return [];
-
-    return competitions
-      .filter((competition: any) => {
-        const name =
-          competition.name ??
-          competition.competition_name ??
-          "";
-
-        return String(name)
-          .toLowerCase()
-          .includes(normalizedQuery);
-      })
-      .slice(0, 8);
-  }, [competitions, normalizedQuery]);
-
-  const filteredMatches = useMemo(() => {
-    if (!normalizedQuery) return [];
-
-    return matches
-      .filter((match: any) => {
-        const home =
-          match.home_team?.name ??
-          match.homeTeam?.name ??
-          "";
-
-        const away =
-          match.away_team?.name ??
-          match.awayTeam?.name ??
-          "";
-
-        const competition =
-          match.competition?.name ??
-          match.league?.name ??
-          "";
-
-        return (
-          String(home)
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          String(away)
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          String(competition)
-            .toLowerCase()
-            .includes(normalizedQuery)
-        );
-      })
-      .slice(0, 8);
-  }, [matches, normalizedQuery]);
+  const filteredMatches = results.matches ?? [];
 
   const totalResults =
-    filteredTeams.length +
-    filteredCompetitions.length +
-    filteredMatches.length;
+    counts.teams +
+    counts.competitions +
+    counts.matches;
 
   function handleSubmit() {
-    setSubmittedQuery(query.trim());
+    const trimmed = query.trim();
+  
+    if (!trimmed) {
+      clearSearch();
+      return;
+    }
+  
+    setPage(1);
     setActiveTab("all");
+    setSubmittedQuery(trimmed);
   }
-
+  
   function clearSearch() {
     setQuery("");
     setSubmittedQuery("");
     setActiveTab("all");
+    setPage(1);
   }
+  
+  const activeTabCount =
+    activeTab === "teams"
+      ? counts.teams
+      : activeTab === "competitions"
+        ? counts.competitions
+        : activeTab === "matches"
+          ? counts.matches
+          : totalResults;
 
   return (
-    <View className="min-h-screen flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <SportsHeader
         title="Search Sports"
         subtitle="Find teams, competitions and matches"
@@ -165,135 +116,169 @@ export default function SportsSearchPage() {
 
       <ScrollView
         className="flex-1"
-        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 112 }}
         keyboardShouldPersistTaps="handled"
-        contentContainerClassName="px-4 py-5"
+        showsVerticalScrollIndicator={false}
       >
-        <View className="mx-auto w-full max-w-7xl">
-          <View className="gap-8">
+        <View className="mx-auto w-full max-w-7xl px-4 py-5">
+          {/* Back */}
+          <AppLink
+            href="/sports"
+            className="mb-5 flex-row items-center gap-2 self-start"
+          >
+            <ArrowLeft size={16} color="#6B7280" />
 
-            <View className="min-w-0 flex-1">
+            <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
+              Sports home
+            </Text>
+          </AppLink>
 
-              {/* Search box */}
-              <View className="rounded-3xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-                <View className="mx-auto w-full max-w-3xl">
-                  <View className="mb-5 items-center">
-                    <Text className="text-2xl font-black text-gray-900 dark:text-white">
-                      Search sports
-                    </Text>
+          {/* Search Box */}
+          <View className="rounded-3xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
+            <View className="w-full">
+              <View className="mb-5 items-center">
+                <Text className="text-2xl font-black text-gray-900 dark:text-white">
+                  Search sports
+                </Text>
 
-                    <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
-                      Search for teams, competitions or
-                      matches.
-                    </Text>
-                  </View>
-
-                  <View className="relative">
-                    <View className="absolute left-4 top-0 z-10 h-14 items-center justify-center">
-                      <Search
-                        size={20}
-                        color="#9ca3af"
-                      />
-                    </View>
-
-                    <TextInput
-                      value={query}
-                      onChangeText={setQuery}
-                      onSubmitEditing={handleSubmit}
-                      returnKeyType="search"
-                      placeholder="Search Arsenal, Premier League..."
-                      placeholderTextColor="#9ca3af"
-                      className="h-14 w-full rounded-2xl border border-gray-200 bg-gray-50 pl-12 pr-24 text-sm font-medium text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-white"
-                    />
-
-                    {query.length > 0 && (
-                      <Pressable
-                        onPress={clearSearch}
-                        accessibilityRole="button"
-                        accessibilityLabel="Clear search"
-                        className="absolute right-[76px] top-0 z-10 h-14 w-10 items-center justify-center rounded-lg"
-                      >
-                        <X
-                          size={17}
-                          color="#9ca3af"
-                        />
-                      </Pressable>
-                    )}
-
-                    <Pressable
-                      onPress={handleSubmit}
-                      accessibilityRole="button"
-                      className="absolute right-2 top-2 h-10 rounded-xl bg-indigo-600 px-4 items-center justify-center active:bg-indigo-700"
-                    >
-                      <Text className="text-xs font-bold text-white">
-                        Search
-                      </Text>
-                    </Pressable>
-                  </View>
-                </View>
+                <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+                  Search for teams, competitions or matches.
+                </Text>
               </View>
 
-              {/* Ad */}
-              <View className="my-6">
-                <SportsAd />
-              </View>
+              <View className="flex-row items-center rounded-2xl border border-gray-200 bg-gray-50 px-3 dark:border-gray-700 dark:bg-gray-950">
+                <Search size={20} color="#9CA3AF" />
 
-              {/* Results */}
-              {!submittedQuery ? (
-                <SearchSuggestions />
-              ) : (
-                <View>
-                  <View className="mb-5 flex-row items-center justify-between">
-                    <View className="min-w-0 flex-1 pr-3">
-                      <Text className="text-lg font-extrabold text-gray-900 dark:text-white">
-                        Search results
-                      </Text>
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  onSubmitEditing={handleSubmit}
+                  returnKeyType="search"
+                  placeholder="Search Arsenal, Premier League..."
+                  placeholderTextColor="#9CA3AF"
+                  className="h-14 min-w-0 flex-1 px-3 text-sm font-medium text-gray-900 dark:text-white"
+                  accessibilityLabel="Search teams, competitions and matches"
+                />
 
-                      <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        Results for "{submittedQuery}"
-                      </Text>
-                    </View>
+                {query.length > 0 && (
+                  <Pressable
+                    onPress={clearSearch}
+                    className="mr-2 rounded-lg p-2"
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear search"
+                  >
+                    <X size={17} color="#9CA3AF" />
+                  </Pressable>
+                )}
 
-                    {!isLoading && (
-                      <View className="rounded-full bg-gray-100 px-3 py-1 dark:bg-gray-800">
-                        <Text className="text-[10px] font-bold text-gray-500 dark:text-gray-400">
-                          {totalResults} results
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  <SearchTabs
-                    activeTab={activeTab}
-                    setActiveTab={setActiveTab}
-                    teams={filteredTeams.length}
-                    competitions={
-                      filteredCompetitions.length
-                    }
-                    matches={filteredMatches.length}
-                  />
-
-                  {isLoading ? (
-                    <LoadingState />
-                  ) : totalResults === 0 ? (
-                    <EmptyState query={submittedQuery} />
-                  ) : (
-                    <SearchResults
-                      activeTab={activeTab}
-                      teams={filteredTeams}
-                      competitions={
-                        filteredCompetitions
-                      }
-                      matches={filteredMatches}
-                    />
-                  )}
-                </View>
-              )}
-
-              <View className="mt-8">
-                <SportsAd />
+                <Pressable
+                  onPress={handleSubmit}
+                  className="rounded-xl bg-indigo-600 px-4 py-3 active:bg-indigo-700"
+                  accessibilityRole="button"
+                >
+                  <Text className="text-xs font-bold text-white">
+                    Search
+                  </Text>
+                </Pressable>
               </View>
             </View>
+          </View>
+
+          {/* Top Ad */}
+          <View className="my-6">
+            <SportsAd />
+          </View>
+
+          {/* Results */}
+          {!submittedQuery ? (
+            <SearchSuggestions />
+          ) : (
+            <View>
+              <View className="mb-5 flex-row items-center justify-between">
+                <View className="min-w-0 flex-1">
+                  <Text className="text-lg font-extrabold text-gray-900 dark:text-white">
+                    Search results
+                  </Text>
+
+                  <Text
+                    className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                    numberOfLines={2}
+                  >
+                    Results for "{submittedQuery}"
+                  </Text>
+                </View>
+
+                {!isLoading && (
+                  <View className="ml-3 rounded-full bg-gray-100 px-3 py-1 dark:bg-gray-800">
+                    <Text className="text-[10px] font-bold text-gray-500 dark:text-gray-400">
+                      {totalResults} results
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              <SearchTabs
+                activeTab={activeTab}
+                setActiveTab={(tab) => {
+                  setActiveTab(tab);
+                  setPage(1);
+                }}
+                teams={counts.teams}
+                competitions={counts.competitions}
+                matches={counts.matches}
+              />
+
+              {isLoading ? (
+                <LoadingState />
+              ) : error ? (
+                <View className="items-center rounded-2xl border border-red-200 bg-red-50 p-6 dark:border-red-900 dark:bg-red-950">
+                  <Text className="text-sm font-bold text-red-600 dark:text-red-400">
+                    Search failed
+                  </Text>
+              
+                  <Text className="mt-2 text-center text-xs text-red-500">
+                    {error}
+                  </Text>
+              
+                  <Pressable
+                    onPress={() => void refetch()}
+                    className="mt-4 rounded-xl bg-red-600 px-4 py-2"
+                  >
+                    <Text className="text-xs font-bold text-white">
+                      Try again
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : activeTabCount === 0 ? (
+                <EmptyState query={submittedQuery} />
+              ) : (
+                <>
+                  <SearchResults
+                    activeTab={activeTab}
+                    teams={filteredTeams}
+                    competitions={filteredCompetitions}
+                    matches={filteredMatches}
+                    onViewAll={(tab) => {
+                      setActiveTab(tab);
+                      setPage(1);
+                    }}
+                  />
+
+                  {activeTab !== "all" && (
+                    <SearchPagination
+                      pagination={pagination[activeTab]}
+                      loading={isLoading}
+                      onPageChange={setPage}
+                    />
+                  )}
+                </>
+              )}
+            </View>
+          )}
+
+          {/* Bottom Ad */}
+          <View className="mt-8">
+            <SportsAd />
           </View>
         </View>
       </ScrollView>
@@ -301,25 +286,26 @@ export default function SportsSearchPage() {
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Search Suggestions                                                         */
+/* -------------------------------------------------------------------------- */
+
 function SearchSuggestions() {
   const suggestions = [
     {
       icon: Users,
       title: "Search teams",
-      description:
-        "Find football clubs and national teams.",
+      description: "Find football clubs and national teams.",
     },
     {
       icon: Trophy,
       title: "Search competitions",
-      description:
-        "Find leagues, cups and tournaments.",
+      description: "Find leagues, cups and tournaments.",
     },
     {
       icon: CalendarDays,
       title: "Search matches",
-      description:
-        "Find fixtures and previous results.",
+      description: "Find fixtures and previous results.",
     },
   ];
 
@@ -338,11 +324,8 @@ function SearchSuggestions() {
               key={item.title}
               className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
             >
-              <View className="h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-950/30">
-                <Icon
-                  size={20}
-                  color="#4f46e5"
-                />
+              <View className="h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-950">
+                <Icon size={20} color="#4F46E5" />
               </View>
 
               <Text className="mt-4 text-sm font-extrabold text-gray-900 dark:text-white">
@@ -359,6 +342,10 @@ function SearchSuggestions() {
     </View>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Search Tabs                                                                */
+/* -------------------------------------------------------------------------- */
 
 function SearchTabs({
   activeTab,
@@ -404,7 +391,7 @@ function SearchTabs({
     >
       <View className="flex-row">
         {tabs.map((tab) => {
-          const active = activeTab === tab.key;
+          const isActive = activeTab === tab.key;
 
           return (
             <Pressable
@@ -413,34 +400,34 @@ function SearchTabs({
               className="relative flex-row items-center gap-2 px-4 py-3"
             >
               <Text
-                className={
-                  active
-                    ? "text-xs font-bold text-indigo-600 dark:text-indigo-400"
-                    : "text-xs font-bold text-gray-500 dark:text-gray-400"
-                }
+                className={`text-xs font-bold ${
+                  isActive
+                    ? "text-indigo-600 dark:text-indigo-400"
+                    : "text-gray-500 dark:text-gray-400"
+                }`}
               >
                 {tab.label}
               </Text>
 
               <View
-                className={
-                  active
-                    ? "rounded-full bg-indigo-50 px-1.5 py-0.5 dark:bg-indigo-950/40"
-                    : "rounded-full bg-gray-100 px-1.5 py-0.5 dark:bg-gray-800"
-                }
+                className={`rounded-full px-1.5 py-0.5 ${
+                  isActive
+                    ? "bg-indigo-50 dark:bg-indigo-950"
+                    : "bg-gray-100 dark:bg-gray-800"
+                }`}
               >
                 <Text
-                  className={
-                    active
-                      ? "text-[9px] text-indigo-600 dark:text-indigo-400"
-                      : "text-[9px] text-gray-400"
-                  }
+                  className={`text-[9px] font-bold ${
+                    isActive
+                      ? "text-indigo-600 dark:text-indigo-400"
+                      : "text-gray-400"
+                  }`}
                 >
                   {tab.count}
                 </Text>
               </View>
 
-              {active && (
+              {isActive && (
                 <View className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
               )}
             </Pressable>
@@ -451,25 +438,103 @@ function SearchTabs({
   );
 }
 
+function SearchPagination({
+  pagination,
+  onPageChange,
+  loading,
+}: {
+  pagination?: CategoryPagination;
+  onPageChange: (page: number) => void;
+  loading: boolean;
+}) {
+  if (!pagination || pagination.total_pages <= 1) {
+    return null;
+  }
+
+  return (
+    <View className="mt-6 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+      <Text className="mb-4 text-center text-xs font-medium text-gray-500 dark:text-gray-400">
+        Page{" "}
+        <Text className="font-extrabold text-gray-900 dark:text-white">
+          {pagination.page}
+        </Text>{" "}
+        of{" "}
+        <Text className="font-extrabold text-gray-900 dark:text-white">
+          {pagination.total_pages}
+        </Text>
+        {" · "}
+        {pagination.count} results
+      </Text>
+
+      <View className="flex-row items-center justify-between">
+        <Pressable
+          disabled={!pagination.has_previous || loading}
+          onPress={() => {
+            if (pagination.previous_page !== null) {
+              onPageChange(pagination.previous_page);
+            }
+          }}
+          className={`rounded-xl border border-gray-200 px-5 py-3 dark:border-gray-700 ${
+            !pagination.has_previous || loading
+              ? "opacity-40"
+              : "active:bg-gray-100 dark:active:bg-gray-800"
+          }`}
+        >
+          <Text className="text-xs font-bold text-gray-700 dark:text-gray-300">
+            Previous
+          </Text>
+        </Pressable>
+
+        <View className="rounded-xl bg-indigo-50 px-4 py-3 dark:bg-indigo-950">
+          <Text className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+            {pagination.page}
+          </Text>
+        </View>
+
+        <Pressable
+          disabled={!pagination.has_next || loading}
+          onPress={() => {
+            if (pagination.next_page !== null) {
+              onPageChange(pagination.next_page);
+            }
+          }}
+          className={`rounded-xl bg-indigo-600 px-5 py-3 ${
+            !pagination.has_next || loading
+              ? "opacity-40"
+              : "active:bg-indigo-700"
+          }`}
+        >
+          <Text className="text-xs font-bold text-white">
+            Next
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Search Results                                                             */
+/* -------------------------------------------------------------------------- */
+
 function SearchResults({
   activeTab,
   teams,
   competitions,
   matches,
+  onViewAll,
 }: {
   activeTab: SearchTab;
   teams: any[];
   competitions: any[];
   matches: any[];
+  onViewAll: (tab: SearchTab) => void;
 }) {
   if (activeTab === "teams") {
     return (
       <View className="gap-2">
         {teams.map((team) => (
-          <TeamResult
-            key={team.id}
-            team={team}
-          />
+          <TeamResult key={team.id} team={team} />
         ))}
       </View>
     );
@@ -492,10 +557,7 @@ function SearchResults({
     return (
       <View className="gap-2">
         {matches.map((match) => (
-          <MatchResult
-            key={match.id}
-            match={match}
-          />
+          <MatchResult key={match.id} match={match} />
         ))}
       </View>
     );
@@ -506,13 +568,10 @@ function SearchResults({
       {teams.length > 0 && (
         <ResultSection
           title="Teams"
-          href="/sports/teams"
+          onViewAll={() => onViewAll("teams")}
         >
           {teams.slice(0, 5).map((team) => (
-            <TeamResult
-              key={team.id}
-              team={team}
-            />
+            <TeamResult key={team.id} team={team} />
           ))}
         </ResultSection>
       )}
@@ -520,29 +579,24 @@ function SearchResults({
       {competitions.length > 0 && (
         <ResultSection
           title="Competitions"
-          href="/sports/competitions"
+          onViewAll={() => onViewAll("competitions")}
         >
-          {competitions
-            .slice(0, 5)
-            .map((competition) => (
-              <CompetitionResult
-                key={competition.id}
-                competition={competition}
-              />
-            ))}
+          {competitions.slice(0, 5).map((competition) => (
+            <CompetitionResult
+              key={competition.id}
+              competition={competition}
+            />
+          ))}
         </ResultSection>
       )}
 
       {matches.length > 0 && (
         <ResultSection
           title="Matches"
-          href="/sports/matches"
+          onViewAll={() => onViewAll("matches")}
         >
           {matches.slice(0, 5).map((match) => (
-            <MatchResult
-              key={match.id}
-              match={match}
-            />
+            <MatchResult key={match.id} match={match} />
           ))}
         </ResultSection>
       )}
@@ -550,14 +604,18 @@ function SearchResults({
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Result Section                                                             */
+/* -------------------------------------------------------------------------- */
+
 function ResultSection({
   title,
-  href,
+  onViewAll,
   children,
 }: {
   title: string;
-  href: string;
-  children: ReactNode;
+  onViewAll: () => void;
+  children: React.ReactNode;
 }) {
   return (
     <View>
@@ -566,14 +624,16 @@ function ResultSection({
           {title}
         </Text>
 
-        <AppLink
-          href={href}
-          className="px-1 py-1"
+        <Pressable
+          onPress={onViewAll}
+          accessibilityRole="button"
+          accessibilityLabel={`View all ${title.toLowerCase()}`}
+          className="rounded-lg px-2 py-1"
         >
           <Text className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
             View all
           </Text>
-        </AppLink>
+        </Pressable>
       </View>
 
       <View className="gap-2">
@@ -582,6 +642,10 @@ function ResultSection({
     </View>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Team Result                                                                */
+/* -------------------------------------------------------------------------- */
 
 function TeamResult({
   team,
@@ -603,31 +667,24 @@ function TeamResult({
         {logo ? (
           <Image
             source={{ uri: logo }}
-            resizeMode="contain"
             className="h-8 w-8"
+            resizeMode="contain"
           />
         ) : (
-          <Users
-            size={20}
-            color="#9ca3af"
-          />
+          <Users size={20} color="#9CA3AF" />
         )}
       </View>
 
       <View className="min-w-0 flex-1">
         <Text
           numberOfLines={1}
-          ellipsizeMode="tail"
           className="text-sm font-extrabold text-gray-900 dark:text-white"
         >
-          {team.name ??
-            team.team_name ??
-            "Unknown team"}
+          {team.name ?? team.team_name ?? "Unknown team"}
         </Text>
 
         <Text
           numberOfLines={1}
-          ellipsizeMode="tail"
           className="mt-1 text-xs text-gray-500 dark:text-gray-400"
         >
           {team.country?.name ??
@@ -637,13 +694,14 @@ function TeamResult({
         </Text>
       </View>
 
-      <ChevronRight
-        size={16}
-        color="#d1d5db"
-      />
+      <ChevronRight size={17} color="#D1D5DB" />
     </AppLink>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Competition Result                                                         */
+/* -------------------------------------------------------------------------- */
 
 function CompetitionResult({
   competition,
@@ -661,25 +719,21 @@ function CompetitionResult({
       href={`/sports/competitions/${competition.id}`}
       className="flex-row items-center gap-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
     >
-      <View className="h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-indigo-50 dark:bg-indigo-950/30">
+      <View className="h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-indigo-50 dark:bg-indigo-950">
         {logo ? (
           <Image
             source={{ uri: logo }}
-            resizeMode="contain"
             className="h-8 w-8"
+            resizeMode="contain"
           />
         ) : (
-          <Trophy
-            size={20}
-            color="#4f46e5"
-          />
+          <Trophy size={20} color="#4F46E5" />
         )}
       </View>
 
       <View className="min-w-0 flex-1">
         <Text
           numberOfLines={1}
-          ellipsizeMode="tail"
           className="text-sm font-extrabold text-gray-900 dark:text-white"
         >
           {competition.name ??
@@ -689,7 +743,6 @@ function CompetitionResult({
 
         <Text
           numberOfLines={1}
-          ellipsizeMode="tail"
           className="mt-1 text-xs text-gray-500 dark:text-gray-400"
         >
           {competition.country?.name ??
@@ -699,13 +752,14 @@ function CompetitionResult({
         </Text>
       </View>
 
-      <ChevronRight
-        size={16}
-        color="#d1d5db"
-      />
+      <ChevronRight size={17} color="#D1D5DB" />
     </AppLink>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Match Result                                                               */
+/* -------------------------------------------------------------------------- */
 
 function MatchResult({
   match,
@@ -740,7 +794,7 @@ function MatchResult({
       <View className="mb-3 flex-row items-center justify-between">
         <Text
           numberOfLines={1}
-          className="flex-1 pr-3 text-[10px] font-bold uppercase tracking-wide text-gray-400"
+          className="mr-2 flex-1 text-[10px] font-bold uppercase tracking-wide text-gray-400"
         >
           {match.competition?.name ??
             match.league?.name ??
@@ -753,39 +807,41 @@ function MatchResult({
       </View>
 
       <View className="flex-row items-center gap-3">
-        <View className="min-w-0 flex-1 items-end">
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            className="text-right text-sm font-extrabold text-gray-900 dark:text-white"
-          >
-            {home.name ?? "Home"}
-          </Text>
-        </View>
+        <Text
+          numberOfLines={1}
+          className="min-w-0 flex-1 text-right text-sm font-extrabold text-gray-900 dark:text-white"
+        >
+          {home.name ?? "Home"}
+        </Text>
 
-        <View className="min-w-[70px] items-center">
+        <View className="flex-row items-center">
           <Text className="text-sm font-black text-gray-900 dark:text-white">
             {homeScore ?? "-"}
-            <Text className="text-gray-400">
-              {" : "}
-            </Text>
+          </Text>
+
+          <Text className="mx-2 text-sm font-black text-gray-400">
+            :
+          </Text>
+
+          <Text className="text-sm font-black text-gray-900 dark:text-white">
             {awayScore ?? "-"}
           </Text>
         </View>
 
-        <View className="min-w-0 flex-1 items-start">
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            className="text-left text-sm font-extrabold text-gray-900 dark:text-white"
-          >
-            {away.name ?? "Away"}
-          </Text>
-        </View>
+        <Text
+          numberOfLines={1}
+          className="min-w-0 flex-1 text-left text-sm font-extrabold text-gray-900 dark:text-white"
+        >
+          {away.name ?? "Away"}
+        </Text>
       </View>
     </AppLink>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Empty State                                                                */
+/* -------------------------------------------------------------------------- */
 
 function EmptyState({
   query,
@@ -793,42 +849,47 @@ function EmptyState({
   query: string;
 }) {
   return (
-    <View className="rounded-3xl border border-gray-200 bg-white px-6 py-16 dark:border-gray-800 dark:bg-gray-900">
-      <View className="items-center">
-        <View className="h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-800">
-          <Search
-            size={24}
-            color="#9ca3af"
-          />
-        </View>
-
-        <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
-          No results found
-        </Text>
-
-        <Text className="mx-auto mt-2 max-w-md text-center text-sm leading-6 text-gray-500 dark:text-gray-400">
-          We couldn't find anything matching "{query}".
-          Try another team, competition or match.
-        </Text>
+    <View className="items-center rounded-3xl border border-gray-200 bg-white px-6 py-16 dark:border-gray-800 dark:bg-gray-900">
+      <View className="h-14 w-14 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-800">
+        <Search size={24} color="#9CA3AF" />
       </View>
+
+      <Text className="mt-4 text-lg font-extrabold text-gray-900 dark:text-white">
+        No results found
+      </Text>
+
+      <Text className="mt-2 text-center text-sm leading-6 text-gray-500 dark:text-gray-400">
+        We couldn't find anything matching "{query}". Try another team,
+        competition or match.
+      </Text>
     </View>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Loading State                                                              */
+/* -------------------------------------------------------------------------- */
 
 function LoadingState() {
   return (
     <View className="gap-3">
-      {Array.from({ length: 6 }).map(
-        (_, index) => (
-          <View
-            key={index}
-            className="h-20 rounded-2xl bg-gray-200 dark:bg-gray-800"
-          />
-        )
-      )}
+      {Array.from({ length: 6 }).map((_, index) => (
+        <View
+          key={index}
+          className="h-20 items-center justify-center rounded-2xl bg-gray-200 dark:bg-gray-800"
+        >
+          {index === 0 && (
+            <ActivityIndicator size="small" color="#6366F1" />
+          )}
+        </View>
+      ))}
     </View>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* Match Date                                                                 */
+/* -------------------------------------------------------------------------- */
 
 function formatMatchDate(match: any) {
   const value =
@@ -846,11 +907,8 @@ function formatMatchDate(match: any) {
     return "Upcoming";
   }
 
-  return date.toLocaleDateString(
-    "en-NG",
-    {
-      day: "numeric",
-      month: "short",
-    }
-  );
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+  });
 }

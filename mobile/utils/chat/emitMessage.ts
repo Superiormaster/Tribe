@@ -1,5 +1,8 @@
 import { updateMessage, syncServerMessage } from "@/lib/messageDB";
 import { sortMessages } from "@/utils/chat/messageMerger";
+import {
+  emitMessageSynced,
+} from "@/utils/chat/chatDeviceEmitter";
 import type {
   MessageStatus,
   MediaStatus,
@@ -87,6 +90,12 @@ export const emitSocketMessage = async (
               ? [msg.media_url]
               : [],
 
+        document_ids: Array.isArray(msg.documents)
+          ? msg.documents
+              .map((doc: any) => doc.document_id)
+              .filter(Boolean)
+          : [],
+  
         thumbnail:
           Array.isArray(msg.thumbnail)
             ? msg.thumbnail
@@ -283,6 +292,29 @@ export const emitSocketMessage = async (
                       ? "uploaded"
                       : "none") as MediaStatus,
                 
+                  documents: Array.isArray(serverMessage.documents)
+                    ? serverMessage.documents
+                    : msg.documents ?? [],
+                
+                  // Preserve server-confirmed media metadata.
+                  media_assets: Array.isArray(serverMessage.media_assets)
+                    ? serverMessage.media_assets
+                    : msg.media_assets ?? [],
+                
+                  duration:
+                    Array.isArray(serverMessage.duration) &&
+                    serverMessage.duration.some(
+                      (value: number) => Number(value) > 0
+                    )
+                      ? serverMessage.duration
+                      : msg.duration ?? [],
+                  
+                  waveform:
+                    Array.isArray(serverMessage.waveform) &&
+                    serverMessage.waveform.length > 0
+                      ? serverMessage.waveform
+                      : msg.waveform ?? [],
+                
                   retryable: false,
                 
                   error_type: undefined,
@@ -336,21 +368,10 @@ export const emitSocketMessage = async (
                   );
                 }
 
-                window.dispatchEvent(
-                  new CustomEvent(
-                    "message-synced",
-                    {
-                      detail: {
-                
-                        client_id:
-                          msg.client_id,
-                
-                        messageId:
-                          serverMessage.id,
-                      },
-                    }
-                  )
-                );
+                emitMessageSynced({
+                  client_id: msg.client_id,
+                  messageId: serverMessage.id,
+                });
 
                 resolve(ack);
 

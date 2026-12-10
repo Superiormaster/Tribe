@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+
 import { apiRequest } from "@/utils/api";
-import type { AudienceReward } from "@/utils/monetization/types/monetization";
-import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
+
+import type {
+  AudienceReward,
+} from "@/utils/monetization/types/monetization";
+
+import type {
+  CurrencyCode,
+} from "@/utils/monetization/formatCurrency";
 
 interface UseAudienceRewardsOptions {
   currency: CurrencyCode;
@@ -17,9 +24,12 @@ export function useAudienceRewards({
   currency,
 }: UseAudienceRewardsOptions) {
   const [rewards, setRewards] = useState<AudienceReward[]>([]);
+
   const [conversionRate, setConversionRate] =
     useState<ConversionRate | null>(null);
+
   const [loading, setLoading] = useState(true);
+
   const [error, setError] = useState<string | null>(null);
 
   const fetchRewards = useCallback(async () => {
@@ -34,10 +44,15 @@ export function useAudienceRewards({
       const data = response?.results ?? response ?? [];
 
       setRewards(Array.isArray(data) ? data : []);
-      setConversionRate(response?.conversion_rate ?? null);
-    } catch (err) {
+
+      setConversionRate(
+        response?.conversion_rate ?? null
+      );
+    } catch (err: unknown) {
       console.error("Failed to load audience rewards:", err);
+
       setError("Failed to load audience rewards.");
+
       setRewards([]);
       setConversionRate(null);
     } finally {
@@ -46,7 +61,7 @@ export function useAudienceRewards({
   }, [currency]);
 
   useEffect(() => {
-    fetchRewards();
+    void fetchRewards();
   }, [fetchRewards]);
 
   return {

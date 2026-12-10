@@ -53,18 +53,20 @@ return "Goal reached";
 return `${formatCurrency( remaining, currency )} left to reach your goal`;
 }
 
-function formatDate(date: string) {
-const parsed = new Date(date);
+function formatDate(date: string | null | undefined) {
+  if (!date) return "—";
 
-if (Number.isNaN(parsed.getTime())) {
-return "";
-}
+  const parsed = new Date(date);
 
-return new Intl.DateTimeFormat("en-NG", {
-day: "numeric",
-month: "short",
-year: "numeric",
-}).format(parsed);
+  if (Number.isNaN(parsed.getTime())) {
+    return "—";
+  }
+
+  return new Intl.DateTimeFormat("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(parsed);
 }
 
 export default function GoalProgress({

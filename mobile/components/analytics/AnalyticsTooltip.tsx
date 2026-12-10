@@ -67,8 +67,8 @@ export default function AnalyticsTooltip({
           className="
             text-sm
             font-medium
-            text-gray-500
-            dark:text-gray-400
+            text-gray-800
+            dark:text-white
           "
         >
           {label}
@@ -96,8 +96,8 @@ export default function AnalyticsTooltip({
           className="
             mt-1
             text-xs
-            text-gray-500
-            dark:text-gray-400
+            text-gray-700
+            dark:text-gray-300
           "
         >
           Previous:{" "}
@@ -159,7 +159,7 @@ export default function AnalyticsTooltip({
                   ? "text-green-500"
                   : negative
                   ? "text-red-500"
-                  : "text-gray-400"
+                  : "text-gray-700 dark:text-gray-300"
               }
             `}
           >

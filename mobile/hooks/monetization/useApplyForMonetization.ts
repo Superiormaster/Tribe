@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 
 import { applyForMonetization } from "@/utils/monetization/services/monetization";
@@ -24,7 +22,7 @@ export function useApplyForMonetization() {
       setMessage(result.detail);
 
       return true;
-    } catch (err) {
+    } catch (err: unknown) {
       setError(
         err instanceof Error
           ? err.message

@@ -64,25 +64,31 @@ export type SignalAction =
     };
 
 type SignalActionResponse = {
-  result?: {
-    signal_id?: number;
-    question?: string;
-    answer?: unknown;
-    cost?: string | number;
-    signals_used?: number;
-    signals_remaining?: number;
-    correct?: boolean;
-    submitted?: boolean;
-    score?: string | number;
-    attempts?: number;
-  };
+  detail?: string;
 
-  action?: {
+  result?: {
     id?: number;
     points_awarded?: string | number;
+
+    result?: {
+      signal_id?: number;
+      question?: string;
+      answer?: unknown;
+      cost?: string | number;
+      signals_used?: number;
+      signals_remaining?: number;
+      correct?: boolean;
+      submitted?: boolean;
+      score?: string | number;
+      attempts?: number;
+    };
   };
 
-  points_awarded?: string | number;
+  bot?: {
+    submitted?: boolean;
+  };
+
+  match?: Record<string, unknown>;
 
   [key: string]: unknown;
 };
@@ -232,8 +238,6 @@ export default function SignalGame({
         answer: submittedAnswer,
       });
 
-      // Django is responsible for validating the answer.
-      // Refresh the match state after this action.
       setFeedback({
         type: "info",
         message:
@@ -257,33 +261,49 @@ export default function SignalGame({
     ) {
       return;
     }
-
+  
     setFeedback(null);
     setRequestingSignal(true);
-
+  
     try {
-      const response = (await onAction("signal", {
-        signal_id: signalId,
-      })) as SignalActionResponse;
-
-      if (response?.result?.question !== undefined) {
+      const response = (
+        await onAction("signal", {
+          signal_id: signalId,
+        })
+      ) as SignalActionResponse;
+  
+      // The actual signal response is nested.
+      const signalResult = response?.result?.result;
+  
+      if (
+        signalResult &&
+        signalResult.question !== undefined
+      ) {
         setLastHint({
-          question: response.result.question,
-          answer: response.result.answer,
-          cost: response.result.cost,
+          question: signalResult.question,
+          answer: signalResult.answer,
+          cost: signalResult.cost,
         });
+  
+        setFeedback({
+          type: "success",
+          message: "Signal successfully received.",
+        });
+  
       } else {
         setFeedback({
           type: "info",
           message:
-            "Signal requested. The game state will update when the server response is refreshed.",
+            "Signal processed, but no question was returned.",
         });
       }
+  
     } catch (error) {
       setFeedback({
         type: "error",
         message: getErrorMessage(error),
       });
+  
     } finally {
       setRequestingSignal(false);
     }

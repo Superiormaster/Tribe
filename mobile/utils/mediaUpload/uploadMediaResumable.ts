@@ -17,6 +17,10 @@ import {
   UploadNetworkError,
 } from "@/utils/mediaUpload/errors";
 
+import type {
+  CompleteResponse,
+} from "./uploadMedia";
+
 import {
   uploadDebug,
 } from "@/utils/mediaUpload/uploadDebug";
@@ -44,6 +48,8 @@ type MultipartSession = {
   multipart?: boolean;
   upload_id?: string;
 
+  status?: string;
+
   part_size: number;
   part_count: number;
 
@@ -64,7 +70,7 @@ type MultipartInitResponse =
 type ResumeResponse =
   MultipartSession;
 
-type CompleteResponse = {
+type MultipartCompleteResponse = {
   success: boolean;
   id?: number;
   media_id: string | number;
@@ -142,12 +148,12 @@ export async function uploadMediaResumable({
     );
   }
 
-  if (
-    !file.type ||
-    !file.type.startsWith("video/")
-  ) {
+  const isVideo = file.type.startsWith("video/");
+  const isAudio = file.type.startsWith("audio/");
+  
+  if (!isVideo && !isAudio) {
     throw new Error(
-      "The selected file is not a video."
+      "Multipart upload only supports video and audio files."
     );
   }
 
@@ -207,58 +213,37 @@ export async function uploadMediaResumable({
           ) as ResumeResponse;
 
         if (
-          response?.completed === true ||
+          response?.status === "ready" &&
           (
-            response?.success === true &&
-            !!response?.original_url
+            response?.completed === true ||
+            (
+              response?.success === true &&
+              !!response?.original_url
+            )
           )
         ) {
-
-          console.log(
-            "[UPLOAD] Server says upload is already complete."
-          );
-
-          await deleteUpload(
-            uploadKey
-          );
-
           if (
+            !response.media_id ||
             !response.original_url ||
             !response.object_key
           ) {
             throw new Error(
-              "Server reported upload as complete but did not return the completed media details."
+              "Server reported a ready upload without complete media details."
             );
           }
-
+        
+          await deleteUpload(uploadKey);
+        
           return {
-            success:
-              true,
-
-            media_id:
-              response.media_id,
-
-            object_key:
-              response.object_key,
-
-            original_url:
-              response.original_url,
-
-            thumbnail_url:
-              response.thumbnail_url ??
-              null,
-
-            media_type:
-              undefined,
-
-            content_type:
-              file.type,
-
-            size:
-              file.size,
-
-            status:
-              "completed",
+            success: true,
+            media_id: response.media_id,
+            object_key: response.object_key,
+            original_url: response.original_url,
+            thumbnail_url: response.thumbnail_url ?? null,
+            media_type: undefined,
+            content_type: file.type,
+            size: file.size,
+            status: "ready",
           };
         }
 
@@ -344,6 +329,16 @@ export async function uploadMediaResumable({
           duration,
           signal
         );
+
+      if (
+        !session?.media_id ||
+        !session.part_size ||
+        !session.part_count
+      ) {
+        throw new Error(
+          "Server returned an invalid multipart upload session."
+        );
+      }
 
       void uploadDebug({
         event:
@@ -442,6 +437,16 @@ export async function uploadMediaResumable({
         duration,
         signal
       );
+
+    if (
+      !session?.media_id ||
+      !session.part_size ||
+      !session.part_count
+    ) {
+      throw new Error(
+        "Server returned an invalid multipart upload session."
+      );
+    }
 
     const now =
       Date.now();
@@ -595,7 +600,6 @@ export async function uploadMediaResumable({
       }
     }
   }
-
 
   void uploadDebug({
     event:
@@ -777,6 +781,19 @@ export async function uploadMediaResumable({
 
     try {
 
+      void uploadDebug({
+        event: "PART_PREPARING",
+        media_id: session.media_id,
+        part_number: partNumber,
+        data: {
+          start,
+          end,
+          size: currentPartSize,
+          already_uploaded: uploadedMap.has(partNumber),
+          has_url: Boolean(url),
+        },
+      });
+
       const etag =
         await uploadPart({
           url,
@@ -836,36 +853,6 @@ export async function uploadMediaResumable({
               );
             },
         });
-
-      void uploadDebug({
-        event:
-          "PART_PREPARING",
-
-        media_id:
-          session.media_id,
-
-        part_number:
-          partNumber,
-
-        data: {
-          start,
-
-          end,
-
-          size:
-            currentPartSize,
-
-          already_uploaded:
-            uploadedMap.has(
-              partNumber
-            ),
-
-          has_url:
-            Boolean(
-              url
-            ),
-        },
-      });
 
       const uploadedPart:
         UploadedPart = {
@@ -1037,9 +1024,7 @@ export async function uploadMediaResumable({
     throw createAbortError();
   }
 
-  let completed:
-    CompleteResponse | null =
-      null;
+  let completed: MultipartCompleteResponse | null = null;
 
   for (
     let attempt = 1;
@@ -1086,26 +1071,16 @@ export async function uploadMediaResumable({
         await apiRequest(
           "api/media/multipart/complete/",
           {
-            method:
-              "POST",
-
+            method: "POST",
             data: {
-              media_id:
-                session.media_id,
-
-              parts:
-                finalParts.map(
-                  part => ({
-                    part_number:
-                      part.part_number,
-
-                    etag:
-                      part.etag,
-                  })
-                ),
+              media_id: session.media_id,
+              parts: finalParts.map(part => ({
+                part_number: part.part_number,
+                etag: part.etag,
+              })),
             },
           }
-        ) as CompleteResponse;
+        ) as MultipartCompleteResponse;
 
       void uploadDebug({
         event:
@@ -1192,11 +1167,16 @@ export async function uploadMediaResumable({
   }
 
   if (
-    !completed?.success
+    !completed?.success ||
+    !completed?.media_id ||
+    !completed?.object_key ||
+    !completed?.original_url ||
+    completed?.status !== "ready"
   ) {
-
     throw new Error(
-      "Multipart upload could not be completed."
+      `Multipart upload is not ready for messaging. Status: ${
+        completed?.status ?? "unknown"
+      }`
     );
   }
 
@@ -1213,7 +1193,10 @@ export async function uploadMediaResumable({
     completed
   );
 
-  return completed;
+  return {
+    ...completed,
+    media_id: String(completed.media_id),
+  };
 }
 
 async function initializeMultipart(
@@ -1429,34 +1412,24 @@ function isNetworkError(
 ): boolean {
 
   if (
-    error instanceof TypeError
+    error instanceof Error &&
+    error.name === "UploadSourceReadError"
   ) {
-    return true;
+    return false;
   }
 
   if (
     error instanceof Error
   ) {
-
     const message =
       error.message.toLowerCase();
 
     return (
-      message.includes(
-        "network"
-      ) ||
-      message.includes(
-        "failed to fetch"
-      ) ||
-      message.includes(
-        "fetch"
-      ) ||
-      message.includes(
-        "connection"
-      ) ||
-      message.includes(
-        "timeout"
-      )
+      message.includes("network") ||
+      message.includes("failed to fetch") ||
+      message.includes("fetch") ||
+      message.includes("connection") ||
+      message.includes("timeout")
     );
   }
 

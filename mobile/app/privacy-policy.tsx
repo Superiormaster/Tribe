@@ -10,13 +10,13 @@ import {
 export default function PrivacyPolicyPage() {
   return (
     <ScrollView
-      className="flex-1 bg-white dark:bg-gray-950"
+      className="flex-1 bg-white dark:bg-gray-900"
       contentContainerClassName="px-5 py-5"
       showsVerticalScrollIndicator={false}
     >
       <View className="w-full max-w-4xl self-center">
         {/* Header */}
-        <View className="mb-10">
+        <View className="mt-12 mb-10">
           <Text className="text-4xl font-bold text-gray-900 dark:text-white">
             Privacy Policy
           </Text>

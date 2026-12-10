@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import AppLink from "@/components/AppLink";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 import {
   Repeat,
   AlarmClock,
@@ -58,6 +59,9 @@ export default function RepostCard({
   const currentUserId = Number(currentUser?.id);
   const { push } = useNavigation();
   const repostUserId = Number(repost.user.id);
+  const repostAvatarUri = normalizeImageUri(
+    repost?.user?.avatar
+  );
 
   const isOwnProfile = currentUserId === repostUserId;
 
@@ -170,7 +174,7 @@ export default function RepostCard({
 
   return (
     <>
-      <View className="bg-white dark:bg-gray-900 border-b-4 border-gray-600 p-2">
+      <View className="bg-white dark:bg-gray-900 border-b-4 my-4 border-gray-600 p-2">
         {/* REPOST HEADER */}
         <View className="flex-row items-center mb-2">
           {/* AVATAR */}
@@ -178,13 +182,11 @@ export default function RepostCard({
             onPress={openProfile}
             className="mr-2"
           >
-            {repost.user.avatar ? (
+            {repostAvatarUri ? (
               <Image
-                source={{
-                  uri: repost.user.avatar,
-                }}
+                source={{ uri: repostAvatarUri }}
                 accessibilityLabel={
-                  repost.user.username
+                  repost.user.username || "User avatar"
                 }
                 className="w-10 h-10 rounded-full border-2 border-gray-400 dark:border-white"
                 resizeMode="cover"
@@ -329,13 +331,13 @@ export default function RepostCard({
           {/* QUOTE TEXT */}
           {repost.repost_type === "quote" &&
             repost.quote_text && (
-              <Text className="text-gray-800 dark:text-gray-200 mb-1">
+              <Text className="text-gray-800 dark:text-gray-200 mb-3">
                 {repost.quote_text}
               </Text>
             )}
 
           {/* ORIGINAL POST */}
-          <View className="border border-gray-300 dark:border-gray-700 rounded-2xl overflow-hidden">
+          <View className="border border-gray-300 dark:border-gray-700 p-2 rounded-2xl overflow-hidden">
             {repost.post && (
               <PostCard
                 post={repost.post}

@@ -10,6 +10,8 @@ import {
   LogOut,
   RefreshCw,
   Trophy,
+  AlertTriangle,
+  Clock,
 } from "lucide-react";
 import ChallengeAd from "@/components/challenges/ChallengeAd";
 
@@ -42,7 +44,7 @@ export default function SeasonDetailPage() {
   const params = useParams();
   const { push } = useNavigation();
 
-  const { user, loading: authLoading } = useContext(UserContext)!;
+  const { user, loadingUser: authLoading } = useContext(UserContext)!;
   const [players, setPlayers] = useState<any[]>([]);
 
   const seasonId = useMemo(() => {
@@ -83,6 +85,44 @@ export default function SeasonDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // ----------------------------------------------------------
+  // Automatically refresh season leaderboard
+  // ----------------------------------------------------------
+  
+  useEffect(() => {
+    if (!seasonId || !user?.id) {
+      return;
+    }
+  
+    let active = true;
+  
+    const refreshLeaderboard = async () => {
+      try {
+        const data = await getSeasonLeaderboard(seasonId);
+  
+        if (active) {
+          setLeaderboard(data ?? null);
+        }
+      } catch (error) {
+        // Keep the last successfully loaded leaderboard.
+      }
+    };
+  
+    // Fetch immediately.
+    void refreshLeaderboard();
+  
+    // Keep the standings updated while the page is open.
+    const interval = window.setInterval(
+      refreshLeaderboard,
+      10000
+    );
+  
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [seasonId, user?.id]);
+  
   const loadSeasonData = useCallback(async () => {
     if (!seasonId || Number.isNaN(seasonId) || !user?.id) {
       return;
@@ -326,6 +366,104 @@ export default function SeasonDetailPage() {
         <section className="mt-5">
           <SeasonStatus status={season.status} />
         </section>
+        
+        {/* Season Timeout Notice */}
+        {season.timeout_notice && (
+          <section className="mt-5">
+            <div className="overflow-hidden rounded-3xl border border-amber-200 bg-amber-50 dark:border-amber-500/20 dark:bg-amber-500/[0.06]">
+        
+              {/* Notice header */}
+              <div className="flex items-start gap-3 border-b border-amber-200 px-5 py-4 dark:border-amber-500/15 sm:px-6">
+        
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+        
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold text-amber-900 dark:text-amber-300">
+                    {season.timeout_notice.title || "Season ended"}
+                  </h2>
+        
+                  <p className="mt-1 text-xs font-medium uppercase tracking-wider text-amber-700/70 dark:text-amber-400/60">
+                    Season deadline reached
+                  </p>
+                </div>
+        
+                <Clock className="mt-1 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+              </div>
+        
+              {/* Notice message */}
+              <div className="px-5 py-5 sm:px-6">
+        
+                <p className="text-sm leading-7 text-amber-900/90 dark:text-amber-100/80">
+                  {season.timeout_notice.message}
+                </p>
+        
+                {/* Timeout details */}
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        
+                  <div className="rounded-2xl border border-amber-200 bg-white/70 p-4 dark:border-amber-500/10 dark:bg-black/10">
+                    <p className="text-xs font-medium text-amber-700/70 dark:text-amber-400/60">
+                      Match activity
+                    </p>
+        
+                    <p className="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-200">
+                      {season.timeout_notice.played_matches
+                        ? "Matches were played"
+                        : "No matches were played"}
+                    </p>
+                  </div>
+        
+                  <div className="rounded-2xl border border-amber-200 bg-white/70 p-4 dark:border-amber-500/10 dark:bg-black/10">
+                    <p className="text-xs font-medium text-amber-700/70 dark:text-amber-400/60">
+                      Season points
+                    </p>
+        
+                    <p className="mt-1 text-sm font-semibold text-amber-950 dark:text-amber-200">
+                      {season.timeout_notice.points_finalized
+                        ? "Finalized"
+                        : "No points awarded"}
+                    </p>
+                  </div>
+        
+                  <div className="rounded-2xl border border-amber-200 bg-white/70 p-4 dark:border-amber-500/10 dark:bg-black/10">
+                    <p className="text-xs font-medium text-amber-700/70 dark:text-amber-400/60">
+                      TRBC eligibility
+                    </p>
+        
+                    <p className="mt-1 text-sm font-semibold text-red-700 dark:text-red-400">
+                      Not eligible
+                    </p>
+                  </div>
+        
+                  <div className="rounded-2xl border border-amber-200 bg-white/70 p-4 dark:border-amber-500/10 dark:bg-black/10">
+                    <p className="text-xs font-medium text-amber-700/70 dark:text-amber-400/60">
+                      TRBC distribution
+                    </p>
+        
+                    <p className="mt-1 text-sm font-semibold text-red-700 dark:text-red-400">
+                      No rewards distributed
+                    </p>
+                  </div>
+        
+                </div>
+        
+                {/* Important explanation */}
+                <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-100/70 px-4 py-3 dark:bg-amber-500/[0.08]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+        
+                  <p className="text-xs leading-6 text-amber-900/80 dark:text-amber-200/70">
+                    This season was finalized because its scheduled
+                    deadline passed. The timeout completion does not
+                    qualify for TRBC rewards. Only applicable season
+                    points are retained.
+                  </p>
+                </div>
+        
+              </div>
+            </div>
+          </section>
+        )}
 
         <div className="my-6">
           <ChallengeAd />
@@ -439,9 +577,8 @@ export default function SeasonDetailPage() {
             <SeasonFixtureList
               fixtures={fixtures}
               currentUserId={user.id}
-              season={season}
               loading={dataLoading}
-              onFixtureClick={(fixture) =>
+              onEnter={(fixture) =>
                 push(
                   `/challenges/seasons/${season.id}/play/${fixture.id}`
                 )
@@ -458,6 +595,7 @@ export default function SeasonDetailPage() {
         <section className="mt-8">
           <SeasonLeaderboard
             leaderboard={leaderboard}
+            players={players}
             currentUserId={user.id}
             loading={dataLoading}
           />
@@ -474,6 +612,7 @@ export default function SeasonDetailPage() {
             currentUserId={user.id}
             currentUser={player}
             seasonCompleted={season.status === "completed"}
+            rewardEligible={season.reward_eligible !== false}
             loading={dataLoading}
             myReward={myReward}
           />

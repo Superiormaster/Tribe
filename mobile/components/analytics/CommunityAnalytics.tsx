@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+
 import {
   Image,
   Pressable,
@@ -18,7 +19,10 @@ import type {
   CommunityAnalytics as CommunityAnalyticsData,
 } from "@/hooks/analytics/types";
 
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
+
 import GrowthBadge from "./GrowthBadge";
+
 
 interface CommunityAnalyticsProps {
   communities: CommunityAnalyticsData[];
@@ -27,12 +31,65 @@ interface CommunityAnalyticsProps {
   ) => void;
 }
 
+
 function formatNumber(value: number) {
   return new Intl.NumberFormat("en", {
     notation: "compact",
     maximumFractionDigits: 1,
   }).format(value);
 }
+
+
+/* Community cover with offline fallback */
+
+function CommunityCover({
+  cover,
+}: {
+  cover: unknown;
+}) {
+  const imageUri = normalizeImageUri(cover);
+
+  const [imageFailed, setImageFailed] = useState(false);
+
+  React.useEffect(() => {
+    setImageFailed(false);
+  }, [imageUri]);
+
+  return (
+    <View
+      className="
+        h-12
+        w-12
+        shrink-0
+        overflow-hidden
+        rounded-xl
+        border
+        border-gray-700/15
+        bg-indigo-500/10
+        dark:border-white/10
+      "
+    >
+      {imageUri && !imageFailed ? (
+        <Image
+          source={{ uri: imageUri }}
+          resizeMode="cover"
+          className="h-full w-full"
+          onError={() => {
+            setImageFailed(true);
+          }}
+        />
+      ) : (
+        <View className="h-full w-full items-center justify-center">
+          <Users
+            size={22}
+            color="#4f46e5"
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 
 export default function CommunityAnalytics({
   communities,
@@ -44,7 +101,7 @@ export default function CommunityAnalytics({
         rounded-3xl
         border
         border-indigo-300
-        bg-gray-200
+        bg-white
         p-6
         dark:border-white/10
         dark:bg-gray-900/70
@@ -89,15 +146,13 @@ export default function CommunityAnalytics({
         {communities.map((community) => (
           <Pressable
             key={community.id}
-            onPress={() =>
-              onSelect?.(community)
-            }
+            onPress={() => onSelect?.(community)}
             className="
               w-full
               rounded-2xl
               border
               border-gray-700/15
-              bg-gray-300
+              bg-gray-50
               p-5
               active:border-indigo-500/30
               dark:border-white/10
@@ -114,36 +169,9 @@ export default function CommunityAnalytics({
 
                 <View className="flex-row items-center gap-3">
 
-                  <View
-                    className="
-                      h-12
-                      w-12
-                      shrink-0
-                      overflow-hidden
-                      rounded-xl
-                      border
-                      border-gray-700/15
-                      bg-indigo-500/10
-                      dark:border-white/10
-                    "
-                  >
-                    {community.cover ? (
-                      <Image
-                        source={{
-                          uri: community.cover,
-                        }}
-                        resizeMode="cover"
-                        className="h-full w-full"
-                      />
-                    ) : (
-                      <View className="h-full w-full items-center justify-center">
-                        <Users
-                          size={22}
-                          color="#4f46e5"
-                        />
-                      </View>
-                    )}
-                  </View>
+                  <CommunityCover
+                    cover={community.cover}
+                  />
 
                   <View className="min-w-0 flex-1">
                     <Text
@@ -276,10 +304,7 @@ export default function CommunityAnalytics({
                         dark:text-white
                       "
                     >
-                      {community.engagement.toFixed(
-                        1
-                      )}
-                      %
+                      {community.engagement.toFixed(1)}%
                     </Text>
 
                     <Text

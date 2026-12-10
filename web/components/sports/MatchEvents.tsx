@@ -1,29 +1,47 @@
 "use client";
 
 import {
-  ArrowRightLeft,
+  ArrowDown,
+  ArrowUp,
   CircleDot,
   Flag,
   Goal,
   Square,
   Timer,
+  ArrowRightLeft,
 } from "lucide-react";
 
 import type {
   MatchEvent,
   MatchEventType,
+  MatchEventPerson,
 } from "@/utils/sports/types/sports";
 
 interface MatchEventsProps {
   events?: MatchEvent[];
-  homeTeamId?: string;
-  awayTeamId?: string;
+  homeTeamId?: string | number;
+  awayTeamId?: string | number;
   homeTeamName?: string;
   awayTeamName?: string;
   loading?: boolean;
   title?: string;
   emptyMessage?: string;
 }
+
+type NormalizedEvent = {
+  id: string | number;
+  type: MatchEventType;
+  minute: number;
+  extraMinute: number | null;
+  teamId?: string | number;
+  teamName: string;
+  playerName: string;
+  assistName: string;
+  description: string;
+  comments: string;
+  playerIn: string;
+  playerOut: string;
+};
 
 export default function MatchEvents({
   events = [],
@@ -39,15 +57,17 @@ export default function MatchEvents({
     return <LoadingState />;
   }
 
-  const sortedEvents = [...events].sort((a, b) => {
-    const minuteA =
-      a.minute * 100 + (a.extraMinute ?? 0);
+  const normalizedEvents = events
+    .map(normalizeEvent)
+    .sort((a, b) => {
+      const timeA =
+        a.minute * 100 + (a.extraMinute ?? 0);
 
-    const minuteB =
-      b.minute * 100 + (b.extraMinute ?? 0);
+      const timeB =
+        b.minute * 100 + (b.extraMinute ?? 0);
 
-    return minuteA - minuteB;
-  });
+      return timeA - timeB;
+    });
 
   return (
     <section className="w-full">
@@ -69,7 +89,7 @@ export default function MatchEvents({
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-        {sortedEvents.length === 0 ? (
+        {normalizedEvents.length === 0 ? (
           <EmptyState message={emptyMessage} />
         ) : (
           <div className="relative p-4 sm:p-6">
@@ -77,22 +97,28 @@ export default function MatchEvents({
             <div className="absolute bottom-6 left-1/2 top-6 hidden w-px -translate-x-1/2 bg-gray-200 sm:block dark:bg-gray-800" />
 
             <div className="space-y-5">
-              {sortedEvents.map((event, index) => {
+              {normalizedEvents.map((event) => {
                 const isHome =
-                  event.teamId === homeTeamId;
+                  sameId(event.teamId, homeTeamId);
 
                 const isAway =
-                  event.teamId === awayTeamId;
+                  sameId(event.teamId, awayTeamId);
+
+                const teamName =
+                  event.teamName ||
+                  (isHome
+                    ? homeTeamName
+                    : isAway
+                      ? awayTeamName
+                      : "Match");
 
                 return (
                   <EventRow
-                    key={
-                      event.id ??
-                      `${event.minute}-${event.type}-${index}`
-                    }
+                    key={event.id}
                     event={event}
                     isHome={isHome}
                     isAway={isAway}
+                    teamName={teamName}
                     homeTeamName={homeTeamName}
                     awayTeamName={awayTeamName}
                   />
@@ -106,56 +132,289 @@ export default function MatchEvents({
   );
 }
 
+/* =====================================================
+   NORMALIZE BACKEND + PROVIDER DATA
+===================================================== */
+
+function normalizeEvent(
+  event: MatchEvent
+): NormalizedEvent {
+  const provider = event.provider_data;
+
+  const providerPlayer = provider?.player;
+  const providerAssist = provider?.assist;
+
+  const player =
+    getPersonName(event.player) ||
+    getPersonName(providerPlayer);
+
+  const assist =
+    getPersonName(event.assist_player) ||
+    getPersonName(event.assistPlayer) ||
+    getPersonName(providerAssist);
+
+  const teamName =
+    event.team?.name ||
+    provider?.team?.name ||
+    "";
+
+  const teamId =
+    event.team?.id ??
+    event.teamId ??
+    undefined;
+
+  const minute =
+    Number(
+      event.minute ??
+      provider?.time?.elapsed ??
+      0
+    ) || 0;
+
+  const extraMinute =
+    event.extra_minute ??
+    event.extraMinute ??
+    provider?.time?.extra ??
+    null;
+
+  const detail =
+    event.detail ||
+    provider?.detail ||
+    "";
+
+  const providerType =
+    provider?.type || "";
+
+  const type = detectEventType(
+    event,
+    detail,
+    providerType
+  );
+
+  const playerOut =
+    getPersonName(event.player_out) ||
+    (type === "substitution" ? player : "");
+
+  const playerIn =
+    getPersonName(event.player_in) ||
+    (type === "substitution" ? assist : "");
+
+  return {
+    id: event.id,
+    type,
+    minute,
+    extraMinute:
+      extraMinute !== null
+        ? Number(extraMinute)
+        : null,
+    teamId,
+    teamName,
+    playerName: player,
+    assistName: assist,
+    description: detail,
+    comments:
+      event.comments ||
+      provider?.comments ||
+      "",
+    playerIn,
+    playerOut,
+  };
+}
+
+function getPersonName(
+  person: unknown
+): string {
+  if (!person) return "";
+
+  if (typeof person === "string") {
+    return person;
+  }
+
+  if (typeof person === "number") {
+    return String(person);
+  }
+
+  if (typeof person === "object") {
+    const value = person as MatchEventPerson;
+
+    return value.name || "";
+  }
+
+  return "";
+}
+
+function detectEventType(
+  event: MatchEvent,
+  detail: string,
+  providerType: string
+): MatchEventType {
+  const normalizedDetail =
+    detail.toLowerCase();
+
+  const backendType =
+    (event.event_type || "").toLowerCase();
+
+  const frontendType =
+    (event.type || "").toLowerCase();
+
+  const sourceType =
+    providerType.toLowerCase();
+
+  const combined = [
+    backendType,
+    frontendType,
+    sourceType,
+    normalizedDetail,
+    event.goal_type || "",
+    event.card_type || "",
+    event.var_type || "",
+  ]
+    .join(" ")
+    .replace(/[_-]+/g, " ")
+    .toLowerCase();
+
+  // Substitution
+  if (
+    event.is_substitution ||
+    combined.includes("subst")
+  ) {
+    return "substitution";
+  }
+
+  // VAR
+  if (
+    event.is_var ||
+    combined.includes("var")
+  ) {
+    return "var";
+  }
+
+  // Own goal
+  if (
+    event.is_own_goal ||
+    combined.includes("own goal")
+  ) {
+    return "own_goal";
+  }
+
+  // Penalty
+  if (
+    combined.includes("missed penalty") ||
+    combined.includes("penalty missed") ||
+    combined.includes("penalty miss")
+  ) {
+    return "missed_penalty";
+  }
+
+  if (
+    event.is_penalty_goal ||
+    combined.includes("penalty goal") ||
+    combined.includes("penalty scored")
+  ) {
+    return "penalty_goal";
+  }
+
+  // Goals
+  if (
+    event.is_goal ||
+    backendType === "goal" ||
+    sourceType === "goal" ||
+    frontendType === "goal"
+  ) {
+    return "goal";
+  }
+
+  // Cards
+  if (
+    combined.includes("second yellow") ||
+    combined.includes("second_yellow")
+  ) {
+    return "second_yellow";
+  }
+
+  if (
+    combined.includes("yellow card") ||
+    event.card_type === "yellow"
+  ) {
+    return "yellow_card";
+  }
+
+  if (
+    combined.includes("red card") ||
+    event.card_type === "red"
+  ) {
+    return "red_card";
+  }
+
+  // Match periods
+  if (
+    combined.includes("kick off") ||
+    combined.includes("kickoff")
+  ) {
+    return "kickoff";
+  }
+
+  if (
+    combined.includes("half time") ||
+    combined === "ht"
+  ) {
+    return "halftime";
+  }
+
+  if (
+    combined.includes("full time") ||
+    combined === "ft"
+  ) {
+    return "fulltime";
+  }
+
+  return "unknown";
+}
+
+/* =====================================================
+   EVENT ROW
+===================================================== */
+
 function EventRow({
   event,
   isHome,
   isAway,
-  homeTeamName,
-  awayTeamName,
+  teamName,
 }: {
-  event: MatchEvent;
+  event: NormalizedEvent;
   isHome: boolean;
   isAway: boolean;
+  teamName: string;
   homeTeamName: string;
   awayTeamName: string;
 }) {
-  const teamName = isHome
-    ? homeTeamName
-    : isAway
-      ? awayTeamName
-      : "Match";
-
   const content = (
     <EventContent
       event={event}
       teamName={teamName}
       isHome={isHome}
-      isAway={isAway}
     />
   );
 
   return (
     <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-5">
       {/* Home side */}
-      <div className="text-right">
+      <div className="flex justify-end text-right">
         {isHome ? content : null}
       </div>
 
-      {/* Center */}
+      {/* Time */}
       <div className="relative z-10 flex flex-col items-center">
         <span className="flex h-9 min-w-9 items-center justify-center rounded-full border border-gray-200 bg-white px-2 text-[11px] font-extrabold text-gray-700 shadow-sm dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
           {event.minute}
-
           {event.extraMinute
             ? `+${event.extraMinute}`
             : ""}
-
           <span className="ml-0.5">'</span>
         </span>
       </div>
 
       {/* Away side */}
-      <div>
+      <div className="flex justify-start">
         {isAway ? content : null}
       </div>
 
@@ -169,79 +428,145 @@ function EventRow({
   );
 }
 
+/* =====================================================
+   EVENT CONTENT
+===================================================== */
+
 function EventContent({
   event,
   teamName,
   isHome,
-  isAway,
 }: {
-  event: MatchEvent;
+  event: NormalizedEvent;
   teamName: string;
   isHome: boolean;
-  isAway: boolean;
 }) {
   const config = getEventConfig(event.type);
 
   return (
-    <div
-      className={`inline-flex max-w-full items-center gap-2 rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 dark:border-gray-800 dark:bg-gray-800/50 ${
-        isHome
-          ? "justify-end"
-          : isAway
-            ? "justify-start"
-            : "justify-center"
-      }`}
-    >
-      {isAway && (
-        <EventIcon
-          type={event.type}
-          icon={config.icon}
-          iconClassName={config.iconClassName}
-        />
-      )}
+    <div className="inline-flex max-w-full min-w-0 items-start gap-2 rounded-xl border border-gray-100 bg-gray-50 px-3 py-3 dark:border-gray-800 dark:bg-gray-800/50">
+      <EventIcon
+        type={event.type}
+        icon={config.icon}
+        iconClassName={config.iconClassName}
+      />
 
-      <div
-        className={`min-w-0 ${
-          isHome
-            ? "text-right"
-            : "text-left"
-        }`}
-      >
-        <div className="flex items-center gap-1.5">
-          {isHome && (
-            <EventIcon
-              type={event.type}
-              icon={config.icon}
-              iconClassName={config.iconClassName}
-            />
-          )}
+      <div className="min-w-0">
+        <p className="text-[10px] font-extrabold uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+          {config.label}
+        </p>
 
-          <p className="truncate text-xs font-bold text-gray-900 dark:text-white">
-            {getEventTitle(event)}
-          </p>
-        </div>
+        {/* Goal */}
+        {[
+          "goal",
+          "own_goal",
+          "penalty_goal",
+          "missed_penalty",
+        ].includes(event.type) && (
+          <>
+            {event.playerName && (
+              <p className="mt-1 break-words text-xs font-bold text-gray-900 dark:text-white">
+                {event.playerName}
+              </p>
+            )}
 
-        {event.description && (
-          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-            {event.description}
+            {event.assistName &&
+              event.type !== "own_goal" &&
+              event.type !== "missed_penalty" && (
+                <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  Assist: {event.assistName}
+                </p>
+              )}
+          </>
+        )}
+
+        {/* Substitution */}
+        {event.type === "substitution" && (
+          <div className="mt-1 space-y-2">
+            {event.playerOut && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <ArrowDown className="h-3.5 w-3.5 shrink-0 text-red-500" />
+
+                <span className="break-words">
+                  {event.playerOut}
+                </span>
+              </div>
+            )}
+
+            {event.playerIn && (
+              <div className="flex items-center gap-1.5 text-xs font-bold text-gray-900 dark:text-white">
+                <ArrowUp className="h-3.5 w-3.5 shrink-0 text-green-500" />
+
+                <span className="break-words">
+                  {event.playerIn}
+                </span>
+              </div>
+            )}
+
+            {!event.playerOut &&
+              !event.playerIn && (
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Player substitution
+                </p>
+              )}
+          </div>
+        )}
+
+        {/* Cards */}
+        {[
+          "yellow_card",
+          "red_card",
+          "second_yellow",
+        ].includes(event.type) && (
+          <>
+            {event.playerName && (
+              <p className="mt-1 text-xs font-bold text-gray-900 dark:text-white">
+                {event.playerName}
+              </p>
+            )}
+          </>
+        )}
+
+        {/* VAR */}
+        {event.type === "var" && (
+          <p className="mt-1 text-xs text-gray-700 dark:text-gray-300">
+            {event.description || "VAR review"}
           </p>
         )}
 
-        {event.assistPlayer && (
-          <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-            Assist: {event.assistPlayer.name}
+        {/* Other events */}
+        {[
+          "kickoff",
+          "halftime",
+          "fulltime",
+          "unknown",
+        ].includes(event.type) && (
+          <p className="mt-1 text-xs text-gray-700 dark:text-gray-300">
+            {event.description || config.label}
           </p>
         )}
 
-        <p className="mt-1 text-[10px] font-medium text-gray-400 dark:text-gray-500">
+        {event.comments && (
+          <p className="mt-1 break-words text-[11px] text-gray-500 dark:text-gray-400">
+            {event.comments}
+          </p>
+        )}
+
+        <p
+          className={`mt-2 text-[10px] font-semibold text-gray-400 dark:text-gray-500 ${
+            isHome ? "text-right" : "text-left"
+          }`}
+        >
           {teamName}
         </p>
       </div>
-
-      {isHome && false && null}
     </div>
   );
 }
+
+/* =====================================================
+   EVENT ICONS
+===================================================== */
 
 function EventIcon({
   type,
@@ -254,7 +579,7 @@ function EventIcon({
 }) {
   return (
     <span
-      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${getEventIconBackground(
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${getEventIconBackground(
         type
       )} ${iconClassName}`}
     >
@@ -263,145 +588,108 @@ function EventIcon({
   );
 }
 
-function getEventTitle(event: MatchEvent) {
-  const playerName =
-    event.player?.name ?? "Unknown player";
-
-  switch (event.type) {
-    case "goal":
-      return playerName;
-
-    case "own_goal":
-      return `${playerName} — Own Goal`;
-
-    case "penalty_goal":
-      return `${playerName} — Penalty`;
-
-    case "missed_penalty":
-      return `${playerName} — Missed Penalty`;
-
-    case "yellow_card":
-      return `${playerName} — Yellow Card`;
-
-    case "red_card":
-      return `${playerName} — Red Card`;
-
-    case "second_yellow":
-      return `${playerName} — Second Yellow`;
-
-    case "substitution":
-      return event.assistPlayer
-        ? `${playerName} ↔ ${event.assistPlayer.name}`
-        : `${playerName} — Substitution`;
-
-    case "var":
-      return "VAR Decision";
-
-    case "kickoff":
-      return "Kick-off";
-
-    case "halftime":
-      return "Half-time";
-
-    case "fulltime":
-      return "Full-time";
-
-    default:
-      return event.description || "Match event";
-  }
-}
-
 function getEventConfig(type: MatchEventType) {
   switch (type) {
     case "goal":
       return {
-        icon: <Goal className="h-3.5 w-3.5" />,
+        label: "Goal",
+        icon: <Goal className="h-4 w-4" />,
         iconClassName:
           "text-indigo-600 dark:text-indigo-400",
       };
 
     case "own_goal":
       return {
-        icon: <Goal className="h-3.5 w-3.5" />,
+        label: "Own Goal",
+        icon: <Goal className="h-4 w-4" />,
         iconClassName:
           "text-gray-600 dark:text-gray-300",
       };
 
     case "penalty_goal":
       return {
-        icon: <Goal className="h-3.5 w-3.5" />,
+        label: "Penalty Goal",
+        icon: <Goal className="h-4 w-4" />,
         iconClassName:
           "text-indigo-600 dark:text-indigo-400",
       };
 
     case "missed_penalty":
       return {
-        icon: <Goal className="h-3.5 w-3.5" />,
+        label: "Missed Penalty",
+        icon: <Goal className="h-4 w-4" />,
         iconClassName:
           "text-gray-500 dark:text-gray-400",
       };
 
     case "yellow_card":
       return {
-        icon: (
-          <Square className="h-3.5 w-3.5 fill-current" />
-        ),
+        label: "Yellow Card",
+        icon: <Square className="h-4 w-4 fill-current" />,
         iconClassName:
           "text-yellow-500 dark:text-yellow-400",
       };
 
     case "second_yellow":
       return {
-        icon: (
-          <Square className="h-3.5 w-3.5 fill-current" />
-        ),
+        label: "Second Yellow Card",
+        icon: <Square className="h-4 w-4 fill-current" />,
         iconClassName:
           "text-yellow-500 dark:text-yellow-400",
       };
 
     case "red_card":
       return {
-        icon: (
-          <Square className="h-3.5 w-3.5 fill-current" />
-        ),
+        label: "Red Card",
+        icon: <Square className="h-4 w-4 fill-current" />,
         iconClassName:
           "text-red-600 dark:text-red-400",
       };
 
     case "substitution":
       return {
-        icon: (
-          <ArrowRightLeft className="h-3.5 w-3.5" />
-        ),
+        label: "Substitution",
+        icon: <ArrowRightLeft className="h-4 w-4" />,
         iconClassName:
           "text-indigo-600 dark:text-indigo-400",
       };
 
     case "var":
       return {
-        icon: (
-          <CircleDot className="h-3.5 w-3.5" />
-        ),
+        label: "VAR Decision",
+        icon: <CircleDot className="h-4 w-4" />,
         iconClassName:
           "text-indigo-600 dark:text-indigo-400",
       };
 
     case "kickoff":
+      return {
+        label: "Kick-off",
+        icon: <Timer className="h-4 w-4" />,
+        iconClassName:
+          "text-indigo-600 dark:text-indigo-400",
+      };
+
     case "halftime":
+      return {
+        label: "Half-time",
+        icon: <Timer className="h-4 w-4" />,
+        iconClassName:
+          "text-indigo-600 dark:text-indigo-400",
+      };
+
     case "fulltime":
       return {
-        icon: (
-          <Timer className="h-3.5 w-3.5" />
-        ),
+        label: "Full-time",
+        icon: <Flag className="h-4 w-4" />,
         iconClassName:
           "text-indigo-600 dark:text-indigo-400",
       };
 
     default:
       return {
-        icon: (
-          <Flag className="h-3.5 w-3.5" />
-        ),
+        label: "Match Event",
+        icon: <Flag className="h-4 w-4" />,
         iconClassName:
           "text-gray-500 dark:text-gray-400",
       };
@@ -428,6 +716,26 @@ function getEventIconBackground(
   }
 }
 
+function sameId(
+  first?: string | number | null,
+  second?: string | number | null
+) {
+  if (
+    first === undefined ||
+    first === null ||
+    second === undefined ||
+    second === null
+  ) {
+    return false;
+  }
+
+  return String(first) === String(second);
+}
+
+/* =====================================================
+   LOADING AND EMPTY STATES
+===================================================== */
+
 function LoadingState() {
   return (
     <section className="w-full">
@@ -436,27 +744,20 @@ function LoadingState() {
 
         <div className="space-y-2">
           <div className="h-5 w-32 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-
           <div className="h-3 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
         </div>
       </div>
 
       <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
         <div className="space-y-6">
-          {Array.from({ length: 6 }).map(
-            (_, index) => (
-              <div
-                key={index}
-                className={`flex animate-pulse ${
-                  index % 2 === 0
-                    ? "justify-start"
-                    : "justify-end"
-                }`}
-              >
-                <div className="h-12 w-52 rounded-xl bg-gray-200 dark:bg-gray-800" />
-              </div>
-            )
-          )}
+          {Array.from({ length: 6 }).map((_, index) => (
+            <div
+              key={index}
+              className="flex animate-pulse justify-center"
+            >
+              <div className="h-14 w-60 rounded-xl bg-gray-200 dark:bg-gray-800" />
+            </div>
+          ))}
         </div>
       </div>
     </section>

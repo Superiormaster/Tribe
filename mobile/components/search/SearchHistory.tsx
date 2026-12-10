@@ -17,7 +17,7 @@ export default function SearchHistory({
   }
 
   return (
-    <View className="mt-6">
+    <View className="mt-6 mx-2">
       <View className="mb-2 flex-row items-center justify-between">
         <Text className="text-gray-500">
           🕒 Recent Searches

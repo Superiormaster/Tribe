@@ -90,50 +90,27 @@ export function useWallet(): UseWalletReturn {
     ): Promise<WithdrawalResponse | null> => {
       setWithdrawing(true);
       setWithdrawalError(null);
-
+  
       try {
         const response = await withdraw(payload);
-
-        /*
-         * Update the local wallet immediately when
-         * the backend returns the new balance.
-         */
-        if (
-          response.newAvailableBalance !== undefined &&
-          wallet
-        ) {
-          setWallet((current) =>
-            current
-              ? {
-                  ...current,
-                  availableBalance:
-                    response.newAvailableBalance!,
-                }
-              : current
-          );
-        }
-
-        /*
-         * Refresh wallet data after a successful withdrawal
-         * so pending balance, last payout, etc. stay accurate.
-         */
+  
         await refresh();
-
+  
         return response;
       } catch (err) {
         const message =
           err instanceof Error
             ? err.message
             : "Unable to process your withdrawal.";
-
+  
         setWithdrawalError(message);
-
+  
         return null;
       } finally {
         setWithdrawing(false);
       }
     },
-    [refresh, wallet]
+    [refresh]
   );
 
   const clearError = useCallback(() => {

@@ -1,6 +1,7 @@
 import axios, {
   AxiosHeaders,
   AxiosRequestConfig,
+  InternalAxiosRequestConfig,
 } from "axios";
 
 import {
@@ -17,64 +18,291 @@ export const API_URL =
 
 let accessToken: string | null = null;
 
-let isRefreshing = false;
+let refreshPromise: Promise<string> | null = null;
 
-let refreshSubscribers: ((token: string) => void)[] =
-  [];
+/**
+ * NORMALIZE API URL
+ */
+const getBaseURL = () => {
+  if (!API_URL) {
+    throw new Error(
+      "EXPO_PUBLIC_API_URL is not configured."
+    );
+  }
 
-const subscribeTokenRefresh = (
-  cb: (token: string) => void
-) => {
-  refreshSubscribers.push(cb);
+  return API_URL.endsWith("/")
+    ? API_URL
+    : `${API_URL}/`;
 };
 
-const onRefreshed = (token: string) => {
-  refreshSubscribers.forEach((cb) =>
-    cb(token)
-  );
+const BASE_URL = getBaseURL();
 
-  refreshSubscribers = [];
-};
-
+/**
+ * ACCESS TOKEN MANAGEMENT
+ */
 export const setAccessToken = (
   token: string | null
 ) => {
   accessToken = token;
 };
 
-export const waitForAccessToken =
-  async () => {
-    let tries = 0;
+/**
+ * WAIT FOR INITIAL AUTHENTICATION
+ */
+export const waitForAccessToken = async (): Promise<string | null> => {
+  let tries = 0;
 
-    while (!accessToken && tries < 20) {
-      await new Promise((res) =>
-        setTimeout(res, 200)
-      );
+  while (!accessToken && tries < 20) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, 200)
+    );
 
-      tries++;
+    tries++;
+  }
+
+  return accessToken;
+};
+
+/**
+ * TOKEN EXPIRY CHECK
+ */
+const getTokenExpiry = (
+  token: string
+): number | null => {
+  try {
+    const payload = token.split(".")[1];
+
+    if (!payload) {
+      return null;
     }
 
-    return accessToken;
-  };
+    const base64 = payload
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
 
+    const padded = base64.padEnd(
+      Math.ceil(base64.length / 4) * 4,
+      "="
+    );
+
+    const decoded = globalThis.atob(padded);
+
+    const data = JSON.parse(decoded);
+
+    return typeof data.exp === "number"
+      ? data.exp * 1000
+      : null;
+
+  } catch (error) {
+    console.error(
+      "[AUTH] Token expiry decoding failed:",
+      error
+    );
+
+    return null;
+  }
+};
+
+/**
+ * SHARED TOKEN REFRESH
+ *
+ * All requests share one refresh operation.
+ */
+export const refreshAccessToken = async (): Promise<string> => {
+  if (refreshPromise) {
+    console.log(
+      "[AUTH] Waiting for existing token refresh..."
+    );
+
+    return refreshPromise;
+  }
+
+  refreshPromise = (async () => {
+    try {
+      console.log("[AUTH] Refreshing access token...");
+
+      /**
+       * GET ACTIVE ACCOUNT
+       */
+      const selected = await getActiveAccount();
+
+      if (!selected) {
+        throw new Error(
+          "No active account"
+        );
+      }
+
+      /**
+       * GET SECURE REFRESH TOKEN
+       */
+      const refresh = await getRefreshToken(selected);
+
+      if (!refresh) {
+        throw new Error(
+          "No refresh token"
+        );
+      }
+
+      /**
+       * DEVICE FINGERPRINT
+       */
+      const fingerprint = await getFingerprint();
+
+      /**
+       * REFRESH REQUEST
+       *
+       * Direct axios prevents interceptor recursion.
+       */
+      const res = await axios.post(
+        `${BASE_URL}api/users/refresh/`,
+        {
+          refresh,
+        },
+        {
+          timeout: 30000,
+
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+
+            "X-Device-Fingerprint": fingerprint,
+          },
+        }
+      );
+
+      const newAccessToken = res.data.access;
+
+      const newRefreshToken = res.data.refresh;
+
+      if (!newAccessToken) {
+        throw new Error(
+          "Refresh response did not contain an access token."
+        );
+      }
+
+      /**
+       * SAVE NEW ACCESS TOKEN
+       */
+      setAccessToken(newAccessToken);
+
+      /**
+       * ROTATE REFRESH TOKEN
+       */
+      if (newRefreshToken) {
+        await storeRefreshToken(
+          selected,
+          newRefreshToken
+        );
+      }
+
+      console.log(
+        "[AUTH] Access token refreshed successfully."
+      );
+
+      return newAccessToken;
+
+    } catch (error) {
+      console.error(
+        "[AUTH] Refresh failed:",
+        error
+      );
+
+      /**
+       * CLEAR ACCESS TOKEN
+       */
+      setAccessToken(null);
+
+      /**
+       * CLEAR ACTIVE ACCOUNT
+       */
+      try {
+        await clearActiveAccount();
+      } catch (clearError) {
+        console.error(
+          "[AUTH] Failed to clear active account:",
+          clearError
+        );
+      }
+
+      throw error;
+
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+};
+
+/**
+ * GET VALID ACCESS TOKEN
+ *
+ * Refreshes before expiration.
+ */
+export const getValidAccessToken = async (): Promise<string | null> => {
+  const token = await waitForAccessToken();
+
+  if (!token) {
+    console.warn(
+      "[AUTH] No access token available."
+    );
+
+    return null;
+  }
+
+  const expiry = getTokenExpiry(token);
+
+  // Refresh 60 seconds before expiration.
+  if (
+    expiry !== null &&
+    expiry > Date.now() + 60_000
+  ) {
+    return token;
+  }
+
+  try {
+    console.log(
+      "[AUTH] Access token expired or expiring. Refreshing..."
+    );
+
+    return await refreshAccessToken();
+
+  } catch (error) {
+    console.error(
+      "[AUTH] Could not obtain valid access token:",
+      error
+    );
+
+    return null;
+  }
+};
+
+/**
+ * AXIOS CLIENT
+ */
 const apiClient = axios.create({
-  baseURL: API_URL,
+  baseURL: BASE_URL,
+
   headers: {
     Accept: "application/json",
   },
+
+  timeout: 30000,
 });
 
 /**
  * REQUEST INTERCEPTOR
+ *
+ * Attach:
+ * - Device fingerprint
+ * - Valid access token
  */
 apiClient.interceptors.request.use(
   async (config) => {
-    const fingerprint =
-      await getFingerprint();
+    const fingerprint = await getFingerprint();
 
     if (!config.headers) {
-      config.headers =
-        new AxiosHeaders();
+      config.headers = new AxiosHeaders();
     }
 
     config.headers.set(
@@ -82,9 +310,7 @@ apiClient.interceptors.request.use(
       fingerprint
     );
 
-    const token =
-      accessToken ||
-      (await waitForAccessToken());
+    const token = await getValidAccessToken();
 
     if (token) {
       config.headers.set(
@@ -99,22 +325,41 @@ apiClient.interceptors.request.use(
 
 /**
  * RESPONSE INTERCEPTOR
+ *
+ * Automatically refresh expired access tokens.
  */
 apiClient.interceptors.response.use(
-  (res) => res,
+  (response) => response,
 
   async (error) => {
     const originalRequest =
-      error.config;
+      error.config as
+        | (InternalAxiosRequestConfig & {
+            _retry?: boolean;
+          })
+        | undefined;
 
+    /**
+     * IGNORE ERRORS WITHOUT REQUEST
+     */
+    if (!originalRequest) {
+      return Promise.reject(error);
+    }
+
+    /**
+     * IGNORE REFRESH ENDPOINT
+     */
     if (
-      originalRequest?.url?.includes(
+      originalRequest.url?.includes(
         "/api/users/refresh/"
       )
     ) {
       return Promise.reject(error);
     }
 
+    /**
+     * ONLY HANDLE 401
+     */
     if (
       !error.response ||
       error.response.status !== 401
@@ -122,146 +367,94 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    /**
+     * PREVENT INFINITE RETRIES
+     */
     if (originalRequest._retry) {
       return Promise.reject(error);
     }
 
     originalRequest._retry = true;
 
-    /**
-     * ALREADY REFRESHING
-     */
-    if (isRefreshing) {
-      return new Promise((resolve) => {
-        subscribeTokenRefresh(
-          (token) => {
-            (
-              originalRequest.headers as AxiosHeaders
-            ).set(
-              "Authorization",
-              `Bearer ${token}`
-            );
-
-            resolve(
-              apiClient(originalRequest)
-            );
-          }
-        );
-      });
-    }
-
-    isRefreshing = true;
-
     try {
-      const selected =
-        await getActiveAccount();
-
-      if (!selected) {
-        throw new Error(
-          "No active account"
-        );
-      }
-
-      const refresh =
-        await getRefreshToken(
-          selected
-        );
-
-      if (!refresh) {
-        throw new Error(
-          "No refresh token"
-        );
-      }
-
-      const fingerprint =
-        await getFingerprint();
-
-      const res = await axios.post(
-        `${API_URL}api/users/refresh/`,
-        {
-          refresh,
-        },
-        {
-          headers: {
-            "X-Device-Fingerprint":
-              fingerprint,
-          },
-        }
+      /**
+       * CHECK WHETHER ANOTHER REQUEST
+       * HAS ALREADY REFRESHED THE TOKEN.
+       */
+      const headers = AxiosHeaders.from(
+        originalRequest.headers
       );
 
-      const newAccessToken =
-        res.data.access;
+      const requestAuthorization =
+        headers.get("Authorization");
 
-      const newRefreshToken =
-        res.data.refresh;
+      const currentAuthorization =
+        accessToken
+          ? `Bearer ${accessToken}`
+          : null;
 
-      setAccessToken(
-        newAccessToken
-      );
+      let newAccessToken: string;
 
-      if (newRefreshToken) {
-        await storeRefreshToken(
-          selected,
-          newRefreshToken
+      if (
+        currentAuthorization &&
+        requestAuthorization !== currentAuthorization
+      ) {
+        console.log(
+          "[AUTH] Using access token refreshed by another request."
         );
+
+        newAccessToken = accessToken as string;
+
+      } else {
+        /**
+         * REFRESH ACCESS TOKEN
+         */
+        newAccessToken = await refreshAccessToken();
       }
 
-      onRefreshed(
-        newAccessToken
-      );
-
-      (
-        originalRequest.headers as AxiosHeaders
-      ).set(
+      /**
+       * UPDATE ORIGINAL REQUEST
+       */
+      headers.set(
         "Authorization",
         `Bearer ${newAccessToken}`
       );
 
-      return apiClient(
-        originalRequest
+      originalRequest.headers = headers;
+
+      console.log(
+        "[AUTH] Retrying request with refreshed token:",
+        originalRequest.url
       );
+
+      return apiClient(originalRequest);
+
     } catch (refreshError) {
       console.error(
-        "Refresh failed",
+        "[AUTH] Request retry failed:",
         refreshError
       );
 
-      /**
-       * HARD LOGOUT
-       */
-      setAccessToken(null);
-
-      await clearActiveAccount();
-
-      /**
-       * Navigation should be handled
-       * by AuthContext
-       */
-
-      return Promise.reject(
-        refreshError
-      );
-    } finally {
-      isRefreshing = false;
+      return Promise.reject(refreshError);
     }
   }
 );
 
 /**
- * REQUEST HELPER
+ * GENERIC API REQUEST HELPER
  */
-export async function apiRequest(
+export async function apiRequest<T = any>(
   endpoint: string,
   options: AxiosRequestConfig = {}
-): Promise<any> {
+): Promise<T> {
   try {
     if (
       options.data &&
+      typeof FormData !== "undefined" &&
       !(options.data instanceof FormData)
     ) {
       options.headers = {
-        "Content-Type":
-          "application/json",
+        "Content-Type": "application/json",
         ...(options.headers || {}),
       };
     }
@@ -272,7 +465,21 @@ export async function apiRequest(
         ...options,
       });
 
-    return response.data;
+    console.log("🌐 API REQUEST:", {
+      url: endpoint,
+      method: options.method,
+      data: options.data,
+    });
+    
+    console.log("🌐 API RESPONSE:", response.data);
+    console.log("🌐 RESPONSE TYPE:", typeof response.data);
+    console.log(
+      "🌐 RESPONSE IS ARRAY:",
+      Array.isArray(response.data)
+    );
+
+    return response.data as T;
+
   } catch (err: any) {
     if (err.response) {
       console.error(
@@ -282,19 +489,73 @@ export async function apiRequest(
       );
 
       throw {
-        status:
-          err.response.status,
-        ...err.response.data,
+        status: err.response.status,
+
+        ...(
+          typeof err.response.data === "object" &&
+          err.response.data !== null
+            ? err.response.data
+            : { message: err.response.data }
+        ),
       };
     }
 
     console.error(
-      "FULL ERROR:",
+      "FULL API ERROR:",
       err
+    );
+
+    console.error(
+      "Error name:",
+      err.name
+    );
+
+    console.error(
+      "Error message:",
+      err.message
+    );
+
+    console.error(
+      "Error code:",
+      err.code
     );
 
     throw err;
   }
+}
+
+/**
+ * PUBLIC SPORTS ADS
+ */
+export async function fetchPublicSportsAds() {
+  if (!API_URL) {
+    throw new Error(
+      "EXPO_PUBLIC_API_URL is not configured."
+    );
+  }
+
+  const baseUrl = API_URL.endsWith("/")
+    ? API_URL
+    : `${API_URL}/`;
+
+  const response = await fetch(
+    `${baseUrl}api/advertising/serve?placement=sports&limit=3`,
+    {
+      method: "GET",
+
+      headers: {
+        Accept: "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Could not load sports advertisements (${response.status}).`
+    );
+  }
+
+  return response.json();
 }
 
 export default apiClient;

@@ -21,7 +21,7 @@ export default function TrendingSearches({
   }
 
   return (
-    <View className="mt-6">
+    <View className="mt-6 mx-2">
       <Text className="mb-2 text-gray-500">
         🔥 Trending Searches
       </Text>

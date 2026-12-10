@@ -2,17 +2,18 @@ import { apiRequest } from "@/utils/api";
 
 import type {
   CreatorPremium,
-  CreatorPremiumPurchase,
   PremiumAccess,
-  PremiumCheckoutResponse,
   PremiumContentResponse,
   TribePremiumTRBCQuote,
-  PremiumPaymentVerification,
   StartPremiumPurchaseResponse,
   PremiumPlan,
+  CreatorPremiumTRBCQuote,
+  CreatorPremiumTRBCPurchaseResponse,
+  CreatorPremiumPurchasesResponse,
   MyPremiumSubscriptionResponse,
   CancelPremiumSubscriptionResponse,
 } from "@/lib/premium/types";
+import type { PostCardData } from "@/components/PostCard";
 
 /**
  * GET
@@ -72,7 +73,7 @@ export async function addPremiumContent(
     {
       method: "POST",
       data: {
-        post: postId,
+        post_id: postId,
       },
     }
   );
@@ -111,7 +112,9 @@ export async function removePremiumContent(
   );
 }
 
-export async function getCreatorPremiumPurchases() {
+export async function getCreatorPremiumPurchases():
+  Promise<CreatorPremiumPurchasesResponse> {
+
   return apiRequest(
     "api/wallets/creator-premium/purchases/",
     {
@@ -341,21 +344,14 @@ export interface BoostCampaignDelivery {
 export interface BoostCampaign {
   id: number;
   post_id: number;
-  post: {
-    id: number;
-    caption?: string | null;
-    content?: string | null;
-    content_type?: string | null;
-    created_at?: string;
-    media?: any[];
-    media_files?: any[];
-    [key: string]: any;
-  };
+  post: PostCardData | null;
+
   objective: string;
   budget: string;
   spent: string;
   currency: string;
   status: string;
+
   audience: {
     type: string;
     countries: string[];
@@ -364,14 +360,18 @@ export interface BoostCampaign {
     age_max: number;
     gender: string;
   };
+
   start_date: string;
   end_date: string;
+
   payment_transaction_id: string | null;
   paid_at: string | null;
   activated_at: string | null;
   completed_at: string | null;
+
   created_at: string;
   updated_at: string;
+
   delivery: BoostCampaignDelivery | null;
 }
 

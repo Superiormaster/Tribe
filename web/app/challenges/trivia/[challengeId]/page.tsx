@@ -18,7 +18,7 @@ import {
 
 import type {
   ChallengeAnswerResult,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 export default function TriviaQuizPage() {
   const params = useParams();
@@ -65,14 +65,25 @@ export default function TriviaQuizPage() {
   const [showFeedback, setShowFeedback] =
     useState(false);
 
-  const [responseStartedAt, setResponseStartedAt] =
-    useState<number | null>(null);
-
   const [result, setResult] =
     useState<QuizResultResponse | null>(null);
 
   const [showResult, setShowResult] =
     useState(false);
+  
+  const [deadlineAt, setDeadlineAt] =
+    useState<string | null>(null);
+  
+  const startRequestedRef = useRef(false);
+  
+  const [responseStartedAt, setResponseStartedAt] =
+  useState<number | null>(null);
+  
+  const [quizEnded, setQuizEnded] = useState(false);
+  
+  const timeoutRetryRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   const currentQuestion =
     questions[currentIndex] ?? null;
@@ -84,23 +95,60 @@ export default function TriviaQuizPage() {
       ),
     [answers]
   );
-
+  
   useEffect(() => {
     if (
-      !loading &&
-      challenge &&
-      entry &&
-      entry.total_answers === 0 &&
-      !starting
+      loading ||
+      !challenge ||
+      !entry ||
+      starting ||
+      startRequestedRef.current
     ) {
-      void start();
+      return;
     }
+  
+    startRequestedRef.current = true;
+  
+    const initializeQuiz = async () => {
+      const response = await start();
+
+      if (!response) {
+        return;
+      }
+  
+      if (response.quiz_ended) {
+        setQuizEnded(true);
+        setDeadlineAt(null);
+        return;
+      }
+  
+      const attempt = response.question_attempt;
+  
+      if (!attempt) {
+        setQuizEnded(true);
+        return;
+      }
+  
+      setDeadlineAt(attempt.deadline_at);
+  
+      const index = questions.findIndex(
+        (question) => question.id === attempt.question_id
+      );
+  
+      if (index >= 0) {
+        setCurrentIndex(index);
+      }
+    };
+  
+    void initializeQuiz();
+  
   }, [
     loading,
     challenge,
     entry,
     starting,
     start,
+    questions,
   ]);
   
   useEffect(() => {
@@ -113,84 +161,64 @@ export default function TriviaQuizPage() {
     setShowFeedback(false);
     setTimedOut(false);
   
-    setTimeLeft(
-      currentQuestion.time_limit_seconds
-    );
+    // Wait for the server-issued deadline.
+    setTimeLeft(0);
   
     setResponseStartedAt(Date.now());
+  
   }, [currentQuestion?.id]);
   
   useEffect(() => {
     if (
+      !deadlineAt ||
       !currentQuestion ||
       loading ||
       starting ||
       submitting ||
       showFeedback ||
       timedOut ||
-      answeredQuestionIds.has(
-        currentQuestion.id
-      )
+      quizEnded ||
+      answeredQuestionIds.has(currentQuestion.id)
     ) {
       return;
     }
   
-    if (timeLeft <= 0) {
-      return;
-    }
-  
-    const timer = window.setTimeout(() => {
-      setTimeLeft((previous) =>
-        Math.max(0, previous - 1)
+    const updateTimer = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil(
+          (
+            new Date(deadlineAt).getTime() -
+            Date.now()
+          ) / 1000
+        )
       );
-    }, 1000);
+  
+      setTimeLeft(remaining);
+    };
+  
+    updateTimer();
+  
+    const timer = window.setInterval(
+      updateTimer,
+      250
+    );
   
     return () => {
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
     };
+  
   }, [
+    deadlineAt,
     currentQuestion,
     loading,
     starting,
     submitting,
     showFeedback,
     timedOut,
-    answeredQuestionIds,
-    timeLeft,
-  ]);
-
-  useEffect(() => {
-    if (!questions.length || !answers.length) {
-      return;
-    }
-
-    const firstUnansweredIndex =
-      questions.findIndex(
-        (question) =>
-          !answeredQuestionIds.has(question.id)
-      );
-
-    if (firstUnansweredIndex >= 0) {
-      setCurrentIndex(firstUnansweredIndex);
-    } else {
-      setCurrentIndex(
-        Math.max(questions.length - 1, 0)
-      );
-    }
-  }, [
-    questions,
-    answers,
+    quizEnded,
     answeredQuestionIds,
   ]);
-
-  useEffect(() => {
-    if (currentQuestion) {
-      setSelectedOption(null);
-      setFeedback(null);
-      setShowFeedback(false);
-      setResponseStartedAt(Date.now());
-    }
-  }, [currentQuestion?.id]);
 
   const handleSelectOption = useCallback(
     async (optionId: number) => {
@@ -229,6 +257,12 @@ export default function TriviaQuizPage() {
       if (!response) {
         return;
       }
+
+      if (response.question_attempt) {
+        setDeadlineAt(
+          response.question_attempt.deadline_at
+        );
+      }
   
       setFeedback(response.answer);
   
@@ -258,6 +292,8 @@ export default function TriviaQuizPage() {
       responseStartedAt,
       submitAnswer,
       challengeId,
+      timeLeft,
+      timedOut,
     ]
   );
 
@@ -266,34 +302,33 @@ export default function TriviaQuizPage() {
       return;
     }
   
+    // Move to the next question only after Continue is clicked.
     if (nextQuestionId !== null) {
       const nextIndex = questions.findIndex(
-        (question) =>
-          question.id === nextQuestionId
+        (question) => question.id === nextQuestionId
       );
-  
+    
       if (nextIndex >= 0) {
         setCurrentIndex(nextIndex);
         setSelectedOption(null);
         setFeedback(null);
         setNextQuestionId(null);
         setShowFeedback(false);
-        setResponseStartedAt(Date.now());
+        setTimedOut(false);
+    
         return;
       }
     }
   
+    // No next question means the quiz is complete.
     let finalResult = result;
   
     if (!finalResult) {
       try {
-        finalResult =
-          await getQuizResult(challengeId);
-  
+        finalResult = await getQuizResult(challengeId);
         setResult(finalResult);
       } catch {
-        // Keep the result modal available using
-        // the entry data already stored locally.
+        // Keep the result modal available.
       }
     }
   
@@ -315,12 +350,7 @@ export default function TriviaQuizPage() {
     const questionId = currentQuestion.id;
   
     if (
-      timeoutInProgressRef.current === questionId
-    ) {
-      return;
-    }
-  
-    if (
+      timeoutInProgressRef.current === questionId ||
       answeredQuestionIds.has(questionId)
     ) {
       return;
@@ -335,71 +365,95 @@ export default function TriviaQuizPage() {
       });
   
       if (!response) {
-        // The request may have failed because of a network
-        // problem. Do not silently skip this question.
-        setTimedOut(false);
+        // Prevent an immediate retry.
+        timeoutRetryRef.current = setTimeout(() => {
+          timeoutRetryRef.current = null;
+          setTimedOut(false);
+        }, 1500);
+  
         return;
       }
+  
+      setFeedback(response.answer);
   
       setNextQuestionId(
-        response.next_question_id,
+        response.next_question_id ?? null
       );
   
+      setDeadlineAt(
+        response.question_attempt?.deadline_at ?? null
+      );
+  
+      setShowFeedback(true);
+  
       if (response.progress.completed) {
-        const finalResult = await getQuizResult(
-          challengeId,
-        );
+        try {
+          const finalResult = await getQuizResult(
+            challengeId
+          );
   
-        setResult(finalResult);
-        setShowResult(true);
-        return;
-      }
-  
-      if (response.next_question_id !== null) {
-        const nextIndex = questions.findIndex(
-          (question) =>
-            question.id === response.next_question_id,
-        );
-  
-        if (nextIndex !== -1) {
-          setCurrentIndex(nextIndex);
+          setResult(finalResult);
+        } catch {
+          // Retry when Continue is clicked.
         }
       }
+  
     } finally {
       timeoutInProgressRef.current = null;
     }
+  
   }, [
     currentQuestion,
     entry,
     answeredQuestionIds,
     timeoutQuestion,
     challengeId,
-    questions,
   ]);
+  
+  useEffect(() => {
+    return () => {
+      if (timeoutRetryRef.current) {
+        clearTimeout(timeoutRetryRef.current);
+      }
+    };
+  }, []);
   
   useEffect(() => {
     if (
       timeLeft !== 0 ||
+      !deadlineAt ||
       !currentQuestion ||
       loading ||
       starting ||
       submitting ||
       showFeedback ||
       timedOut ||
+      quizEnded ||
       answeredQuestionIds.has(currentQuestion.id)
     ) {
       return;
     }
   
+    // Only submit timeout after the server-issued
+    // question deadline has actually expired.
+    const deadline = new Date(deadlineAt).getTime();
+  
+    if (Date.now() < deadline) {
+      return;
+    }
+  
     void handleTimeout();
+  
   }, [
     timeLeft,
+    deadlineAt,
     currentQuestion,
     loading,
     starting,
     submitting,
     showFeedback,
     timedOut,
+    quizEnded,
     answeredQuestionIds,
     handleTimeout,
   ]);
@@ -418,7 +472,7 @@ export default function TriviaQuizPage() {
     );
   }
 
-  if (error || !challenge || !entry || !currentQuestion) {
+  if (error || !challenge || !entry) {
     return (
       <main className="min-h-screen bg-gray-900">
         <div className="mx-auto flex min-h-screen max-w-lg items-center px-4 py-10">
@@ -452,6 +506,22 @@ export default function TriviaQuizPage() {
                 Back to Trivia
               </AppLink>
             </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+  
+  if (!currentQuestion) {
+    return (
+      <main className="min-h-screen bg-gray-900">
+        <div className="mx-auto flex min-h-screen max-w-lg items-center justify-center px-4">
+          <div className="text-center">
+            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-gray-700 border-t-indigo-500" />
+  
+            <p className="mt-4 text-sm text-gray-400">
+              Preparing your next question...
+            </p>
           </div>
         </div>
       </main>
@@ -670,6 +740,53 @@ export default function TriviaQuizPage() {
                 Back to Challenges
               </button>
             </div>
+          </div>
+        </div>
+      )}
+  
+      {quizEnded && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-gray-950/80 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-gray-800 bg-gray-900 p-6 text-center shadow-2xl">
+      
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-500/10 text-3xl">
+              ⏰
+            </div>
+      
+            <h2 className="mt-5 text-2xl font-bold text-white">
+              Quiz has ended
+            </h2>
+      
+            <p className="mt-3 text-sm leading-6 text-gray-400">
+              The quiz deadline has passed. Any unanswered
+              questions have been recorded as timed out,
+              and your quiz result has been finalized.
+            </p>
+      
+            <div className="mt-6 rounded-2xl bg-gray-950 p-4">
+              <p className="text-xs text-gray-500">
+                Your final score
+              </p>
+      
+              <p className="mt-1 text-2xl font-bold text-white">
+                {entry.score}
+              </p>
+      
+              <p className="mt-2 text-sm text-red-400">
+                Quiz completed
+              </p>
+            </div>
+      
+            <AppLink
+              href="/challenges/trivia"
+              className="mt-6 flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3.5 text-sm font-bold text-white hover:bg-indigo-700"
+            >
+              Back to Trivia
+            </AppLink>
+      
           </div>
         </div>
       )}

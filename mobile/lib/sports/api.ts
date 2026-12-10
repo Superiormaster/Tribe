@@ -1,80 +1,111 @@
+// src/lib/sports/api.ts
+
 import type {
-Competition,
-CompetitionPageData,
-Match,
-MatchPageData,
-SportsNews,
-StandingRow,
-TeamDetails,
-TeamPageData,
+  Competition,
+  CompetitionPageData,
+  Match,
+  MatchPageData,
+  SportsNews,
+  StandingRow,
+  TeamDetails,
+  TeamPageData,
   Player,
   PlayerStats,
 } from "@/utils/sports/types/sports";
-import { getAnonymousViewerId } from "./viewer";
+import {
+  getAnonymousViewerId
+} from "@/lib/sports/viewer";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || "";
 
 const SPORTS_API_BASE = `${API_URL}api/sports`;
 
-interface RequestOptions {
-method?: string;
-headers?: Record<string, string>;
-params?: Record<string, string | number | undefined>;
-body?: BodyInit | null;
+interface RequestOptions extends RequestInit {
+  params?: Record<string, string | number | undefined>;
 }
 
 async function request<T>(
-endpoint: string,
-options: RequestOptions = {}
+  endpoint: string,
+  options: RequestOptions = {}
 ): Promise<T> {
-const { params, ...fetchOptions } = options;
+  const { params, ...fetchOptions } = options;
 
-const searchParams = new URLSearchParams();
+  const searchParams = new URLSearchParams();
 
-if (params) {
-Object.entries(params).forEach(([key, value]) => {
-if (value !== undefined && value !== null) {
-searchParams.set(key, String(value));
-}
-});
-}
-
-const query = searchParams.toString();
-
-const url =
-`${SPORTS_API_BASE}${endpoint}` +
-(query ? "?${query}" : "");
-
-const response = await fetch(url, {
-...fetchOptions,
-headers: {
-Accept: "application/json",
-...fetchOptions.headers,
-},
-});
-
-if (!response.ok) {
-let message = "Sports API request failed (${response.status})";
-
-try {
-  const errorData = await response.json();
-
-  if (typeof errorData?.detail === "string") {
-    message = errorData.detail;
-  } else if (typeof errorData?.message === "string") {
-    message = errorData.message;
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.set(key, String(value));
+      }
+    });
   }
-} catch {
-  // Keep the default error message.
+
+  const query = searchParams.toString();
+
+  const url =
+    `${SPORTS_API_BASE}${endpoint}` +
+    (query ? `?${query}` : "");
+
+  console.log(
+    "[SPORTS API REQUEST]",
+    {
+      method: fetchOptions.method || "GET",
+      url,
+      params,
+    }
+  );
+
+  const response = await fetch(url, {
+    ...fetchOptions,
+    headers: {
+      Accept: "application/json",
+      ...fetchOptions.headers,
+    },
+  });
+
+  let responseData: unknown = null;
+
+  try {
+    responseData = await response.json();
+  } catch {
+    responseData = null;
+  }
+
+  console.log(
+    "[SPORTS API RESPONSE]",
+    {
+      method: fetchOptions.method || "GET",
+      url,
+      status: response.status,
+      ok: response.ok,
+      data: responseData,
+    }
+  );
+
+  if (!response.ok) {
+    let message = `Sports API request failed (${response.status})`;
+
+    if (
+      typeof responseData === "object" &&
+      responseData !== null
+    ) {
+      const errorData = responseData as {
+        detail?: unknown;
+        message?: unknown;
+      };
+
+      if (typeof errorData.detail === "string") {
+        message = errorData.detail;
+      } else if (typeof errorData.message === "string") {
+        message = errorData.message;
+      }
+    }
+
+    throw new Error(message);
+  }
+
+  return responseData as T;
 }
-
-throw new Error(message);
-
-}
-
-return response.json();
-}
-
 
 export const sportsApi = {
   get: <T = unknown>(
@@ -106,165 +137,165 @@ export const sportsApi = {
     });
   },
 };
-export async function getMatches(params?: {
-date?: string;
-competition?: string;
-team?: string;
-status?: string;
-}): Promise<Match[]> {
-const data = await request<Match[] | { matches: Match[] }>(
-"/matches/",
-{
-params,
-}
-);
 
-return Array.isArray(data) ? data : data.matches ?? [];
+export async function getMatches(params?: {
+  date?: string;
+  competition?: string;
+  team?: string;
+  status?: string;
+}): Promise<Match[]> {
+  const data = await request<Match[] | { matches: Match[] }>(
+    "/fixtures/",
+    {
+      params,
+    }
+  );
+
+  return Array.isArray(data)
+    ? data
+    : data.matches ?? [];
 }
 
 export async function getLiveMatches(): Promise<Match[]> {
-const data = await request<Match[] | { matches: Match[] }>(
-"/matches/live/",
-);
+  const data = await request<Match[] | { matches: Match[] }>(
+    "/matches/live/",
+  );
 
-return Array.isArray(data) ? data : data.matches ?? [];
+  return Array.isArray(data) ? data : data.matches ?? [];
 }
 
 export async function getMatch(
-matchId: string
+  matchId: string
 ): Promise<MatchPageData> {
-return request<MatchPageData>(
-"/matches/${matchId}/"
-);
+  return request<MatchPageData>(
+    `/matches/${matchId}/`,
+  );
 }
 
 export async function getTeam(
-teamId: string
+  teamId: string
 ): Promise<TeamPageData> {
-return request<TeamPageData>(
-"/teams/${teamId}/"
-);
+  return request<TeamPageData>(
+    `/teams/${teamId}/`,
+  );
 }
 
-export async function getTeamMatches(
-teamId: string,
-params?: {
-status?: string;
-date?: string;
-}
-): Promise<Match[]> {
-const data = await request<Match[] | { matches: Match[] }>(
-"/teams/${teamId}/matches/",
-{
-params,
-}
-);
-
-return Array.isArray(data) ? data : data.matches ?? [];
-}
-
-export async function getTeamPlayers(
-teamId: string
-): Promise<NonNullable<TeamDetails["players"]>> {
-const data = await request<
-NonNullable<TeamDetails["players"]> |
-{ players?: NonNullable<TeamDetails["players"]> }
-
-«("/teams/${teamId}/players/");»
-
-return Array.isArray(data)
-? data
-: data.players ?? [];
-}
-
-export async function getCompetitions(): Promise<Competition[]> {
-const data = await request<
-Competition[] | { competitions: Competition[] }
-
-«("/competitions/");»
-
-return Array.isArray(data)
-? data
-: data.competitions ?? [];
-}
-
-export async function getCompetition(
-competitionId: string
-): Promise<CompetitionPageData> {
-return request<CompetitionPageData>(
-"/competitions/${competitionId}/"
-);
-}
-
-export async function getCompetitionMatches(
-competitionId: string,
-params?: {
-date?: string;
-status?: string;
-season?: string;
-}
-): Promise<Match[]> {
-const data = await request<
-Match[] | { matches: Match[] }
-
-(
-"/competitions/${competitionId}/matches/",
-{
-params,
-}
-);
-
-return Array.isArray(data)
-? data
-: data.matches ?? [];
-}
-
-export async function getStandings(
-competitionId: string,
-season?: string
-): Promise<StandingRow[]> {
-const data = await request<
-StandingRow[] | {
-standings: StandingRow[];
-}
-
-(
-"/competitions/${competitionId}/standings/",
-{
-params: {
-season,
-},
-}
-);
-
-return Array.isArray(data)
-? data
-: data.standings ?? [];
-}
-
-export async function getTopScorers(params?: {
-  competition?: string;
-  season?: string;
-  limit?: number;
-}): Promise<PlayerStats[]> {
+export async function getPlayers(): Promise<Player[]> {
   const data = await request<
-    PlayerStats[] | {
-      top_scorers: PlayerStats[];
-      scorers?: PlayerStats[];
+    Player[] |
+    {
+      players?: Player[];
+      results?: Player[];
     }
   >(
-    "/top-scorers/",
-    {
-      params,
-      cache: "no-store",
-    }
+    "/players/",
   );
 
   if (Array.isArray(data)) {
     return data;
   }
 
-  return data.top_scorers ?? data.scorers ?? [];
+  if (Array.isArray(data.players)) {
+    return data.players;
+  }
+
+  if (Array.isArray(data.results)) {
+    return data.results;
+  }
+
+  return [];
+}
+
+export async function getTeamMatches(
+  teamId: string,
+  params?: {
+    status?: string;
+    date?: string;
+  }
+): Promise<Match[]> {
+  const data = await request<Match[] | { matches: Match[] }>(
+    `/teams/${teamId}/matches/`,
+    {
+      params,
+    }
+  );
+
+  return Array.isArray(data) ? data : data.matches ?? [];
+}
+
+export async function getTeamPlayers(
+  teamId: string
+): Promise<NonNullable<TeamDetails["players"]>> {
+  const data = await request<
+    NonNullable<TeamDetails["players"]> |
+    { players?: NonNullable<TeamDetails["players"]> }
+  >(`/teams/${teamId}/players/`);
+
+  return Array.isArray(data)
+    ? data
+    : data.players ?? [];
+}
+
+export async function getCompetitions(): Promise<Competition[]> {
+  const data = await request<
+    Competition[] | { competitions: Competition[] }
+  >("/competitions/");
+
+  return Array.isArray(data)
+    ? data
+    : data.competitions ?? [];
+}
+
+export async function getCompetition(
+  competitionId: string
+): Promise<CompetitionPageData> {
+  return request<CompetitionPageData>(
+    `/competitions/${competitionId}/`,
+  );
+}
+
+export async function getCompetitionMatches(
+  competitionId: string,
+  params?: {
+    date?: string;
+    status?: string;
+    season?: string;
+  }
+): Promise<Match[]> {
+  const data = await request<
+    Match[] | { matches: Match[] }
+  >(
+    `/competitions/${competitionId}/matches/`,
+    {
+      params,
+    }
+  );
+
+  return Array.isArray(data)
+    ? data
+    : data.matches ?? [];
+}
+
+export async function getStandings(
+  competitionId: string,
+  season?: string
+): Promise<StandingRow[]> {
+  const data = await request<
+    StandingRow[] | {
+      standings: StandingRow[];
+    }
+  >(
+    `/competitions/${competitionId}/standings/`,
+    {
+      params: {
+        season,
+      },
+    }
+  );
+
+  return Array.isArray(data)
+    ? data
+    : data.standings ?? [];
 }
 
 export async function getSportsNews(params?: {
@@ -280,7 +311,6 @@ export async function getSportsNews(params?: {
       }
   >("/news/", {
     params,
-    cache: "no-store",
   });
 
   if (Array.isArray(data)) {
@@ -298,60 +328,23 @@ export async function getSportsNews(params?: {
   return [];
 }
 
-export async function getPlayers(): Promise<Player[]> {
-  const response = await fetch(
-    `${API_URL}api/sports/players/`,
-    {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-      },
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch players (${response.status})`
-    );
-  }
-
-  const result = await response.json();
-
-  if (Array.isArray(result)) {
-    return result;
-  }
-
-  if (Array.isArray(result?.players)) {
-    return result.players;
-  }
-
-  if (Array.isArray(result?.results)) {
-    return result.results;
-  }
-
-  return [];
-}
-
 export async function getSportsDashboard(): Promise<{
-liveMatches: Match[];
-upcomingMatches: Match[];
-recentResults: Match[];
-news: SportsNews[];
-popularCompetitions: Competition[];
+  liveMatches: Match[];
+  upcomingMatches: Match[];
+  recentResults: Match[];
+  news: SportsNews[];
+  popularCompetitions: Competition[];
 }> {
-return request(
-"/dashboard/"
-);
+  return request(
+    "/dashboard/",
+  );
 }
 
-export async function startLiveMonitor(
-  matchId: string | number
-): Promise<void> {
-  const viewerId = getAnonymousViewerId();
+export async function startGlobalLiveMonitor(): Promise<void> {
+  const viewerId = await getAnonymousViewerId();
 
   await sportsApi.post(
-    `/matches/${matchId}/live/monitor/`,
+    "/matches/live/monitor/",
     undefined,
     {
       headers: {
@@ -361,14 +354,144 @@ export async function startLiveMonitor(
   );
 }
 
-export async function heartbeatLiveMonitor(
-  matchId: string | number
-): Promise<void> {
-  const viewerId = getAnonymousViewerId();
+export async function heartbeatGlobalLiveMonitor(): Promise<void> {
+  const viewerId = await getAnonymousViewerId();
 
   await sportsApi.post(
-    `/matches/${matchId}/live/heartbeat/`,
+    "/matches/live/heartbeat/",
     undefined,
+    {
+      headers: {
+        "X-Viewer-ID": viewerId,
+      },
+    }
+  );
+}
+
+export async function stopGlobalLiveMonitor(): Promise<void> {
+  const viewerId = await getAnonymousViewerId();
+
+  await sportsApi.post(
+    "/matches/live/stop/",
+    undefined,
+    {
+      headers: {
+        "X-Viewer-ID": viewerId,
+      },
+    }
+  );
+}
+
+export async function getMatchEvents(
+  matchId: string | number
+) {
+  return request<{
+    count: number;
+    results: Match["events"];
+  }>(
+    `/matches/${matchId}/events/`,
+  );
+}
+
+export async function getMatchStatistics(
+  matchId: string | number
+) {
+  return request<{
+    count: number;
+    results: any[];
+  }>(
+    `/matches/${matchId}/stats/`,
+  );
+}
+
+export async function getMatchLineups(
+  matchId: string | number
+) {
+  return request<{
+    count: number;
+    results: Match["lineups"];
+  }>(
+    `/matches/${matchId}/lineups/`,
+  );
+}
+
+export type MatchDetailCategory =
+  | "events"
+  | "statistics"
+  | "lineups";
+
+function getDetailEndpoint(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  return `/matches/${matchId}/details/${category}/monitor/`;
+}
+
+export async function registerMatchDetailViewer(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  const viewerId = await getAnonymousViewerId();
+
+  console.log("[MATCH MONITOR] Starting registration", {
+    matchId,
+    category,
+    viewerId,
+  });
+
+  try {
+    const response = await sportsApi.post(
+      getDetailEndpoint(matchId, category),
+      { action: "register" },
+      {
+        headers: {
+          "X-Viewer-ID": viewerId,
+        },
+      }
+    );
+
+    console.log(
+      "[MATCH MONITOR] Registration successful",
+      response
+    );
+
+    return response;
+  } catch (error) {
+    console.error(
+      "[MATCH MONITOR] Registration failed",
+      error
+    );
+
+    throw error;
+  }
+}
+
+export async function heartbeatMatchDetailViewer(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  const viewerId = await getAnonymousViewerId();
+
+  return sportsApi.post(
+    getDetailEndpoint(matchId, category),
+    { action: "heartbeat" },
+    {
+      headers: {
+        "X-Viewer-ID": viewerId,
+      },
+    }
+  );
+}
+
+export async function stopMatchDetailViewer(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  const viewerId = await getAnonymousViewerId();
+
+  return sportsApi.post(
+    getDetailEndpoint(matchId, category),
+    { action: "stop" },
     {
       headers: {
         "X-Viewer-ID": viewerId,

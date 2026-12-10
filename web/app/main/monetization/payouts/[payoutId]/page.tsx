@@ -375,23 +375,23 @@ export default function PayoutDetailPage() {
                 <>
                   <DetailRow
                     label="Bank"
-                    value={bankAccount.bankName}
+                    value={bankAccount.bank_name}
                   />
 
                   <DetailRow
                     label="Account name"
-                    value={bankAccount.accountName}
+                    value={bankAccount.account_name}
                   />
 
                   <DetailRow
                     label="Account number"
-                    value={bankAccount.accountNumber || "Hidden"}
+                    value={bankAccount.account_number || "Hidden"}
                   />
 
                   <DetailRow
                     label="Account verification"
                     value={
-                      bankAccount.verified
+                      bankAccount.is_verified
                         ? "Verified"
                         : "Not verified"
                     }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { PurchaseState } from "@/hooks/premium/usePremiumPurchase";
+import type { PurchaseState } from "@/lib/premium/types";
 
 interface PurchaseStatusProps {
 state: PurchaseState;

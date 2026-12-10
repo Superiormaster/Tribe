@@ -126,9 +126,9 @@ function PlayerRow({
 
       {/* Avatar */}
       <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-        {stats.photo ? (
+        {stats.photo_url ? (
           <img
-            src={stats.photo}
+            src={stats.photo_url}
             alt={stats.name}
             className="h-full w-full object-cover"
           />

@@ -9,6 +9,16 @@ from chats.utils.messages import (
     get_community_anchor_message,
 )
 
+from django.utils.dateparse import parse_datetime
+from django.utils import timezone
+
+from chats.utils.call_timeline import (
+    get_community_calls,
+    decode_timeline_cursor,
+    apply_timeline_cursor,
+    build_timeline_page,
+)
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def community_message_after(
@@ -213,3 +223,68 @@ def community_message_before(
         "messages": serialized,
         "hasOlder": has_older,
     })
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def community_timeline(request, community_id):
+
+    try:
+        limit = min(
+            max(
+                int(request.GET.get("limit", 50)),
+                1,
+            ),
+            100,
+        )
+    except (TypeError, ValueError):
+        return Response(
+            {"detail": "Invalid limit."},
+            status=400,
+        )
+
+    try:
+        cursor = decode_timeline_cursor(
+            request.GET.get("before")
+        )
+    except ValueError as exc:
+        return Response(
+            {"detail": str(exc)},
+            status=400,
+        )
+
+    # Existing community message authorization.
+    messages = get_community_messages(
+        community_id,
+        request.user,
+    )
+
+    # Community calls are restricted to members
+    # who participated in or initiated the call.
+    calls = get_community_calls(
+        community_id,
+        request.user,
+    )
+
+    # Apply the same composite cursor to both sources.
+    messages = apply_timeline_cursor(
+        messages,
+        cursor,
+        "message",
+    )
+
+    calls = apply_timeline_cursor(
+        calls,
+        cursor,
+        "call",
+    )
+
+    result = build_timeline_page(
+        messages=messages,
+        calls=calls,
+        message_serializer=CommunityMessageSerializer,
+        user=request.user,
+        request=request,
+        limit=limit,
+    )
+
+    return Response(result)

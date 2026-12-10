@@ -2,14 +2,21 @@ import {
   ArrowUpRight,
   BarChart3,
   Crown,
+  History,
   Megaphone,
   Settings,
   Sparkles,
+  TrendingUp,
   Wallet,
 } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
 
-import { useNavigation } from "@/utils/useNavigation";
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+
+import AppLink from "@/components/AppLink";
 
 import type { QuickAction } from "@/utils/monetization/constants/monetization";
 
@@ -17,6 +24,7 @@ interface QuickActionsProps {
   onAction?: (action: QuickAction) => void;
   disabled?: boolean;
   hasPremium?: boolean;
+  isMonetized?: boolean;
 }
 
 interface ActionItem {
@@ -41,6 +49,13 @@ const ACTIONS: ActionItem[] = [
     icon: Wallet,
   },
   {
+    key: "withdrawals",
+    label: "Withdrawals",
+    description: "View your withdrawals request",
+    href: "/main/monetization/withdrawals",
+    icon: History,
+  },
+  {
     key: "analytics",
     label: "Analytics",
     description: "View your creator performance",
@@ -51,7 +66,7 @@ const ACTIONS: ActionItem[] = [
     key: "premium",
     label: "Create Premium",
     description: "Offer exclusive content",
-    href: "/main/monetization/premium",
+    href: "/main/premium/creator/create",
     icon: Crown,
   },
   {
@@ -75,70 +90,108 @@ const ACTIONS: ActionItem[] = [
     href: "/main/monetization/settings",
     icon: Settings,
   },
+  {
+    key: "progress",
+    label: "Monetization Progress",
+    description: "Track your creator level and eligibility",
+    href: "/main/monetization/progress",
+    icon: TrendingUp,
+  },
 ];
+
+function ActionCard({
+  action,
+  disabled,
+}: {
+  action: ActionItem;
+  disabled: boolean;
+}) {
+  const Icon = action.icon;
+
+  return (
+    <View
+      className={[
+        "min-h-[88px] flex-row items-center gap-4 rounded-2xl border p-4",
+        "border-gray-200 bg-white",
+        "dark:border-white/[0.08] dark:bg-[#121212]",
+        disabled ? "opacity-50" : "",
+      ].join(" ")}
+    >
+      <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-yellow-600/10 dark:bg-[#FFD84D]/10">
+        <Icon
+          size={20}
+          color="#CA8A04"
+        />
+      </View>
+
+      <View className="min-w-0 flex-1">
+        <Text className="text-sm font-semibold text-gray-800 dark:text-white">
+          {action.label}
+        </Text>
+
+        <Text
+          numberOfLines={1}
+          className="mt-1 text-xs text-gray-500 dark:text-white/40"
+        >
+          {action.description}
+        </Text>
+      </View>
+
+      <ArrowUpRight
+        size={17}
+        color="#9CA3AF"
+      />
+    </View>
+  );
+}
 
 export default function QuickActions({
   onAction,
   disabled = false,
   hasPremium = false,
+  isMonetized = false,
 }: QuickActionsProps) {
-  const navigation = useNavigation();
-
   const handleAction = (action: QuickAction) => {
     if (disabled) return;
 
     onAction?.(action);
   };
-  
+
   const visibleActions = ACTIONS.filter((action) => {
     if (action.key === "premium" && !hasPremium) {
+      return false;
+    }
+
+    if (action.key === "settings" && !isMonetized) {
       return false;
     }
 
     return true;
   });
 
-  const handleNavigation = (
-    action: ActionItem
-  ) => {
-    if (disabled) return;
-
-    handleAction(action.key);
-
-    if (action.href) {
-      navigation.push(action.href);
-    }
-  };
-
   return (
     <View className="w-full">
       {/* Header */}
       <View className="mb-4 flex-row items-center justify-between">
-        <View className="min-w-0 flex-1">
-          <Text className="text-base font-semibold text-white">
+        <View>
+          <Text className="text-base font-semibold text-gray-800 dark:text-white">
             Quick actions
           </Text>
 
-          <Text className="mt-1 text-sm text-white/40">
+          <Text className="mt-1 text-sm text-gray-500 dark:text-white/40">
             Manage your Tribe monetization
           </Text>
         </View>
 
         <ArrowUpRight
-          size={16}
-          color="rgba(255,255,255,0.3)"
+          size={17}
+          color="#9CA3AF"
         />
       </View>
 
       {/* Actions */}
       <View className="flex-row flex-wrap gap-3">
         {visibleActions.map((action) => {
-          const Icon = action.icon;
-
-          /*
-           * Withdraw is handled by the parent because it normally
-           * opens a withdrawal modal rather than navigating.
-           */
           if (action.key === "withdraw") {
             return (
               <View
@@ -146,99 +199,56 @@ export default function QuickActions({
                 className="w-full"
               >
                 <Pressable
+                  onPress={() => handleAction(action.key)}
                   disabled={disabled}
-                  onPress={() =>
-                    handleAction(action.key)
-                  }
-                  className={[
-                    "min-h-[88px] w-full flex-row items-center gap-4",
-                    "rounded-2xl border border-white/[0.08]",
-                    "bg-[#121212] p-4",
-                    disabled
-                      ? "opacity-50"
-                      : "active:border-[#FFD84D]/30 active:bg-[#1A1A1A]",
-                  ].join(" ")}
+                  accessibilityRole="button"
+                  accessibilityLabel={action.label}
+                  accessibilityState={{ disabled }}
                 >
-                  {/* Icon */}
-                  <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                    <Icon
-                      size={20}
-                      color="#FFD84D"
-                    />
-                  </View>
-
-                  {/* Text */}
-                  <View className="min-w-0 flex-1">
-                    <Text className="text-sm font-semibold text-white">
-                      {action.label}
-                    </Text>
-
-                    <Text
-                      numberOfLines={1}
-                      className="mt-1 text-xs text-white/40"
-                    >
-                      {action.description}
-                    </Text>
-                  </View>
-
-                  {/* Arrow */}
-                  <ArrowUpRight
-                    size={16}
-                    color="rgba(255,255,255,0.2)"
+                  <ActionCard
+                    action={action}
+                    disabled={disabled}
                   />
                 </Pressable>
               </View>
             );
           }
 
-          /*
-           * Navigation actions.
-           */
+          if (action.href) {
+            return (
+              <View
+                key={action.key}
+                className="w-full"
+              >
+                <AppLink
+                  href={action.href}
+                  onPress={() => handleAction(action.key)}
+                  disabled={disabled}
+                >
+                  <ActionCard
+                    action={action}
+                    disabled={disabled}
+                  />
+                </AppLink>
+              </View>
+            );
+          }
+
           return (
             <View
               key={action.key}
-              className="w-full sm:w-[48%] xl:w-[31.5%]"
+              className="w-full"
             >
               <Pressable
+                onPress={() => handleAction(action.key)}
                 disabled={disabled}
-                onPress={() =>
-                  handleNavigation(action)
-                }
-                className={[
-                  "min-h-[88px] w-full flex-row items-center gap-4",
-                  "rounded-2xl border border-white/[0.08]",
-                  "bg-[#121212] p-4",
-                  disabled
-                    ? "opacity-50"
-                    : "active:border-[#FFD84D]/30 active:bg-[#1A1A1A]",
-                ].join(" ")}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                accessibilityState={{ disabled }}
               >
-                {/* Icon */}
-                <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                  <Icon
-                    size={20}
-                    color="#FFD84D"
-                  />
-                </View>
-
-                {/* Text */}
-                <View className="min-w-0 flex-1">
-                  <Text className="text-sm font-semibold text-white">
-                    {action.label}
-                  </Text>
-
-                  <Text
-                    numberOfLines={1}
-                    className="mt-1 text-xs text-white/40"
-                  >
-                    {action.description}
-                  </Text>
-                </View>
-
-                {/* Arrow */}
-                <ArrowUpRight
-                  size={16}
-                  color="rgba(255,255,255,0.2)"
+                <ActionCard
+                  action={action}
+                  disabled={disabled}
                 />
               </Pressable>
             </View>

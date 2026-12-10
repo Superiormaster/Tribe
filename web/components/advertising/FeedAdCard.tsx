@@ -29,17 +29,21 @@ type CampaignAdMedia = {
   duration?: number | null;
 };
 
+export type CampaignAdTracking = {
+  enabled?: boolean;
+  impression_url?: string | null;
+  click_url?: string | null;
+  impression_event_id?: string | null;
+  click_event_id?: string | null;
+};
+
 export type CampaignAd = {
   campaign_id: number;
-
-  // These fields are display data, not Tribe Post IDs.
   id?: number;
   request_id?: number;
-
   name?: string;
   description?: string;
   destination_url?: string;
-
   publisher?: string;
   placement?: string;
   status?: string;
@@ -65,10 +69,7 @@ export type CampaignAd = {
   is_liked?: boolean;
   is_bookmarked?: boolean;
 
-  tracking?: {
-    impression_url?: string;
-    click_url?: string;
-  };
+  tracking?: CampaignAdTracking;
 };
 
 type FeedAdCardProps = {
@@ -140,8 +141,6 @@ export default function FeedAdCard({
     
     return () => observer.disconnect();
   }, [ad.description, descriptionExpanded]);
-
-  const cardRef = useRef<HTMLDivElement | null>(null);
 
   const { ref: visibilityRef, isVisible } = useInView();
   
@@ -559,17 +558,7 @@ export default function FeedAdCard({
   return (
     <div
       id={`campaign-ad-${campaignId}`}
-      ref={(node) => {
-        cardRef.current = node;
-
-        if (typeof visibilityRef === "function") {
-          visibilityRef(node);
-        } else if (visibilityRef) {
-          (
-            visibilityRef as React.MutableRefObject<HTMLDivElement | null>
-          ).current = node;
-        }
-      }}
+      ref={visibilityRef}
       data-campaign-id={campaignId}
       data-placement={placement}
       className="relative space-y-4 border-b-4 border-gray-600 bg-white p-4 shadow-sm dark:bg-gray-900"

@@ -10,22 +10,23 @@ import {
   PanResponder,
   Pressable,
   Text,
+  DeviceEventEmitter,
   View,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Trash2 } from "lucide-react-native";
 import { normalizeMedia } from "@/utils/chat/MediaNormalizer";
 
 interface PreviewViewerProps {
   files: any[];
-  index: number;
+  index: number | null;
   setIndex: React.Dispatch<
     React.SetStateAction<number | null>
   >;
   onClose: () => void;
   onAddFiles: (files: any[]) => void;
   onDelete: (index: number) => void;
+  onOpenMediaPicker: () => void;
 }
 
 export default function PreviewViewer({
@@ -35,11 +36,15 @@ export default function PreviewViewer({
   onClose,
   onAddFiles,
   onDelete,
+  onOpenMediaPicker,
 }: PreviewViewerProps) {
   const startX = useRef(0);
   const deltaX = useRef(0);
 
-  const raw = files?.[index];
+  const raw =
+    index !== null
+      ? files?.[index]
+      : undefined;
 
   const media = useMemo(() => {
     if (!raw) return null;
@@ -62,22 +67,68 @@ export default function PreviewViewer({
 
   const isAddScreen = index === files.length;
 
-  const videoPlayer = useVideoPlayer(
-    media?.type === "video" && src ? src : null,
-    (player) => {
-      player.loop = false;
-    }
-  );
-
+  const videoPlayer = useVideoPlayer(null, (player) => {
+    player.loop = false;
+  });
+  
   useEffect(() => {
-    if (
-      media?.type === "video" &&
-      videoPlayer &&
-      src
-    ) {
-      videoPlayer.replace(src);
+    let cancelled = false;
+  
+    const manageVideo = async () => {
+      try {
+        if (
+          media?.type !== "video" ||
+          !src ||
+          index === null
+        ) {
+          videoPlayer.pause();
+          return;
+        }
+  
+        await videoPlayer.replaceAsync(src);
+  
+        if (!cancelled) {
+          videoPlayer.play();
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error(
+            "[PREVIEW VIDEO ERROR]",
+            error
+          );
+        }
+      }
+    };
+  
+    manageVideo();
+  
+    return () => {
+      cancelled = true;
+  
+      try {
+        videoPlayer.pause();
+      } catch {}
+    };
+  }, [
+    src,
+    media?.type,
+    index,
+    videoPlayer,
+  ]);
+  
+  const handleClose = () => {
+    try {
+      videoPlayer.pause();
+    } catch (error) {
+      console.warn(
+        "[PREVIEW] Video pause failed:",
+        error
+      );
     }
-  }, [src, media?.type, videoPlayer]);
+  
+    setIndex(null);
+    onClose();
+  };
 
   const handleSwipeEnd = () => {
     if (deltaX.current > 80) {
@@ -101,7 +152,7 @@ export default function PreviewViewer({
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponder: () => false,
 
         onMoveShouldSetPanResponder: (
           _event,
@@ -135,66 +186,8 @@ export default function PreviewViewer({
     [files.length]
   );
 
-  const handleAddClick = async () => {
-    try {
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          "Permission required",
-          "Allow access to your photos and videos to add media."
-        );
-        return;
-      }
-
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images", "videos"],
-          allowsMultipleSelection: true,
-          quality: 1,
-        });
-
-      if (
-        result.canceled ||
-        !result.assets?.length
-      ) {
-        return;
-      }
-
-      const newFiles = result.assets.map(
-        (asset) => ({
-          uri: asset.uri,
-          name:
-            asset.fileName ??
-            `media-${Date.now()}`,
-          type:
-            asset.type === "video"
-              ? asset.mimeType ??
-                "video/mp4"
-              : asset.mimeType ??
-                "image/jpeg",
-          width: asset.width,
-          height: asset.height,
-          duration: asset.duration,
-        })
-      );
-
-      onAddFiles(newFiles);
-
-      // Open the first newly added file.
-      setIndex(files.length);
-    } catch (error) {
-      console.error(
-        "Failed to select media:",
-        error
-      );
-
-      Alert.alert(
-        "Unable to add media",
-        "Something went wrong while selecting your media."
-      );
-    }
+  const handleAddClick = () => {
+    onOpenMediaPicker();
   };
 
   if (index === null) {
@@ -207,16 +200,16 @@ export default function PreviewViewer({
       transparent
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleClose}
     >
       <View
         className="flex-1 bg-black"
         {...panResponder.panHandlers}
       >
         {/* Top controls */}
-        <View className="absolute left-4 right-4 top-4 z-50 flex-row items-center justify-between">
+        <View className="absolute left-4 right-4 top-12 z-50 flex-row items-center justify-between">
           <Pressable
-            onPress={onClose}
+            onPress={handleClose}
             hitSlop={12}
             className="h-10 w-10 items-center justify-center"
           >
@@ -263,7 +256,7 @@ export default function PreviewViewer({
 
         {/* Counter */}
         {files.length > 0 && (
-          <View className="absolute left-0 right-0 top-5 z-40 items-center">
+          <View className="absolute left-0 right-0 top-14 z-40 items-center">
             <Text className="text-sm font-medium text-white">
               {isAddScreen
                 ? `${files.length + 1} / ${files.length + 1}`
@@ -304,7 +297,10 @@ export default function PreviewViewer({
               player={videoPlayer}
               nativeControls
               contentFit="contain"
-              className="h-full w-full"
+              style={{
+                width: "100%",
+                height: "100%",
+              }}
             />
           </View>
         ) : (

@@ -7,6 +7,7 @@ from chats.models import (
     ChatReadState,
     ChatParticipant,
 )
+from communities.models import CommunityMembership, Community
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -222,16 +223,49 @@ def mark_community_delivered(request):
     community_id = request.data.get("communityId")
     user = request.user
 
-    try:
-        chat = Chat.objects.get(
+    if not community_id:
+        return Response(
+            {
+                "success": False,
+                "detail": "Community ID is required.",
+            },
+            status=400,
+        )
+
+    # Confirm membership.
+    is_member = CommunityMembership.objects.filter(
+        community_id=community_id,
+        user=user,
+    ).exists()
+
+    if not is_member:
+        return Response(
+            {
+                "success": False,
+                "detail": "You are not a member of this community.",
+            },
+            status=403,
+        )
+
+    chat = (
+        Chat.objects
+        .filter(
             community_id=community_id,
             chat_type="community",
         )
-    except Chat.DoesNotExist:
-        return Response(
-            {"detail": "Community chat not found"},
-            status=404,
-        )
+        .order_by("id")
+        .first()
+    )
+
+    # No chat yet: return an empty delivery result.
+    if not chat:
+        return Response({
+            "success": True,
+            "available": False,
+            "communityId": int(community_id),
+            "messageIds": [],
+            "lastDeliveredMessageId": None,
+        })
 
     latest = (
         chat.messages
@@ -244,8 +278,13 @@ def mark_community_delivered(request):
         .first()
     )
 
+    # Chat exists, but has no messages.
     if not latest:
         return Response({
+            "success": True,
+            "available": True,
+            "communityId": int(community_id),
+            "chatId": chat.id,
             "messageIds": [],
             "lastDeliveredMessageId": None,
         })
@@ -256,16 +295,13 @@ def mark_community_delivered(request):
     )
 
     previous_id = (
-        participant.last_delivered_message_id
-        or 0
+        participant.last_delivered_message_id or 0
     )
 
     if latest.id > previous_id:
         participant.last_delivered_message = latest
         participant.save(
-            update_fields=[
-                "last_delivered_message",
-            ]
+            update_fields=["last_delivered_message"]
         )
 
     message_ids = list(
@@ -277,13 +313,14 @@ def mark_community_delivered(request):
             id__gt=previous_id,
             id__lte=latest.id,
         )
-        .values_list(
-            "id",
-            flat=True,
-        )
+        .values_list("id", flat=True)
     )
 
     return Response({
+        "success": True,
+        "available": True,
+        "communityId": int(community_id),
+        "chatId": chat.id,
         "messageIds": message_ids,
         "lastDeliveredMessageId": latest.id,
     })
@@ -291,30 +328,51 @@ def mark_community_delivered(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def mark_community_seen(request):
-    print("REQUEST DATA:", request.data)
-    print("REQUEST CONTENT TYPE:", request.content_type)
-
     community_id = request.data.get("communityId")
     user = request.user
 
-    print(
-        "MARK COMMUNITY SEEN:",
-        "community_id=",
-        community_id,
-        "user=",
-        user.id,
-    )
+    if not community_id:
+        return Response(
+            {
+                "success": False,
+                "detail": "Community ID is required.",
+            },
+            status=400,
+        )
 
-    try:
-        chat = Chat.objects.get(
+    is_member = CommunityMembership.objects.filter(
+        community_id=community_id,
+        user=user,
+    ).exists()
+
+    if not is_member:
+        return Response(
+            {
+                "success": False,
+                "detail": "You are not a member of this community.",
+            },
+            status=403,
+        )
+
+    chat = (
+        Chat.objects
+        .filter(
             community_id=community_id,
             chat_type="community",
         )
-    except Chat.DoesNotExist:
-        return Response(
-            {"detail": "Community chat not found"},
-            status=404,
-        )
+        .order_by("id")
+        .first()
+    )
+
+    # No chat yet.
+    if not chat:
+        return Response({
+            "success": True,
+            "available": False,
+            "communityId": int(community_id),
+            "messageIds": [],
+            "lastSeenMessageId": None,
+        })
 
     latest = (
         chat.messages
@@ -327,8 +385,13 @@ def mark_community_seen(request):
         .first()
     )
 
+    # Chat exists, but no messages have been sent.
     if not latest:
         return Response({
+            "success": True,
+            "available": True,
+            "communityId": int(community_id),
+            "chatId": chat.id,
             "messageIds": [],
             "lastSeenMessageId": None,
         })
@@ -338,19 +401,11 @@ def mark_community_seen(request):
         chat=chat,
     )
 
-    previous_id = (
-        state.last_seen_message_id or 0
-    )
-    
+    previous_id = state.last_seen_message_id or 0
+
     if latest.id > previous_id:
-    
         state.last_seen_message = latest
-    
-        state.save(
-            update_fields=[
-                "last_seen_message",
-            ]
-        )
+        state.save(update_fields=["last_seen_message"])
 
     message_ids = list(
         chat.messages
@@ -361,13 +416,14 @@ def mark_community_seen(request):
             id__gt=previous_id,
             id__lte=latest.id,
         )
-        .values_list(
-            "id",
-            flat=True,
-        )
+        .values_list("id", flat=True)
     )
 
     return Response({
+        "success": True,
+        "available": True,
+        "communityId": int(community_id),
+        "chatId": chat.id,
         "messageIds": message_ids,
         "lastSeenMessageId": latest.id,
     })

@@ -1,24 +1,27 @@
-// utils/mediaUpload/compressedVideoStore.ts
-
 import * as SQLite from "expo-sqlite";
 
-const DB_NAME = "tribe-media-upload.db";
-const STORE_NAME = "compressed_videos";
+import type {
+  NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
 
-export type NativeCompressedVideoFile = {
-  uri: string;
-  name: string;
-  type: string;
-  size: number;
-  lastModified?: number;
-};
+const DB_NAME =
+  "tribe-media-upload.db";
+
+const STORE_NAME =
+  "compressed_videos";
+
+export type NativeCompressedVideoFile =
+  NativeMediaFile;
 
 type StoredCompressedVideo = {
   key: string;
+
   file: NativeCompressedVideoFile;
 
   originalName: string;
+
   originalSize: number;
+
   originalLastModified: number;
 
   targetQuality:
@@ -34,7 +37,9 @@ type CompressedVideoRow = {
   file_json: string;
 
   original_name: string;
+
   original_size: number;
+
   original_last_modified: number;
 
   target_quality:
@@ -45,13 +50,14 @@ type CompressedVideoRow = {
 };
 
 let databasePromise:
-  Promise<SQLite.SQLiteDatabase> | null = null;
+  Promise<SQLite.SQLiteDatabase> | null =
+    null;
 
+let initializationPromise:
+  Promise<void> | null = null;
 
-/**
- * Open the native SQLite database.
- */
-async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
+async function openDatabase():
+Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
     databasePromise =
       SQLite.openDatabaseAsync(
@@ -62,46 +68,47 @@ async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
   return databasePromise;
 }
 
+async function initializeDatabase():
+Promise<void> {
+  if (!initializationPromise) {
+    initializationPromise =
+      (async () => {
+        const db =
+          await openDatabase();
 
-/**
- * Initialize the compressed-video table.
- */
-async function initializeDatabase(): Promise<void> {
-  const db =
-    await openDatabase();
+        await db.execAsync(`
+          CREATE TABLE IF NOT EXISTS ${STORE_NAME} (
+            key TEXT PRIMARY KEY NOT NULL,
 
-  await db.execAsync(`
-    CREATE TABLE IF NOT EXISTS ${STORE_NAME} (
-      key TEXT PRIMARY KEY NOT NULL,
+            file_json TEXT NOT NULL,
 
-      file_json TEXT NOT NULL,
+            original_name TEXT NOT NULL,
+            original_size INTEGER NOT NULL,
+            original_last_modified INTEGER NOT NULL,
 
-      original_name TEXT NOT NULL,
-      original_size INTEGER NOT NULL,
-      original_last_modified INTEGER NOT NULL,
+            target_quality TEXT NOT NULL,
 
-      target_quality TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+          );
 
-      created_at INTEGER NOT NULL
-    );
+          CREATE INDEX IF NOT EXISTS
+            idx_compressed_videos_created_at
+          ON ${STORE_NAME}(created_at);
+        `);
+      })().catch(error => {
+        initializationPromise = null;
+        throw error;
+      });
+  }
 
-    CREATE INDEX IF NOT EXISTS
-      idx_compressed_videos_created_at
-    ON ${STORE_NAME}(created_at);
-  `);
+  return initializationPromise;
 }
 
-
-/**
- * Get an initialized database.
- */
-async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
-  const db =
-    await openDatabase();
-
+async function getDatabase():
+Promise<SQLite.SQLiteDatabase> {
   await initializeDatabase();
 
-  return db;
+  return openDatabase();
 }
 
 export function getCompressedVideoKey(
@@ -110,8 +117,8 @@ export function getCompressedVideoKey(
     | "720p"
     | "1080p"
 ): string {
-
   return [
+    file.uri,
     file.name,
     file.size,
     file.lastModified ?? 0,
@@ -128,7 +135,6 @@ export async function saveCompressedVideo(
     | "720p"
     | "1080p"
 ): Promise<void> {
-
   const db =
     await getDatabase();
 
@@ -159,13 +165,10 @@ export async function saveCompressedVideo(
       INSERT OR REPLACE INTO ${STORE_NAME} (
         key,
         file_json,
-
         original_name,
         original_size,
         original_last_modified,
-
         target_quality,
-
         created_at
       )
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -179,21 +182,14 @@ export async function saveCompressedVideo(
     record.originalName,
     record.originalSize,
     record.originalLastModified,
-
     record.targetQuality,
-
     record.createdAt
   );
 }
 
-
-/**
- * Retrieve a compressed video.
- */
 export async function getCompressedVideo(
   key: string
 ): Promise<NativeCompressedVideoFile | null> {
-
   const db =
     await getDatabase();
 
@@ -220,16 +216,19 @@ export async function getCompressedVideo(
         row.file_json
       ) as NativeCompressedVideoFile;
 
-    if (!file?.uri) {
+    if (
+      !file?.uri ||
+      !file?.name ||
+      !file?.type
+    ) {
       return null;
     }
 
     return file;
 
   } catch (error) {
-
     console.warn(
-      "[CompressedVideoStore] Failed to parse stored file:",
+      "[CompressedVideoStore] Parse failed:",
       error
     );
 
@@ -240,22 +239,8 @@ export async function getCompressedVideo(
 export async function deleteCompressedVideo(
   key: string
 ): Promise<void> {
-
   const db =
     await getDatabase();
-
-  const row =
-    await db.getFirstAsync<
-      CompressedVideoRow
-    >(
-      `
-        SELECT *
-        FROM ${STORE_NAME}
-        WHERE key = ?
-        LIMIT 1
-      `,
-      key
-    );
 
   await db.runAsync(
     `
@@ -270,13 +255,11 @@ export async function cleanupOldCompressedVideos(
   maxAgeMs =
     24 * 60 * 60 * 1000
 ): Promise<void> {
-
   const db =
     await getDatabase();
 
   const cutoff =
-    Date.now() -
-    maxAgeMs;
+    Date.now() - maxAgeMs;
 
   await db.runAsync(
     `

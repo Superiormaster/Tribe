@@ -8,9 +8,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import { ChevronDown, ChevronLeft } from "lucide-react-native";
 import { countries } from "countries-list";
+import {
+  useMediaPicker,
+} from "@/components/media/GlobalMediaPickerContext";
 
 import { useNavigation } from "@/utils/useNavigation";
 import { useOnboardingGuard } from "@/utils/useOnboardingGuard";
@@ -33,9 +35,48 @@ type DropdownOption = {
   value: string;
 };
 
+type ApiError = {
+  message?: string;
+  response?: {
+    data?: {
+      detail?: string;
+      message?: string;
+    } | string;
+  };
+};
+
+function getErrorMessage(error: unknown): string {
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if (error && typeof error === "object") {
+    const apiError = error as ApiError;
+    const responseData = apiError.response?.data;
+
+    if (typeof responseData === "string") {
+      return responseData;
+    }
+
+    if (responseData?.detail) {
+      return responseData.detail;
+    }
+
+    if (responseData?.message) {
+      return responseData.message;
+    }
+
+    if (apiError.message) {
+      return apiError.message;
+    }
+  }
+
+  return "Something went wrong while completing your profile.";
+}
+
 export default function ProfileSetup() {
   const { back, push } = useNavigation();
-  const { user, setUser } = useContext(UserContext)!;
+  const { setUser } = useContext(UserContext)!;
 
   const [fullName, setFullName] = useState("");
   const [country, setCountry] = useState("");
@@ -43,6 +84,7 @@ export default function ProfileSetup() {
   const [city, setCity] = useState("");
   const [website, setWebsite] = useState("");
   const [whatDoYouDo, setWhatDoYouDo] = useState("");
+  const { openMediaPicker } = useMediaPicker();
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -69,68 +111,37 @@ export default function ProfileSetup() {
   const [coverPreview, setCoverPreview] =
     useState<string | null>(null);
 
-  const [avatarUploading, setAvatarUploading] =
-    useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [coverUploading, setCoverUploading] = useState(false);
 
-  const [coverUploading, setCoverUploading] =
-    useState(false);
-
-  const [avatarProgress, setAvatarProgress] =
-    useState(0);
-
-  const [coverProgress, setCoverProgress] =
-    useState(0);
+  const [avatarProgress, setAvatarProgress] = useState(0);
+  const [coverProgress, setCoverProgress] = useState(0);
 
   const [loading, setLoading] = useState(false);
-
-  const [profileLoading, setProfileLoading] =
-    useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
 
   const [error, setError] = useState("");
 
-  const [countryOpen, setCountryOpen] =
-    useState(false);
-
-  const [genderOpen, setGenderOpen] =
-    useState(false);
-
-  const [dayOpen, setDayOpen] =
-    useState(false);
-
-  const [monthOpen, setMonthOpen] =
-    useState(false);
-
-  const [yearOpen, setYearOpen] =
-    useState(false);
+  const [countryOpen, setCountryOpen] = useState(false);
+  const [genderOpen, setGenderOpen] = useState(false);
+  const [dayOpen, setDayOpen] = useState(false);
+  const [monthOpen, setMonthOpen] = useState(false);
+  const [yearOpen, setYearOpen] = useState(false);
 
   useOnboardingGuard("profile");
 
   const countryList = Object.entries(countries)
-    .map(([code, country]) => ({
+    .map(([code, item]) => ({
       code,
-      name: country.name,
+      name: item.name,
     }))
-    .sort((a, b) =>
-      a.name.localeCompare(b.name)
-    );
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   const genderOptions: DropdownOption[] = [
-    {
-      label: "Male",
-      value: "male",
-    },
-    {
-      label: "Female",
-      value: "female",
-    },
-    {
-      label: "Other",
-      value: "other",
-    },
-    {
-      label: "Prefer not to say",
-      value: "prefer_not",
-    },
+    { label: "Male", value: "male" },
+    { label: "Female", value: "female" },
+    { label: "Other", value: "other" },
+    { label: "Prefer not to say", value: "prefer_not" },
   ];
 
   const months = [
@@ -155,8 +166,7 @@ export default function ProfileSetup() {
 
   const years = Array.from(
     { length: 100 },
-    (_, index) =>
-      String(new Date().getFullYear() - index)
+    (_, index) => String(new Date().getFullYear() - index)
   );
 
   const suggestions = [
@@ -172,32 +182,42 @@ export default function ProfileSetup() {
     "Artist",
   ];
 
+  const selectedCountryCode =
+    countryCode ||
+    countryList.find(
+      (item) => item.name.toLowerCase() === country.toLowerCase()
+    )?.code ||
+    "";
+
+  const selectedCountryName =
+    countryList.find(
+      (item) => item.code === selectedCountryCode
+    )?.name || country;
+
   useEffect(() => {
+    let mounted = true;
+
     const fetchProfile = async () => {
       try {
         setProfileLoading(true);
 
-        const profile =
-          await apiRequest("api/users/me/");
+        const profile = await apiRequest("api/users/me/");
+
+        if (!mounted) return;
 
         setUsername(profile.username || "");
         setEmail(profile.email || "");
         setFullName(profile.full_name || "");
         setBio(profile.bio || "");
         setCountry(profile.country || "");
-        setCountryCode(
-          profile.country_code || ""
-        );
+        setCountryCode(profile.country_code || "");
         setCity(profile.city || "");
         setWebsite(profile.website || "");
-        setWhatDoYouDo(
-          profile.what_do_you_do || ""
-        );
+        setWhatDoYouDo(profile.what_do_you_do || "");
         setGender(profile.gender || "");
 
         if (profile.date_of_birth) {
-          const [y, m, d] =
-            profile.date_of_birth.split("-");
+          const [y, m, d] = profile.date_of_birth.split("-");
 
           setYear(y);
           setMonth(String(Number(m)));
@@ -211,100 +231,68 @@ export default function ProfileSetup() {
 
         if (profile.cover_photo) {
           setCoverUrl(profile.cover_photo);
-          setCoverPreview(
-            profile.cover_photo
-          );
+          setCoverPreview(profile.cover_photo);
         }
       } catch (err) {
-        console.error(
-          "Failed to load profile:",
-          err
-        );
+        console.error("Failed to load profile:", err);
 
-        setError(
-          "Failed to load your profile."
-        );
+        if (mounted) {
+          setError("Failed to load your profile.");
+        }
       } finally {
-        setProfileLoading(false);
+        if (mounted) {
+          setProfileLoading(false);
+        }
       }
     };
 
     fetchProfile();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  const pickImage = async (
-    mediaType: "avatar" | "cover"
-  ) => {
+  const pickImage = async (mediaType: "avatar" | "cover") => {
     try {
       setError("");
-
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        setError(
-          "Photo library permission is required to select an image."
-        );
+  
+      // Open the global media selection modal
+      const selectedMedia = await openMediaPicker({
+        type: "image",
+      });
+  
+      // User cancelled selection
+      if (!selectedMedia?.uri) {
         return;
       }
-
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          allowsEditing: false,
-          quality: 0.9,
-        });
-
-      if (
-        result.canceled ||
-        !result.assets?.length
-      ) {
-        return;
-      }
-
-      const asset = result.assets[0];
-
+  
       const selectedAsset: ImageAsset = {
-        uri: asset.uri,
+        uri: selectedMedia.uri,
         name:
-          asset.fileName ||
+          selectedMedia.name ||
           `${mediaType}-${Date.now()}.jpg`,
-        type:
-          asset.mimeType ||
-          "image/jpeg",
-        width: asset.width,
-        height: asset.height,
-        fileSize: asset.fileSize,
+        type: selectedMedia.type || "image/jpeg",
+        width: selectedMedia.width,
+        height: selectedMedia.height,
       };
-
+  
+      // Upload the selected image
       if (mediaType === "avatar") {
-        await handleAvatarChange(
-          selectedAsset
-        );
+        await handleAvatarChange(selectedAsset);
       } else {
-        await handleCoverChange(
-          selectedAsset
-        );
+        await handleCoverChange(selectedAsset);
       }
     } catch (err) {
-      console.error(
-        "Image picker failed:",
-        err
-      );
-
-      setError(
-        "Failed to select the image."
-      );
+      console.error("Image selection failed:", err);
+      setError("Failed to select the image.");
     }
   };
 
-  const handleAvatarChange = async (
-    selectedFile: ImageAsset
-  ) => {
+  const handleAvatarChange = async (selectedFile: ImageAsset) => {
     if (!selectedFile?.uri) return;
 
     setError("");
-
     setAvatar(selectedFile);
     setPreview(selectedFile.uri);
 
@@ -312,12 +300,11 @@ export default function ProfileSetup() {
       setAvatarUploading(true);
       setAvatarProgress(0);
 
-      const completed =
-        await uploadProfileMedia({
-          file: selectedFile as any,
-          mediaType: "avatar",
-          onProgress: setAvatarProgress,
-        });
+      const completed = await uploadProfileMedia({
+        file: selectedFile as any,
+        mediaType: "avatar",
+        onProgress: setAvatarProgress,
+      });
 
       if (!completed?.original_url) {
         throw new Error(
@@ -325,22 +312,12 @@ export default function ProfileSetup() {
         );
       }
 
-      const uploadedUrl =
-        completed.original_url;
-
-      setAvatarUrl(uploadedUrl);
-      setAvatarAssetId(
-        completed.media_id
-      );
-
-      setPreview(uploadedUrl);
-
+      setAvatarUrl(completed.original_url);
+      setAvatarAssetId(completed.media_id);
+      setPreview(completed.original_url);
       setAvatarProgress(100);
     } catch (err) {
-      console.error(
-        "Avatar upload failed:",
-        err
-      );
+      console.error("Avatar upload failed:", err);
 
       setAvatar(null);
       setAvatarUrl("");
@@ -358,13 +335,10 @@ export default function ProfileSetup() {
     }
   };
 
-  const handleCoverChange = async (
-    selectedFile: ImageAsset
-  ) => {
+  const handleCoverChange = async (selectedFile: ImageAsset) => {
     if (!selectedFile?.uri) return;
 
     setError("");
-
     setCover(selectedFile);
     setCoverPreview(selectedFile.uri);
 
@@ -372,12 +346,11 @@ export default function ProfileSetup() {
       setCoverUploading(true);
       setCoverProgress(0);
 
-      const completed =
-        await uploadProfileMedia({
-          file: selectedFile as any,
-          mediaType: "cover",
-          onProgress: setCoverProgress,
-        });
+      const completed = await uploadProfileMedia({
+        file: selectedFile as any,
+        mediaType: "cover",
+        onProgress: setCoverProgress,
+      });
 
       if (!completed?.original_url) {
         throw new Error(
@@ -385,22 +358,12 @@ export default function ProfileSetup() {
         );
       }
 
-      const uploadedUrl =
-        completed.original_url;
-
-      setCoverUrl(uploadedUrl);
-      setCoverAssetId(
-        completed.media_id
-      );
-
-      setCoverPreview(uploadedUrl);
-
+      setCoverUrl(completed.original_url);
+      setCoverAssetId(completed.media_id);
+      setCoverPreview(completed.original_url);
       setCoverProgress(100);
     } catch (err) {
-      console.error(
-        "Cover upload failed:",
-        err
-      );
+      console.error("Cover upload failed:", err);
 
       setCover(null);
       setCoverUrl("");
@@ -446,10 +409,7 @@ export default function ProfileSetup() {
       return;
     }
 
-    if (
-      avatarUploading ||
-      coverUploading
-    ) {
+    if (avatarUploading || coverUploading) {
       setError(
         "Please wait for your image uploads to finish."
       );
@@ -461,16 +421,12 @@ export default function ProfileSetup() {
     try {
       const dob =
         year && month && day
-          ? `${year}-${String(month).padStart(
-              2,
-              "0"
-            )}-${String(day).padStart(
-              2,
-              "0"
-            )}`
+          ? `${year}-${String(month).padStart(2, "0")}-${String(
+              day
+            ).padStart(2, "0")}`
           : null;
 
-      const formData: Record<string, any> = {
+      const formData: Record<string, unknown> = {
         username: username.trim(),
         email: email.trim(),
         full_name: fullName.trim(),
@@ -478,8 +434,7 @@ export default function ProfileSetup() {
         country_code: countryCode.trim().toUpperCase(),
         city: city.trim(),
         gender: gender.trim(),
-        what_do_you_do:
-          whatDoYouDo.trim(),
+        what_do_you_do: whatDoYouDo.trim(),
       };
 
       if (bio.trim()) {
@@ -487,94 +442,48 @@ export default function ProfileSetup() {
       }
 
       if (website.trim()) {
-        formData.website =
-          normalizeWebsite(
-            website.trim()
-          );
+        formData.website = normalizeWebsite(website.trim());
       }
 
       if (dob) {
         formData.date_of_birth = dob;
       }
 
-      console.log(
-        "Submitting profile:",
-        formData
-      );
+      console.log("Submitting profile:", formData);
 
-      await apiRequest(
-        "api/users/me/",
-        {
-          method: "PATCH",
-          data: formData,
-        }
-      );
+      await apiRequest("api/users/me/", {
+        method: "PATCH",
+        data: formData,
+      });
 
-      const updatedUser =
-        await apiRequest(
-          "api/users/me/"
-        );
+      const updatedUser = await apiRequest("api/users/me/");
 
-      console.log(
-        "UPDATED USER:",
-        updatedUser
-      );
+      console.log("UPDATED USER:", updatedUser);
 
       setUser(updatedUser);
-
       push("/auth/discover");
-    } catch (err: any) {
-      console.error(
-        "Profile setup failed:",
-        err
-      );
-
-      console.error(
-        "Response:",
-        err?.response?.data
-      );
+    } catch (err: unknown) {
+      console.error("Profile setup failed:", err);
 
       const responseData =
-        err?.response?.data;
+        err && typeof err === "object"
+          ? (err as ApiError).response?.data
+          : undefined;
+
+      console.error("Response:", responseData);
+
+      const message = getErrorMessage(err);
 
       if (
-        responseData &&
-        typeof responseData === "string"
-      ) {
-        setError(responseData);
-      } else if (
-        responseData?.detail
+        message.toLowerCase().includes("network") ||
+        message.toLowerCase().includes("fetch") ||
+        message.toLowerCase().includes("internet")
       ) {
         setError(
-          responseData.detail
-        );
-      } else if (
-        responseData?.message
-      ) {
-        setError(
-          responseData.message
+          "Network error. Please check your internet connection and try again."
         );
       } else {
-        const message =
-          err?.message || "";
-
-        if (
-          message
-            .toLowerCase()
-            .includes("network") ||
-          message
-            .toLowerCase()
-            .includes("fetch")
-        ) {
-          setError(
-            "Network error. Please check your internet connection and try again."
-          );
-        } else {
-          setError(
-            message ||
-              "Something went wrong while completing your profile."
-          );
-        }
+        setError(message);
       }
     } finally {
       setLoading(false);
@@ -584,10 +493,7 @@ export default function ProfileSetup() {
   if (profileLoading) {
     return (
       <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-950">
-        <ActivityIndicator
-          size="small"
-          color="#4f46e5"
-        />
+        <ActivityIndicator size="small" color="#4f46e5" />
 
         <Text className="mt-3 text-gray-500 dark:text-gray-400">
           Loading profile...
@@ -596,10 +502,7 @@ export default function ProfileSetup() {
     );
   }
 
-  const isBusy =
-    loading ||
-    avatarUploading ||
-    coverUploading;
+  const isBusy = loading || avatarUploading || coverUploading;
 
   const canSubmit =
     !isBusy &&
@@ -629,10 +532,7 @@ export default function ProfileSetup() {
             disabled={isBusy}
             className="mb-5 h-9 w-9 items-center justify-center rounded-lg border border-indigo-500"
           >
-            <ChevronLeft
-              size={20}
-              color="#4f46e5"
-            />
+            <ChevronLeft size={20} color="#4f46e5" />
           </Pressable>
 
           {/* TITLE */}
@@ -661,20 +561,13 @@ export default function ProfileSetup() {
             </Text>
 
             <Pressable
-              onPress={() =>
-                pickImage("cover")
-              }
-              disabled={
-                coverUploading ||
-                isBusy && !coverUploading
-              }
+              onPress={() => pickImage("cover")}
+              disabled={isBusy}
               className="relative mt-2 h-40 overflow-hidden rounded-lg border-2 border-dashed border-gray-300 dark:border-gray-600"
             >
               {coverPreview ? (
                 <Image
-                  source={{
-                    uri: coverPreview,
-                  }}
+                  source={{ uri: coverPreview }}
                   className="h-full w-full"
                   resizeMode="cover"
                 />
@@ -688,10 +581,7 @@ export default function ProfileSetup() {
 
               {coverUploading ? (
                 <View className="absolute inset-0 items-center justify-center bg-black/50">
-                  <ActivityIndicator
-                    size="small"
-                    color="#ffffff"
-                  />
+                  <ActivityIndicator size="small" color="#ffffff" />
 
                   <Text className="mt-2 text-sm font-semibold text-white">
                     Uploading...
@@ -708,9 +598,7 @@ export default function ProfileSetup() {
               <View className="mt-2 h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
                 <View
                   className="h-full bg-indigo-600"
-                  style={{
-                    width: `${coverProgress}%`,
-                  }}
+                  style={{ width: `${coverProgress}%` }}
                 />
               </View>
             ) : null}
@@ -724,20 +612,13 @@ export default function ProfileSetup() {
             </Text>
 
             <Pressable
-              onPress={() =>
-                pickImage("avatar")
-              }
-              disabled={
-                avatarUploading ||
-                isBusy && !avatarUploading
-              }
+              onPress={() => pickImage("avatar")}
+              disabled={isBusy}
               className="relative h-32 w-32 overflow-hidden rounded-full border-2 border-dashed border-gray-300 bg-gray-100 dark:border-gray-600 dark:bg-gray-800"
             >
               {preview ? (
                 <Image
-                  source={{
-                    uri: preview,
-                  }}
+                  source={{ uri: preview }}
                   className="h-full w-full rounded-full"
                   resizeMode="cover"
                 />
@@ -751,10 +632,7 @@ export default function ProfileSetup() {
 
               {avatarUploading ? (
                 <View className="absolute inset-0 items-center justify-center rounded-full bg-black/50">
-                  <ActivityIndicator
-                    size="small"
-                    color="#ffffff"
-                  />
+                  <ActivityIndicator size="small" color="#ffffff" />
                 </View>
               ) : null}
             </Pressable>
@@ -764,9 +642,7 @@ export default function ProfileSetup() {
                 <View className="h-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
                   <View
                     className="h-full bg-indigo-600"
-                    style={{
-                      width: `${avatarProgress}%`,
-                    }}
+                    style={{ width: `${avatarProgress}%` }}
                   />
                 </View>
 
@@ -779,10 +655,7 @@ export default function ProfileSetup() {
 
           {/* USERNAME */}
 
-          <FormLabel
-            label="Username"
-            required
-          />
+          <FormLabel label="Username" required />
 
           <TextInput
             value={username}
@@ -796,10 +669,7 @@ export default function ProfileSetup() {
 
           {/* FULL NAME */}
 
-          <FormLabel
-            label="Full name"
-            required
-          />
+          <FormLabel label="Full name" required />
 
           <TextInput
             value={fullName}
@@ -812,10 +682,7 @@ export default function ProfileSetup() {
 
           {/* EMAIL */}
 
-          <FormLabel
-            label="Email"
-            required
-          />
+          <FormLabel label="Email" required />
 
           <TextInput
             value={email}
@@ -838,25 +705,22 @@ export default function ProfileSetup() {
           <View className="mb-5 flex-row gap-2">
             <View className="flex-1">
               <Dropdown
-                value={
-                  day
-                    ? `Day ${day}`
-                    : "Day"
-                }
+                value={day ? `Day ${day}` : "Day"}
                 open={dayOpen}
                 setOpen={(value) => {
                   setDayOpen(value);
+
                   if (value) {
                     setMonthOpen(false);
                     setYearOpen(false);
+                    setGenderOpen(false);
+                    setCountryOpen(false);
                   }
                 }}
-                options={days.map(
-                  (item) => ({
-                    label: item,
-                    value: item,
-                  })
-                )}
+                options={days.map((item) => ({
+                  label: item,
+                  value: item,
+                }))}
                 onSelect={(value) => {
                   setDay(value);
                   setDayOpen(false);
@@ -868,27 +732,24 @@ export default function ProfileSetup() {
               <Dropdown
                 value={
                   month
-                    ? months[
-                        Number(month) - 1
-                      ]
+                    ? months[Number(month) - 1]
                     : "Month"
                 }
                 open={monthOpen}
                 setOpen={(value) => {
                   setMonthOpen(value);
+
                   if (value) {
                     setDayOpen(false);
                     setYearOpen(false);
+                    setGenderOpen(false);
+                    setCountryOpen(false);
                   }
                 }}
-                options={months.map(
-                  (item, index) => ({
-                    label: item,
-                    value: String(
-                      index + 1
-                    ),
-                  })
-                )}
+                options={months.map((item, index) => ({
+                  label: item,
+                  value: String(index + 1),
+                }))}
                 onSelect={(value) => {
                   setMonth(value);
                   setMonthOpen(false);
@@ -898,23 +759,22 @@ export default function ProfileSetup() {
 
             <View className="flex-1">
               <Dropdown
-                value={
-                  year || "Year"
-                }
+                value={year || "Year"}
                 open={yearOpen}
                 setOpen={(value) => {
                   setYearOpen(value);
+
                   if (value) {
                     setDayOpen(false);
                     setMonthOpen(false);
+                    setGenderOpen(false);
+                    setCountryOpen(false);
                   }
                 }}
-                options={years.map(
-                  (item) => ({
-                    label: item,
-                    value: item,
-                  })
-                )}
+                options={years.map((item) => ({
+                  label: item,
+                  value: item,
+                }))}
                 onSelect={(value) => {
                   setYear(value);
                   setYearOpen(false);
@@ -925,18 +785,12 @@ export default function ProfileSetup() {
 
           {/* GENDER */}
 
-          <FormLabel
-            label="Gender"
-            required
-          />
+          <FormLabel label="Gender" required />
 
           <Dropdown
             value={
-              genderOptions.find(
-                (item) =>
-                  item.value === gender
-              )?.label ||
-              "Select Gender"
+              genderOptions.find((item) => item.value === gender)
+                ?.label || "Select Gender"
             }
             open={genderOpen}
             setOpen={(value) => {
@@ -944,6 +798,9 @@ export default function ProfileSetup() {
 
               if (value) {
                 setCountryOpen(false);
+                setDayOpen(false);
+                setMonthOpen(false);
+                setYearOpen(false);
               }
             }}
             options={genderOptions}
@@ -980,34 +837,31 @@ export default function ProfileSetup() {
           <View className="mt-5">
             <Text className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
               Country{" "}
-              <Text className="text-red-500">
-                *
-              </Text>
+              <Text className="text-red-500">*</Text>
             </Text>
 
             <Dropdown
-              value={countryCode}
+              value={selectedCountryName || "Select Country"}
               open={countryOpen}
               setOpen={(value) => {
                 setCountryOpen(value);
 
                 if (value) {
                   setGenderOpen(false);
+                  setDayOpen(false);
+                  setMonthOpen(false);
+                  setYearOpen(false);
                 }
               }}
-              options={countryList.map(
-                (item) => ({
-                  label: item.name,
-                  value: item.name,
-                })
-              )}
-              onSelect={(e) => {
-                const selectedCode = e.target.value;
-            
+              options={countryList.map((item) => ({
+                label: item.name,
+                value: item.code,
+              }))}
+              onSelect={(selectedCode) => {
                 const selectedCountry = countryList.find(
                   (item) => item.code === selectedCode
                 );
-            
+
                 setCountryCode(selectedCode);
                 setCountry(selectedCountry?.name || "");
                 setCountryOpen(false);
@@ -1064,24 +918,18 @@ export default function ProfileSetup() {
             </Text>
 
             <View className="mt-2 flex-row flex-wrap">
-              {suggestions.map(
-                (item) => (
-                  <Pressable
-                    key={item}
-                    onPress={() =>
-                      setWhatDoYouDo(
-                        item
-                      )
-                    }
-                    disabled={isBusy}
-                    className="mb-2 mr-2 rounded-full bg-gray-200 px-3 py-2 dark:bg-gray-700"
-                  >
-                    <Text className="text-sm text-gray-700 dark:text-gray-200">
-                      {item}
-                    </Text>
-                  </Pressable>
-                )
-              )}
+              {suggestions.map((item) => (
+                <Pressable
+                  key={item}
+                  onPress={() => setWhatDoYouDo(item)}
+                  disabled={isBusy}
+                  className="mb-2 mr-2 rounded-full bg-gray-200 px-3 py-2 dark:bg-gray-700"
+                >
+                  <Text className="text-sm text-gray-700 dark:text-gray-200">
+                    {item}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
           </View>
 
@@ -1092,18 +940,12 @@ export default function ProfileSetup() {
             disabled={!canSubmit}
             className={[
               "mt-5 w-full items-center rounded-lg py-3",
-              canSubmit
-                ? "bg-indigo-600"
-                : "bg-gray-400",
+              canSubmit ? "bg-indigo-600" : "bg-gray-400",
             ].join(" ")}
           >
-            {avatarUploading ||
-            coverUploading ? (
+            {avatarUploading || coverUploading ? (
               <View className="flex-row items-center">
-                <ActivityIndicator
-                  size="small"
-                  color="#ffffff"
-                />
+                <ActivityIndicator size="small" color="#ffffff" />
 
                 <Text className="ml-2 font-semibold text-white">
                   Uploading...
@@ -1111,10 +953,7 @@ export default function ProfileSetup() {
               </View>
             ) : loading ? (
               <View className="flex-row items-center">
-                <ActivityIndicator
-                  size="small"
-                  color="#ffffff"
-                />
+                <ActivityIndicator size="small" color="#ffffff" />
 
                 <Text className="ml-2 font-semibold text-white">
                   Saving...
@@ -1143,9 +982,7 @@ function FormLabel({
     <Text className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
       {label}{" "}
       {required ? (
-        <Text className="text-red-500">
-          *
-        </Text>
+        <Text className="text-red-500">*</Text>
       ) : null}
     </Text>
   );
@@ -1164,6 +1001,12 @@ function Dropdown({
   options: DropdownOption[];
   onSelect: (value: string) => void;
 }) {
+  const isPlaceholder =
+    value.startsWith("Select ") ||
+    value === "Day" ||
+    value === "Month" ||
+    value === "Year";
+
   return (
     <View className="relative z-50">
       <Pressable
@@ -1174,10 +1017,7 @@ function Dropdown({
           numberOfLines={1}
           className={[
             "flex-1 text-sm",
-            value.startsWith("Select ") ||
-            value === "Day" ||
-            value === "Month" ||
-            value === "Year"
+            isPlaceholder
               ? "text-gray-400"
               : "text-gray-900 dark:text-white",
           ].join(" ")}
@@ -1185,10 +1025,7 @@ function Dropdown({
           {value}
         </Text>
 
-        <ChevronDown
-          size={18}
-          color="#9ca3af"
-        />
+        <ChevronDown size={18} color="#9ca3af" />
       </Pressable>
 
       {open ? (
@@ -1201,12 +1038,8 @@ function Dropdown({
             {options.map((option) => (
               <Pressable
                 key={option.value}
-                onPress={() =>
-                  onSelect(
-                    option.value
-                  )
-                }
-                className="border-b border-gray-100 px-4 py-3 active:bg-indigo-50 dark:border-gray-800 dark:active:bg-gray-800"
+                onPress={() => onSelect(option.value)}
+                className="border-b border-gray-100 px-4 py-3 dark:border-gray-800"
               >
                 <Text className="text-sm text-gray-900 dark:text-gray-100">
                   {option.label}

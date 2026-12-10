@@ -47,7 +47,11 @@ export const NotificationProvider = ({
   const [toast, setToast] = useState<any | null>(null);
   const [count, setCount] = useState(0);
 
-  const { user } = useContext(UserContext) || {};
+  const {
+    user,
+    authReady,
+    loadingUser,
+  } = useContext(UserContext) || {};
   const { isOnline } = useNetwork();
 
   usePushNotifications(user?.id);
@@ -163,27 +167,29 @@ export const NotificationProvider = ({
    * Live notification socket.
    */
   useEffect(() => {
-    if (!user) return;
-
+    if (!user || !authReady || loadingUser) return;
+  
     let ws: WebSocket | null = null;
     let cancelled = false;
-
+  
     const connect = async () => {
       try {
         ws = await connectNotificationSocket();
-
-        if (!ws || cancelled) return;
-
+  
+        if (!ws || cancelled) {
+          ws?.close();
+          return;
+        }
+  
         ws.onmessage = (event) => {
           try {
-            const notification =
-              JSON.parse(event.data);
-
+            const notification = JSON.parse(event.data);
+  
             console.log(
               "[NotificationProvider] LIVE:",
               notification
             );
-
+  
             addNotification(notification);
           } catch (error) {
             console.error(
@@ -199,18 +205,18 @@ export const NotificationProvider = ({
         );
       }
     };
-
+  
     connect();
-
+  
     return () => {
       cancelled = true;
-
+  
       if (ws) {
         ws.close();
         ws = null;
       }
     };
-  }, [user?.id]);
+  }, [user?.id, authReady, loadingUser]);
 
   const value = useMemo(
     () => ({

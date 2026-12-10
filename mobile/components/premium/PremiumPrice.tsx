@@ -23,10 +23,7 @@ export default function PremiumPrice({
   if (!isValidPrice) {
     return (
       <Text
-        className={[
-          "text-sm font-medium text-gray-500 dark:text-gray-400",
-          className,
-        ].join(" ")}
+        className={`text-sm font-medium text-gray-500 dark:text-gray-400 ${className}`}
       >
         {freeLabel}
       </Text>
@@ -36,10 +33,7 @@ export default function PremiumPrice({
   if (numericPrice === 0) {
     return (
       <Text
-        className={[
-          "text-sm font-semibold text-green-600 dark:text-green-400",
-          className,
-        ].join(" ")}
+        className={`text-sm font-semibold text-green-600 dark:text-green-400 ${className}`}
       >
         {freeLabel}
       </Text>
@@ -53,10 +47,7 @@ export default function PremiumPrice({
 
   return (
     <Text
-      className={[
-        "text-base font-bold text-gray-900 dark:text-white",
-        className,
-      ].join(" ")}
+      className={`text-base font-bold text-gray-900 dark:text-white ${className}`}
     >
       {currency} {formattedPrice}
     </Text>

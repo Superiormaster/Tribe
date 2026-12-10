@@ -9,6 +9,7 @@ class Challenge(TimeStampedModel):
     TYPE_FOOTBALL = "football"
     TYPE_TRIVIA = "trivia"
     TYPE_HEAD_TO_HEAD = "head_to_head"
+    TYPE_SEASON = "season"
     TYPE_NEWS = "news"
     TYPE_ENTERTAINMENT = "entertainment"
     TYPE_TECH = "tech"
@@ -19,6 +20,7 @@ class Challenge(TimeStampedModel):
         (TYPE_FOOTBALL, "Football"),
         (TYPE_TRIVIA, "Trivia"),
         (TYPE_HEAD_TO_HEAD, "Head to Head"),
+        (TYPE_SEASON, "Season"),
         (TYPE_NEWS, "News"),
         (TYPE_ENTERTAINMENT, "Entertainment"),
         (TYPE_TECH, "Technology"),

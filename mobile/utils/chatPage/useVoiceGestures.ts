@@ -1,6 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+} from "react";
+
+import {
+  PanResponder,
+  Vibration,
+} from "react-native";
 
 type VoiceState =
   | "idle"
@@ -9,223 +18,314 @@ type VoiceState =
   | "cancelling"
   | "preview";
 
+interface UseVoiceGesturesProps {
+  startRecording: () => Promise<void> | void;
+  stopRecording: () => void;
+  cancelRecording: () => void;
+  sendRecording: () => void;
+  isRecording: boolean;
+}
+
 export function useVoiceGestures({
   startRecording,
   stopRecording,
   cancelRecording,
   sendRecording,
   isRecording,
-}: any) {
+}: UseVoiceGesturesProps) {
+
   const startXRef = useRef(0);
   const startYRef = useRef(0);
 
   const draggingRef = useRef(false);
-  const isDraggingMicRef = useRef(false);
-  const gestureRef = useRef<"none" | "lock" | "cancel">("none");
+  const isLockedRef = useRef(false);
+  const isCancellingRef = useRef(false);
+  const hasStartedRef = useRef(false);
 
-  const [drag, setDrag] = useState({ x: 0, y: 0 });
-  const [micPressed, setMicPressed] = useState(false);
-  const [isLocked, setIsLocked] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
+  const [drag, setDrag] = useState({
+    x: 0,
+    y: 0,
+  });
+
+  const [micPressed, setMicPressed] =
+    useState(false);
+
+  const [isLocked, setIsLocked] =
+    useState(false);
+
+  const [isCancelling, setIsCancelling] =
+    useState(false);
+
   const [voiceState, setVoiceState] =
     useState<VoiceState>("idle");
 
-  const handleSwipe = (currentX: number) => {
-    const diff = startXRef.current - currentX;
-  
-    if (diff > 80) {
-      // swipe left = cancel
-      setIsCancelling(true);
-      setVoiceState("cancelling");
-      vibrate(50);
-      cancelRecording();
-    }
-  };
-  
-  const vibrate = (pattern: number | number[]) => {
-    if (navigator.vibrate) {
-      navigator.vibrate(pattern);
-    }
+  /**
+   * Keep latest callbacks and state available
+   * to PanResponder without recreating it.
+   */
+  const latestRef = useRef({
+    startRecording,
+    stopRecording,
+    cancelRecording,
+    sendRecording,
+    isRecording,
+  });
+
+  latestRef.current = {
+    startRecording,
+    stopRecording,
+    cancelRecording,
+    sendRecording,
+    isRecording,
   };
 
-  const reset = () => {
+  /**
+   * Device vibration
+   */
+  const vibrate = useCallback(
+    (duration: number | number[]) => {
+      try {
+        Vibration.vibrate(duration);
+      } catch (error) {
+        console.warn(
+          "[VOICE] Vibration failed:",
+          error
+        );
+      }
+    },
+    []
+  );
+
+  /**
+   * Reset gesture state
+   */
+  const reset = useCallback(() => {
     setMicPressed(false);
     setIsLocked(false);
     setIsCancelling(false);
-    setDrag({ x: 0, y: 0 });
+
+    setDrag({
+      x: 0,
+      y: 0,
+    });
 
     draggingRef.current = false;
-    isDraggingMicRef.current = false;
-    gestureRef.current = "none";
+    isLockedRef.current = false;
+    isCancellingRef.current = false;
+    hasStartedRef.current = false;
 
     setVoiceState("idle");
-  };
+  }, []);
 
-  const handleSend = () => {
-    sendRecording();
-    reset();
-  };
+  /**
+   * Start recording
+   */
+  const handleStart = useCallback(
+    async (event?: any) => {
+      if (hasStartedRef.current) return;
 
-  const handleCancelVoice = () => {
-    cancelRecording();
-    reset();
-  };
+      hasStartedRef.current = true;
 
-  const handleStop = () => {
-    if (voiceState === "locked") {
-      stopRecording();
-      setVoiceState("preview");
-    }
-  };
+      draggingRef.current = true;
 
-  const handleStart = async (e: any) => {
-    e.preventDefault();
+      const touch = event?.nativeEvent;
 
-    setMicPressed(true);
+      startXRef.current =
+        touch?.pageX ?? 0;
 
-    draggingRef.current = true;
-    isDraggingMicRef.current = true;
+      startYRef.current =
+        touch?.pageY ?? 0;
 
-    const touch = e.touches?.[0] || e;
+      setMicPressed(true);
+      setIsLocked(false);
+      setIsCancelling(false);
 
-    startXRef.current = touch.clientX;
-    startYRef.current = touch.clientY;
-
-    setDrag({ x: 0, y: 0 });
-    setIsLocked(false);
-    setIsCancelling(false);
-
-    gestureRef.current = "none";
-    setVoiceState("recording");
-
-    await startRecording();
-
-    vibrate(30);
-  };
-
-  const handleMove = (e: any) => {
-    e.preventDefault();
-
-    if (isLocked) return;
-    if (!draggingRef.current && !isDraggingMicRef.current)
-      return;
-
-    isDraggingMicRef.current = false;
-
-    const touch = e.touches?.[0] || e;
-
-    const dx = touch.clientX - startXRef.current;
-    const dy = touch.clientY - startYRef.current;
-
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
-
-    if (gestureRef.current === "none") {
-      if (absX > 18 || absY > 18) {
-        gestureRef.current =
-          absX > absY ? "cancel" : "lock";
-      }
-    }
-
-    if (gestureRef.current === "cancel") {
-      setDrag({
-        x: Math.max(dx, -120),
-        y: 0,
-      });
-    } else if (gestureRef.current === "lock") {
       setDrag({
         x: 0,
-        y: Math.max(dy, -120),
+        y: 0,
       });
+
+      isLockedRef.current = false;
+      isCancellingRef.current = false;
+
+      setVoiceState("recording");
+
+      try {
+        await latestRef.current.startRecording();
+
+        vibrate(30);
+      } catch (error) {
+        console.error(
+          "[VOICE] Failed to start recording:",
+          error
+        );
+
+        reset();
+      }
+    },
+    [reset, vibrate]
+  );
+
+  /**
+   * Send recording
+   */
+  const handleSend = useCallback(() => {
+    if (!hasStartedRef.current) return;
+
+    try {
+      latestRef.current.sendRecording();
+    } finally {
+      reset();
     }
+  }, [reset]);
 
-    if (
-      gestureRef.current === "cancel" &&
-      absY > 20
-    ) {
-      handleSend();
-      return;
+  /**
+   * Cancel recording
+   */
+  const handleCancelVoice = useCallback(() => {
+    if (!hasStartedRef.current) return;
+
+    try {
+      latestRef.current.cancelRecording();
+    } finally {
+      reset();
     }
+  }, [reset]);
 
-    if (
-      gestureRef.current === "lock" &&
-      absX > 20
-    ) {
-      handleSend();
-      return;
-    }
+  /**
+   * Stop a locked recording
+   */
+  const handleStop = useCallback(() => {
+    if (!isLockedRef.current) return;
 
-    if (dx < -100 && !isCancelling) {
-      setIsCancelling(true);
-      setVoiceState("cancelling");
-      vibrate(50);
-    } else if (dx > -100) {
-      setIsCancelling(false);
-    }
+    latestRef.current.stopRecording();
 
-    if (dy <= -100 && !isLocked) {
-      setIsLocked(true);
-      setVoiceState("locked");
+    setVoiceState("preview");
 
-      draggingRef.current = false;
-      isDraggingMicRef.current = false;
+    draggingRef.current = false;
+    setMicPressed(false);
+  }, []);
 
-      gestureRef.current = "none";
+  /**
+   * Handle gesture movement
+   */
+  const handleMove = useCallback(
+    (dx: number, dy: number) => {
+      if (!draggingRef.current) return;
+  
+      if (isLockedRef.current) return;
+  
+      // Swipe left to lock recording.
+      if (dx < -100) {
+        isCancellingRef.current = true;
+        setIsCancelling(true);
+        setVoiceState("cancelling");
+        vibrate([20, 40, 20]);
+        return;
+      }
+  
+      // Swipe up to lock recording.
+      if (dy < -100) {
+        isLockedRef.current = true;
+        draggingRef.current = false;
+  
+        setIsLocked(true);
+        setMicPressed(false);
+        setIsCancelling(false);
+  
+        setDrag({
+          x: 0,
+          y: 0,
+        });
+  
+        setVoiceState("locked");
+  
+        vibrate([20, 40, 20]);
+  
+        return;
+      }
+  
+      setDrag({
+        x: Math.max(dx, -120),
+        y: Math.min(dy, 0),
+      });
+    },
+    [vibrate]
+  );
 
-      setMicPressed(false);
-      setDrag({ x: 0, y: 0 });
+  /**
+   * Handle gesture release
+   */
+  const handleEnd = useCallback(() => {
+    if (!draggingRef.current) return;
 
-      vibrate([20, 40, 20]);
-    }
-  };
+    draggingRef.current = false;
 
-  const handleEnd = () => {
-    if (isLocked) {
-      draggingRef.current = false;
-      isDraggingMicRef.current = false;
-      return;
-    }
+    if (isLockedRef.current) return;
 
-    if (isCancelling) {
+    if (isCancellingRef.current) {
       handleCancelVoice();
       return;
     }
 
     handleSend();
-  };
+  }, [
+    handleCancelVoice,
+    handleSend,
+  ]);
 
-  useEffect(() => {
-    if (
-      !isRecording &&
-      !isDraggingMicRef.current &&
-      voiceState === "idle"
-    ) {
-      return;
-    }
+  /**
+   * React Native PanResponder
+   */
+  const panResponder = useRef(
+    PanResponder.create({
 
-    const move = (e: any) => handleMove(e);
+      onStartShouldSetPanResponder: () => true,
 
-    const end = () => {
-      if (!micPressed) return;
-      handleEnd();
-    };
+      onMoveShouldSetPanResponder: (
+        _,
+        gestureState
+      ) => {
+        return (
+          Math.abs(gestureState.dx) > 5 ||
+          Math.abs(gestureState.dy) > 5
+        );
+      },
 
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", end);
+      onPanResponderGrant: (
+        event
+      ) => {
+        startXRef.current =
+          event.nativeEvent.pageX;
 
-    window.addEventListener("touchmove", move, {
-      passive: false,
-    });
+        startYRef.current =
+          event.nativeEvent.pageY;
 
-    window.addEventListener("touchend", end);
+        void handleStart(event);
+      },
 
-    return () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", end);
-      window.removeEventListener("touchmove", move);
-      window.removeEventListener("touchend", end);
-    };
-  }, [isRecording, voiceState, micPressed]);
+      onPanResponderMove: (
+        _,
+        gestureState
+      ) => {
+        handleMove(
+          gestureState.dx,
+          gestureState.dy
+        );
+      },
+
+      onPanResponderRelease: () => {
+        handleEnd();
+      },
+
+      onPanResponderTerminate: () => {
+        handleEnd();
+      },
+
+      onPanResponderTerminationRequest: () => false,
+
+    })
+  ).current;
 
   return {
     drag,
@@ -234,10 +334,12 @@ export function useVoiceGestures({
     isCancelling,
     voiceState,
 
+    // Attach these to your microphone component.
+    panHandlers: panResponder.panHandlers,
+
     handleStart,
     handleMove,
     handleEnd,
-    handleSwipe,
 
     handleSend,
     handleStop,

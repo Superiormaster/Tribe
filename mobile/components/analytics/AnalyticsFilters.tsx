@@ -212,7 +212,7 @@ export default function AnalyticsFilters({
         rounded-3xl
         border
         border-indigo-300
-        bg-gray-200
+        bg-white
         p-5
         dark:border-white/10
         dark:bg-gray-900/70

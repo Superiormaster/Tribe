@@ -3,13 +3,20 @@ import { apiRequest } from "@/utils/api";
 import type {
   ChallengeAnswer,
   ChallengeQuestion,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 export type QuizType = {
   type: string;
   label: string;
   description: string;
   icon?: string;
+};
+
+export type QuizQuestionAttempt = {
+  question_id: number;
+  started_at: string;
+  deadline_at: string;
+  remaining_seconds: number;
 };
 
 export type QuizChallenge = {
@@ -55,7 +62,9 @@ export type CreateQuizResponse = {
 };
 
 export type StartQuizResponse = {
+  quiz_ended?: boolean;
   entry: QuizEntry;
+  question_attempt: QuizQuestionAttempt | null;
 };
 
 export type SubmitQuizAnswerRequest = {
@@ -91,6 +100,8 @@ export type SubmitQuizAnswerResponse = {
     total: number;
     completed: boolean;
   };
+  
+  question_attempt: QuizQuestionAttempt | null;
 
   next_question_id: number | null;
 };
@@ -194,6 +205,7 @@ export type QuizTimeoutResponse = {
   };
 
   entry: QuizEntry;
+  question_attempt: QuizQuestionAttempt | null;
 
   progress: {
     answered: number;

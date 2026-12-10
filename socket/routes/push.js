@@ -5,9 +5,15 @@ const express = require("express");
 const router =
   express.Router();
 
+const internalAuth =
+  require("../servers/internalAuth");
+
 const sendNotificationPush =
   require("../servers/pushNotification");
 
+const sendCallPush =
+  require("../servers/pushCall");
+  
 const sendChatPush =
   require("../servers/pushChat");
 
@@ -20,6 +26,8 @@ const {
 // NORMAL NOTIFICATION
 // ======================================
 
+router.use(internalAuth);
+
 router.post(
   "/notification",
   async (req, res) => {
@@ -31,6 +39,21 @@ router.post(
         notification,
         recipientId,
       } = req.body;
+  
+      if (
+        !token ||
+        !notification ||
+        typeof notification !== "object" ||
+        Array.isArray(notification) ||
+        !recipientId ||
+        !/^[1-9]\d*$/.test(String(recipientId))
+      ) {
+      
+        return res.status(400).json({
+          success: false,
+          error: "Invalid notification request.",
+        });
+      }
 
 
       const state =
@@ -157,6 +180,62 @@ router.post(
     }
   }
 );
+
+router.post("/call", async (req, res) => {
+  const {
+    token,
+    call,
+    recipientId,
+  } = req.body;
+
+  if (
+    !token ||
+    !call ||
+    typeof call !== "object" ||
+    call.type !== "incoming_call" ||
+    !call.callId
+  ) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid incoming call payload.",
+    });
+  }
+
+  try {
+    const messageId = await sendCallPush(
+      token,
+      call
+    );
+
+    return res.status(200).json({
+      success: true,
+      messageId,
+      recipientId: String(recipientId || ""),
+    });
+
+  } catch (error) {
+    console.error("[Push] Call delivery failed:", {
+      callId: call.callId,
+      recipientId,
+      code: error?.code,
+      message: error?.message,
+    });
+
+    if (error?.invalidPushToken) {
+      return res.status(410).json({
+        success: false,
+        error: "Invalid or expired FCM token.",
+        code: error.code,
+      });
+    }
+
+    return res.status(502).json({
+      success: false,
+      error: "Incoming call push delivery failed.",
+      code: error?.code || "push_delivery_failed",
+    });
+  }
+});
 
 
 module.exports =

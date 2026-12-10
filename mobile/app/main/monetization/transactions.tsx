@@ -1,17 +1,14 @@
 import {
   ArrowDownToLine,
-  ArrowLeft,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  Coins,
   RefreshCw,
   Wallet,
 } from "lucide-react-native";
 
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -161,7 +158,7 @@ export default function TransactionsPage() {
       />
 
       <FlatList
-        data={transactions}
+        data={loading ? [] : transactions}
         keyExtractor={(transaction: any, index) =>
           String(
             transaction.id ??
@@ -171,6 +168,7 @@ export default function TransactionsPage() {
           )
         }
         contentContainerClassName="px-4 pt-5 pb-8"
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={loading}
@@ -187,8 +185,7 @@ export default function TransactionsPage() {
                 </Text>
 
                 <Text className="mt-1 text-xs text-gray-600 dark:text-white/30">
-                  {count.toLocaleString()}{" "}
-                  transaction
+                  {count.toLocaleString()} transaction
                   {count === 1 ? "" : "s"}
                 </Text>
               </View>
@@ -196,16 +193,13 @@ export default function TransactionsPage() {
               <Pressable
                 onPress={refresh}
                 disabled={loading}
-                className="ml-3 h-9 flex-row items-center gap-2 rounded-lg border border-white/[0.07] bg-indigo-400 px-3 dark:bg-white/[0.025]"
+                accessibilityRole="button"
+                accessibilityLabel="Refresh transactions"
+                className="ml-3 h-9 flex-row items-center gap-2 rounded-lg border border-white/[0.07] bg-yellow-600/5 px-3 dark:bg-white/[0.025]"
               >
                 <RefreshCw
                   size={14}
-                  color="currentColor"
-                  className={
-                    loading
-                      ? "animate-spin text-gray-700 dark:text-white/50"
-                      : "text-gray-700 dark:text-white/50"
-                  }
+                  color={loading ? "#9CA3AF" : "#6B7280"}
                 />
 
                 <Text className="text-[10px] font-semibold text-gray-700 dark:text-white/50">
@@ -217,7 +211,7 @@ export default function TransactionsPage() {
             {/* Error */}
             {error && (
               <View className="mb-5 flex-row items-center justify-between gap-3 rounded-xl border border-red-400/10 bg-red-400/[0.04] px-4 py-3">
-                <View className="flex-1 flex-row items-center gap-2">
+                <View className="min-w-0 flex-1 flex-row items-center gap-2">
                   <CircleHelp
                     size={16}
                     color="#F87171"
@@ -230,6 +224,9 @@ export default function TransactionsPage() {
 
                 <Pressable
                   onPress={refresh}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading transactions"
+                  className="shrink-0"
                 >
                   <Text className="text-[10px] font-semibold text-red-400">
                     Retry
@@ -239,7 +236,7 @@ export default function TransactionsPage() {
             )}
 
             {/* Loading */}
-            {loading && transactions.length === 0 && (
+            {loading && (
               <View className="overflow-hidden rounded-2xl border border-white/[0.07] bg-gray-300 dark:bg-[#151515]">
                 {Array.from({ length: 6 }).map(
                   (_, index) => (
@@ -266,7 +263,7 @@ export default function TransactionsPage() {
             {!loading &&
               !error &&
               transactions.length === 0 && (
-                <View className="items-center rounded-2xl border border-white/[0.07] bg-gray-300 px-5 py-12 dark:bg-[#151515]">
+                <View className="items-center rounded-2xl border border-white/[0.07] bg-gray-100 px-5 py-12 dark:bg-[#151515]">
                   <View className="h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600/5 dark:bg-[#FFD84D]/10">
                     <Wallet
                       size={20}
@@ -279,15 +276,14 @@ export default function TransactionsPage() {
                   </Text>
 
                   <Text className="mt-2 max-w-sm text-center text-xs leading-5 text-gray-600 dark:text-white/30">
-                    Your creator earnings, rewards
-                    and payouts will appear here
-                    once there is activity on your
-                    account.
+                    Your creator earnings, rewards and
+                    payouts will appear here once there
+                    is activity on your account.
                   </Text>
                 </View>
               )}
 
-            {/* Mobile section title */}
+            {/* Transaction section title */}
             {!loading &&
               transactions.length > 0 && (
                 <View className="mb-3">
@@ -308,15 +304,15 @@ export default function TransactionsPage() {
           ).toLowerCase();
 
           return (
-            <View className="mb-2 rounded-2xl border border-white/[0.07] bg-[#151515] p-4">
+            <View className="mb-2 rounded-2xl border border-white/[0.07] bg-gray-100 dark:bg-[#151515] p-4">
               <View className="flex-row items-start justify-between gap-3">
-                <View className="flex-1 flex-row items-center gap-3">
+                <View className="min-w-0 flex-1 flex-row items-center gap-3">
                   <TransactionIcon debit={debit} />
 
                   <View className="min-w-0 flex-1">
                     <Text
                       numberOfLines={1}
-                      className="text-xs font-semibold text-white"
+                      className="text-xs font-semibold text-gray-700 dark:text-white"
                     >
                       {getSource(transaction) ||
                         getType(transaction)}
@@ -324,7 +320,7 @@ export default function TransactionsPage() {
 
                     <Text
                       numberOfLines={1}
-                      className="mt-1 text-[10px] text-white/25"
+                      className="mt-1 text-[10px] text-gray-600 dark:text-white/25"
                     >
                       {getType(transaction)}
                     </Text>
@@ -348,7 +344,7 @@ export default function TransactionsPage() {
               </View>
 
               <View className="mt-4 flex-row items-center justify-between border-t border-white/[0.05] pt-3">
-                <Text className="text-[10px] text-white/25">
+                <Text className="text-[10px] text-gray-600 dark:text-white/25">
                   {formatDate(getDate(transaction))}
                 </Text>
 
@@ -358,10 +354,9 @@ export default function TransactionsPage() {
           );
         }}
         ListFooterComponent={
-          !loading &&
-          transactions.length > 0 ? (
-            <View className="mt-3 flex-row items-center justify-between rounded-xl border border-white/[0.07] bg-[#151515] px-4 py-3">
-              <Text className="text-[10px] text-white/25">
+          !loading && transactions.length > 0 ? (
+            <View className="mt-3 flex-row items-center justify-between rounded-xl border border-white/[0.07] bg-gray-100 dark:bg-[#151515] px-4 py-3">
+              <Text className="text-[10px] text-gray-700 dark:text-white/25">
                 Page {page}
 
                 {count > 0 && (
@@ -385,10 +380,13 @@ export default function TransactionsPage() {
               <View className="flex-row items-center gap-1.5">
                 <Pressable
                   onPress={previousPage}
-                  disabled={
-                    !hasPrevious || loading
-                  }
-                  className="h-8 w-8 items-center justify-center rounded-lg border border-white/[0.07]"
+                  disabled={!hasPrevious || loading}
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous page"
+                  className={[
+                    "h-8 w-8 items-center justify-center rounded-lg border border-white/[0.07]",
+                    !hasPrevious ? "opacity-25" : "",
+                  ].join(" ")}
                 >
                   <ChevronLeft
                     size={16}
@@ -407,7 +405,12 @@ export default function TransactionsPage() {
                 <Pressable
                   onPress={nextPage}
                   disabled={!hasNext || loading}
-                  className="h-8 w-8 items-center justify-center rounded-lg border border-white/[0.07]"
+                  accessibilityRole="button"
+                  accessibilityLabel="Next page"
+                  className={[
+                    "h-8 w-8 items-center justify-center rounded-lg border border-white/[0.07]",
+                    !hasNext ? "opacity-25" : "",
+                  ].join(" ")}
                 >
                   <ChevronRight
                     size={16}
@@ -475,7 +478,7 @@ function StatusBadge({
   return (
     <View
       className={[
-        "rounded-full px-2 py-1",
+        "w-fit rounded-full px-2 py-1",
         completed
           ? "bg-emerald-400/10"
           : pending

@@ -15,7 +15,9 @@ import {
   View,
 } from "react-native";
 
-import * as ImagePicker from "expo-image-picker";
+import {
+  useMediaPicker,
+} from "@/components/media/GlobalMediaPickerContext";
 
 import { useNavigation } from "@/utils/useNavigation";
 import { apiRequest } from "@/utils/api";
@@ -250,6 +252,8 @@ export default function EditProfile() {
 
   const [coverUrl, setCoverUrl] =
     useState("");
+  
+  const { openMediaPicker } = useMediaPicker();
 
   const [avatarAssetId, setAvatarAssetId] =
     useState<string | null>(null);
@@ -410,87 +414,45 @@ export default function EditProfile() {
   }, []);
 
   // -----------------------------
-  // PICK IMAGE
+  // PICK IMAGE — GLOBAL MEDIA PICKER
   // -----------------------------
-
-  const pickImage =
-    async (
-      mediaType: "avatar" | "cover",
-    ) => {
-      try {
-        setError("");
-
-        const permission =
-          await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-        if (!permission.granted) {
-          setError(
-            "Permission to access your photos is required.",
-          );
-          return;
-        }
-
-        const result =
-          await ImagePicker.launchImageLibraryAsync(
-            {
-              mediaTypes: [
-                "images",
-              ],
-              allowsEditing:
-                mediaType === "avatar",
-              aspect:
-                mediaType === "avatar"
-                  ? [1, 1]
-                  : [16, 9],
-              quality: 0.9,
-            },
-          );
-
-        if (
-          result.canceled ||
-          !result.assets?.[0]
-        ) {
-          return;
-        }
-
-        const asset =
-          result.assets[0];
-
-        const nativeAsset: NativeImageAsset =
-          {
-            uri: asset.uri,
-            fileName:
-              asset.fileName,
-            mimeType:
-              asset.mimeType,
-            fileSize:
-              asset.fileSize,
-            width: asset.width,
-            height: asset.height,
-          };
-
-        if (
-          mediaType === "avatar"
-        ) {
-          await handleAvatarChange(
-            nativeAsset,
-          );
-        } else {
-          await handleCoverChange(
-            nativeAsset,
-          );
-        }
-      } catch (err) {
-        console.error(
-          "Image picker failed:",
-          err,
-        );
-
-        setError(
-          "Failed to select image.",
-        );
+  
+  const pickImage = async (
+    mediaType: "avatar" | "cover",
+  ) => {
+    try {
+      setError("");
+  
+      const selectedMedia = await openMediaPicker({
+        type: "image",
+      });
+  
+      // User cancelled selection
+      if (!selectedMedia?.uri) {
+        return;
       }
-    };
+  
+      const nativeAsset: NativeImageAsset = {
+        uri: selectedMedia.uri,
+        fileName:
+          selectedMedia.name ||
+          `${mediaType}-${Date.now()}.jpg`,
+        mimeType:
+          selectedMedia.type || "image/jpeg",
+        width: selectedMedia.width,
+        height: selectedMedia.height,
+      };
+  
+      if (mediaType === "avatar") {
+        await handleAvatarChange(nativeAsset);
+      } else {
+        await handleCoverChange(nativeAsset);
+      }
+    } catch (err) {
+      console.error("Image selection failed:", err);
+      setError("Failed to select image.");
+    }
+  };
 
   // -----------------------------
   // AVATAR UPLOAD
@@ -873,7 +835,7 @@ export default function EditProfile() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-900">
         <Skeleton
           onComplete={() =>
             setLoading(false)
@@ -983,12 +945,12 @@ export default function EditProfile() {
   // -----------------------------
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 30,
           paddingBottom: 50,
         }}
         keyboardShouldPersistTaps="handled"

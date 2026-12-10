@@ -58,6 +58,112 @@ type OutboxItem = {
   client_sequence?: number;
 };
 
+// ========================================
+// SQLITE OUTBOX HELPERS
+// ========================================
+
+async function getOutboxItem(
+clientId: string
+): Promise<OutboxItem | null> {
+const db = await getDB();
+
+return db.getFirstAsync<OutboxItem>(
+`SELECT * FROM ${OUTBOX_STORE} WHERE client_id = ?`,
+[clientId]
+);
+}
+
+async function getOutboxItems(
+ownerId?: number
+): Promise<OutboxItem[]> {
+const db = await getDB();
+
+if (ownerId != null) {
+return db.getAllAsync<OutboxItem>(
+`SELECT * FROM ${OUTBOX_STORE} WHERE ownerId = ?`,
+[ownerId]
+);
+}
+
+return db.getAllAsync<OutboxItem>(
+`SELECT * FROM ${OUTBOX_STORE}`
+);
+}
+
+async function saveOutboxItem(
+  item: OutboxItem
+): Promise<void> {
+  const db = await getDB();
+
+  await db.runAsync(
+    `
+      INSERT INTO ${OUTBOX_STORE} (
+        client_id,
+        ownerId,
+        chat_id,
+        chat_type,
+        status,
+        attempts,
+        next_attempt_at,
+        created_at,
+        processing_at,
+        last_error,
+        client_sequence
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+
+      ON CONFLICT(client_id)
+      DO UPDATE SET
+        ownerId = excluded.ownerId,
+        chat_id = excluded.chat_id,
+        chat_type = excluded.chat_type,
+        status = excluded.status,
+        attempts = excluded.attempts,
+        next_attempt_at = excluded.next_attempt_at,
+        created_at = excluded.created_at,
+        processing_at = excluded.processing_at,
+        last_error = excluded.last_error,
+        client_sequence = excluded.client_sequence
+    `,
+    [
+      item.client_id,
+      item.ownerId,
+      item.chat_id,
+      item.chat_type,
+      item.status,
+      item.attempts,
+      item.next_attempt_at,
+      item.created_at,
+      item.processing_at ?? null,
+      item.last_error ?? null,
+      item.client_sequence ?? null,
+    ]
+  );
+}
+
+async function deleteOutboxItem(
+clientId: string
+): Promise<void> {
+const db = await getDB();
+
+await db.runAsync(
+`DELETE FROM ${OUTBOX_STORE} WHERE client_id = ?`,
+[clientId]
+);
+}
+
+async function deleteStoredMessage(
+clientId: string,
+ownerId: number
+): Promise<void> {
+const db = await getDB();
+
+await db.runAsync(
+`DELETE FROM ${MESSAGE_STORE} WHERE account_message_key = ?`,
+[`${ownerId}:${clientId}`]
+);
+}
+
 const PROCESSING_TIMEOUT = 30_000;
 
 type ProcessorOptions = {
@@ -146,13 +252,7 @@ async function runOutboxProcessor(
       isOnline,
     } = options;
 
-    if (
-      isOnline === false ||
-      (
-        typeof navigator !== "undefined" &&
-        !navigator.onLine
-      )
-    ) {
+    if (isOnline === false) {
       console.log(
         "📴 OUTBOX: device offline"
       );
@@ -160,16 +260,11 @@ async function runOutboxProcessor(
       return;
     }
 
-    const db =
-      await getDB();
+    const db = await getDB();
 
-    if (!db) {
-      console.warn(
-        "⚠️ OUTBOX: IndexedDB unavailable"
-      );
-
-      return;
-    }
+    console.log(
+      "✅ OUTBOX SQLITE READY"
+    );
 
     await recoverStaleProcessingItems(
       ownerId
@@ -210,6 +305,7 @@ async function processSingleMessage(
     privateSocket,
     communitySocket,
     setMessages,
+    isOnline,
     setCommunityMessages,
   } = options;
 
@@ -230,10 +326,7 @@ async function processSingleMessage(
     socket;
   
   if (!activeSocket?.connected) {
-    if (
-      typeof navigator !== "undefined" &&
-      !navigator.onLine
-    ) {
+    if (isOnline === false) {
       console.log(
         "📴 OUTBOX: network offline"
       );
@@ -345,32 +438,69 @@ async function processSingleMessage(
       }
     );
 
-    if (
-      Array.isArray(finalMessage.files) &&
-      finalMessage.files.length > 0
-    ) {
-      const hasBlobUrl =
-        Array.isArray(finalMessage.media_url) &&
-        finalMessage.media_url.some(
-          (url: string) =>
-            typeof url === "string" &&
-            url.startsWith("blob:")
-        );
+    const files =
+      Array.isArray(finalMessage.files)
+        ? finalMessage.files
+        : [];
     
-      if (hasBlobUrl) {
-        throw new Error(
-          "Media upload incomplete: blob URL still present."
-        );
-      }
+    const documents =
+      Array.isArray(finalMessage.documents)
+        ? finalMessage.documents
+        : [];
+    
+    const mediaUrls =
+      Array.isArray(finalMessage.media_url)
+        ? finalMessage.media_url
+        : [];
+    
+    const assetIds =
+      Array.isArray(finalMessage.media_asset_ids)
+        ? finalMessage.media_asset_ids
+        : [];
+    
+    const hasBlobUrl =
+      mediaUrls.some(isBlobUrl);
+    
+    if (hasBlobUrl) {
+      throw new Error(
+        "Media upload incomplete: blob URL still present."
+      );
+    }
+    
+    const validDocuments =
+      documents.filter(
+        (document: any) =>
+          Boolean(
+            document.document_id &&
+            document.url &&
+            document.status === "ready"
+          )
+      );
+    
+    const validMediaCount =
+      assetIds.length === mediaUrls.length &&
+      mediaUrls.every(
+        (url: unknown) =>
+          typeof url === "string" &&
+          /^https?:\/\//i.test(url)
+      )
+        ? assetIds.length
+        : 0;
+    
+    if (
+      finalMessage.media_status === "uploaded" &&
+      files.length > 0
+    ) {
+      const uploadedCount =
+        validDocuments.length +
+        validMediaCount;
     
       if (
-        !Array.isArray(
-          finalMessage.media_asset_ids
-        ) ||
-        finalMessage.media_asset_ids.length === 0
+        uploadedCount !== files.length ||
+        validDocuments.length !== documents.length
       ) {
         throw new Error(
-          "Media upload incomplete: media_asset_ids missing."
+          `Media upload incomplete: ${uploadedCount} valid attachments for ${files.length} selected files.`
         );
       }
     }
@@ -386,16 +516,6 @@ async function processSingleMessage(
       clientId
     );
     
-    const mediaUrls =
-      Array.isArray(finalMessage.media_url)
-        ? finalMessage.media_url
-        : [];
-    
-    const assetIds =
-      Array.isArray(finalMessage.media_asset_ids)
-        ? finalMessage.media_asset_ids
-        : [];
-    
     const hasBlob =
       mediaUrls.some(
         (url: unknown) =>
@@ -409,12 +529,28 @@ async function processSingleMessage(
       );
     }
     
+    const hasDocuments =
+      documents.length > 0;
+
+    const hasMediaAssets =
+      assetIds.length > 0;
+
     if (
       finalMessage.files?.length &&
+      !hasDocuments &&
+      !hasMediaAssets
+    ) {
+      throw new Error(
+        "Refusing to send: uploaded attachment references are missing."
+      );
+    }
+
+    if (
+      hasMediaAssets &&
       assetIds.length !== mediaUrls.length
     ) {
       throw new Error(
-        `❌ REFUSING TO SEND: media asset count (${assetIds.length}) does not match media URL count (${mediaUrls.length})`
+        "Refusing to send: media asset count does not match media URL count."
       );
     }
 
@@ -604,15 +740,9 @@ async function processSingleMessage(
       return true;
     }
   
-    const db =
-      await getDB();
-  
     const item =
-      await db?.get(
-        OUTBOX_STORE,
-        clientId
-      );
-  
+      await getOutboxItem(clientId);
+
     const retryCount =
       item?.attempts ?? 0;
   
@@ -667,6 +797,23 @@ async function prepareMediaMessage(
       ? message.files
       : [];
 
+  const messageDuration =
+    Array.isArray(message.duration)
+      ? message.duration
+      : message.duration != null
+        ? [message.duration]
+        : [];
+  
+  console.log(
+    "[AUDIO DURATION] Before media upload:",
+    {
+      client_id: message.client_id,
+      media_type: message.media_type,
+      duration: messageDuration,
+      waveform: message.waveform?.length,
+    }
+  );
+
   console.log(
     "🔎 [MEDIA PREPARE] START",
     {
@@ -705,20 +852,75 @@ async function prepareMediaMessage(
     return message;
   }
 
+  const mediaUrls =
+    Array.isArray(message.media_url)
+      ? message.media_url
+      : [];
+  
   const hasBlobUrls =
-    Array.isArray(message.media_url) &&
-    message.media_url.some(
-      isBlobUrl
-    );
-
-  const hasPermanentMedia =
-    Array.isArray(message.media_url) &&
-    message.media_url.length > 0 &&
-    message.media_url.every(
+    mediaUrls.some(
       (url: unknown) =>
         typeof url === "string" &&
-        !url.startsWith("blob:")
+        url.startsWith("blob:")
     );
+  
+  const hasLocalFileUrls =
+    mediaUrls.some(
+      (url: unknown) =>
+        typeof url === "string" &&
+        (
+          url.startsWith("file://") ||
+          url.startsWith("content://")
+        )
+    );
+  
+  const hasRemoteUrls =
+    mediaUrls.length > 0 &&
+    mediaUrls.every(
+      (url: unknown) =>
+        typeof url === "string" &&
+        /^https?:\/\//i.test(url)
+    );
+  
+  const assetIds =
+    Array.isArray(message.media_asset_ids)
+      ? message.media_asset_ids
+      : [];
+  
+  const documents =
+    Array.isArray(message.documents)
+      ? message.documents
+      : [];
+  
+  const hasPermanentDocuments =
+    documents.length > 0 &&
+    documents.every(
+      (document: any) =>
+        Boolean(
+          document.document_id &&
+          document.url &&
+          /^https?:\/\//i.test(document.url) &&
+          document.status === "ready"
+        )
+    );
+  
+  const hasPermanentMedia =
+    mediaUrls.length > 0 &&
+    assetIds.length === mediaUrls.length &&
+    assetIds.length > 0 &&
+    mediaUrls.every(
+      (url: unknown) =>
+        typeof url === "string" &&
+        /^https?:\/\//i.test(url)
+    );
+  
+  const uploadedCount =
+    (hasPermanentMedia ? assetIds.length : 0) +
+    (hasPermanentDocuments ? documents.length : 0);
+  
+  const hasCompleteUploadedAttachments =
+    message.media_status === "uploaded" &&
+    uploadedCount === files.length;
 
   console.log(
     "🔎 [MEDIA PREPARE] MEDIA STATE",
@@ -740,7 +942,7 @@ async function prepareMediaMessage(
 
   const needsUpload =
     files.length > 0 &&
-    !hasPermanentMedia;
+    !hasCompleteUploadedAttachments;
 
   if (!needsUpload) {
     console.log(
@@ -787,39 +989,36 @@ async function prepareMediaMessage(
   const uploadableFiles =
     restoredFiles.filter(
       (file: any) =>
-        typeof File !== "undefined" &&
-        file instanceof File
+        file &&
+        typeof file.uri === "string" &&
+        file.uri.length > 0 &&
+        typeof file.type === "string" &&
+        file.type.length > 0
     );
-
+  
   console.log(
     "🔎 [MEDIA PREPARE] UPLOADABLE FILES",
     {
-      restoredCount:
-        restoredFiles.length,
-
-      uploadableCount:
-        uploadableFiles.length,
-
-      restored:
-        restoredFiles.map(
-          (file: any) =>
-            describeFile(file)
-        ),
-
-      uploadable:
-        uploadableFiles.map(
-          (file: any) =>
-            describeFile(file)
-        ),
+      restoredCount: restoredFiles.length,
+  
+      uploadableCount: uploadableFiles.length,
+  
+      restored: restoredFiles.map(
+        (file: any) => ({
+          uri: file?.uri,
+          name: file?.name,
+          type: file?.type,
+          size: file?.size,
+        })
+      ),
     }
   );
-
+  
   if (
-    uploadableFiles.length !==
-    restoredFiles.length
+    uploadableFiles.length !== restoredFiles.length
   ) {
     throw new Error(
-      `Media upload cannot start: ${restoredFiles.length} restored file(s), but only ${uploadableFiles.length} are valid File objects.`
+      `Media upload cannot start: ${restoredFiles.length} restored files, but only ${uploadableFiles.length} contain valid native file URIs.`
     );
   }
 
@@ -915,6 +1114,7 @@ async function prepareMediaMessage(
           signal:
             controller.signal,
 
+          duration: messageDuration,
           onProgress:
             (
               percent: number
@@ -1008,38 +1208,78 @@ async function prepareMediaMessage(
       );
     }
 
+    const uploadedDocuments =
+      Array.isArray(uploaded.documents)
+        ? uploaded.documents
+        : [];
+    
+    const uploadedMediaIds =
+      Array.isArray(uploaded.media_asset_ids)
+        ? uploaded.media_asset_ids
+        : [];
+    
+    const uploadedMediaUrls =
+      Array.isArray(uploaded.media_url)
+        ? uploaded.media_url
+        : [];
+    
+    const validDocuments =
+      uploadedDocuments.every(
+        document =>
+          Boolean(
+            document.document_id &&
+            document.url &&
+            document.status === "ready"
+          )
+      );
+    
+    const validMedia =
+      uploadedMediaIds.length ===
+        uploadedMediaUrls.length &&
+      uploadedMediaIds.every(
+        Boolean
+      );
+    
+    const uploadedAttachmentCount =
+      uploadedDocuments.length +
+      uploadedMediaIds.length;
+    
     if (
-      !Array.isArray(
-        uploaded.media_asset_ids
-      ) ||
-      uploaded.media_asset_ids.length !==
-        uploaded.media_url.length
+      !validDocuments ||
+      !validMedia ||
+      uploadedAttachmentCount !==
+        uploadableFiles.length
     ) {
       throw new Error(
-        `Media upload returned mismatched assets: ${uploaded.media_asset_ids?.length ?? 0} asset IDs for ${uploaded.media_url.length} URLs.`
+        "Media upload incomplete: uploaded attachment references do not match selected files."
       );
     }
 
     const mediaPatch = {
       media_type:
         uploaded.media_type,
-
+    
       media_url:
-        uploaded.media_url,
-
+        uploaded.media_url ?? [],
+    
       thumbnail:
-        uploaded.thumbnail,
-
+        uploaded.thumbnail ?? [],
+    
       media_asset_ids:
-        uploaded.media_asset_ids,
-
-      duration: message.duration ?? [],
+        uploaded.media_asset_ids ?? [],
+    
+      // Preserve Django document references.
+      documents:
+        uploaded.documents ?? [],
+    
+      duration: messageDuration,
+    
       media_status:
-        "uploaded",
-
+        "uploaded" as const,
+    
       upload_progress:
         100,
-
+    
       files:
         message.files,
     };
@@ -1141,79 +1381,39 @@ export async function enqueueMessage(
     client_sequence?: number;
   }
 ) {
-
-  const db =
-    await getDB();
-
-  if (!db) {
-    return;
-  }
-
   const existing =
-    await db.get(
-      OUTBOX_STORE,
-      message.client_id
-    );
-
+    await getOutboxItem(message.client_id);
+  
   if (existing) {
-
-    if (
-      existing.status ===
-      "processing"
-    ) {
-
-      await db.put(
-        OUTBOX_STORE,
-        {
-          ...existing,
-          status:
-            "pending",
-          next_attempt_at:
-            Date.now(),
-        }
-      );
+    if (existing.status === "processing") {
+      await saveOutboxItem({
+        ...existing,
+        status: "pending",
+        processing_at: null,
+        next_attempt_at: Date.now(),
+      });
     }
-
+    
     return;
+  
   }
-
+  
   const item: OutboxItem = {
-    client_id:
-      message.client_id,
-  
-    ownerId:
-      message.ownerId,
-  
-    chat_id:
-      message.chat_id,
-  
-    chat_type:
-      message.chat_type,
-  
-    status:
-      "pending",
-  
-    attempts:
-      0,
-  
-    client_sequence:
-      message.client_sequence,
-  
-    next_attempt_at:
-      Date.now(),
-  
-    created_at:
-      Date.now(),
-  
-    last_error:
-      null,
+    client_id: message.client_id,
+    ownerId: message.ownerId,
+    chat_id: message.chat_id,
+    chat_type: message.chat_type,
+    status: "pending",
+    attempts: 0,
+    client_sequence: message.client_sequence,
+    next_attempt_at: Date.now(),
+    created_at: Date.now(),
+    processing_at: null,
+    last_error: null,
   };
   
-  await db.put(
-    OUTBOX_STORE,
-    item
-  );
-
+  await saveOutboxItem(item);
+  
   console.log(
     "📥 OUTBOX ENQUEUED",
     message.client_id
@@ -1223,126 +1423,60 @@ export async function enqueueMessage(
 async function markProcessing(
   clientId: string
 ) {
+  const item = await getOutboxItem(clientId);
 
-  const db =
-    await getDB();
+  if (!item) return;
 
-  if (!db) return;
-
-  const item =
-    await db.get(
-      OUTBOX_STORE,
-      clientId
-    );
-
-  if (!item) {
-    return;
-  }
-
-  await db.put(
-    OUTBOX_STORE,
-    {
-      ...item,
-      status:
-        "processing",
-      processing_at: Date.now(),
-      attempts:
-        (item.attempts || 0) + 1,
-      next_attempt_at:
-        Date.now(),
-    }
-  );
+  await saveOutboxItem({
+    ...item,
+    status: "processing",
+    processing_at: Date.now(),
+    attempts: (item.attempts || 0) + 1,
+    next_attempt_at: Date.now(),
+  });
 }
 
 async function markPending(
   clientId: string,
   error?: string
 ) {
+  const item = await getOutboxItem(clientId);
 
-  const db =
-    await getDB();
+  if (!item) return;
 
-  if (!db) return;
+  const attempts = item.attempts || 0;
 
-  const item =
-    await db.get(
-      OUTBOX_STORE,
-      clientId
-    );
+  const delay = getRetryDelay(attempts);
 
-  if (!item) {
-    return;
-  }
-
-  const attempts =
-    item.attempts || 0;
-
-  const delay =
-    getRetryDelay(
-      attempts
-    );
-
-  await db.put(
-    OUTBOX_STORE,
-    {
-      ...item,
-      status:
-        "pending",
-      processing_at: null,
-      next_attempt_at:
-        Date.now() +
-        delay,
-
-      last_error:
-        error ??
-        null,
-    }
-  );
+  await saveOutboxItem({
+    ...item,
+    status: "pending",
+    processing_at: null,
+    next_attempt_at: Date.now() + delay,
+    last_error: error ?? null,
+  });
 }
 
 async function removeFromOutbox(
   clientId: string
 ) {
-
-  const db =
-    await getDB();
-
-  if (!db) return;
-
-  await db.delete(
-    OUTBOX_STORE,
-    clientId
-  );
+  await deleteOutboxItem(clientId);
 }
 
 async function recoverStaleProcessingItems(
   ownerId: number
 ) {
-  const db = await getDB();
-
-  if (!db) return;
-
   const now = Date.now();
 
   const items =
-    await db.getAll(OUTBOX_STORE);
+    await getOutboxItems(ownerId);
 
   for (const item of items) {
-    if (
-      item.ownerId !== ownerId
-    ) {
+    if (item.status !== "processing") {
       continue;
     }
 
-    if (
-      item.status !== "processing"
-    ) {
-      continue;
-    }
-
-    if (
-      !item.processing_at
-    ) {
+    if (!item.processing_at) {
       continue;
     }
 
@@ -1355,17 +1489,14 @@ async function recoverStaleProcessingItems(
         item.client_id
       );
 
-      await db.put(
-        OUTBOX_STORE,
-        {
-          ...item,
-          status: "pending",
-          processing_at: null,
-          next_attempt_at: now,
-          last_error:
-            "Recovered stale processing item",
-        }
-      );
+      await saveOutboxItem({
+        ...item,
+        status: "pending",
+        processing_at: null,
+        next_attempt_at: now,
+        last_error:
+          "Recovered stale processing item",
+      });
     }
   }
 }
@@ -1404,9 +1535,9 @@ async function reconcileOutbox(
         message.client_id
       );
   
-      await db.delete(
-        MESSAGE_STORE,
-        message.client_id
+      await deleteStoredMessage(
+        message.client_id,
+        ownerId
       );
   
       await removeFromOutbox(
@@ -1449,9 +1580,9 @@ async function reconcileOutbox(
         message.client_id
       );
   
-      await db.delete(
-        MESSAGE_STORE,
-        message.client_id
+      await deleteStoredMessage(
+        message.client_id,
+        ownerId
       );
   
       await removeFromOutbox(
@@ -1485,22 +1616,10 @@ async function reconcileOutbox(
 async function processOutboxItems(
   options: ProcessorOptions
 ) {
-  const {
-    ownerId,
-  } = options;
-
-  const db =
-    await getDB();
-
-  if (!db) {
-    return;
-  }
+  const { ownerId, isOnline } = options;
 
   while (true) {
-    if (
-      typeof navigator !== "undefined" &&
-      !navigator.onLine
-    ) {
+    if (isOnline === false) {
       console.log(
         "📴 OUTBOX STOPPED: offline"
       );
@@ -1508,40 +1627,30 @@ async function processOutboxItems(
       break;
     }
 
-    const now =
-      Date.now();
+    const now = Date.now();
 
     const allItems =
-      await db.getAll(
-        OUTBOX_STORE
-      );
+      await getOutboxItems(ownerId);
 
-    const pending =
-      allItems
-        .filter(
-          item =>
-            item.ownerId === ownerId &&
-            item.status === "pending" &&
-            item.next_attempt_at <= now
-        )
-        .sort(
-          (a, b) =>
-            a.created_at -
-            b.created_at
-        );
+    const pending = allItems
+      .filter(
+        item =>
+          item.status === "pending" &&
+          item.next_attempt_at <= now
+      )
+      .sort(
+        (a, b) =>
+          a.created_at - b.created_at
+      );
 
     if (!pending.length) {
       break;
     }
 
-    let processedAny =
-      false;
+    let processedAny = false;
 
     for (const item of pending) {
-      if (
-        typeof navigator !== "undefined" &&
-        !navigator.onLine
-      ) {
+      if (isOnline !== true) {
         break;
       }
 

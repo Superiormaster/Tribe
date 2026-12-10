@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChallengeType } from "@/types/challenges";
+import type { ChallengeType } from "@/utils/types/challenges";
 
 interface ChallengeTypeIconProps {
   type: ChallengeType;

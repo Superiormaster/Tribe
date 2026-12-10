@@ -21,6 +21,7 @@ import TeamHeader from "@/components/sports/TeamHeader";
 import TeamForm from "@/components/sports/TeamForm";
 import TeamMatches from "@/components/sports/TeamMatches";
 import LeagueTable from "@/components/sports/LeagueTable";
+import type { TeamForm as TeamFormEntry } from "@/utils/sports/types/sports";
 
 import { useTeam } from "@/hooks/sports/useTeam";
 import { useTeamMatches } from "@/hooks/sports/useTeamMatches";
@@ -111,67 +112,68 @@ export default function TeamPage({
 
   const teamStanding =
     teamData?.team_standing ?? null;
-
-  const teamForm = useMemo(() => {
+  
+  const teamForm = useMemo<TeamFormEntry[]>(() => {
     if (!team) return [];
   
     const currentTeamIds = new Set(
-      [
-        team.id,
-        team.provider_id,
-      ]
-        .filter((id) => id !== undefined && id !== null)
+      [team.id, team.provider_id]
+        .filter(
+          (id): id is number =>
+            id !== undefined && id !== null
+        )
         .map(String)
     );
   
     return recentMatches
-      .filter((match: any) => match.is_finished)
-      .map((match: any) => {
-        const homeTeam =
-          match.homeTeam ??
-          match.home_team ??
-          {};
+      .map((match): TeamFormEntry | null => {
+        const homeTeam = match.home_team ?? {};
+        const awayTeam = match.away_team ?? {};
   
-        const awayTeam =
-          match.awayTeam ??
-          match.away_team ??
-          {};
+        const homeIds = [
+          homeTeam.id,
+          homeTeam.provider_id,
+        ]
+          .filter(
+            (id): id is number =>
+              id !== undefined && id !== null
+          )
+          .map(String);
   
-        const homeId = String(
-          homeTeam.id ??
-          homeTeam.provider_id ??
-          match.home_team_id ??
-          ""
+        const awayIds = [
+          awayTeam.id,
+          awayTeam.provider_id,
+        ]
+          .filter(
+            (id): id is number =>
+              id !== undefined && id !== null
+          )
+          .map(String);
+  
+        const isHome = homeIds.some((id) =>
+          currentTeamIds.has(id)
         );
   
-        const awayId = String(
-          awayTeam.id ??
-          awayTeam.provider_id ??
-          match.away_team_id ??
-          ""
+        const isAway = awayIds.some((id) =>
+          currentTeamIds.has(id)
         );
   
-        const isHome = currentTeamIds.has(homeId);
-        const isAway = currentTeamIds.has(awayId);
-  
-        // Ignore matches where this team cannot be identified.
         if (!isHome && !isAway) {
           return null;
         }
   
-        const homeScore = Number(
-          match.home_score ??
-          match.score?.home ??
-          match.scores?.home ??
-          0
-        );
+        const opponent = isHome ? awayTeam : homeTeam;
   
-        const awayScore = Number(
-          match.away_score ??
-          match.score?.away ??
-          match.scores?.away ??
-          0
-        );
+        // A form entry requires a valid opponent name.
+        if (
+          typeof opponent.name !== "string" ||
+          !opponent.name.trim()
+        ) {
+          return null;
+        }
+  
+        const homeScore = match.home_score ?? 0;
+        const awayScore = match.away_score ?? 0;
   
         let result: "W" | "D" | "L";
   
@@ -187,30 +189,31 @@ export default function TeamPage({
         }
   
         return {
-          matchId: String(
-            match.id ?? match.provider_id
-          ),
-          opponent: isHome ? awayTeam : homeTeam,
+          matchId: String(match.id ?? match.provider_id),
+          opponent: {
+            id: opponent.id,
+            provider_id: opponent.provider_id,
+            name: opponent.name,
+            logo_url: opponent.logo_url ?? null,
+          },
           isHome,
           result,
           score: {
             home: homeScore,
             away: awayScore,
           },
-          date:
-            match.kickoff_at ??
-            match.date ??
-            match.start_time ??
-            "",
+          date: match.kickoff_at,
         };
       })
-      .filter(Boolean)
-      .sort((a: any, b: any) => {
-        return (
+      .filter(
+        (entry): entry is TeamFormEntry =>
+          entry !== null
+      )
+      .sort(
+        (a, b) =>
           new Date(a.date).getTime() -
           new Date(b.date).getTime()
-        );
-      });
+      );
   }, [team, recentMatches]);
   
   const recentForm = teamForm.slice(-5);
@@ -347,7 +350,6 @@ export default function TeamPage({
               
                 <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                   <TeamForm
-                    matches={recentMatches}
                     form={recentForm}
                     teamId={String(team.provider_id ?? team.id)}
                     compact

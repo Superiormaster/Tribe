@@ -1,17 +1,20 @@
 // src/components/sports/SportsNewsCard.tsx
 
-import React from "react";
+import {
+  Image,
+  Linking,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+
 import AppLink from "@/components/AppLink";
+
 import {
   ArrowRight,
   Clock,
   Newspaper,
 } from "lucide-react-native";
-import {
-  Image,
-  Text,
-  View,
-} from "react-native";
 
 import type { SportsNews } from "@/utils/sports/types/sports";
 
@@ -68,23 +71,34 @@ export default function SportsNewsCard({
   featured = false,
   className = "",
 }: SportsNewsCardProps) {
+  const handlePress = async () => {
+    const url = article.superiorNewsUrl;
+
+    if (!url) return;
+
+    try {
+      await Linking.openURL(url);
+    } catch (error: unknown) {
+      console.error("Failed to open news article:", error);
+    }
+  };
+
   return (
-    <AppLink
-      href={`/sports/news/${article.id}`}
-      className={[
-        "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
-        featured ? "flex-row" : "",
-        className,
-      ].join(" ")}
+    <Pressable
+      onPress={handlePress}
+      accessibilityRole="link"
+      accessibilityLabel={`Read article: ${article.title}`}
+      className={`overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${
+        featured ? "sm:flex-row" : ""
+      } ${className}`}
     >
       {/* Image */}
       <View
-        className={[
-          "relative overflow-hidden bg-gray-100 dark:bg-gray-800",
+        className={`relative overflow-hidden bg-gray-100 dark:bg-gray-800 ${
           featured
-            ? "h-full min-h-[180px] w-2/5"
-            : "aspect-[16/9] w-full",
-        ].join(" ")}
+            ? "aspect-[16/10] w-full sm:w-2/5"
+            : "aspect-[16/9] w-full"
+        }`}
       >
         {article.image ? (
           <Image
@@ -94,10 +108,10 @@ export default function SportsNewsCard({
             className="h-full w-full"
           />
         ) : (
-          <View className="h-full min-h-[180px] w-full items-center justify-center">
+          <View className="min-h-[180px] w-full flex-1 items-center justify-center">
             <Newspaper
               size={40}
-              color="#D1D5DB"
+              color="#9CA3AF"
             />
           </View>
         )}
@@ -113,49 +127,47 @@ export default function SportsNewsCard({
 
       {/* Content */}
       <View
-        className={[
-          "flex-1 p-4",
-          featured ? "p-5" : "",
-        ].join(" ")}
+        className={`flex-1 p-4 ${
+          featured ? "sm:p-6" : ""
+        }`}
       >
         <View className="flex-1">
           <Text
-            numberOfLines={featured ? 3 : 2}
-            className={[
-              "font-bold leading-6 text-gray-900 dark:text-white",
+            className={`font-bold leading-6 text-gray-900 dark:text-white ${
               featured
-                ? "text-lg"
-                : "text-base",
-            ].join(" ")}
+                ? "text-lg sm:text-xl"
+                : "text-base"
+            }`}
+            numberOfLines={featured ? 3 : 2}
           >
             {article.title}
           </Text>
 
-          {article.excerpt && (
+          {article.excerpt ? (
             <Text
-              numberOfLines={featured ? 3 : 2}
               className="mt-2 text-sm leading-5 text-gray-500 dark:text-gray-400"
+              numberOfLines={featured ? 3 : 2}
             >
               {article.excerpt}
             </Text>
-          )}
+          ) : null}
         </View>
 
         {/* Footer */}
         <View className="mt-5 flex-row items-center justify-between gap-3">
-          <View className="min-w-0 flex-1 flex-row items-center gap-2">
-            {article.publishedAt && (
+          <View className="min-w-0 flex-row items-center gap-2">
+            {article.publishedAt ? (
               <View className="flex-row items-center gap-1">
                 <Clock
                   size={14}
-                  color="#6B7280"
+                  color="#9CA3AF"
                 />
 
                 <Text className="text-xs text-gray-500 dark:text-gray-400">
                   {formatTimeAgo(article.publishedAt)}
                 </Text>
               </View>
-            )}
+            ) : null}
           </View>
 
           <View className="flex-row items-center gap-1">
@@ -170,6 +182,6 @@ export default function SportsNewsCard({
           </View>
         </View>
       </View>
-    </AppLink>
+    </Pressable>
   );
 }

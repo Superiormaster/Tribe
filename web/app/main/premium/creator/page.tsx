@@ -14,7 +14,7 @@ import CreatorPremiumCard from "@/components/premium/CreatorPremiumCard";
 import CreatorPremiumStats from "@/components/premium/CreatorPremiumStats";
 import PremiumHeader from "@/components/premium/PremiumHeader";
 
-import { getMyPremiums } from "@/lib/premium/api";
+import { getMyPremiums, getCreatorPremiumPurchases } from "@/lib/premium/api";
 import type { CreatorPremium } from "@/lib/premium/types";
 
 export default function CreatorPremiumPage() {
@@ -23,21 +23,51 @@ export default function CreatorPremiumPage() {
   const [error, setError] = useState<string | null>(null);
 
   const { push, back } = useNavigation();
+  const [salesStats, setSalesStats] = useState({
+    totalSales: 0,
+    totalRevenue: "0",
+    totalTRBCRevenue: "0",
+    currency: "NGN",
+  });
 
   const loadPremiums = useCallback(async () => {
     try {
       setError(null);
-
-      const data = await getMyPremiums();
-      setPremiums(data);
-    } catch (err) {
-      console.error("Failed to load creator premium content:", err);
-
+  
+      const [premiumData, purchaseData] =
+        await Promise.all([
+          getMyPremiums(),
+          getCreatorPremiumPurchases(),
+        ]);
+  
+      setPremiums(premiumData);
+  
+      setSalesStats({
+        totalSales:
+          purchaseData.stats?.total_sales ?? 0,
+  
+        totalRevenue:
+          purchaseData.stats?.total_revenue ?? "0",
+  
+        totalTRBCRevenue:
+          purchaseData.stats?.total_trbc_revenue ?? "0",
+  
+        currency:
+          purchaseData.currency || "NGN",
+      });
+  
+    } catch (err: unknown) {
+      console.error(
+        "Failed to load creator premium dashboard:",
+        err
+      );
+  
       setError(
         err instanceof Error
           ? err.message
           : "Unable to load your premium content."
       );
+  
     } finally {
       setLoading(false);
     }
@@ -81,9 +111,10 @@ export default function CreatorPremiumPage() {
         <CreatorPremiumStats
           totalPremiums={premiums.length}
           publishedPremiums={publishedPremiums}
-          totalSales={0}
-          totalRevenue="0"
-          currency={premiums[0]?.currency || "NGN"}
+          totalSales={salesStats.totalSales}
+          totalRevenue={salesStats.totalRevenue}
+          totalTRBCRevenue={salesStats.totalTRBCRevenue}
+          currency={salesStats.currency}
           loading={loading}
         />
 

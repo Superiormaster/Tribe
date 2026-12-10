@@ -23,6 +23,15 @@ from wallets.serializers import (
     TribeCoinSpendSerializer,
 )
 
+from rest_framework.pagination import PageNumberPagination
+
+
+class TribeCoinTransactionPagination(PageNumberPagination):
+    page_size = 10
+    page_size_query_param = "page_size"
+    max_page_size = 50
+
+
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def tribe_coin_balance(request):
@@ -46,15 +55,24 @@ def tribe_coin_transactions(request):
     transactions = (
         TribeCoinTransaction.objects
         .filter(account=account)
-        .order_by("-created_at")
+        .order_by("-created_at", "-id")
+    )
+
+    paginator = TribeCoinTransactionPagination()
+
+    page = paginator.paginate_queryset(
+        transactions,
+        request,
     )
 
     serializer = TribeCoinTransactionSerializer(
-        transactions,
+        page,
         many=True,
     )
 
-    return Response(serializer.data)
+    return paginator.get_paginated_response(
+        serializer.data
+    )
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])

@@ -71,7 +71,7 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <View className="flex-1 bg-white px-4 pt-20 dark:bg-gray-950">
+    <View className="flex-1 bg-white px-4 pt-8 dark:bg-gray-900">
       <View className="w-full max-w-xl self-center">
         {/* HEADER */}
 

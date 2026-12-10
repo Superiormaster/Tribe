@@ -143,6 +143,13 @@ class HeadToHeadTimeoutService:
             .get(pk=match_id)
         )
     
+        # Practice matches have their own timeout workflow.
+        # Never route them into competitive settlement.
+        if (match.metadata or {}).get("practice_mode") is True:
+            return cls._complete_practice_match(
+                match_id=match.id,
+            )
+    
         # Another worker may already have completed the match.
         if match.status not in (
             HeadToHeadMatch.STATUS_READY,
@@ -202,21 +209,18 @@ class HeadToHeadTimeoutService:
         ):
             return None
     
-        # Finish the active round without creating another round.
+        if fixture is not None:
+            return cls._complete_season_fixture(
+                fixture_id=fixture.id,
+                now=now,
+            )
+        
+        # Public Solo match.
         HeadToHeadEngine.finish_match(
             match_id=match.id,
             reason="timeout",
         )
-    
-        # --------------------------------------------------
-        # ROUTE TO THE CORRECT SETTLEMENT SERVICE
-        # --------------------------------------------------
-    
-        if fixture is not None:
-            return cls._complete_season_fixture(
-                fixture_id=fixture.id,
-            )
-    
+        
         return cls._complete_solo_match(
             match_id=match.id,
         )
@@ -235,32 +239,186 @@ class HeadToHeadTimeoutService:
         )
 
     @classmethod
-    def _complete_season_fixture(cls, *, fixture_id):
+    def _complete_season_fixture(
+        cls,
+        *,
+        fixture_id,
+        now=None,
+    ):
         """
-        Complete a Season fixture using its own rules.
-
-        The Season settlement service remains responsible for
-        determining the fixture outcome and updating Season points.
+        Complete an individually timed-out Season match.
+    
+        The match deadline takes priority over the fixture
+        deadline for gameplay completion.
+    
+        Season settlement remains responsible for points
+        and fixture statistics.
         """
-
+    
         from challenges.services.HeadToHeadSeason.settlement import (
             HeadToHeadSeasonSettlement,
         )
-
-        return HeadToHeadSeasonSettlement.settle_fixture(
-            fixture_id
+    
+        now = now or timezone.now()
+    
+        fixture = (
+            HeadToHeadSeasonFixture.objects
+            .select_for_update()
+            .get(pk=fixture_id)
         )
+    
+        if fixture.match_id:
+            match = (
+                HeadToHeadMatch.objects
+                .select_for_update()
+                .get(pk=fixture.match_id)
+            )
+    
+            if match.status == HeadToHeadMatch.STATUS_LIVE:
+    
+                # Finish the active round without creating
+                # another round.
+                HeadToHeadEngine.finish_match(
+                    match_id=match.id,
+                    reason="timeout",
+                )
+    
+                match.refresh_from_db()
+    
+                # Close the individual gameplay lifecycle.
+                match.status = HeadToHeadMatch.STATUS_EXPIRED
+                match.completed_at = now
+    
+                metadata = dict(match.metadata or {})
+                metadata["timeout_processed"] = True
+                metadata["timeout_reason"] = "gameplay_deadline"
+                metadata["timeout_processed_at"] = now.isoformat()
+    
+                match.metadata = metadata
+    
+                match.save(
+                    update_fields=[
+                        "status",
+                        "completed_at",
+                        "metadata",
+                        "updated_at",
+                    ]
+                )
+    
+        # Bypass the 24-hour fixture deadline because
+        # the individual match has already timed out.
+        return HeadToHeadSeasonSettlement.settle_fixture(
+            fixture_id=fixture.id,
+            now=now,
+            force=True,
+        )
+
+    @classmethod
+    @transaction.atomic
+    def _complete_practice_match(cls, *, match_id):
+        """
+        Complete an expired Practice match without
+        competitive settlement.
+
+        LIVE:
+            Finish the active round, then close the match.
+
+        READY:
+            Close the match without starting gameplay.
+
+        No TRBC rewards.
+        No refunds.
+        No competitive statistics.
+        No Solo or Season settlement.
+        """
+
+        match = (
+            HeadToHeadMatch.objects
+            .select_for_update()
+            .get(pk=match_id)
+        )
+
+        if match.status == HeadToHeadMatch.STATUS_COMPLETED:
+            return match
+
+        if not (match.metadata or {}).get("practice_mode"):
+            raise ValidationError(
+                "This is not a Practice match."
+            )
+
+        now = timezone.now()
+
+        if match.status == HeadToHeadMatch.STATUS_READY:
+
+            if not match.expires_at:
+                raise ValidationError(
+                    "A READY Practice match must have "
+                    "an expiration deadline."
+                )
+
+            if now < match.expires_at:
+                return None
+
+        elif match.status == HeadToHeadMatch.STATUS_LIVE:
+
+            if not HeadToHeadEngine.is_gameplay_expired(
+                match=match,
+                now=now,
+            ):
+                return None
+
+            # Finish the active round without creating
+            # another round.
+            HeadToHeadEngine.finish_match(
+                match_id=match.id,
+                reason="timeout",
+            )
+
+        else:
+            return match
+
+        # Reload in case the engine changed the match.
+        match = (
+            HeadToHeadMatch.objects
+            .select_for_update()
+            .get(pk=match_id)
+        )
+
+        # Close the Practice match without settlement.
+        match.winner = None
+        match.status = HeadToHeadMatch.STATUS_COMPLETED
+        match.completed_at = now
+
+        metadata = dict(match.metadata or {})
+        metadata["timeout_processed"] = True
+        metadata["timeout_reason"] = "practice_timeout"
+        metadata["timeout_processed_at"] = now.isoformat()
+
+        match.metadata = metadata
+
+        match.save(
+            update_fields=[
+                "winner",
+                "status",
+                "completed_at",
+                "metadata",
+                "updated_at",
+            ]
+        )
+
+        return match
 
     @classmethod
     def process_expired_matches(cls, *, limit=100):
         """
-        Process overdue READY and LIVE matches in bounded batches.
+        Process overdue competitive READY and LIVE matches.
 
-        READY matches use their waiting/entry deadline.
-        LIVE matches use started_at + duration_seconds.
+        Practice matches are deliberately excluded.
+        They must use their own timeout/completion workflow.
+
+        Season fixtures and public Solo matches retain
+        their separate settlement paths.
         """
-
-        now = timezone.now()
 
         match_ids = list(
             HeadToHeadMatch.objects.filter(

@@ -26,11 +26,11 @@ function formatDate(value?: string | null): string {
     return "Not available";
   }
 
-  return date.toLocaleDateString("en", {
+  return new Intl.DateTimeFormat("en", {
     day: "numeric",
     month: "long",
     year: "numeric",
-  });
+  }).format(date);
 }
 
 function getStatusLabel(status: string): string {
@@ -44,66 +44,23 @@ function getStatusLabel(status: string): string {
     case "past_due":
       return "Payment overdue";
     default:
-      return status.replace(/_/g, " ");
+      return status.replaceAll("_", " ");
   }
 }
 
-function getStatusStyle(status: string): string {
+function getStatusClasses(status: string): string {
   switch (status) {
     case "active":
-      return "bg-emerald-100 dark:bg-emerald-900/40";
+      return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300";
     case "cancelled":
-      return "bg-amber-100 dark:bg-amber-900/40";
+      return "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300";
     case "expired":
-      return "bg-gray-100 dark:bg-gray-800";
+      return "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300";
     case "past_due":
-      return "bg-red-100 dark:bg-red-900/40";
+      return "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300";
     default:
-      return "bg-gray-100 dark:bg-gray-800";
+      return "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
   }
-}
-
-function getStatusTextStyle(status: string): string {
-  switch (status) {
-    case "active":
-      return "text-emerald-700 dark:text-emerald-300";
-    case "cancelled":
-      return "text-amber-700 dark:text-amber-300";
-    case "expired":
-      return "text-gray-600 dark:text-gray-300";
-    case "past_due":
-      return "text-red-700 dark:text-red-300";
-    default:
-      return "text-gray-700 dark:text-gray-300";
-  }
-}
-
-function InfoBox({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-}) {
-  return (
-    <View className="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
-      <Text className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-        {label}
-      </Text>
-
-      <Text className="mt-1 text-base font-semibold text-gray-900 dark:text-white">
-        {value}
-      </Text>
-
-      {detail ? (
-        <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          {detail}
-        </Text>
-      ) : null}
-    </View>
-  );
 }
 
 export default function PremiumSubscriptionStatus({
@@ -117,22 +74,12 @@ export default function PremiumSubscriptionStatus({
   if (loading) {
     return (
       <View
-        className={`
-          rounded-2xl border border-gray-200 bg-white p-5
-          dark:border-gray-800 dark:bg-gray-900
-          ${className}
-        `}
+        accessibilityLabel="Loading subscription"
+        className={`rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${className}`}
       >
-        <View className="flex-row items-center gap-3">
-          <ActivityIndicator
-            size="small"
-            color="#6366f1"
-          />
-
-          <Text className="text-sm text-gray-600 dark:text-gray-400">
-            Loading subscription...
-          </Text>
-        </View>
+        <View className="mb-4 h-5 w-40 rounded bg-gray-200 dark:bg-gray-700" />
+        <View className="mb-3 h-4 w-56 rounded bg-gray-200 dark:bg-gray-700" />
+        <View className="h-4 w-36 rounded bg-gray-200 dark:bg-gray-700" />
       </View>
     );
   }
@@ -140,17 +87,13 @@ export default function PremiumSubscriptionStatus({
   if (!subscription) {
     return (
       <View
-        className={`
-          rounded-2xl border border-gray-200 bg-white p-5
-          dark:border-gray-800 dark:bg-gray-900
-          ${className}
-        `}
+        className={`rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${className}`}
       >
         <Text className="text-lg font-bold text-gray-900 dark:text-white">
           Tribe Premium
         </Text>
 
-        <Text className="mt-2 text-sm leading-5 text-gray-600 dark:text-gray-400">
+        <Text className="mt-2 text-sm text-gray-600 dark:text-gray-400">
           You don’t currently have a Tribe Premium subscription.
         </Text>
       </View>
@@ -163,11 +106,7 @@ export default function PremiumSubscriptionStatus({
 
   return (
     <View
-      className={`
-        rounded-2xl border border-gray-200 bg-white p-5
-        dark:border-gray-800 dark:bg-gray-900
-        ${className}
-      `}
+      className={`rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${className}`}
     >
       <View className="flex-row flex-wrap items-start justify-between gap-3">
         <View className="flex-1">
@@ -181,10 +120,18 @@ export default function PremiumSubscriptionStatus({
         </View>
 
         <View
-          className={`rounded-full px-3 py-1 ${getStatusStyle(status)}`}
+          className={`rounded-full px-3 py-1 ${getStatusClasses(status).split(" ").filter((item) => !item.startsWith("dark:")).join(" ")}`}
         >
           <Text
-            className={`text-xs font-semibold ${getStatusTextStyle(status)}`}
+            className={`text-xs font-semibold ${
+              status === "active"
+                ? "text-emerald-700"
+                : status === "cancelled"
+                  ? "text-amber-700"
+                  : status === "past_due"
+                    ? "text-red-700"
+                    : "text-gray-600"
+            }`}
           >
             {getStatusLabel(status)}
           </Text>
@@ -197,39 +144,64 @@ export default function PremiumSubscriptionStatus({
         </Text>
       ) : null}
 
-      <View className="mt-5 gap-3">
-        <InfoBox
-          label="Plan price"
-          value={`${subscription.plan.currency} ${Number(
-            subscription.plan.price
-          ).toLocaleString()}`}
-          detail={`Billed ${subscription.plan.billing_period}`}
-        />
+      <View className="mt-5 flex-row flex-wrap gap-4">
+        <View className="w-full rounded-xl bg-gray-50 p-4 dark:bg-gray-800/70">
+          <Text className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            Plan price
+          </Text>
 
-        <InfoBox
-          label="Started on"
-          value={formatDate(subscription.started_at)}
-        />
+          <Text className="mt-1 text-base font-bold text-gray-900 dark:text-white">
+            {subscription.plan.currency}{" "}
+            {Number(subscription.plan.price).toLocaleString()}
+          </Text>
 
-        <InfoBox
-          label="Current period"
-          value={formatDate(subscription.current_period_start)}
-          detail={`to ${formatDate(subscription.current_period_end)}`}
-        />
+          <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Billed {subscription.plan.billing_period}
+          </Text>
+        </View>
+
+        <View className="w-full rounded-xl bg-gray-50 p-4 dark:bg-gray-800/70">
+          <Text className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            Started on
+          </Text>
+
+          <Text className="mt-1 text-base font-semibold text-gray-900 dark:text-white">
+            {formatDate(subscription.started_at)}
+          </Text>
+        </View>
+
+        <View className="w-full rounded-xl bg-gray-50 p-4 dark:bg-gray-800/70">
+          <Text className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            Current period
+          </Text>
+
+          <Text className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
+            {formatDate(subscription.current_period_start)}
+          </Text>
+
+          <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            to {formatDate(subscription.current_period_end)}
+          </Text>
+        </View>
 
         {subscription.cancelled_at ? (
-          <InfoBox
-            label="Cancelled on"
-            value={formatDate(subscription.cancelled_at)}
-          />
+          <View className="w-full rounded-xl bg-gray-50 p-4 dark:bg-gray-800/70">
+            <Text className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              Cancelled on
+            </Text>
+
+            <Text className="mt-1 text-base font-semibold text-gray-900 dark:text-white">
+              {formatDate(subscription.cancelled_at)}
+            </Text>
+          </View>
         ) : null}
       </View>
 
       {status === "cancelled" ? (
         <View className="mt-4 rounded-xl bg-amber-50 p-3 dark:bg-amber-900/20">
           <Text className="text-sm leading-5 text-amber-800 dark:text-amber-200">
-            Your subscription is marked as cancelled. Check the period
-            end date above for the end of the current billing period.
+            Your subscription is marked as cancelled. Check the period end
+            date above for the end of the current billing period.
           </Text>
         </View>
       ) : null}
@@ -248,19 +220,10 @@ export default function PremiumSubscriptionStatus({
           onPress={onCancel}
           disabled={cancelling}
           accessibilityRole="button"
-          accessibilityState={{ disabled: cancelling, busy: cancelling }}
-          className={`
-            mt-5 min-h-12 flex-row items-center justify-center
-            rounded-xl border border-red-200 px-4 py-3
-            dark:border-red-900
-            ${cancelling ? "opacity-60" : "active:opacity-70"}
-          `}
+          className="mt-5 w-full flex-row items-center justify-center rounded-xl border border-red-200 px-4 py-3 active:bg-red-50 disabled:opacity-60 dark:border-red-900 dark:active:bg-red-950/40"
         >
           {cancelling ? (
-            <ActivityIndicator
-              size="small"
-              color="#dc2626"
-            />
+            <ActivityIndicator size="small" color="#DC2626" />
           ) : null}
 
           <Text className="text-sm font-semibold text-red-600 dark:text-red-400">
@@ -270,7 +233,7 @@ export default function PremiumSubscriptionStatus({
       ) : null}
 
       {hasPremium === false && isActive ? (
-        <Text className="mt-3 text-xs leading-5 text-gray-500 dark:text-gray-400">
+        <Text className="mt-3 text-xs text-gray-500 dark:text-gray-400">
           Your subscription is marked active, but Premium access is
           currently reported as unavailable. Refresh your subscription
           details or contact support if this continues.

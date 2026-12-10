@@ -98,7 +98,7 @@ export default function CommunityInvitesPage() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-gray-950">
+      <View className="flex-1 items-center justify-center bg-white dark:bg-gray-900">
         <ActivityIndicator
           size="small"
           color="#4f46e5"
@@ -112,12 +112,12 @@ export default function CommunityInvitesPage() {
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 40,
           paddingBottom: 40,
         }}
         showsVerticalScrollIndicator={false}

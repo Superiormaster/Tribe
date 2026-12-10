@@ -1,6 +1,4 @@
-from django.db import transaction
-
-from users.models import ReputationEvent
+from users.services.reputation import ReputationService
 
 
 def award_challenge_reputation(
@@ -15,10 +13,11 @@ def award_challenge_reputation(
     if points == 0:
         return None
 
-    return ReputationEvent.objects.create(
+    return ReputationService.award(
         user=user,
         event_type="challenge",
         points=points,
+        prevent_duplicate=False,
         metadata={
             "challenge_id": challenge.id,
             "challenge_type": challenge.challenge_type,

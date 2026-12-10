@@ -6,15 +6,20 @@ import CommunityMessageBubbles, {
 } from "@/components/communityChat/CommunityMessageBubble";
 import { Message } from "@/utils/chat/messageContract";
 import CommunityChatSkeleton from "@/components/Com-Pri-Chat/ChatSkeleton";
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
 import { isRenderableMessage } from "@/utils/chat/isRenderableMessage";
 
 type Props = {
   communityId: number;
   messages: any[];
+  timelineItems: any[];
   currentUser: {
     id: number;
     username: string;
   };
+  pinnedMessages: Message[];
   currentUserId: number;
   closeReactionPicker: () => void;
 
@@ -23,10 +28,14 @@ type Props = {
   setDrawerMode: (
     mode: "plus" | "emoji" | null
   ) => void;
+  onOpenDrawer: (
+    mode: "plus" | "emoji",
+    reactionMessageId?: string | null
+  ) => void;
 
   loadMessageWindow: (
     messageId: number
-  ) => Promise<void>;
+  ) => Promise<Message[]>;
 
   page: number;
   hasMore: boolean;
@@ -84,12 +93,14 @@ const CommunityChatBody = forwardRef<
     {
       communityId,
       messages,
+      timelineItems,
       currentUser,
       currentUserId,
       showDrawer,
       setShowDrawer,
       setDrawerMode,
       page,
+      pinnedMessages,
       closeReactionPicker,
       initializing,
       loadMessageWindow,
@@ -109,6 +120,7 @@ const CommunityChatBody = forwardRef<
       setReplyingTo,
       onForward,
       onReaction,
+      onOpenDrawer,
     },
     ref
   ) => {
@@ -124,23 +136,24 @@ const CommunityChatBody = forwardRef<
             : "pb-[72px]"
         }`}
       >
-        {initializing && messages.length === 0 ? (
+        {initializing ? (
           <CommunityChatSkeleton />
         ) : (
           <CommunityMessageBubbles
             ref={ref}
             communityId={communityId}
             messages={renderableMessages}
+            timelineItems={timelineItems}
+            pinnedMessages={
+              pinnedMessages
+            }
             currentUserId={currentUser.id}
             onCloseReactionPicker={
               closeReactionPicker
             }
             loadMore={loadMore}
             loadNewer={loadNewer}
-            onOpenDrawer={(mode) => {
-              setDrawerMode(mode);
-              setShowDrawer(true);
-            }}
+            onOpenDrawer={onOpenDrawer}
             onForward={onForward}
             selectedMessages={selectedMessages}
             previewState={previewState}

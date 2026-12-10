@@ -257,7 +257,7 @@ export default function LoginPage() {
         show={authLoading}
         text="Signing you into Tribe..."
     />
-    <div className="flex justify-center items-center rounded-2xl text-gray-700 dark:text-gray-200 dark:bg-gray-200 bg-gray-50 dark:bg-gray-950">
+    <div className="flex justify-center items-center rounded-2xl text-gray-700 dark:text-gray-200 dark:bg-gray-200 bg-gray-50 dark:bg-gray-900">
       <form onSubmit={handleLogin} className="bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-lg w-96 space-y-4">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Login to Tribe</h1>
 

@@ -104,6 +104,15 @@ export function NetworkProvider({
 
   const initializedRef =
     useRef(false);
+  
+  const networkStatusRef = useRef<NetworkStatus>("offline");
+  
+  const offlineTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    networkStatusRef.current = networkStatus;
+  }, [networkStatus]);
 
   const startReconnect =
     useCallback(() => {
@@ -140,76 +149,50 @@ export function NetworkProvider({
       []
     );
 
-  const updateConnection =
-    useCallback(
-      (state?: any) => {
-        const connection =
-          state ??
-          NetInfo.fetch();
-
-        if (
-          connection instanceof Promise
-        ) {
-          connection.then(
-            (resolved) =>
-              updateConnection(resolved)
-          );
-
-          return;
-        }
-
-        const online =
-          connection.isConnected === true &&
-          connection.isInternetReachable !==
-            false;
-
-        setIsOnline(online);
-
-        if (!online) {
-          setNetworkStatus("offline");
-          setConnectionType("unknown");
-          return;
-        }
-
-        const type =
-          connection.type === "wifi"
-            ? "wifi"
-            : connection.type === "cellular"
-            ? "cellular"
-            : "unknown";
-
-        setConnectionType(type);
-
-        /*
-         * NetInfo does not expose the browser's
-         * effectiveType/downlink properties.
-         *
-         * Use connection details where available
-         * and otherwise classify the connection as good.
-         */
-        const details =
-          connection.details;
-
-        const cellularGeneration =
-          details?.cellularGeneration;
-
-        const isSlowCellular =
-          type === "cellular" &&
-          (
-            cellularGeneration === "2g" ||
-            cellularGeneration === "3g"
-          );
-
-        if (isSlowCellular) {
-          setNetworkStatus("slow");
-        } else if (
-          networkStatus !== "poor"
-        ) {
-          setNetworkStatus("good");
-        }
-      },
-      [networkStatus]
-    );
+  const updateConnection = useCallback(
+    (state: any) => {
+      const online =
+        state.isConnected === true &&
+        state.isInternetReachable !== false;
+  
+      setIsOnline(online);
+  
+      if (!online) {
+        setNetworkStatus("offline");
+        setConnectionType("unknown");
+        return;
+      }
+  
+      const type =
+        state.type === "wifi"
+          ? "wifi"
+          : state.type === "cellular"
+          ? "cellular"
+          : "unknown";
+  
+      setConnectionType(type);
+  
+      const cellularGeneration =
+        state.details?.cellularGeneration;
+  
+      const isSlowCellular =
+        type === "cellular" &&
+        (
+          cellularGeneration === "2g" ||
+          cellularGeneration === "3g"
+        );
+  
+      if (isSlowCellular) {
+        setNetworkStatus("slow");
+      } else if (
+        networkStatusRef.current !== "poor" &&
+        networkStatusRef.current !== "slow"
+      ) {
+        setNetworkStatus("good");
+      }
+    },
+    []
+  );
 
   const checkServer =
     useCallback(async () => {
@@ -376,42 +359,48 @@ export function NetworkProvider({
       startReconnect,
     ]);
 
-  const handleOffline =
-    useCallback(() => {
+  const handleOffline = useCallback(() => {
+    if (offlineTimerRef.current) {
+      return;
+    }
+  
+    offlineTimerRef.current = setTimeout(() => {
+      offlineTimerRef.current = null;
+  
       checkGenerationRef.current++;
-
+  
       if (initializedRef.current) {
-        hadNetworkFailureRef.current =
-          true;
+        hadNetworkFailureRef.current = true;
       }
-
+  
       setIsOnline(false);
       setServerReachable(false);
       setReconnecting(false);
-
-      reconnectingRef.current =
-        false;
-
+  
+      reconnectingRef.current = false;
+  
       setNetworkStatus("offline");
       setConnectionType("unknown");
+  
+      DeviceEventEmitter.emit("network-offline");
+    }, 1500);
+  }, []);
 
-      DeviceEventEmitter.emit(
-        "network-offline"
-      );
-    }, []);
-
-  const handleOnline =
-    useCallback(async () => {
-      updateConnection();
-
-      setIsOnline(true);
-      setServerReachable(false);
-
-      await checkServer();
-    }, [
-      updateConnection,
-      checkServer,
-    ]);
+  const handleOnline = useCallback(async () => {
+    if (offlineTimerRef.current) {
+      clearTimeout(offlineTimerRef.current);
+      offlineTimerRef.current = null;
+    }
+  
+    const state = await NetInfo.fetch();
+  
+    updateConnection(state);
+  
+    setIsOnline(true);
+    setServerReachable(false);
+  
+    await checkServer();
+  }, [updateConnection, checkServer]);
 
   useEffect(() => {
     setMounted(true);

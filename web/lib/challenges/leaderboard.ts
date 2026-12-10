@@ -1,22 +1,37 @@
 import { apiRequest } from "@/utils/api";
 
 import type {
-  HeadToHeadLeaderboard,
-  HeadToHeadSeasonPlayer,
-} from "@/types/challenges";
+  HeadToHeadSeasonSummary,
+  HeadToHeadSeasonListResponse,
+  HeadToHeadSeasonLeaderboardResponse,
+} from "@/utils/types/challenges";
 
-export async function getSeasonLeaderboard(
-  seasonId: number
-): Promise<HeadToHeadLeaderboard> {
-  return apiRequest<HeadToHeadLeaderboard>(
-    `api/challenges/seasons/${seasonId}/leaderboard/`
+/**
+ * Fetch all publicly available seasons.
+ *
+ * Includes:
+ * - Open seasons
+ * - Live seasons
+ * - Completed seasons
+ */
+export async function getSeasons(): Promise<HeadToHeadSeasonListResponse> {
+  return apiRequest<HeadToHeadSeasonListResponse>(
+    "api/challenges/seasons/leaderboard/"
   );
 }
 
-export async function getMySeasonLeaderboard(
+/**
+ * Fetch the leaderboard for a selected season.
+ *
+ * Includes:
+ * - Season information
+ * - Ranked players
+ * - Current user's position
+ */
+export async function getSeasonLeaderboard(
   seasonId: number
-): Promise<HeadToHeadSeasonPlayer> {
-  return apiRequest<HeadToHeadSeasonPlayer>(
-    `api/challenges/seasons/${seasonId}/leaderboard/me/`
+): Promise<HeadToHeadSeasonLeaderboardResponse> {
+  return apiRequest<HeadToHeadSeasonLeaderboardResponse>(
+    `api/challenges/seasons/${seasonId}/leaderboard/`
   );
 }

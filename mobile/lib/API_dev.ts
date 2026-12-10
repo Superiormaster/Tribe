@@ -40,13 +40,13 @@ communities: Community[];
 };
 
 export async function joinCommunity(communityId: string) {
-return apiRequest("api/communities/${communityId}/join/", {
+return apiRequest(`api/communities/${communityId}/join/`, {
 method: "POST",
 });
 }
 
 export async function leaveCommunity(communityId: string) {
-return apiRequest("api/communities/${communityId}/leave/", {
+return apiRequest(`api/communities/${communityId}/leave/`, {
 method: "POST",
 });
 }
@@ -58,7 +58,7 @@ tribeId: string,
 page = 1,
 currentUserId?: number
 ): Promise<Tribe> => {
-const tribe = await apiRequest("api/tribes/${tribeId}/");
+const tribe = await apiRequest(`api/tribes/${tribeId}/`);
 
 const communities: Community[] = (tribe.communities || []).map(
 (c: any) => ({

@@ -468,6 +468,9 @@ module.exports = function communitySocket(io, socket) {
         media_source: mediaSource,
         media_asset_ids: mediaAssetIds,
         media_url: mediaUrls,
+        document_ids: Array.isArray(data.document_ids)
+          ? data.document_ids
+          : [],
       
         thumbnail:
           Array.isArray(data.thumbnail)
@@ -495,6 +498,7 @@ module.exports = function communitySocket(io, socket) {
       );
 
       const savedMessage = res.data;
+      console.log("savedMessage", savedMessage)
 
       savedMessage.sender = socket.user.id;
       savedMessage.sender_username = socket.user.username;

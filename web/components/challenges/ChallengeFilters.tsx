@@ -3,7 +3,7 @@
 import type {
   ChallengeDifficulty,
   ChallengeType,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 interface ChallengeFiltersProps {
   status?: "all" | "upcoming" | "live";

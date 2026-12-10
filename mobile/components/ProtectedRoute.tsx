@@ -1,6 +1,6 @@
 import { useContext, useEffect } from "react";
+
 import { UserContext } from "@/components/UserContext";
-import { useNetwork } from "@/components/networkConnection/NetworkContext";
 import { useNavigation } from "@/utils/useNavigation";
 
 export default function ProtectedRoute({
@@ -15,7 +15,6 @@ export default function ProtectedRoute({
     loadingUser,
   } = useContext(UserContext)!;
 
-  const { isOnline } = useNetwork();
   const { replace } = useNavigation();
 
   useEffect(() => {
@@ -23,42 +22,46 @@ export default function ProtectedRoute({
       authReady,
       loadingUser,
       authFailed,
-      user,
+      userId: user?.id,
     });
 
-    // Wait until authentication has finished initializing.
-    if (!authReady || loadingUser) return;
+    if (!authReady || loadingUser) {
+      return;
+    }
 
-    // Do not redirect while the device is offline.
-    if (!isOnline) return;
-
+    // Authentication explicitly failed.
     if (authFailed) {
-      console.log("Redirect because authFailed");
+      console.log(
+        "ProtectedRoute: redirecting to login"
+      );
+
       replace("/auth/login");
       return;
     }
 
-    if (!user) {
-      console.log("Redirect because user is null");
-      replace("/auth/login");
+    // No authenticated user: return to public landing page.
+    if (!user?.id) {
+      console.log(
+        "ProtectedRoute: redirecting to landing page"
+      );
+
+      replace("/");
     }
   }, [
     authReady,
     loadingUser,
     authFailed,
-    user,
-    isOnline,
+    user?.id,
     replace,
   ]);
 
-  // Keep the protected content hidden while authentication
-  // is still being resolved.
+  // Wait for authentication initialization.
   if (!authReady || loadingUser) {
     return null;
   }
 
-  // Prevent protected content from flashing before redirect.
-  if (authFailed || !user) {
+  // Never expose protected content to unauthenticated users.
+  if (authFailed || !user?.id) {
     return null;
   }
 

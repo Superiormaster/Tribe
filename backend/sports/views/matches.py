@@ -8,6 +8,7 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.generics import ListAPIView
 from sports.tasks import refresh_live_match
+from sports.tasks import refresh_live_matches_global
 from sports.pagination import FixturesPagination
 from sports.services.cache import SportsCache
 
@@ -19,6 +20,7 @@ from sports.models import Match
 from sports.serializers import (
     MatchListSerializer,
     MatchSerializer,
+    MatchEventSerializer,
 )
 from sports.services.live import (
     LiveMatchService,
@@ -121,13 +123,10 @@ class LiveMatchesView(ListAPIView):
     pagination_class = FixturesPagination
 
     def get_queryset(self):
-        cutoff = timezone.now() - timedelta(minutes=20)
-
         return (
             Match.objects
             .filter(
                 is_live=True,
-                last_provider_sync__gte=cutoff,
             )
             .select_related(
                 "home_team",
@@ -213,60 +212,34 @@ class MatchEventsView(APIView):
     GET /api/sports/matches/<match_id>/events/
     """
 
-    def get(
-        self,
-        request,
-        match_id,
-    ):
-        cached = (
-            SportsCache.get_match_events(
-                match_id
-            )
-        )
-
-        if cached is not None:
-            return Response({
-                "count": len(cached),
-                "results": cached,
-                "cached": True,
-            })
+    def get(self, request, match_id):
+        service = LiveMatchService()
 
         match = (
             Match.objects
+            .select_related("competition")
             .filter(id=match_id)
             .first()
         )
 
         if not match:
             return Response(
-                {
-                    "detail": (
-                        "Match not found."
-                    )
-                },
-                status=404,
+                {"detail": "Match not found."},
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        events = match.events.all()
-
-        from sports.serializers import (
-            MatchEventSerializer,
+        print(
+            f"[DIRECT API REQUEST] Events endpoint called | "
+            f"Match: {match_id} | "
+            f"Source: Frontend HTTP request",
+            flush=True,
         )
-
-        data = MatchEventSerializer(
-            events,
-            many=True,
-        ).data
-
-        SportsCache.set_match_events(
-            match_id,
-            data,
-        )
+  
+        data = service.get_live_events_fresh(match.id)
 
         return Response({
             "count": len(data),
             "results": data,
-            "cached": False,
         })
 
 
@@ -275,62 +248,34 @@ class MatchStatisticsView(APIView):
     GET /api/sports/matches/<match_id>/stats/
     """
 
-    def get(
-        self,
-        request,
-        match_id,
-    ):
-        cached = (
-            SportsCache.get_match_stats(
-                match_id
-            )
-        )
-
-        if cached is not None:
-            return Response({
-                "count": len(cached),
-                "results": cached,
-                "cached": True,
-            })
+    def get(self, request, match_id):
+        service = LiveMatchService()
 
         match = (
             Match.objects
+            .select_related("competition")
             .filter(id=match_id)
             .first()
         )
 
         if not match:
             return Response(
-                {
-                    "detail": (
-                        "Match not found."
-                    )
-                },
-                status=404,
+                {"detail": "Match not found."},
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        statistics = (
-            match.team_statistics.all()
+        print(
+            f"[DIRECT API REQUEST] Statistics endpoint called | "
+            f"Match: {match_id} | "
+            f"Source: Frontend HTTP request",
+            flush=True,
         )
 
-        from sports.serializers import (
-            MatchStatisticSerializer,
-        )
-
-        data = MatchStatisticSerializer(
-            statistics,
-            many=True,
-        ).data
-
-        SportsCache.set_match_stats(
-            match_id,
-            data,
-        )
+        data = service.get_live_statistics_fresh(match.id)
 
         return Response({
             "count": len(data),
             "results": data,
-            "cached": False,
         })
 
 
@@ -339,68 +284,40 @@ class MatchLineupsView(APIView):
     GET /api/sports/matches/<match_id>/lineups/
     """
 
-    def get(
-        self,
-        request,
-        match_id,
-    ):
-        cached = (
-            SportsCache.get_match_lineups(
-                match_id
-            )
-        )
-
-        if cached is not None:
-            return Response({
-                "count": len(cached),
-                "results": cached,
-                "cached": True,
-            })
+    def get(self, request, match_id):
+        service = LiveMatchService()
 
         match = (
             Match.objects
+            .select_related("competition")
             .filter(id=match_id)
             .first()
         )
 
         if not match:
             return Response(
-                {
-                    "detail": (
-                        "Match not found."
-                    )
-                },
-                status=404,
+                {"detail": "Match not found."},
+                status=status.HTTP_404_NOT_FOUND,
             )
-
-        lineups = (
-            match.lineups.all()
+  
+        print(
+            f"[DIRECT API REQUEST] Lineups endpoint called | "
+            f"Match: {match_id} | "
+            f"Source: Frontend HTTP request",
+            flush=True,
         )
 
-        from sports.serializers import (
-            MatchLineupSerializer,
-        )
-
-        data = MatchLineupSerializer(
-            lineups,
-            many=True,
-        ).data
-
-        SportsCache.set_match_lineups(
-            match_id,
-            data,
-        )
+        data = service.get_live_lineups_fresh(match.id)
 
         return Response({
             "count": len(data),
             "results": data,
-            "cached": False,
         })
 
-class LiveMatchMonitorView(APIView):
+class GlobalLiveMatchMonitorView(APIView):
     permission_classes = [AllowAny]
 
-    def post(self, request, match_id):
+    def post(self, request):
 
         viewer_id = request.headers.get("X-Viewer-ID")
 
@@ -414,37 +331,31 @@ class LiveMatchMonitorView(APIView):
 
         service = LiveMatchService()
 
-        match = service.start_live_monitor(
-            match_id,
-            viewer_id,
+        registered = service.start_global_live_monitor(
+            viewer_id
         )
 
-        if not match:
+        if not registered:
             return Response(
                 {
-                    "detail": "Match not found."
+                    "detail": "Unable to register live viewer."
                 },
-                status=status.HTTP_404_NOT_FOUND,
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        data = MatchListSerializer(
-            match
-        ).data
-
-        # Only request a provider refresh through
-        # the controlled Celery path.
-        if match.is_live:
-          refresh_live_match.delay(match.id)
+        # Enqueue the controlled global refresh.
+        refresh_live_matches_global.delay()
 
         return Response({
-            "monitoring": bool(match.is_live),
-            "match": data,
+            "monitoring": True,
+            "scope": "global",
         })
 
-class LiveMatchHeartbeatView(APIView):
+
+class GlobalLiveMatchHeartbeatView(APIView):
     permission_classes = [AllowAny]
 
-    def post(self, request, match_id):
+    def post(self, request):
 
         viewer_id = request.headers.get("X-Viewer-ID")
 
@@ -458,9 +369,8 @@ class LiveMatchHeartbeatView(APIView):
 
         service = LiveMatchService()
 
-        active = service.heartbeat_live_monitor(
-            match_id,
-            viewer_id,
+        active = service.heartbeat_global_live_monitor(
+            viewer_id
         )
 
         if not active:
@@ -468,13 +378,245 @@ class LiveMatchHeartbeatView(APIView):
                 {
                     "monitoring": False,
                 },
-                status=status.HTTP_404_NOT_FOUND,
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Controlled background refresh.
-        # Pass the LOCAL match ID.
-        refresh_live_match.delay(match_id)
+        refresh_live_matches_global.delay()
 
         return Response({
             "monitoring": True,
+            "scope": "global",
         })
+
+
+class GlobalLiveMatchStopView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+
+        viewer_id = request.headers.get("X-Viewer-ID")
+
+        if not viewer_id:
+            return Response(
+                {
+                    "detail": "Viewer ID is required."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        service = LiveMatchService()
+
+        service.stop_global_live_monitor(
+            viewer_id
+        )
+
+        return Response({
+            "monitoring": False,
+        })
+
+class MatchDetailMonitorView(APIView):
+    permission_classes = [AllowAny]
+
+    CATEGORY_TASKS = {
+        "events": "events",
+        "statistics": "statistics",
+        "lineups": "lineups",
+    }
+
+    def post(self, request, match_id, category):
+        print(
+            "\n🔥 [MATCH DETAIL POST RECEIVED] 2222"
+            f"Match ID: {match_id} | "
+            f"Category: {category} | "
+            f"Method: {request.method} | "
+            f"Origin: {request.headers.get('Origin')} | "
+            f"Viewer: {request.headers.get('X-Viewer-ID')}",
+            flush=True,
+        )
+        print(
+            f"\n[SPORTS MONITOR] Incoming request | "
+            f"Match: {match_id} | Category: {category}",
+            flush=True,
+        )
+    
+        if category not in self.CATEGORY_TASKS:
+            print(
+                f"[SPORTS MONITOR] REJECTED: Invalid category {category}",
+                flush=True,
+            )
+    
+            return Response(
+                {"detail": "Invalid detail category."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    
+        viewer_id = request.headers.get("X-Viewer-ID")
+    
+        if not viewer_id:
+            print(
+                "[SPORTS MONITOR] REJECTED: Missing viewer ID",
+                flush=True,
+            )
+    
+            return Response(
+                {"detail": "Viewer ID is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    
+        match = (
+            Match.objects
+            .select_related("competition")
+            .filter(id=match_id)
+            .first()
+        )
+    
+        if not match:
+            print(
+                f"[SPORTS MONITOR] REJECTED: Match {match_id} not found",
+                flush=True,
+            )
+    
+            return Response(
+                {"detail": "Match not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+    
+        action = request.data.get("action", "register")
+    
+        print(
+            f"[SPORTS MONITOR] Match: {match.home_team} vs "
+            f"{match.away_team} | "
+            f"Competition: {match.competition.name} | "
+            f"Live: {match.is_live} | "
+            f"Popular: {match.competition.is_popular} | "
+            f"Action: {action}",
+            flush=True,
+        )
+    
+        if action == "stop":
+            SportsCache.remove_detail_viewer(
+                match.id,
+                category,
+                viewer_id,
+            )
+    
+            print(
+                f"[SPORTS MONITOR] Viewer stopped | "
+                f"Match: {match_id} | Category: {category}",
+                flush=True,
+            )
+    
+            return Response({
+                "monitoring": False,
+                "category": category,
+            })
+    
+        if action not in ("register", "heartbeat"):
+            print(
+                f"[SPORTS MONITOR] REJECTED: Invalid action {action}",
+                flush=True,
+            )
+    
+            return Response(
+                {"detail": "Invalid action."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+    
+        SportsCache.mark_detail_viewer(
+            match.id,
+            category,
+            viewer_id,
+        )
+    
+        viewers = SportsCache.get_detail_viewer_count(
+            match.id,
+            category,
+        )
+    
+        print(
+            f"[SPORTS MONITOR] Viewer registered | "
+            f"Active viewers: {viewers}",
+            flush=True,
+        )
+    
+        if match.is_live and match.competition.is_popular:
+            print(
+                "[SPORTS MONITOR] Eligible for Celery refresh",
+                flush=True,
+            )
+    
+            self.queue_refresh(match.id, category)
+    
+        else:
+            print(
+                "[SPORTS MONITOR] Celery refresh skipped | "
+                "Reason: Match is not live or competition is not popular",
+                flush=True,
+            )
+    
+        return Response({
+            "monitoring": True,
+            "category": category,
+            "viewers": viewers,
+        })
+
+    def queue_refresh(self, match_id, category):
+    
+        from sports.tasks import (
+            refresh_live_match_events,
+            refresh_live_match_statistics,
+            refresh_live_match_lineups,
+        )
+    
+        tasks = {
+            "events": refresh_live_match_events,
+            "statistics": refresh_live_match_statistics,
+            "lineups": refresh_live_match_lineups,
+        }
+    
+        print(
+            f"[CELERY DISPATCH] Attempting task | "
+            f"Match: {match_id} | Category: {category}",
+            flush=True,
+        )
+    
+        if not SportsCache.acquire_detail_enqueue_lock(
+            match_id,
+            category,
+        ):
+            print(
+                f"[CELERY DISPATCH] SKIPPED | "
+                f"Enqueue lock already exists | "
+                f"Match: {match_id} | Category: {category}",
+                flush=True,
+            )
+    
+            return
+    
+        try:
+            result = tasks[category].delay(match_id)
+    
+            print(
+                f"[CELERY DISPATCH] SUCCESS | "
+                f"Task: {tasks[category].name} | "
+                f"Task ID: {result.id} | "
+                f"Match: {match_id}",
+                flush=True,
+            )
+    
+        except Exception as exc:
+    
+            SportsCache.release_detail_enqueue_lock(
+                match_id,
+                category,
+            )
+    
+            print(
+                f"[CELERY DISPATCH] FAILED | "
+                f"Match: {match_id} | "
+                f"Category: {category} | "
+                f"Error: {exc}",
+                flush=True,
+            )
+    
+            raise

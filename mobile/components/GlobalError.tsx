@@ -1,5 +1,3 @@
-// components/GlobalError.tsx
-
 import React, {
   Component,
   ErrorInfo,
@@ -11,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  ScrollView,
 } from "react-native";
 
 interface Props {
@@ -26,6 +25,7 @@ export default class GlobalError extends Component<
   Props,
   State
 > {
+
   state: State = {
     hasError: false,
     error: null,
@@ -44,46 +44,75 @@ export default class GlobalError extends Component<
     error: Error,
     errorInfo: ErrorInfo
   ) {
-    console.error(
-      "Global Error:",
-      error
-    );
+
+    const diagnostic = {
+      type: "REACT_CRASH",
+
+      message: error.message,
+
+      stack: error.stack,
+
+      componentStack: errorInfo.componentStack,
+
+      timestamp: new Date().toISOString(),
+    };
 
     console.error(
-      "Error Info:",
-      errorInfo
+      "[GLOBAL REACT CRASH]",
+      JSON.stringify(diagnostic, null, 2)
     );
+
   }
 
   handleReset = () => {
+
     this.setState({
       hasError: false,
       error: null,
     });
+
   };
 
   render() {
+
     if (this.state.hasError) {
+
       return (
         <View style={styles.container}>
+
           <Text style={styles.title}>
             Something went wrong
           </Text>
 
           <Text style={styles.message}>
-            An unexpected error occurred.
+            Tribe encountered an unexpected error.
             Please try again.
           </Text>
+
+          <ScrollView style={styles.errorBox}>
+
+            <Text selectable style={styles.errorText}>
+              {this.state.error?.message}
+            </Text>
+
+            <Text selectable style={styles.stack}>
+              {this.state.error?.stack}
+            </Text>
+
+          </ScrollView>
 
           <TouchableOpacity
             style={styles.button}
             onPress={this.handleReset}
             activeOpacity={0.8}
           >
+
             <Text style={styles.buttonText}>
               Try Again
             </Text>
+
           </TouchableOpacity>
+
         </View>
       );
     }
@@ -93,40 +122,56 @@ export default class GlobalError extends Component<
 }
 
 const styles = StyleSheet.create({
+
   container: {
     flex: 1,
-    alignItems: "center",
     justifyContent: "center",
     padding: 24,
     backgroundColor: "#F9FAFB",
   },
 
   title: {
-    marginBottom: 16,
-    color: "#374151",
     fontSize: 24,
     fontWeight: "700",
+    color: "#374151",
     textAlign: "center",
   },
 
   message: {
-    marginBottom: 24,
+    marginVertical: 16,
     color: "#6B7280",
-    fontSize: 16,
-    lineHeight: 24,
     textAlign: "center",
   },
 
+  errorBox: {
+    maxHeight: 250,
+    marginBottom: 20,
+    padding: 12,
+    backgroundColor: "#FEE2E2",
+    borderRadius: 8,
+  },
+
+  errorText: {
+    color: "#991B1B",
+    fontWeight: "700",
+  },
+
+  stack: {
+    marginTop: 8,
+    fontSize: 11,
+    color: "#7F1D1D",
+  },
+
   button: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    padding: 14,
     borderRadius: 8,
     backgroundColor: "#4F46E5",
   },
 
   buttonText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    textAlign: "center",
     fontWeight: "600",
   },
+
 });

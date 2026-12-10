@@ -36,6 +36,14 @@ from .leaderboard import (
     TopAssistSerializer,
 )
 
+from .search import (
+    SearchTeamSerializer,
+    SearchCompetitionSerializer,
+    SearchMatchSerializer,
+    SearchPlayerSerializer,
+    SearchSportsNewsSerializer,
+)
+
 
 __all__ = [
     "TeamListSerializer",
@@ -61,4 +69,10 @@ __all__ = [
     "LeaderboardTeamSerializer",
     "TopScorerSerializer",
     "TopAssistSerializer",
+
+    "SearchTeamSerializer",
+    "SearchCompetitionSerializer",
+    "SearchMatchSerializer",
+    "SearchPlayerSerializer",
+    "SearchSportsNewsSerializer",
 ]

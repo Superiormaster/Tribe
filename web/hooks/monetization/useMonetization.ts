@@ -9,6 +9,7 @@ import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
 import type {
   MonetizationDashboardResponse,
   MonetizationDashboard,
+  MonetizationStatus,
   Wallet,
   RevenueSource,
   RevenueChartResponse,
@@ -21,6 +22,7 @@ import type {
 interface UseMonetizationReturn {
   dashboard: MonetizationDashboard | null;
   wallet: Wallet | null;
+  monetization: MonetizationStatus | null;
 
   revenueSources: RevenueSource[];
   chart: RevenueChartResponse | null;
@@ -44,6 +46,9 @@ interface UseMonetizationReturn {
 export function useMonetization(): UseMonetizationReturn {
   const [dashboard, setDashboard] =
     useState<MonetizationDashboard | null>(null);
+  
+  const [monetization, setMonetization] =
+    useState<MonetizationStatus | null>(null);
 
   const [wallet, setWallet] =
     useState<Wallet | null>(null);
@@ -100,6 +105,10 @@ export function useMonetization(): UseMonetizationReturn {
 
         setDashboard(
           response.dashboard
+        );
+  
+        setMonetization(
+          response.monetization ?? null
         );
 
         setWallet(
@@ -195,6 +204,7 @@ export function useMonetization(): UseMonetizationReturn {
   return {
     dashboard,
     wallet,
+    monetization,
 
     revenueSources,
     chart,

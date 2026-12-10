@@ -1,32 +1,24 @@
 import React from "react";
-import { Pressable, Text, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  Text,
+} from "react-native";
+import type { SearchTab } from "@/lib/useSearch";
 
 type Props = {
-  activeTab: string;
-  setActiveTab: (v: string) => void;
+  activeTab: SearchTab;
+  setActiveTab: React.Dispatch<
+    React.SetStateAction<SearchTab>
+  >;
 };
 
-const tabs = [
-  {
-    key: "all",
-    label: "✨ All",
-  },
-  {
-    key: "people",
-    label: "👤 People",
-  },
-  {
-    key: "tribes",
-    label: "🔥 Tribes",
-  },
-  {
-    key: "communities",
-    label: "💬 Communities",
-  },
-  {
-    key: "posts",
-    label: "📝 Posts",
-  },
+const tabs: { key: SearchTab; label: string }[] = [
+  { key: "all", label: "✨ All" },
+  { key: "people", label: "👤 People" },
+  { key: "tribes", label: "🔥 Tribes" },
+  { key: "communities", label: "💬 Communities" },
+  { key: "posts", label: "📝 Posts" },
 ];
 
 export default function SearchTabs({
@@ -34,7 +26,15 @@ export default function SearchTabs({
   setActiveTab,
 }: Props) {
   return (
-    <View className="flex-row flex-wrap gap-2">
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{
+        gap: 8,
+        paddingHorizontal: 2,
+        paddingBottom: 2,
+      }}
+    >
       {tabs.map((tab) => {
         const active = activeTab === tab.key;
 
@@ -42,14 +42,14 @@ export default function SearchTabs({
           <Pressable
             key={tab.key}
             onPress={() => setActiveTab(tab.key)}
-            className={`w-[48%] rounded-2xl border px-4 py-3 ${
+            className={`rounded-full border px-5 py-2.5 ${
               active
                 ? "border-indigo-600 bg-indigo-600"
                 : "border-gray-200 bg-gray-100 dark:border-gray-800 dark:bg-gray-900"
             }`}
           >
             <Text
-              className={`text-center text-sm font-semibold ${
+              className={`text-sm font-semibold ${
                 active
                   ? "text-white"
                   : "text-gray-700 dark:text-gray-300"
@@ -60,6 +60,6 @@ export default function SearchTabs({
           </Pressable>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }

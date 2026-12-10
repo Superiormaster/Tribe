@@ -92,7 +92,13 @@ const CURRENCIES = [
 
 type Currency = (typeof CURRENCIES)[number]["code"];
 
-const COUNTRIES = [
+interface CountryOption {
+  code: string;
+  name: string;
+  currencies: readonly Currency[];
+}
+
+const COUNTRIES: readonly CountryOption[] = [
   { code: "NG", name: "Nigeria", currencies: ["NGN"] },
   { code: "US", name: "United States", currencies: ["USD"] },
   { code: "GB", name: "United Kingdom", currencies: ["GBP"] },

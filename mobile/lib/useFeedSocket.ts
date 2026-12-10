@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { waitForAccessToken } from '@/utils/api';
+import { getValidAccessToken } from "@/utils/api";
 
 const WS_BASE = process.env.EXPO_PUBLIC_WS_URL;
 
@@ -60,7 +60,7 @@ let socket: WebSocket | null = null;
 
 const connect = async () => {
 
-  const token = await waitForAccessToken();
+  const token = await getValidAccessToken();
 
   if (cancelled) return;
 

@@ -257,7 +257,7 @@ export default function RejectedPostsPage() {
 
   if (!communityId) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-900">
         <Text className="text-gray-500 dark:text-gray-400">
           Loading...
         </Text>
@@ -266,7 +266,7 @@ export default function RejectedPostsPage() {
   }
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{

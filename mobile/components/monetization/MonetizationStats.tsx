@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import {
   ArrowDown,
   ArrowUp,
@@ -5,7 +7,11 @@ import {
   Clock3,
   Wallet,
 } from "lucide-react-native";
-import { Text, View } from "react-native";
+
+import {
+  Text,
+  View,
+} from "react-native";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
@@ -24,7 +30,7 @@ interface StatCardProps {
   value: string;
   description?: string;
   growth?: number;
-  icon: React.ReactNode;
+  icon: ReactNode;
   highlight?: boolean;
 }
 
@@ -40,35 +46,47 @@ function StatCard({
     growth !== undefined &&
     Number.isFinite(growth);
 
-  const positive =
-    hasGrowth && growth > 0;
+  const positive = hasGrowth && growth > 0;
+  const negative = hasGrowth && growth < 0;
 
-  const negative =
-    hasGrowth && growth < 0;
+  const growthColor = positive
+    ? "#059669"
+    : negative
+      ? "#DC2626"
+      : "#6B7280";
+
+  const growthBackground = positive
+    ? "rgba(16, 185, 129, 0.10)"
+    : negative
+      ? "rgba(239, 68, 68, 0.10)"
+      : "rgba(156, 163, 175, 0.12)";
 
   return (
     <View
       className={[
-        "relative overflow-hidden rounded-2xl",
-        "border border-white/[0.08]",
+        "relative overflow-hidden rounded-2xl border p-4",
+        "border-gray-200 dark:border-white/[0.08]",
         highlight
-          ? "bg-[#FFD84D]/[0.08]"
-          : "bg-[#121212]",
-        "p-4",
+          ? "bg-yellow-50 dark:bg-[#FFD84D]/[0.08]"
+          : "bg-white dark:bg-[#121212]",
       ].join(" ")}
     >
       {highlight && (
-        <View className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[#FFD84D]/10" />
+        <View className="absolute -right-8 -top-8 h-24 w-24 rounded-full bg-yellow-400/10 dark:bg-[#FFD84D]/10" />
       )}
 
       <View className="relative">
         <View className="flex-row items-start justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text className="text-xs font-medium text-white/40">
+            <Text className="text-xs font-medium text-gray-500 dark:text-white/40">
               {label}
             </Text>
 
-            <Text className="mt-2 text-xl font-bold tracking-tight text-white">
+            <Text
+              adjustsFontSizeToFit
+              numberOfLines={1}
+              className="mt-2 text-xl font-bold tracking-tight text-gray-900 dark:text-white"
+            >
               {value}
             </Text>
           </View>
@@ -77,47 +95,37 @@ function StatCard({
             className={[
               "h-10 w-10 shrink-0 items-center justify-center rounded-xl",
               highlight
-                ? "bg-[#FFD84D]/15"
-                : "bg-white/[0.05]",
+                ? "bg-yellow-100 dark:bg-[#FFD84D]/15"
+                : "bg-gray-100 dark:bg-white/[0.05]",
             ].join(" ")}
           >
             {icon}
           </View>
         </View>
 
-        <View className="mt-4 min-h-5 flex-row items-center gap-2">
+        <View className="mt-4 min-h-5 flex-row flex-wrap items-center gap-2">
           {hasGrowth && (
             <View
-              className={[
-                "flex-row items-center gap-1 rounded-md px-1.5 py-1",
-                positive
-                  ? "bg-emerald-400/10"
-                  : negative
-                    ? "bg-red-400/10"
-                    : "bg-white/[0.06]",
-              ].join(" ")}
+              className="flex-row items-center gap-1 rounded-md px-1.5 py-1"
+              style={{
+                backgroundColor: growthBackground,
+              }}
             >
               {positive ? (
                 <ArrowUp
                   size={12}
-                  color="#34d399"
+                  color={growthColor}
                 />
               ) : negative ? (
                 <ArrowDown
                   size={12}
-                  color="#f87171"
+                  color={growthColor}
                 />
               ) : null}
 
               <Text
-                className={[
-                  "text-[11px] font-semibold",
-                  positive
-                    ? "text-emerald-400"
-                    : negative
-                      ? "text-red-400"
-                      : "text-white/40",
-                ].join(" ")}
+                className="text-[11px] font-semibold"
+                style={{ color: growthColor }}
               >
                 {Math.abs(growth).toFixed(1)}%
               </Text>
@@ -127,7 +135,7 @@ function StatCard({
           {description && (
             <Text
               numberOfLines={1}
-              className="flex-1 text-xs text-white/30"
+              className="flex-1 text-xs text-gray-500 dark:text-white/30"
             >
               {description}
             </Text>
@@ -140,19 +148,18 @@ function StatCard({
 
 function StatSkeleton() {
   return (
-    <View className="rounded-2xl border border-white/[0.08] bg-[#121212] p-4">
-      <View>
-        <View className="flex-row items-start justify-between">
-          <View className="flex-1">
-            <View className="h-3 w-24 rounded bg-white/[0.07]" />
-            <View className="mt-3 h-7 w-32 rounded bg-white/[0.07]" />
-          </View>
+    <View className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/[0.08] dark:bg-[#121212]">
+      <View className="flex-row items-start justify-between">
+        <View className="flex-1">
+          <View className="h-3 w-24 rounded bg-gray-200 dark:bg-white/[0.07]" />
 
-          <View className="h-10 w-10 rounded-xl bg-white/[0.06]" />
+          <View className="mt-3 h-7 w-32 rounded bg-gray-200 dark:bg-white/[0.07]" />
         </View>
 
-        <View className="mt-5 h-3 w-28 rounded bg-white/[0.05]" />
+        <View className="h-10 w-10 rounded-xl bg-gray-100 dark:bg-white/[0.06]" />
       </View>
+
+      <View className="mt-5 h-3 w-28 rounded bg-gray-100 dark:bg-white/[0.05]" />
     </View>
   );
 }
@@ -170,16 +177,14 @@ export default function MonetizationStats({
           className,
         ].join(" ")}
       >
-        {Array.from({ length: 4 }).map(
-          (_, index) => (
-            <View
-              key={index}
-              className="w-[48%]"
-            >
-              <StatSkeleton />
-            </View>
-          )
-        )}
+        {Array.from({ length: 4 }).map((_, index) => (
+          <View
+            key={index}
+            className="w-[48%] flex-grow"
+          >
+            <StatSkeleton />
+          </View>
+        ))}
       </View>
     );
   }
@@ -195,7 +200,7 @@ export default function MonetizationStats({
         className,
       ].join(" ")}
     >
-      <View className="w-[48%]">
+      <View className="w-[48%] flex-grow">
         <StatCard
           label="Total earnings"
           value={formatCurrency(
@@ -206,14 +211,14 @@ export default function MonetizationStats({
           icon={
             <CircleDollarSign
               size={20}
-              color="#FFD84D"
+              color="#CA8A04"
             />
           }
           highlight
         />
       </View>
 
-      <View className="w-[48%]">
+      <View className="w-[48%] flex-grow">
         <StatCard
           label="Available balance"
           value={formatCurrency(
@@ -224,13 +229,13 @@ export default function MonetizationStats({
           icon={
             <Wallet
               size={20}
-              color="#FFD84D"
+              color="#CA8A04"
             />
           }
         />
       </View>
 
-      <View className="w-[48%]">
+      <View className="w-[48%] flex-grow">
         <StatCard
           label="Pending balance"
           value={formatCurrency(
@@ -241,13 +246,13 @@ export default function MonetizationStats({
           icon={
             <Clock3
               size={20}
-              color="#FFD84D"
+              color="#CA8A04"
             />
           }
         />
       </View>
 
-      <View className="w-[48%]">
+      <View className="w-[48%] flex-grow">
         <StatCard
           label="Lifetime earnings"
           value={formatCurrency(
@@ -258,7 +263,7 @@ export default function MonetizationStats({
           icon={
             <CircleDollarSign
               size={20}
-              color="#FFD84D"
+              color="#CA8A04"
             />
           }
         />

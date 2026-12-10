@@ -15,27 +15,27 @@ interface MatchScoreProps {
   homeTeam: {
     id?: string | number;
     name: string;
-    shortName?: string;
-    logo_url?: string;
+    short_name?: string | null;
+    logo_url?: string | null;
   };
   awayTeam: {
     id?: string | number;
     name: string;
-    shortName?: string;
-    logo_url?: string;
+    short_name?: string | null;
+    logo_url?: string | null;
   };
   homeScore?: number | null;
   awayScore?: number | null;
   homeHalfTimeScore?: number | null;
   awayHalfTimeScore?: number | null;
   status?: string;
-  minute?: number;
+  minute?: number | null;
   extraMinute?: number;
   competitionName?: string;
-  competitionLogo?: string;
+  competitionLogo?: string | null;
+  venue_name?: string | null;
+  venue_city?: string | null;
   matchDate?: string | Date;
-  venue?: string;
-  venueCity?: string;
   showHalfTimeScore?: boolean;
   showCompetition?: boolean;
   showVenue?: boolean;
@@ -58,8 +58,8 @@ export default function MatchScore({
   competitionName,
   competitionLogo,
   matchDate,
-  venue,
-  venueCity,
+  venue_name,
+  venue_city,
   showHalfTimeScore = true,
   showCompetition = true,
   showVenue = true,
@@ -199,7 +199,8 @@ export default function MatchScore({
 
         {/* Match metadata */}
         {!compact &&
-          (matchDate || (showVenue && venue)) && (
+          (matchDate ||
+            (showVenue && (venue_name || venue_city))) && (
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-gray-100 pt-5 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
               {matchDate && (
                 <span>
@@ -209,15 +210,22 @@ export default function MatchScore({
                 </span>
               )}
 
-              {showVenue && venue && (
+              {showVenue && (venue_name || venue_city) && (
                 <div className="flex max-w-full flex-col items-center gap-1.5">
-                  <div className="flex gap-1">
-                    <MapPin className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-                    <span className="truncate max-w-[240px]">{venue}</span>
-                  </div>
-                  <span className="max-w-[240px] truncate">
-                    {venueCity}
-                  </span>
+                  {venue_name && (
+                    <div className="flex gap-1">
+                      <MapPin className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                      <span className="max-w-[240px] truncate">
+                        {venue_name}
+                      </span>
+                    </div>
+                  )}
+              
+                  {venue_city && (
+                    <span className="max-w-[240px] truncate">
+                      {venue_city}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -308,7 +316,7 @@ function Team({
             }`}
           >
             <span className="sm:hidden">
-              {team.shortName || team.name}
+              {team.short_name || team.name}
             </span>
 
             <span className="hidden sm:inline">
@@ -330,7 +338,7 @@ function Team({
             }`}
           >
             <span className="sm:hidden">
-              {team.shortName || team.name}
+              {team.short_name || team.name}
             </span>
 
             <span className="hidden sm:inline">
@@ -349,7 +357,7 @@ function ScoreStatus({
   extraMinute,
 }: {
   status: NormalizedStatus;
-  minute?: number;
+  minute?: number | null;
   extraMinute?: number;
 }) {
   if (status === "live") {

@@ -63,8 +63,16 @@ class NotificationSerializer(serializers.ModelSerializer):
         ]
 
     def get_actors(self, obj):
-        actors = obj.actors.all()[:3]  # show up to 3 users
-        return [{"id": u.id, "username": u.username, "avatar": get_user_avatar(u) if u else None} for u in actors]
+      actors = obj.actors.all()[:3]
+  
+      return [
+          {
+              "id": str(user.id),
+              "username": user.username,
+              "avatar": get_user_avatar(user) or "",
+          }
+          for user in actors
+      ]
 
     def get_post_content_type(self, obj):
         if obj.post:

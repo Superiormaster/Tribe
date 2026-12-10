@@ -7,8 +7,18 @@ from challenges.models import (
     HeadToHeadSeason,
     HeadToHeadSeasonPlayer,
 )
+
 from challenges.services.HeadToHeadSeason.scheduler import (
     HeadToHeadSeasonScheduler,
+)
+
+from challenges.services.HeadToHeadSeason.FinalSettlement import (
+    HeadToHeadSeasonFinalSettlement,
+)
+
+from challenges.services.entry import (
+    enter_challenge,
+    withdraw_from_challenge,
 )
 
 from django.utils.text import slugify
@@ -36,6 +46,12 @@ class HeadToHeadSeasonService:
     """
 
     ALLOWED_GAME_DURATIONS = {180, 300}
+
+    ALLOWED_DIFFICULTIES = {
+        "easy",
+        "medium",
+        "hard",
+    }
 
     @staticmethod
     def _require_creator(season, user):
@@ -72,6 +88,7 @@ class HeadToHeadSeasonService:
         description="",
         format=HeadToHeadSeason.FORMAT_ROUND_ROBIN,
         game_types=None,
+        difficulty="medium",
         min_players=2,
         duration_seconds,
         entry_fee=None,
@@ -94,6 +111,11 @@ class HeadToHeadSeasonService:
                 "Season title is required."
             )
 
+        if difficulty not in HeadToHeadSeasonService.ALLOWED_DIFFICULTIES:
+            raise ValidationError(
+                "Difficulty must be easy, medium, or hard."
+            )
+  
         if starts_at >= ends_at:
             raise ValidationError(
                 "Season start time must be before the end time."
@@ -205,10 +227,10 @@ class HeadToHeadSeasonService:
                 season.title
             ),
             description=season.description,
-            challenge_type=Challenge.TYPE_HEAD_TO_HEAD,
+            difficulty=difficulty,
+            challenge_type=Challenge.TYPE_SEASON,
             status=Challenge.STATUS_UPCOMING,
             entry_fee=season.entry_fee,
-            prize_pool=season.reward_pool,
             min_participants=season.min_players,
             max_participants=season.max_players,
             starts_at=season.starts_at,
@@ -220,6 +242,16 @@ class HeadToHeadSeasonService:
                     "rounds": season.game_types,
                 }
             },
+        )
+  
+        # Link the newly created challenge to this season.
+        season.challenge = challenge
+
+        season.save(
+            update_fields=[
+                "challenge",
+                "updated_at",
+            ]
         )
 
         HeadToHeadSeasonPlayer.objects.create(
@@ -238,38 +270,73 @@ class HeadToHeadSeasonService:
     @transaction.atomic
     def open_registration(*, season_id, user):
         """
-        Move a DRAFT season into OPEN status.
+        Open season registration and charge the creator's entry fee.
+    
+        The creator must pay before registration becomes OPEN.
+    
+        If payment fails, the entire operation is rolled back.
         """
-
+    
         season = (
             HeadToHeadSeason.objects
             .select_for_update()
             .get(pk=season_id)
         )
-
+    
         HeadToHeadSeasonService._require_creator(
             season,
             user,
         )
-
+    
         if season.status != HeadToHeadSeason.STATUS_DRAFT:
             raise ValidationError(
                 "Only draft seasons can be opened."
             )
-
+    
         if season.starts_at <= timezone.now():
             raise ValidationError(
                 "A season cannot be opened after its start time."
             )
-
+    
+        if not season.challenge_id:
+            raise ValidationError(
+                "This season has no linked challenge."
+            )
+    
+        creator_player = (
+            HeadToHeadSeasonPlayer.objects
+            .select_for_update()
+            .filter(
+                season=season,
+                user=user,
+                status=HeadToHeadSeasonPlayer.STATUS_ACTIVE,
+            )
+            .first()
+        )
+    
+        if not creator_player:
+            raise ValidationError(
+                "The season creator is not registered as an active player."
+            )
+    
+        # Charge the creator through the existing challenge
+        # entry and TRBC accounting system.
+        enter_challenge(
+            user=user,
+            challenge_id=season.challenge_id,
+            entry_fee=season.entry_fee,
+        )
+    
+        # Only open registration after successful payment.
         season.status = HeadToHeadSeason.STATUS_OPEN
+    
         season.save(
             update_fields=[
                 "status",
                 "updated_at",
             ]
         )
-
+    
         return season
 
     @staticmethod
@@ -277,63 +344,59 @@ class HeadToHeadSeasonService:
     def join_season(*, season_id, user):
         """
         Register a user for an OPEN season.
-
-        Payment/entry-fee charging should be handled by the wallet
-        transaction layer. This method only manages season membership.
+    
+        Entry fees are deducted through enter_challenge().
+    
+        If payment fails, season membership is not activated.
         """
-
+    
         season = (
             HeadToHeadSeason.objects
             .select_for_update()
             .get(pk=season_id)
         )
-
+    
         if season.status != HeadToHeadSeason.STATUS_OPEN:
             raise ValidationError(
                 "This season is not open for registration."
             )
-
+    
         metadata = dict(season.metadata or {})
-
+    
         if metadata.get("registration_locked"):
             raise ValidationError(
                 "Registration for this season has been locked."
             )
-
+    
         if timezone.now() >= season.starts_at:
             raise ValidationError(
                 "Registration for this season has closed."
             )
-
+    
+        if not season.challenge_id:
+            raise ValidationError(
+                "This season has no linked challenge."
+            )
+    
         existing = (
             HeadToHeadSeasonPlayer.objects
+            .select_for_update()
             .filter(
                 season=season,
                 user=user,
             )
             .first()
         )
-
+    
+        # Prevent duplicate active registrations.
         if existing:
-            if (
-                existing.status
-                == HeadToHeadSeasonPlayer.STATUS_WITHDRAWN
+            if existing.status != (
+                HeadToHeadSeasonPlayer.STATUS_WITHDRAWN
             ):
-                existing.status = (
-                    HeadToHeadSeasonPlayer.STATUS_ACTIVE
+                raise ValidationError(
+                    "You are already registered for this season."
                 )
-                existing.save(
-                    update_fields=[
-                        "status",
-                        "updated_at",
-                    ]
-                )
-                return existing
-
-            raise ValidationError(
-                "You are already registered for this season."
-            )
-
+    
         active_players = (
             HeadToHeadSeasonPlayer.objects
             .filter(
@@ -342,18 +405,46 @@ class HeadToHeadSeasonService:
             )
             .count()
         )
-
+    
         if active_players >= season.max_players:
             raise ValidationError(
                 "This season is already full."
             )
-
+    
+        # --------------------------------------------------
+        # Deduct the season entry fee.
+        # --------------------------------------------------
+    
+        enter_challenge(
+            user=user,
+            challenge_id=season.challenge_id,
+            entry_fee=season.entry_fee,
+        )
+    
+        # --------------------------------------------------
+        # Activate or create season membership.
+        # --------------------------------------------------
+    
+        if existing:
+            existing.status = (
+                HeadToHeadSeasonPlayer.STATUS_ACTIVE
+            )
+    
+            existing.save(
+                update_fields=[
+                    "status",
+                    "updated_at",
+                ]
+            )
+    
+            return existing
+    
         player = HeadToHeadSeasonPlayer.objects.create(
             season=season,
             user=user,
             status=HeadToHeadSeasonPlayer.STATUS_ACTIVE,
         )
-
+    
         return player
 
     @staticmethod
@@ -361,19 +452,27 @@ class HeadToHeadSeasonService:
     def withdraw_from_season(*, season_id, user):
         """
         Withdraw a player before the season begins.
+    
+        The linked ChallengeEntry is also withdrawn,
+        refunding the original entry fee.
         """
-
+    
         season = (
             HeadToHeadSeason.objects
             .select_for_update()
             .get(pk=season_id)
         )
-
+    
         if season.status != HeadToHeadSeason.STATUS_OPEN:
             raise ValidationError(
                 "Players can only withdraw while registration is open."
             )
-
+    
+        if timezone.now() >= season.starts_at:
+            raise ValidationError(
+                "You can no longer withdraw after the season starts."
+            )
+    
         player = (
             HeadToHeadSeasonPlayer.objects
             .select_for_update()
@@ -384,23 +483,29 @@ class HeadToHeadSeasonService:
             )
             .first()
         )
-
+    
         if not player:
             raise ValidationError(
                 "You are not an active player in this season."
             )
-
+    
+        # Refund through the existing challenge payment system.
+        withdraw_from_challenge(
+            user=user,
+            challenge_id=season.challenge_id,
+        )
+    
         player.status = (
             HeadToHeadSeasonPlayer.STATUS_WITHDRAWN
         )
-
+    
         player.save(
             update_fields=[
                 "status",
                 "updated_at",
             ]
         )
-
+    
         return player
 
     # ------------------------------------------------------------------
@@ -580,12 +685,6 @@ class HeadToHeadSeasonService:
     @staticmethod
     @transaction.atomic
     def complete_season(*, season_id, user):
-        """
-        Mark a season as completed.
-
-        All fixture settlement and reward distribution should already
-        have been handled by their respective services.
-        """
 
         season = (
             HeadToHeadSeason.objects
@@ -598,18 +697,19 @@ class HeadToHeadSeasonService:
             user,
         )
 
-        if season.status != HeadToHeadSeason.STATUS_LIVE:
+        if season.status not in (
+            HeadToHeadSeason.STATUS_LIVE,
+            HeadToHeadSeason.STATUS_COMPLETED,
+        ):
             raise ValidationError(
-                "Only live seasons can be completed."
+                "Only live or already completed seasons "
+                "can be finalized."
             )
 
-        season.status = HeadToHeadSeason.STATUS_COMPLETED
-
-        season.save(
-            update_fields=[
-                "status",
-                "updated_at",
-            ]
+        settlement = (
+            HeadToHeadSeasonFinalSettlement.settle_season(
+                season_id=season.id,
+            )
         )
 
         HeadToHeadSeasonPlayer.objects.filter(
@@ -620,7 +720,12 @@ class HeadToHeadSeasonService:
             updated_at=timezone.now(),
         )
 
-        return season
+        season.refresh_from_db()
+
+        return {
+            "season": season,
+            "settlement": settlement,
+        }
 
     # ------------------------------------------------------------------
     # Cancel
@@ -635,10 +740,12 @@ class HeadToHeadSeasonService:
         reason="",
     ):
         """
-        Cancel a season.
+        Cancel a season and its linked Challenge.
 
-        This does not automatically refund entry fees because wallet
-        refunds should go through the wallet transaction service.
+        Both status changes happen in the same transaction.
+
+        Entry-fee refunds are not handled here.
+        Wallet refunds must use the wallet transaction service.
         """
 
         season = (
@@ -660,16 +767,22 @@ class HeadToHeadSeasonService:
                 "This season has already finished."
             )
 
+        now = timezone.now()
+
+        # --------------------------------------------------
+        # CANCEL THE SEASON
+        # --------------------------------------------------
+
         season.status = HeadToHeadSeason.STATUS_CANCELLED
 
-        metadata = dict(season.metadata or {})
+        season_metadata = dict(season.metadata or {})
 
         if reason:
-            metadata["cancellation_reason"] = reason
+            season_metadata["cancellation_reason"] = reason
 
-        metadata["cancelled_at"] = timezone.now().isoformat()
+        season_metadata["cancelled_at"] = now.isoformat()
 
-        season.metadata = metadata
+        season.metadata = season_metadata
 
         season.save(
             update_fields=[
@@ -679,12 +792,52 @@ class HeadToHeadSeasonService:
             ]
         )
 
+        # --------------------------------------------------
+        # CANCEL THE LINKED CHALLENGE
+        # --------------------------------------------------
+
+        if season.challenge_id:
+            challenge = (
+                Challenge.objects
+                .select_for_update()
+                .get(pk=season.challenge_id)
+            )
+
+            challenge.status = Challenge.STATUS_CANCELLED
+
+            challenge_metadata = dict(
+                challenge.metadata or {}
+            )
+
+            challenge_metadata["season_cancelled"] = True
+            challenge_metadata["season_id"] = season.id
+            challenge_metadata["cancelled_at"] = (
+                now.isoformat()
+            )
+
+            if reason:
+                challenge_metadata["cancellation_reason"] = reason
+
+            challenge.metadata = challenge_metadata
+
+            challenge.save(
+                update_fields=[
+                    "status",
+                    "metadata",
+                    "updated_at",
+                ]
+            )
+
+        # --------------------------------------------------
+        # WITHDRAW ACTIVE SEASON PLAYERS
+        # --------------------------------------------------
+
         HeadToHeadSeasonPlayer.objects.filter(
             season=season,
             status=HeadToHeadSeasonPlayer.STATUS_ACTIVE,
         ).update(
             status=HeadToHeadSeasonPlayer.STATUS_WITHDRAWN,
-            updated_at=timezone.now(),
+            updated_at=now,
         )
 
         return season

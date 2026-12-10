@@ -8,8 +8,10 @@ from .views import (
     MatchEventsView,
     MatchStatisticsView,
     MatchLineupsView,
-    LiveMatchMonitorView,
-    LiveMatchHeartbeatView,
+    GlobalLiveMatchMonitorView,
+    GlobalLiveMatchHeartbeatView,
+    GlobalLiveMatchStopView,
+    MatchDetailMonitorView,
 
     # Fixtures / Results
     FixturesView,
@@ -40,6 +42,7 @@ from .views import (
     SportsNewsDetailView,
 
     CompetitionLeaderboardView,
+    SportsSearchView,
 
     # Cron
     sports_catalog_cron,
@@ -51,6 +54,7 @@ from .views import (
     sports_standings_cron,
     sports_popular_competitions_cron,
     sports_players_by_season_cron,
+    sports_historical_match_details_cron,
 )
 
 
@@ -96,15 +100,27 @@ urlpatterns = [
     ),
 
     path(
-        "matches/<int:match_id>/live/monitor/",
-        LiveMatchMonitorView.as_view(),
-        name="live-match-monitor",
+        "matches/<int:match_id>/details/<str:category>/monitor/",
+        MatchDetailMonitorView.as_view(),
+        name="match-detail-monitor",
     ),
 
     path(
-        "matches/<int:match_id>/live/heartbeat/",
-        LiveMatchHeartbeatView.as_view(),
-        name="live-match-heartbeat",
+        "matches/live/monitor/",
+        GlobalLiveMatchMonitorView.as_view(),
+        name="global-live-match-monitor",
+    ),
+
+    path(
+        "matches/live/heartbeat/",
+        GlobalLiveMatchHeartbeatView.as_view(),
+        name="global-live-match-heartbeat",
+    ),
+
+    path(
+        "matches/live/stop/",
+        GlobalLiveMatchStopView.as_view(),
+        name="global-live-match-stop",
     ),
 
     path(
@@ -117,6 +133,12 @@ urlpatterns = [
         "news/<slug:slug>/",
         SportsNewsDetailView.as_view(),
         name="sports-news-detail",
+    ),
+
+    path(
+        "search/",
+        SportsSearchView.as_view(),
+        name="sports-search",
     ),
 
     path(
@@ -171,6 +193,12 @@ urlpatterns = [
         "internal/cron/sports/standings/",
         sports_standings_cron,
         name="sports-standings-cron",
+    ),
+
+    path(
+        "internal/cron/sports/historical-match-details/",
+        sports_historical_match_details_cron,
+        name="sports-historical-match-details-cron",
     ),
 
 

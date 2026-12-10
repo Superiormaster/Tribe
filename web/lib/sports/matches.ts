@@ -4,6 +4,7 @@ import {
   getLiveMatches as fetchLiveMatches,
   getMatch as fetchMatch,
   getMatches as fetchMatches,
+  sportsApi,
 } from "@/lib/sports/api";
 
 import type { Match, MatchPageData } from "@/utils/sports/types/sports";
@@ -47,13 +48,12 @@ export async function getMatch(
 /**
  * Get today's matches.
  */
- export async function getTodayMatches(): Promise<Match[]> {
-  const data = await request<Match[] | { matches: Match[] }>(
-    "/matches/today/",
-    {
-      cache: "no-store",
-    }
-  );
+export async function getTodayMatches(): Promise<Match[]> {
+  const data = await sportsApi.get<
+    Match[] | { matches: Match[] }
+  >("/matches/today/", {
+    cache: "no-store",
+  });
 
   return Array.isArray(data)
     ? data

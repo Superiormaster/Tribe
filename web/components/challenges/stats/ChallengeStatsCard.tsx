@@ -1,9 +1,9 @@
 "use client";
 
-import type { ChallengeStats } from "@/utils/types/challenges";
+import type { ChallengeStatsSummary } from "@/utils/types/challenges";
 
 type ChallengeStatsCardProps = {
-  stats: ChallengeStats;
+  stats: ChallengeStatsSummary;
 };
 
 function formatNumber(value: number | null | undefined) {

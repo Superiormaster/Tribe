@@ -29,7 +29,7 @@ interface Community {
   id: string;
   name: string;
   membersCount: number;
-  cover_image: string;
+  cover_image: string | string[] | null;
   joined: boolean;
   requested?: boolean;
   invited?: boolean;
@@ -244,19 +244,19 @@ export default function TribePage() {
 
   if (!tribe) {
     return (
-      <View className="flex-1 bg-white px-4 pt-20 dark:bg-gray-950">
+      <View className="flex-1 bg-white px-4 pt-20 dark:bg-gray-900">
         <Skeleton />
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 60,
           paddingBottom: 48,
         }}
         onScroll={handleScroll}
@@ -306,9 +306,7 @@ export default function TribePage() {
 
                     <Image
                       source={{
-                        uri:
-                          community.cover_image ||
-                          "https://via.placeholder.com/600x300",
+                        uri: getCommunityCover(community.cover_image),
                       }}
                       resizeMode="cover"
                       className="h-32 w-full"
@@ -413,4 +411,18 @@ export default function TribePage() {
       </ScrollView>
     </View>
   );
+}
+
+function getCommunityCover(image: string | string[] | null | undefined) {
+  if (Array.isArray(image)) {
+    return image.find(
+      (url) => typeof url === "string" && url.trim().length > 0
+    );
+  }
+
+  if (typeof image === "string" && image.trim()) {
+    return image;
+  }
+
+  return "";
 }

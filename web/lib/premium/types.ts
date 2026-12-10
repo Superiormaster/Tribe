@@ -1,3 +1,7 @@
+import type {
+  PostCardData
+} from "@/components/PostCard";
+
 export type PremiumType =
   | "single"
   | "collection"
@@ -15,6 +19,14 @@ export type PurchaseStatus =
   | "failed"
   | "refunded";
 
+export type PurchaseState =
+  | "idle"
+  | "creating"
+  | "checkout"
+  | "verifying"
+  | "success"
+  | "failed";
+
 export type PaymentStatus =
   | "pending"
   | "success"
@@ -26,6 +38,20 @@ export interface PremiumCreator {
   username?: string | null;
   display_name?: string | null;
   avatar?: string | null;
+}
+
+export interface CreatorPremiumPurchaseStats {
+  total_sales: number;
+  total_revenue: string;
+  total_trbc_revenue: string;
+}
+
+export interface CreatorPremiumPurchasesResponse {
+  currency: string;
+
+  stats: CreatorPremiumPurchaseStats;
+
+  purchases: CreatorPremiumPurchase[];
 }
 
 export interface CreatorPremium {
@@ -106,29 +132,25 @@ export interface StartPremiumPurchaseResponse {
   payment_required: boolean;
 }
 
-export interface PremiumPost {
-  updated_at?: string;
-  id: number;
-  caption?: string | null;
-  content?: string | null;
-  content_type?: string | null;
-  created_at?: string;
-  media?: any[];
-  media_files?: any[];
-  [key: string]: any;
-}
-
 export interface PremiumContentItem {
   id: number;
   position: number;
   created_at: string;
-  post: PremiumPost;
+  post: PostCardData;
 }
 
 export interface PremiumContentResponse {
-  premium_id: number;
-  title: string;
-  posts: PremiumPost[];
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: PremiumContentItem[];
+}
+
+export interface CreatePremiumContentResponse {
+  id: number;
+  position: number;
+  created_at: string;
+  post: PostCardData;
 }
 
 export interface TribePremiumTRBCQuote {

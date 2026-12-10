@@ -1,25 +1,52 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Zap, Brain, Move, CircleDot } from "lucide-react";
+
+import {
+  Zap,
+  Brain,
+  Move,
+  CircleDot,
+} from "lucide-react";
 
 import type {
   HeadToHeadGameType,
-  HeadToHeadRound,
+  HeadToHeadRoundWithGameState,
 } from "@/utils/types/challenges";
 
 import H2HTimer from "./H2HTimer";
 
 type H2HRoundProps = {
-  round: HeadToHeadRound;
+  round: HeadToHeadRoundWithGameState;
+
   gameType?: HeadToHeadGameType | string | null;
 
-  durationSeconds?: number;
   onExpire?: () => void;
 
   game?: ReactNode;
   actionPanel?: ReactNode;
 };
+
+type MemoryTimerState = {
+  game: "memory";
+  phase_ends_at?: string | null;
+};
+
+function isMemoryTimerState(
+  state: unknown
+): state is MemoryTimerState {
+  if (
+    typeof state !== "object" ||
+    state === null
+  ) {
+    return false;
+  }
+
+  return (
+    "game" in state &&
+    state.game === "memory"
+  );
+}
 
 const GAME_META: Record<
   string,
@@ -32,24 +59,28 @@ const GAME_META: Record<
   signal: {
     label: "Signal",
     icon: Zap,
-    description: "Read the signal. React at the right moment.",
+    description:
+      "Read the signal. React at the right moment.",
   },
+
   memory: {
     label: "Memory",
     icon: Brain,
-    description: "Remember the pattern. Make your move.",
+    description:
+      "Remember the pattern. Make your move.",
   },
+
   shift: {
     label: "Shift",
     icon: Move,
-    description: "Read the board. Find the right shift.",
+    description:
+      "Read the board. Find the right shift.",
   },
 };
 
 export default function H2HRound({
   round,
   gameType,
-  durationSeconds = 30,
   onExpire,
   game,
   actionPanel,
@@ -60,6 +91,16 @@ export default function H2HRound({
       icon: CircleDot,
       description: "Make your move.",
     };
+
+  const memoryState = isMemoryTimerState(
+    round.game_state
+  )
+    ? round.game_state
+    : null;
+
+  const timerEndsAt =
+    memoryState?.phase_ends_at ||
+    round.ends_at;
 
   const Icon = meta.icon;
 
@@ -95,9 +136,8 @@ export default function H2HRound({
 
           {isActive && (
             <H2HTimer
-              durationSeconds={durationSeconds}
-              startedAt={round.started_at}
-              running
+              endsAt={timerEndsAt}
+              running={isActive}
               onExpire={onExpire}
             />
           )}
@@ -118,14 +158,18 @@ export default function H2HRound({
 
       <div className="p-3 sm:p-5">
         {game ? (
-          <div className="min-h-[280px]">{game}</div>
+          <div className="min-h-[280px]">
+            {game}
+          </div>
         ) : (
           <div className="flex min-h-[280px] items-center justify-center rounded-2xl border border-dashed border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-800">
             <div className="text-center">
               <Icon className="mx-auto h-7 w-7 text-gray-300 dark:text-white/15" />
+
               <p className="mt-3 text-sm font-medium text-gray-500 dark:text-white/35">
                 {meta.label}
               </p>
+
               <p className="mt-1 text-xs text-gray-400 dark:text-white/20">
                 Game board will appear here.
               </p>

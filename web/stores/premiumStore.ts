@@ -5,17 +5,8 @@ import { create } from "zustand";
 import type {
   CreatorPremium,
   PremiumAccess,
-  PremiumPaymentVerification,
-  PremiumCheckoutResponse,
+  PurchaseState,
 } from "@/lib/premium/types";
-
-type PurchaseState =
-  | "idle"
-  | "creating"
-  | "checkout"
-  | "verifying"
-  | "success"
-  | "failed";
 
 interface PremiumStore {
   premiums: CreatorPremium[];
@@ -24,10 +15,6 @@ interface PremiumStore {
   access: Record<number, PremiumAccess>;
 
   purchaseState: PurchaseState;
-
-  checkout: PremiumCheckoutResponse | null;
-
-  verification: PremiumPaymentVerification | null;
 
   error: string | null;
 
@@ -46,14 +33,6 @@ interface PremiumStore {
     state: PurchaseState
   ) => void;
 
-  setCheckout: (
-    checkout: PremiumCheckoutResponse | null
-  ) => void;
-
-  setVerification: (
-    verification: PremiumPaymentVerification | null
-  ) => void;
-
   setError: (
     error: string | null
   ) => void;
@@ -66,17 +45,9 @@ interface PremiumStore {
 export const usePremiumStore = create<PremiumStore>(
   (set) => ({
     premiums: [],
-
     selectedPremium: null,
-
     access: {},
-
     purchaseState: "idle",
-
-    checkout: null,
-
-    verification: null,
-
     error: null,
 
     setPremiums: (premiums) =>
@@ -96,20 +67,12 @@ export const usePremiumStore = create<PremiumStore>(
     setPurchaseState: (purchaseState) =>
       set({ purchaseState }),
 
-    setCheckout: (checkout) =>
-      set({ checkout }),
-
-    setVerification: (verification) =>
-      set({ verification }),
-
     setError: (error) =>
       set({ error }),
 
     clearPurchase: () =>
       set({
         purchaseState: "idle",
-        checkout: null,
-        verification: null,
         error: null,
       }),
 
@@ -119,8 +82,6 @@ export const usePremiumStore = create<PremiumStore>(
         selectedPremium: null,
         access: {},
         purchaseState: "idle",
-        checkout: null,
-        verification: null,
         error: null,
       }),
   })

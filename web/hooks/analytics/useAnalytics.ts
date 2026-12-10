@@ -6,11 +6,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import analytics, {
+import analytics from "./analytics";
+
+import type {
   AnalyticsQuery,
 } from "./analytics";
 
-import {
+import type {
   AnalyticsRange,
 } from "./types";
 

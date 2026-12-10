@@ -14,8 +14,10 @@ import {
   useVideoPlayer,
   VideoView,
 } from "expo-video";
+import { GestureDetector } from "react-native-gesture-handler";
 
 import MediaGrid from "@/components/chat/MediaGridBubble";
+import FileAttachment from "@/components/Com-Pri-Chat/FileAttachment";
 import { Message } from "@/utils/chat/messageContract";
 import { getMessageKey } from "@/utils/chat/messageMerger";
 import { formatCount } from "@/utils/formatCount";
@@ -81,6 +83,7 @@ export default function CommunityBubbles({
   activeReaction,
   setActiveReaction,
   jumpToMessage,
+  highlightedMessageId,
 }: any) {
   const messageKey = getMessageKey(msg);
 
@@ -93,15 +96,13 @@ export default function CommunityBubbles({
   }
 
   const id = messageKey;
+  const isHighlighted =
+    highlightedMessageId != null &&
+    String(highlightedMessageId) === String(msg.id);
   const isSelected = selectedMessages.has(id);
   const inSelectionMode = selectedMessages.size > 1;
 
   const bubbleRef = useRef<View>(null);
-
-  const [reactionPosition, setReactionPosition] = useState({
-    top: 0,
-    left: 0,
-  });
 
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -233,7 +234,7 @@ export default function CommunityBubbles({
   const {
     dragX,
     dragging,
-    bindBubble,
+    gesture,
     TRIGGER,
     canReply,
   } = useBubbleGestures({
@@ -255,19 +256,6 @@ export default function CommunityBubbles({
         }
       : () => {},
   });
-
-  /*
-   * Native replacement for the browser getBoundingClientRect /
-   * document.body portal positioning.
-   */
-  useEffect(() => {
-    if (!showReactions) return;
-
-    setReactionPosition({
-      top: dragging ? 0 : 50,
-      left: 0,
-    });
-  }, [showReactions, dragging]);
 
   const stickerSize =
     msg.reply_to
@@ -649,41 +637,41 @@ export default function CommunityBubbles({
     >
       {/* REACTION PICKER */}
 
-      {canReply &&
-        showReactions &&
+      {showReactions &&
+        canReply &&
         reactionMessageId && (
           <View
-            className="absolute z-[9999]"
-            style={{
-              top:
-                reactionPosition.top,
-              left:
-                reactionPosition.left,
-            }}
+            pointerEvents="box-none"
+            className="
+              absolute
+              bottom-full
+              left-2
+              right-2
+              z-[9999]
+              mb-2
+            "
           >
             <ReactionPicker
-              top={reactionPosition.top}
-              left={reactionPosition.left}
               visible={showReactions}
-              messageId={
-                reactionMessageId
-              }
+              top={0}
+              left={0}
+              messageId={reactionMessageId}
               onReact={onReaction}
-              isCurrentUser={
-                isCurrentUser
-              }
+              isCurrentUser={isCurrentUser}
               onClose={() => {
                 setActiveReaction(null);
                 closeReactionPicker?.();
-                clearSelection();
+                clearSelection?.();
               }}
-              onClearSelection={
-                clearSelection
-              }
+              onClearSelection={clearSelection}
               onOpenEmojiDrawer={() => {
-                clearSelection();
+                clearSelection?.();
                 closeReactionPicker?.();
-                onOpenDrawer?.("emoji");
+              
+                onOpenDrawer?.(
+                  "emoji",
+                  reactionMessageId
+                );
               }}
             />
           </View>
@@ -730,262 +718,285 @@ export default function CommunityBubbles({
 
       {/* BUBBLE */}
 
-      <View
-        ref={bubbleRef}
-        className={`relative ml-2 min-w-[80px] max-w-[78%] px-3 py-2 ${
-          ["sticker", "gif"].includes(
-            msg.media_type
-          )
-            ? "bg-transparent p-0 shadow-none"
-            : isCurrentUser
-            ? "rounded-2xl rounded-br-md bg-gray-200 text-white dark:bg-indigo-900"
-            : "rounded-bl-md rounded-br-2xl rounded-tl-[10px] rounded-tr-2xl bg-gray-400 text-white dark:bg-indigo-500/5"
-        }`}
-        style={{
-          transform: [
-            {
-              translateX: isCurrentUser
-                ? -dragX
-                : dragX,
-            },
-          ],
-        }}
-      >
-        {/* SENDER */}
-
-        {showSenderName && (
-          <Text className="mb-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-            {msg.sender_username ||
-              msg.sender_name ||
-              msg.sender?.username ||
-              "Unknown"}
-          </Text>
-        )}
-
-        {/* FORWARD */}
-
-        {canForward && (
-          <Pressable
-            onPress={handleForwardClick}
-            className={`absolute top-1/2 z-20 ${
-              isCurrentUser
-                ? "-left-10"
-                : "-right-10"
-            }`}
-            hitSlop={8}
-          >
-            <Forward
-              size={18}
-              color="#6b7280"
-            />
-          </Pressable>
-        )}
-
-        {/* REPLY ICON */}
-
-        {dragging &&
-          dragX > 8 &&
-          canReply && (
-            <ReplyIcon
-              dragging={dragging}
-              dragX={dragX}
-              trigger={TRIGGER}
-              isCurrentUser={
-                isCurrentUser
-              }
-            />
+      <GestureDetector gesture={gesture}>
+        <View
+          ref={bubbleRef}
+          className={`
+            relative
+            min-w-[80px]
+            max-w-[78%]
+            rounded-2xl
+            px-3
+            py-2
+            shadow-sm
+            ${
+              isHighlighted
+                ? "border-2 border-cyan-400 bg-cyan-100 dark:border-cyan-400 dark:bg-cyan-900/60"
+                : [
+                    "sticker",
+                    "gif",
+                  ].includes(msg.media_type)
+                    ? "bg-transparent p-0 shadow-none"
+                    : isCurrentUser
+                    ? "rounded-2xl rounded-br-md bg-gray-100 text-white dark:bg-indigo-900"
+                    : "rounded-bl-md rounded-br-2xl rounded-tl-[10px] rounded-tr-2xl bg-gray-400 text-white dark:bg-indigo-500/5"
+          }`}
+          style={{
+            transform: [
+              {
+                translateX: isCurrentUser
+                  ? -dragX
+                  : dragX,
+              },
+            ],
+          }}
+        >
+          {/* SENDER */}
+  
+          {showSenderName && (
+            <Text className="mb-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              {msg.sender_username ||
+                msg.sender_name ||
+                msg.sender?.username ||
+                "Unknown"}
+            </Text>
           )}
-
-        {/* MESSAGE CONTENT */}
-
-        {msg.is_deleted ? (
-          <Text className="text-xs italic text-gray-900 dark:text-gray-400">
-            {msg.deleted_by_admin
-              ? "This message was deleted by an admin"
-              : "This message was deleted"}
-          </Text>
-        ) : (
-          <>
-            {/* REPLY PREVIEW */}
-
-            {hasValidReply && (
-              <ReplyPreview
-                reply={msg.reply_to}
+  
+          {/* FORWARD */}
+  
+          {canForward && (
+            <Pressable
+              onPress={handleForwardClick}
+              className={`absolute top-1/2 z-20 ${
+                isCurrentUser
+                  ? "-left-10"
+                  : "-right-10"
+              }`}
+              hitSlop={8}
+            >
+              <Forward
+                size={18}
+                color="#6b7280"
+              />
+            </Pressable>
+          )}
+  
+          {/* REPLY ICON */}
+  
+          {dragging &&
+            dragX > 8 &&
+            canReply && (
+              <ReplyIcon
+                dragging={dragging}
+                dragX={dragX}
+                trigger={TRIGGER}
                 isCurrentUser={
                   isCurrentUser
                 }
-                onClick={() => {
-                  const originalId =
-                    Number(
-                      msg.reply_to?.id
-                    );
-
-                  if (!originalId) {
-                    return;
-                  }
-
-                  jumpToMessage?.(
-                    originalId
-                  );
-                }}
               />
             )}
-
-            {/* MEDIA */}
-
-            {isVisualMedia && (
-              <MediaContainer
-                status={msg.status}
-                progress={
-                  msg.upload_progress
-                }
-                onRetry={() =>
-                  resendMedia?.(msg)
-                }
-                fixedAspect={
-                  msg.media_type !==
-                    "gif" &&
-                  msg.media_type !==
-                    "sticker"
-                }
-                msg={msg}
-              >
-                {renderMedia()}
-              </MediaContainer>
-            )}
-
-            {/* AUDIO */}
-
-            {msg.media_type ===
-              "audio" &&
-              mediaSrc && (
-                <View>
-                  <AudioBubble
-                    url={mediaSrc}
-                    waveform={
-                      msg.waveform
+  
+          {/* MESSAGE CONTENT */}
+  
+          {msg.is_deleted ? (
+            <Text className="text-xs italic text-gray-900 dark:text-gray-400">
+              {msg.deleted_by_admin
+                ? "This message was deleted by an admin"
+                : "This message was deleted"}
+            </Text>
+          ) : (
+            <>
+              {/* REPLY PREVIEW */}
+  
+              {hasValidReply && (
+                <ReplyPreview
+                  reply={msg.reply_to}
+                  isCurrentUser={
+                    isCurrentUser
+                  }
+                  onClick={() => {
+                    const originalId =
+                      Number(
+                        msg.reply_to?.id
+                      );
+  
+                    if (!originalId) {
+                      return;
                     }
-                    duration={
-                      firstMedia?.duration ??
-                      msg.duration?.[0] ??
-                      undefined
-                    }
-                    isMe={
-                      isCurrentUser
-                    }
-                    status={msg.status}
-                    onRetry={() =>
-                      resendMedia?.(
-                        msg
-                      )
-                    }
-                  />
+  
+                    jumpToMessage?.(
+                      originalId
+                    );
+                  }}
+                />
+              )}
+  
+              {/* VISUAL MEDIA */}
+              {isVisualMedia && (
+                <MediaContainer
+                  status={msg.status}
+                  progress={msg.upload_progress}
+                  onRetry={() => resendMedia?.(msg)}
+                  fixedAspect={
+                    msg.media_type !== "gif" &&
+                    msg.media_type !== "sticker"
+                  }
+                  msg={msg}
+                >
+                  {renderMedia()}
+                </MediaContainer>
+              )}
+  
+              {/* DOCUMENT ATTACHMENTS */}
+              {msg.media_type === "file" && (
+                <View className="mt-1">
+                  {(msg.files || files || []).map(
+                    (file: any, index: number) => (
+                      <FileAttachment
+                        key={`${file.name || "file"}-${index}`}
+                        isMe={
+                          isCurrentUser
+                        }
+                        file={file}
+                      />
+                    )
+                  )}
                 </View>
               )}
-
-            {/* TEXT */}
-
-            {!!msg.encrypted_text && (
-              <View className="overflow-hidden">
-                {renderMessageText()}
-              </View>
-            )}
-          </>
-        )}
-
-        {/* FOOTER */}
-
-        <MessageFooter
-          msg={msg}
-          isCurrentUser={
-            isCurrentUser
-          }
-          isMediaMessage={
-            isMediaMessage
-          }
-          retryFailedMessage={
-            retryFailedMessage
-          }
-          resendPendingMessage={
-            resendPendingMessage
-          }
-        />
-
-        {/* REACTION SUMMARY */}
-
-        {reactionSummary.length >
-          0 && (
-          <View
-            className={`mt-2 flex-row flex-wrap gap-2 ${
-              isCurrentUser
-                ? "justify-end"
-                : "justify-start"
-            }`}
-          >
-            {visibleReactionSummary.map(
-              ([emoji, count]) => {
-                const isMine =
-                  userReactionEmojis.has(
-                    emoji
-                  );
-
-                return (
-                  <Pressable
-                    key={emoji}
-                    onPress={() => {
-                      if (
-                        !reactionMessageId
-                      ) {
-                        return;
+  
+              {/* AUDIO */}
+  
+              {msg.media_type ===
+                "audio" &&
+                mediaSrc && (
+                  <View>
+                    <AudioBubble
+                      url={mediaSrc}
+                      waveform={
+                        msg.waveform
                       }
-
-                      onReaction?.(
-                        reactionMessageId,
-                        emoji
-                      );
-                    }}
-                    className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${
-                      isMine
-                        ? "bg-gray-300 dark:bg-indigo-800"
-                        : "bg-gray-300 dark:bg-indigo-500/10"
-                    }`}
-                  >
-                    <Text className="text-xs text-gray-800 dark:text-white">
-                      {emoji}
-                    </Text>
-
-                    {count > 1 && (
-                      <Text className="text-[11px] font-medium text-gray-600 opacity-90 dark:text-white">
-                        {formatCount(
-                          count
-                        )}
+                      duration={
+                        firstMedia?.duration ??
+                        msg.duration?.[0] ??
+                        undefined
+                      }
+                      isMe={
+                        isCurrentUser
+                      }
+                      status={msg.status}
+                      onRetry={() =>
+                        resendMedia?.(
+                          msg
+                        )
+                      }
+                    />
+                  </View>
+                )}
+  
+              {/* TEXT */}
+  
+              {!!msg.encrypted_text && (
+                <View className="overflow-hidden">
+                  {renderMessageText()}
+                </View>
+              )}
+            </>
+          )}
+  
+          {/* FOOTER */}
+  
+          <MessageFooter
+            msg={msg}
+            isCurrentUser={
+              isCurrentUser
+            }
+            isMediaMessage={
+              isMediaMessage
+            }
+            retryFailedMessage={
+              retryFailedMessage
+            }
+            resendPendingMessage={
+              resendPendingMessage
+            }
+          />
+  
+          {/* REACTION SUMMARY */}
+  
+          {reactionSummary.length >
+            0 && (
+            <View
+              className={`mt-2 flex-row flex-wrap gap-2 ${
+                isCurrentUser
+                  ? "justify-end"
+                  : "justify-start"
+              }`}
+            >
+              {visibleReactionSummary.map(
+                ([emoji, count]) => {
+                  const isMine =
+                    userReactionEmojis.has(
+                      emoji
+                    );
+  
+                  return (
+                    <Pressable
+                      key={emoji}
+                      onPress={() => {
+                        if (
+                          !reactionMessageId
+                        ) {
+                          return;
+                        }
+  
+                        onReaction?.(
+                          reactionMessageId,
+                          emoji
+                        );
+                      }}
+                      className={`flex-row items-center gap-1 rounded-full px-2.5 py-1 ${
+                        isMine
+                          ? "bg-gray-300 dark:bg-indigo-800"
+                          : "bg-gray-300 dark:bg-indigo-500/10"
+                      }`}
+                    >
+                      <Text className="text-xs text-gray-800 dark:text-white">
+                        {emoji}
                       </Text>
-                    )}
-                  </Pressable>
-                );
-              }
-            )}
-
-            {hiddenReactionTypes >
-              0 && (
-              <Pressable
-                className={`rounded-full px-2.5 py-1 ${
-                  isCurrentUser
-                    ? "bg-gray-300 dark:bg-indigo-800"
-                    : "bg-gray-300 dark:bg-indigo-500/10"
-                }`}
-              >
-                <Text className="text-xs text-gray-800 dark:text-white">
-                  +
-                  {
-                    hiddenReactionTypes
-                  }
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-      </View>
+  
+                      {count > 1 && (
+                        <Text className="text-[11px] font-medium text-gray-600 opacity-90 dark:text-white">
+                          {formatCount(
+                            count
+                          )}
+                        </Text>
+                      )}
+                    </Pressable>
+                  );
+                }
+              )}
+  
+              {hiddenReactionTypes >
+                0 && (
+                <Pressable
+                  className={`rounded-full px-2.5 py-1 ${
+                    isCurrentUser
+                      ? "bg-gray-300 dark:bg-indigo-800"
+                      : "bg-gray-300 dark:bg-indigo-500/10"
+                  }`}
+                >
+                  <Text className="text-xs text-gray-800 dark:text-white">
+                    +
+                    {
+                      hiddenReactionTypes
+                    }
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+      </GestureDetector>
     </View>
   );
 }

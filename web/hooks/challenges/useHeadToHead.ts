@@ -9,6 +9,9 @@ import {
   submitHeadToHeadAction,
   heartbeatHeadToHead,
 } from "@/lib/challenges/headToHead";
+import type {
+  CreateHeadToHeadPayload,
+} from "@/lib/challenges/headToHead";
 
 import type {
   HeadToHeadActionResult,
@@ -27,7 +30,9 @@ type UseHeadToHeadResult = {
   submitting: boolean;
   error: string | null;
 
-  create: (challengeId: number) => Promise<HeadToHeadMatch>;
+  create: (
+    payload: CreateHeadToHeadPayload
+  ) => Promise<HeadToHeadMatch>;
   start: () => Promise<HeadToHeadMatch>;
   submitAction: (
     roundId: number,
@@ -92,23 +97,23 @@ export function useHeadToHead(
   }, [refetch]);
 
   const create = async (
-    challengeId: number
+    payload: CreateHeadToHeadPayload
   ): Promise<HeadToHeadMatch> => {
     try {
       setSubmitting(true);
       setError(null);
-
-      const data = await createHeadToHead(challengeId);
-
+  
+      const data = await createHeadToHead(payload);
+  
       setMatch(data);
-
+  
       return data;
     } catch (err) {
       const message =
         err instanceof Error
           ? err.message
           : "Failed to create head-to-head match.";
-
+  
       setError(message);
       throw err;
     } finally {
@@ -117,7 +122,9 @@ export function useHeadToHead(
   };
 
   const start = async (): Promise<HeadToHeadMatch> => {
-    if (matchId === null) {
+    const activeMatchId = match?.id ?? matchId;
+
+    if (activeMatchId === null) {
       throw new Error("A match ID is required.");
     }
 
@@ -125,7 +132,7 @@ export function useHeadToHead(
       setSubmitting(true);
       setError(null);
 
-      const data = await startHeadToHead(matchId);
+      const data = await startHeadToHead(activeMatchId);
 
       setMatch(data);
 
@@ -149,7 +156,9 @@ export function useHeadToHead(
     value?: unknown,
     requestId?: string
   ): Promise<HeadToHeadActionResult> => {
-    if (matchId === null) {
+    const activeMatchId = match?.id ?? matchId;
+
+    if (activeMatchId === null) {
       throw new Error("A match ID is required.");
     }
 
@@ -158,7 +167,7 @@ export function useHeadToHead(
       setError(null);
 
       const data = await submitHeadToHeadAction(
-        matchId,
+        activeMatchId,
         roundId,
         action,
         value,
@@ -181,38 +190,78 @@ export function useHeadToHead(
     }
   };
 
-  const heartbeat = async (): Promise<HeadToHeadHeartbeatResponse> => {
-    try {
-      const data = await heartbeatHeadToHead();
+  const heartbeat = useCallback(
+    async (): Promise<HeadToHeadHeartbeatResponse> => {
+      try {
+        const data = await heartbeatHeadToHead();
   
-      if (data.match) {
-        setMatch((previous) => {
-          if (!previous || previous.id !== data.match.id) {
-            return previous;
-          }
+        const heartbeatMatch = data.match;
+        const heartbeatRound = data.match?.round ?? null;
   
-          return {
-            ...previous,
-            ...data.match,
-            rounds:
-              data.match.rounds?.length
-                ? data.match.rounds
-                : previous.rounds ?? [],
-          };
-        });
+        if (heartbeatMatch) {
+          setMatch((previous) => {
+            if (
+              !previous ||
+              previous.id !== heartbeatMatch.id
+            ) {
+              return previous;
+            }
+  
+            let updatedRounds = [
+              ...(previous.rounds ?? []),
+            ];
+  
+            if (heartbeatRound) {
+              const roundIndex = updatedRounds.findIndex(
+                (round) => round.id === heartbeatRound.id
+              );
+  
+              if (roundIndex >= 0) {
+                updatedRounds[roundIndex] = {
+                  ...updatedRounds[roundIndex],
+                  ...heartbeatRound,
+                };
+              } else {
+                updatedRounds = updatedRounds.map((round) => {
+                  if (
+                    round.status === "active" &&
+                    round.round_number <
+                      heartbeatRound.round_number
+                  ) {
+                    return {
+                      ...round,
+                      status: "completed" as const,
+                    };
+                  }
+  
+                  return round;
+                });
+  
+                updatedRounds.push(heartbeatRound);
+              }
+            }
+  
+            return {
+              ...previous,
+              current_round: heartbeatMatch.current_round,
+              rounds: updatedRounds,
+            };
+          });
+        }
+  
+        return data;
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Match heartbeat failed.";
+  
+        setError(message);
+        throw err;
       }
-  
-      return data;
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Match heartbeat failed.";
-  
-      setError(message);
-      throw err;
-    }
-  };
+    },
+    []
+  );
 
   return {
     match,

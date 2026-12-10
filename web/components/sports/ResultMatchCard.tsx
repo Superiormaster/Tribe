@@ -1,8 +1,10 @@
 "use client";
 
+import AppLink from "@/components/AppLink";
 import {
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
 } from "lucide-react";
 
 interface ResultMatchCardProps {
@@ -36,14 +38,10 @@ export default function ResultMatchCard({
 
   const homeLogo =
     homeTeam?.logo_url ??
-    homeTeam?.image ??
-    homeTeam?.crest ??
     null;
 
   const awayLogo =
     awayTeam?.logo_url ??
-    awayTeam?.image ??
-    awayTeam?.crest ??
     null;
 
   const homeScore =
@@ -59,29 +57,28 @@ export default function ResultMatchCard({
     0;
 
   const dateValue =
-    match?.date ??
-    match?.match_date ??
     match?.start_time ??
     match?.kickoff_at;
 
   const formattedDate = dateValue
-    ? new Date(dateValue).toLocaleDateString(
-        "en-NG",
-        {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }
-      )
+    ? new Date(dateValue).toLocaleDateString("en-NG", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
     : null;
 
+  const matchId = match?.id;
+
   return (
-    <article className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+    <AppLink
+      href={`/sports/matches/${matchId}`}
+      className="group block rounded-2xl border border-gray-200 bg-white p-4 transition hover:border-indigo-500 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-500"
+    >
       {/* Header */}
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-gray-400">
           <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
-
           <span>Full Time</span>
         </div>
 
@@ -93,7 +90,7 @@ export default function ResultMatchCard({
         )}
       </div>
 
-      {/* Teams */}
+      {/* Teams and Score */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         {/* Home */}
         <div className="min-w-0 text-center">
@@ -101,14 +98,12 @@ export default function ResultMatchCard({
             {homeLogo ? (
               <img
                 src={homeLogo}
-                alt=""
+                alt={homeName}
                 className="h-10 w-10 object-contain"
               />
             ) : (
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-400 dark:bg-gray-800">
-                {homeName
-                  .slice(0, 2)
-                  .toUpperCase()}
+                {homeName.slice(0, 2).toUpperCase()}
               </div>
             )}
           </div>
@@ -137,14 +132,12 @@ export default function ResultMatchCard({
             {awayLogo ? (
               <img
                 src={awayLogo}
-                alt=""
+                alt={awayName}
                 className="h-10 w-10 object-contain"
               />
             ) : (
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-400 dark:bg-gray-800">
-                {awayName
-                  .slice(0, 2)
-                  .toUpperCase()}
+                {awayName.slice(0, 2).toUpperCase()}
               </div>
             )}
           </div>
@@ -154,6 +147,14 @@ export default function ResultMatchCard({
           </p>
         </div>
       </div>
-    </article>
+
+      {/* Footer */}
+      <div className="mt-4 flex items-center justify-end border-t border-gray-100 pt-3 dark:border-gray-800">
+        <span className="flex items-center gap-1 text-xs font-semibold text-indigo-600 transition group-hover:gap-1.5 dark:text-indigo-400">
+          Match details
+          <ChevronRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    </AppLink>
   );
 }

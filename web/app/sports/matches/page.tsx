@@ -1,6 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -60,11 +65,66 @@ export default function MatchesPage() {
   const {
     matches,
     loading: matchesLoading,
+    loadingMore: matchesLoadingMore,
     error: matchesError,
+    hasMore,
+    loadMore,
     refetch: refetchMatches,
   } = useMatches({
     date,
   });
+  
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const loadingMoreRef = useRef(false);
+  
+  useEffect(() => {
+    loadingMoreRef.current = matchesLoadingMore;
+  }, [matchesLoadingMore]);
+  
+  useEffect(() => {
+    const element = loadMoreRef.current;
+  
+    if (
+      !element ||
+      !hasMore ||
+      matchesLoading ||
+      matchesLoadingMore
+    ) {
+      return;
+    }
+  
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (
+          entries[0]?.isIntersecting &&
+          !loadingMoreRef.current
+        ) {
+          loadingMoreRef.current = true;
+  
+          void loadMore().finally(() => {
+            loadingMoreRef.current = false;
+          });
+        }
+      },
+      {
+        root: null,
+        rootMargin: "400px 0px",
+        threshold: 0,
+      }
+    );
+  
+    observer.observe(element);
+  
+    return () => {
+      observer.disconnect();
+    };
+  }, [
+    hasMore,
+    matchesLoading,
+    matchesLoadingMore,
+    loadMore,
+    matches.length,
+  ]);
   
   const now = useLiveClock();
 
@@ -72,7 +132,10 @@ export default function MatchesPage() {
     matches: liveMatches,
     loading: liveLoading,
     refetch: refetchLive,
-  } = useLiveMatches();
+  } = useLiveMatches({
+    enabled: filter === "live",
+    autoRefresh: filter === "live",
+  });
 
   const allMatches = useMemo(() => {
     return matches ?? [];
@@ -320,6 +383,33 @@ export default function MatchesPage() {
                 now={now}
               />
             )}
+  
+            {/* Infinite scroll */}
+            {filter !== "live" &&
+              hasMore &&
+              !matchesLoading &&
+              !error && (
+                <div
+                  ref={loadMoreRef}
+                  className="flex min-h-20 items-center justify-center py-6"
+                >
+                  {matchesLoadingMore && (
+                    <div className="flex items-center gap-2 text-sm font-medium text-gray-500 dark:text-gray-400">
+                      <RefreshCw className="h-5 w-5 animate-spin" />
+                      Loading more matches...
+                    </div>
+                  )}
+                </div>
+              )}
+            
+            {/* End of matches */}
+            {filter !== "live" &&
+              !hasMore &&
+              matches.length > 0 && (
+                <p className="py-8 text-center text-xs text-gray-400 dark:text-gray-500">
+                  You've reached the end of the matches.
+                </p>
+              )}
           </section>
         </div>
       </main>
@@ -369,9 +459,7 @@ function UpcomingSection({
 }: {
   matches: any[];
 }) {
-  const upcoming = matches.filter(
-    isUpcomingMatch
-  );
+  const upcoming = matches.filter(isUpcomingMatch);
 
   if (upcoming.length === 0) {
     return (
@@ -383,18 +471,17 @@ function UpcomingSection({
   }
 
   return (
-    <section>
+    <section className="w-full min-w-0">
       <SectionHeader
         title="Upcoming Matches"
         count={upcoming.length}
       />
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid w-full min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
         {upcoming.map((match) => (
-          <UpcomingMatchCard
-            key={match.id}
-            match={match}
-          />
+          <div key={match.id} className="min-w-0">
+            <UpcomingMatchCard match={match} />
+          </div>
         ))}
       </div>
     </section>
@@ -445,7 +532,15 @@ function AllMatchesSection({
   matches: any[];
   now?: number;
 }) {
-  if (matches.length === 0) {
+  const visibleMatches = matches.filter((match) => {
+    return (
+      isLiveMatch(match) ||
+      isFinishedMatch(match) ||
+      isUpcomingMatch(match)
+    );
+  });
+
+  if (visibleMatches.length === 0) {
     return (
       <EmptyState
         title="No matches found"
@@ -454,51 +549,61 @@ function AllMatchesSection({
     );
   }
 
-  const grouped = groupByCompetition(
-    matches
-  );
+  const grouped = groupByCompetition(visibleMatches);
 
   return (
     <div className="space-y-6">
-      {grouped.map((group) => (
-        <section key={group.key}>
-          <SectionHeader
-            title={group.name}
-            count={group.matches.length}
-            logo={group.logo_url}
-          />
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {group.matches.map((match) => {
-              if (isLiveMatch(match)) {
-                return (
-                  <LiveMatchCard
-                    key={match.id}
-                    match={match}
-                    now={now}
-                  />
-                );
+      {grouped
+        .filter((group) => group.matches.length > 0)
+        .map((group) => (
+          <section key={group.key}>
+            <SectionHeader
+              title={group.name}
+              count={group.matches.length}
+              country={
+                group.country?.name &&
+                group.country.name !== "World"
+                  ? group.country.name
+                  : undefined
               }
+              logo={group.logo}
+            />
 
-              if (isFinishedMatch(match)) {
-                return (
-                  <ResultMatchCard
-                    key={match.id}
-                    match={match}
-                  />
-                );
-              }
+            <div className="grid gap-3 md:grid-cols-2">
+              {group.matches.map((match) => {
+                if (isLiveMatch(match)) {
+                  return (
+                    <LiveMatchCard
+                      key={match.id}
+                      match={match}
+                      now={now}
+                    />
+                  );
+                }
 
-              return (
-                <UpcomingMatchCard
-                  key={match.id}
-                  match={match}
-                />
-              );
-            })}
-          </div>
-        </section>
-      ))}
+                if (isFinishedMatch(match)) {
+                  return (
+                    <ResultMatchCard
+                      key={match.id}
+                      match={match}
+                    />
+                  );
+                }
+
+                if (isUpcomingMatch(match)) {
+                  return (
+                    <UpcomingMatchCard
+                      key={match.id}
+                      match={match}
+                    />
+                  );
+                }
+
+                return null;
+              })}
+            </div>
+          </section>
+        ))}
     </div>
   );
 }
@@ -506,10 +611,12 @@ function AllMatchesSection({
 function SectionHeader({
   title,
   count,
+  country,
   logo,
   live = false,
 }: {
   title: string;
+  country?: string;
   count: number;
   logo?: string;
   live?: boolean;
@@ -542,6 +649,12 @@ function SectionHeader({
               ? "match"
               : "matches"}
           </p>
+
+          {country && (
+            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+              {country}
+            </p>
+          )}
         </div>
       </div>
 
@@ -742,114 +855,147 @@ function ErrorState({
   );
 }
 
-function isLiveMatch(match: any) {
-  const status = normalizeStatus(
-    match.status
-  );
+function getMatchClassification(match: any) {
+  const statuses = [
+    match?.status,
+    match?.status_short,
+    match?.status_long,
+  ]
+    .filter(Boolean)
+    .map((status: string) =>
+      String(status)
+        .trim()
+        .toLowerCase()
+        .replace(/[-\s]+/g, "_")
+    );
 
-  return (
-    status === "live" ||
-    status === "halftime"
-  );
-}
+  const unavailableStatuses = [
+    "pst",
+    "postp",
+    "postponed",
+    "susp",
+    "suspended",
+    "canc",
+    "cancelled",
+    "canceled",
+    "abd",
+    "abandoned",
+  ];
 
-function isFinishedMatch(match: any) {
-  const status = normalizeStatus(
-    match.status
-  );
+  const finishedStatuses = [
+    "ft",
+    "aet",
+    "pen",
+    "finished",
+    "full_time",
+    "fulltime",
+    "match_finished",
+    "completed",
+    "awarded",
+    "walkover",
+  ];
 
-  return status === "finished";
-}
+  const liveStatuses = [
+    "1h",
+    "ht",
+    "2h",
+    "et",
+    "bt",
+    "p",
+    "live",
+    "in_play",
+    "inplay",
+    "playing",
+    "first_half",
+    "half_time",
+    "halftime",
+    "second_half",
+    "extra_time",
+    "break",
+    "penalty",
+  ];
 
-function isUpcomingMatch(match: any) {
-  const status = normalizeStatus(
-    match.status
-  );
-
-  return (
-    status === "scheduled" ||
-    status === "delayed" ||
-    status === "unknown"
-  );
-}
-
-function normalizeStatus(
-  status?: string
-) {
-  if (!status) return "unknown";
-
-  const value = status
-    .toLowerCase()
-    .replace(/[-\s]+/g, "_");
-
+  // Unavailable always takes priority.
   if (
-    [
-      "live",
-      "in_play",
-      "inplay",
-      "playing",
-      "first_half",
-      "second_half",
-    ].includes(value)
-  ) {
-    return "live";
-  }
-
-  if (
-    ["halftime", "half_time", "ht"].includes(
-      value
+    match?.is_postponed === true ||
+    statuses.some((status) =>
+      unavailableStatuses.includes(status)
     )
   ) {
-    return "halftime";
+    return "unavailable";
   }
 
+  // Finished takes priority over live.
   if (
-    [
-      "finished",
-      "full_time",
-      "fulltime",
-      "ft",
-      "completed",
-    ].includes(value)
+    match?.is_finished === true ||
+    statuses.some((status) =>
+      finishedStatuses.includes(status)
+    )
   ) {
     return "finished";
   }
 
+  // A live match must never be upcoming.
   if (
-    [
-      "scheduled",
-      "upcoming",
-      "not_started",
-      "notstarted",
-      "fixture",
-    ].includes(value)
+    match?.is_live === true ||
+    statuses.some((status) =>
+      liveStatuses.includes(status)
+    )
   ) {
-    return "scheduled";
+    return "live";
   }
 
-  if (value === "delayed") {
-    return "delayed";
-  }
-
-  return "unknown";
+  return "upcoming";
 }
 
-function groupByCompetition(
-  matches: any[]
-) {
+function isLiveMatch(match: any) {
+  return (
+    getMatchClassification(match) === "live"
+  );
+}
+
+function isFinishedMatch(match: any) {
+  return (
+    getMatchClassification(match) === "finished"
+  );
+}
+
+function isUpcomingMatch(match: any) {
+  if (getMatchClassification(match) !== "upcoming") {
+    return false;
+  }
+
+  const kickoff = new Date(
+    match?.kickoff_at ??
+    match?.date ??
+    match?.match_date ??
+    match?.start_time ??
+    ""
+  ).getTime();
+
+  if (!Number.isFinite(kickoff)) {
+    return false;
+  }
+
+  return kickoff > Date.now();
+}
+
+function groupByCompetition(matches: any[]) {
   const groups = new Map<
     string,
     {
       key: string;
       name: string;
+      country?: {
+        name?: string;
+      } | null;
       logo?: string;
       matches: any[];
     }
   >();
 
   matches.forEach((match) => {
-    const competition =
-      match.competition;
+    const competition = match.competition;
 
     const key =
       competition?.id?.toString() ??
@@ -862,7 +1008,8 @@ function groupByCompetition(
         name:
           competition?.name ??
           "Other Matches",
-        logo: competition?.logo,
+        country: competition?.country ?? null,
+        logo: competition?.logo_url,
         matches: [],
       });
     }

@@ -338,7 +338,7 @@ export default function DiscoverPage() {
 
   if (initialLoading) {
     return (
-      <View className="flex-1 bg-white px-4 pt-20 dark:bg-gray-950">
+      <View className="flex-1 bg-white px-4 pt-20 dark:bg-gray-900">
         <Skeleton />
         <Skeleton />
         <Skeleton />
@@ -347,12 +347,12 @@ export default function DiscoverPage() {
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 60,
           paddingBottom: 40,
         }}
         onScroll={handleMainScroll}

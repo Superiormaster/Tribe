@@ -211,9 +211,7 @@ class TribeCoinService:
                 raise TribeCoinError(
                     "Transaction reference belongs to another user."
                 )
-
-            return existing
-
+        
             if (
                 existing.transaction_type
                 != TribeCoinTransaction.TYPE_EARNINGS
@@ -222,12 +220,15 @@ class TribeCoinService:
                 or existing.direction
                 != TribeCoinTransaction.DIRECTION_CREDIT
                 or existing.amount != amount
+                or existing.source != source
+                or existing.source_type != source_type
+                or existing.source_id != str(source_id)
             ):
                 raise TribeCoinError(
                     "Transaction reference was already used "
-                    "for a different transaction."
+                    "for a different earnings transaction."
                 )
-
+        
             return existing
   
         account = (

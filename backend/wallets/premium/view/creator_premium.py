@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import get_object_or_404
+from django.db.models import Sum
 from rest_framework.views import APIView
 
 from wallets.premium.models import CreatorPremium, CreatorPremiumItem, CreatorPremiumPurchase
@@ -214,26 +215,84 @@ class CreatorPremiumContentDeleteView(
             post.save(update_fields=["is_premium"])
 
 class CreatorPremiumPurchasesView(APIView):
+    """
+    GET /wallets/creator-premium/purchases/
+
+    Returns:
+    - Creator purchase history.
+    - Total successful sales.
+    - Total fiat revenue.
+    - Total TRBC earnings.
+    """
+
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        purchases = (
-            CreatorPremiumPurchase.objects
-            .filter(premium__creator=request.user)
-            .select_related("buyer", "premium")
-            .order_by("-purchased_at", "-id")
+        settings = get_or_create_monetization_settings(
+            request.user
         )
 
-        settings = get_or_create_monetization_settings(request.user)
+        currency = (
+            settings.currency or "NGN"
+        ).upper()
+
+        # All purchases belonging to this creator.
+        purchases = (
+            CreatorPremiumPurchase.objects
+            .filter(
+                premium__creator=request.user
+            )
+            .select_related(
+                "buyer",
+                "premium",
+            )
+            .order_by(
+                "-purchased_at",
+                "-id",
+            )
+        )
+
+        # Only successfully completed purchases
+        # contribute to sales and earnings.
+        paid_purchases = purchases.filter(
+            status=CreatorPremiumPurchase.STATUS_PAID
+        )
+
+        stats = paid_purchases.aggregate(
+            total_sales=Sum("id"),
+            total_revenue=Sum("amount"),
+            total_trbc_revenue=Sum("trbc_amount"),
+        )
+
+        total_sales = paid_purchases.count()
+
+        total_revenue = (
+            stats["total_revenue"] or 0
+        )
+
+        total_trbc_revenue = (
+            stats["total_trbc_revenue"] or 0
+        )
 
         serializer = CreatorPremiumPurchaseSerializer(
             purchases,
             many=True,
-            context={"request": request},
+            context={
+                "request": request,
+            },
         )
 
         return Response({
-            "currency": (settings.currency or "NGN").upper(),
+            "currency": currency,
+
+            "stats": {
+                "total_sales": total_sales,
+                "total_revenue": str(total_revenue),
+                "total_trbc_revenue": str(
+                    total_trbc_revenue
+                ),
+            },
+
             "purchases": serializer.data,
         })
 

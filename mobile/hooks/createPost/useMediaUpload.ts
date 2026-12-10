@@ -12,6 +12,10 @@ import {
 } from "@/components/PostUploadProvider";
 
 import type {
+  PostMediaFile,
+} from "@/hooks/createPost/usePostMedia";
+
+import type {
   NativeUploadFile,
 } from "@/utils/mediaUpload/uploadFile";
 
@@ -29,25 +33,16 @@ export type UploadStatus =
   | "failed"
   | "paused";
 
-
 interface UseMediaUploadProps {
   content: string;
 
-  imageFiles: (
-    | NativeUploadFile
-    | string
-  )[];
+  imageFiles: PostMediaFile[];
 
   imageUrls: string[];
 
-  video:
-    | NativeUploadFile
-    | ExistingVideo
-    | null;
+  video: PostMediaFile | null;
 
-  selectedCommunity:
-    | number
-    | null;
+  selectedCommunity: number | null;
 
   isReel: boolean;
 
@@ -64,6 +59,23 @@ export function getFileKey(
   ].join("-");
 }
 
+function isNativeUploadFile(
+  file: PostMediaFile
+): file is NativeUploadFile {
+  return (
+    typeof file === "object" &&
+    file !== null &&
+    "uri" in file &&
+    typeof file.uri === "string" &&
+    "name" in file &&
+    typeof file.name === "string" &&
+    "type" in file &&
+    typeof file.type === "string" &&
+    "size" in file &&
+    typeof file.size === "number" &&
+    Number.isFinite(file.size)
+  );
+}
 
 export function useMediaUpload({
   imageFiles,
@@ -76,54 +88,21 @@ export function useMediaUpload({
     isOnline,
   } = usePostUpload();
 
-  const currentMediaFiles =
-    useMemo(() => {
-
-      const files:
-        NativeUploadFile[] = [];
-
-
-      for (
-        const item of imageFiles
-      ) {
-
-        if (
-          typeof item === "object" &&
-          item !== null &&
-          "uri" in item &&
-          "name" in item &&
-          "type" in item &&
-          "size" in item
-        ) {
-
-          files.push(
-            item as NativeUploadFile
-          );
-        }
+  const currentMediaFiles = useMemo(() => {
+    const files: NativeUploadFile[] = [];
+  
+    for (const item of imageFiles) {
+      if (isNativeUploadFile(item)) {
+        files.push(item);
       }
-
-
-      if (
-        video &&
-        typeof video === "object" &&
-        "uri" in video &&
-        "name" in video &&
-        "type" in video &&
-        "size" in video
-      ) {
-
-        files.push(
-          video as NativeUploadFile
-        );
-      }
-
-
-      return files;
-
-    }, [
-      imageFiles,
-      video,
-    ]);
+    }
+  
+    if (video && isNativeUploadFile(video)) {
+      files.push(video);
+    }
+  
+    return files;
+  }, [imageFiles, video]);
 
   const [
     uploadedMedia,

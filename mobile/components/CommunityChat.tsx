@@ -1,9 +1,27 @@
-import { useState, useEffect, useContext, useRef } from 'react';
+import {
+  useState,
+  useEffect,
+  useContext,
+  useRef,
+} from "react";
+
+import {
+  View,
+  Alert,
+  AppState,
+} from "react-native";
 import { UserContext } from './UserContext';
+import {
+  normalizeNativeMediaFile,
+  type NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
+import { tigerHead } from "@/assets";
 import { apiRequest } from '@/utils/api';
 import { useChatStatus } from "@/utils/chatPage/useChatStatus";
 import { useMessageSelection } from '@/hooks/useMessageSelection';
+import CameraCaptureModal from "@/components/CameraCaptureModal";
 import ForwardDrawer from '@/components/chat/ForwardDrawer';
+import CommunityChatBackground from "@/components/Com-Pri-Chat/CommunityChatBackground";
 import { useDelivered } from "@/utils/chatPage/useDelivered";
 import {
   useGlobalSocketContext,
@@ -35,9 +53,7 @@ import { getMessageKey } from '@/utils/chat/messageMerger';
 import ChatSelectionBar from '@/components/chat/ChatSelectionBar';
 import type { MessageStatus, UserSummary } from "@/utils/chat/messageContract";
 import { useNetwork } from '@/components/networkConnection/NetworkContext';
-import { useCallManager } from '@/lib/useCallManager';
-import { getLivekitToken, startCall } from "@/lib/calls";
-import CallUI from '@/components/CallUI';
+import useCall from "@/hooks/calls/useCall";
 import { saveCommunityMeta } from "@/lib/communityMessageDB";
 import { useNavigation } from "@/utils/useNavigation";
 import { Message, ReplyMessage } from "@/utils/chat/messageContract";
@@ -54,17 +70,7 @@ type Props = {
 };
 
 export default function CommunityChat({ communityId }: Props) {
-  /*
-   * Imports are intentionally unchanged.
-   * React Native primitives are obtained here so the existing import
-   * section remains exactly as supplied.
-   */
-  const {
-    View,
-    Alert,
-    AppState,
-  } = require("react-native");
-
+ 
   const { user: currentUser } = useContext(UserContext)!;
   const currentUserId = Number(currentUser?.id);
 
@@ -72,11 +78,9 @@ export default function CommunityChat({ communityId }: Props) {
   const { replace, push } = useNavigation();
 
   const [showReportModal, setShowReportModal] = useState(false);
+  const [showCamera, setShowCamera] =
+  useState(false);
 
-  /*
-   * Native files are represented by the already-converted upload system.
-   * Keep this state compatible with the existing child component contract.
-   */
   const [selectedFiles, setSelectedFiles] = useState<any[]>([]);
 
   const {
@@ -137,13 +141,39 @@ export default function CommunityChat({ communityId }: Props) {
 
   const [pinnedMessages, setPinnedMessages] =
     useState<Message[]>([]);
+  
+  const [emojiReactionMessageId, setEmojiReactionMessageId] =
+    useState<string | null>(null);
+  
+  const {
+    startCall,
+    isLoading: isCallLoading,
+  } = useCall();
+  
+  const [startingCall, setStartingCall] =
+    useState(false);
+  
+  const [communityChatId, setCommunityChatId] =
+    useState<number | null>(null);
+  
+  const [loadingCommunityChat, setLoadingCommunityChat] =
+    useState(true);
+  
+  const [normalizedFiles, setNormalizedFiles] =
+    useState<NativeMediaFile[]>([]);
+  
+  const handleOpenDrawer = (
+    mode: "plus" | "emoji" | "gif" | "stickers",
+    reactionMessageId?: string | null
+  ) => {
+    setEmojiReactionMessageId(
+      reactionMessageId ?? null
+    );
+  
+    setDrawerMode(mode);
+    setShowDrawer(true);
+  };
 
-  /*
-   * chatEndRef existed only for the browser DOM.
-   *
-   * The actual message scrolling/jumping is handled by
-   * CommunityChatBody through messageBodyRef.
-   */
   const chatEndRef = useRef<any>(null);
 
   const isBackendMessage = (
@@ -174,81 +204,367 @@ export default function CommunityChat({ communityId }: Props) {
    */
   useEffect(() => {
     let cancelled = false;
-
+  
     const loadCommunity = async () => {
-      if (!canCommunicate) {
-        return;
-      }
-
+      console.log("🏘️ [COMMUNITY DETAIL] EFFECT STARTED", {
+        communityId,
+      });
+  
       try {
+        console.log(
+          "🚀 [COMMUNITY DETAIL] REQUESTING",
+          `api/communities/${communityId}/`
+        );
+  
         const community = await apiRequest(
           `api/communities/${communityId}/`
         );
-
-        if (cancelled) return;
-
-        console.log("community", community);
-
-        setCommunityData(community);
-
-        await saveCommunityMeta(
-          community.id,
-          community.name,
-          community.cover_image_url
+  
+        console.log(
+          "✅ [COMMUNITY DETAIL] RAW RESPONSE",
+          community
         );
-      } catch (err) {
-        if (!cancelled) {
-          console.error(err);
+  
+        if (cancelled) return;
+  
+        const normalizedCommunity =
+          community?.community ??
+          community?.data ??
+          community;
+  
+        console.log(
+          "📦 [COMMUNITY DETAIL] NORMALIZED DATA",
+          normalizedCommunity
+        );
+  
+        setCommunityData(normalizedCommunity);
+  
+        if (normalizedCommunity?.id) {
+          await saveCommunityMeta(
+            normalizedCommunity.id,
+            normalizedCommunity.name,
+            normalizedCommunity.cover_image_url
+          );
         }
+      } catch (err) {
+        console.error(
+          "❌ [COMMUNITY DETAIL] REQUEST FAILED",
+          err
+        );
       }
     };
-
+  
     loadCommunity();
-
+  
     return () => {
       cancelled = true;
     };
-  }, [communityId, canCommunicate]);
+  }, [communityId]);
+  
+  useEffect(() => {
+    let cancelled = false;
+  
+    const initializeCommunityChat = async () => {
+      setLoadingCommunityChat(true);
+      setCommunityChatId(null);
+  
+      if (!communityId || !currentUserId) {
+        setLoadingCommunityChat(false);
+        return;
+      }
+  
+      if (!canCommunicate) {
+        setLoadingCommunityChat(false);
+  
+        console.log(
+          "[COMMUNITY CHAT] Offline — waiting for connection"
+        );
+  
+        return;
+      }
+  
+      try {
+        console.log(
+          "🏗️ [COMMUNITY CHAT] INITIALIZING",
+          { communityId, currentUserId }
+        );
+  
+        // STEP 1: Create or retrieve the persistent chat.
+        const createResponse = await apiRequest(
+          "api/chats/community/get-or-create/",
+          {
+            method: "POST",
+            data: {
+              community_id: communityId,
+            },
+          }
+        );
+  
+        if (cancelled) return;
+  
+        const createdChat =
+          createResponse?.chat;
+  
+        const resolvedChatId =
+          Number(createdChat?.id);
+  
+        if (
+          !Number.isInteger(resolvedChatId) ||
+          resolvedChatId <= 0 ||
+          createdChat?.type !== "community"
+        ) {
+          throw new Error(
+            "The server returned an invalid community chat."
+          );
+        }
+  
+        console.log(
+          "✅ [COMMUNITY CHAT] CHAT CREATED/RESOLVED",
+          {
+            communityId,
+            chatId: resolvedChatId,
+            chatKey: createdChat?.chat_key,
+            chatType: createdChat?.type,
+            created: createResponse?.created,
+          }
+        );
+  
+        // STEP 2: Retrieve the actual persistent chat.
+        const retrieveResponse = await apiRequest(
+          `api/chats/${resolvedChatId}/retrieve-community-chat/`
+        );
+  
+        if (cancelled) return;
+  
+        const retrievedChat =
+          retrieveResponse?.chat;
+  
+        const retrievedChatId =
+          Number(retrievedChat?.id);
+  
+        if (
+          !Number.isInteger(retrievedChatId) ||
+          retrievedChatId !== resolvedChatId ||
+          retrievedChat?.chat_type !== "community"
+        ) {
+          throw new Error(
+            "Unable to retrieve the initialized community chat."
+          );
+        }
+  
+        // STEP 3: Save the actual Chat.id.
+        setCommunityChatId(retrievedChatId);
+  
+        console.log(
+          "📞 [COMMUNITY CHAT] READY FOR CALLS",
+          {
+            communityId,
+            chatId: retrievedChatId,
+            chatType: retrievedChat?.chat_type,
+            participants:
+              retrievedChat?.participants?.length,
+          }
+        );
+  
+      } catch (error: any) {
+        if (cancelled) return;
+  
+        setCommunityChatId(null);
+  
+        console.error(
+          "❌ [COMMUNITY CHAT] INITIALIZATION FAILED",
+          error
+        );
+  
+      } finally {
+        if (!cancelled) {
+          setLoadingCommunityChat(false);
+        }
+      }
+    };
+  
+    initializeCommunityChat();
+  
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    communityId,
+    currentUserId,
+    canCommunicate,
+  ]);
+  
+  const handleStartCall = async (
+    callType: "audio" | "video"
+  ) => {
+    if (
+      !communityId ||
+      startingCall ||
+      isCallLoading
+    ) {
+      return;
+    }
+  
+    if (!canCommunicate) {
+      Alert.alert(
+        "You're offline",
+        "Connect to the internet before starting a community call."
+      );
+      return;
+    }
+  
+    if (loadingCommunityChat) {
+      Alert.alert(
+        "Please wait",
+        "The community chat is still being initialized."
+      );
+      return;
+    }
+  
+    if (!communityChatId) {
+      Alert.alert(
+        "Call unavailable",
+        "The community chat could not be initialized. Please try again."
+      );
+      return;
+    }
+  
+    setStartingCall(true);
+  
+    try {
+      console.log(
+        "📞 [COMMUNITY CALL] STARTING",
+        {
+          communityId,
+          chatId: communityChatId,
+          callType,
+          callScope: "group",
+        }
+      );
+  
+      await startCall(
+        communityChatId,
+        callType,
+        "group",
+        {
+          name: communityData?.name || "Community",
+          image: communityData?.cover_image_url || null,
+        }
+      );
+  
+    } catch (error: any) {
+      console.error(
+        "❌ [COMMUNITY CALL] START FAILED",
+        error
+      );
+  
+      // Handle DRF validation arrays, API error objects,
+      // and ordinary JavaScript Error instances.
+      const responseData =
+        error?.response?.data ??
+        error?.data ??
+        error;
+  
+      let errorMessage =
+        responseData?.message ||
+        responseData?.detail ||
+        error?.message;
+  
+      if (!errorMessage && Array.isArray(responseData)) {
+        errorMessage = responseData
+          .map((item: any) =>
+            typeof item === "string"
+              ? item
+              : JSON.stringify(item)
+          )
+          .join("\n");
+      }
+  
+      if (!errorMessage && responseData?.[0]) {
+        errorMessage = responseData[0];
+      }
+  
+      if (!errorMessage && responseData?.["0"]) {
+        errorMessage = responseData["0"];
+      }
+  
+      if (typeof errorMessage !== "string") {
+        errorMessage =
+          "Unable to start this community call. Please try again.";
+      }
+  
+      Alert.alert(
+        "Unable to start call",
+        errorMessage
+      );
+  
+    } finally {
+      setStartingCall(false);
+    }
+  };
 
   /*
    * Load pinned messages.
    */
   useEffect(() => {
     let cancelled = false;
-
+  
     const loadPinnedMessages = async () => {
-      if (!canCommunicate) {
+      if (!communityId) {
         return;
       }
-
+  
       try {
+        console.log("📌 [PINNED] Loading messages", {
+          communityId,
+        });
+  
         const data = await apiRequest(
           `api/chats/communities/${communityId}/pinned-messages/`
         );
-
+  
         if (cancelled) return;
-
-        setPinnedMessages(
-          Array.isArray(data.results)
-            ? data.results
-            : []
-        );
+  
+        console.log("📌 [PINNED] RAW API RESPONSE", data);
+  
+        // Support the possible response structures.
+        const results = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.results)
+          ? data.results
+          : Array.isArray(data?.pinned_messages)
+          ? data.pinned_messages
+          : Array.isArray(data?.data?.results)
+          ? data.data.results
+          : Array.isArray(data?.data)
+          ? data.data
+          : [];
+  
+        console.log("📌 [PINNED] NORMALIZED RESULTS", {
+          communityId,
+          count: results.length,
+          ids: results.map((item: any) => item.id),
+        });
+  
+        setPinnedMessages(results);
+  
       } catch (err) {
         if (!cancelled) {
           console.error(
-            "[PINNED] Failed to load pinned messages:",
+            "❌ [PINNED] Failed to load pinned messages:",
             err
           );
         }
       }
     };
-
+  
+    setPinnedMessages([]);
     loadPinnedMessages();
-
+  
     return () => {
       cancelled = true;
     };
-  }, [communityId, canCommunicate]);
+  }, [communityId]);
 
   const isOwner =
     Number(currentUser?.id) ===
@@ -309,6 +625,10 @@ export default function CommunityChat({ communityId }: Props) {
   const {
     messages,
     setMessages,
+    callEvents,
+    timelineItems,
+    removeCallFromTimeline,
+    refreshCommunityCalls,
     sendMessage,
     reactToMessage,
     deleteMessage,
@@ -380,14 +700,6 @@ export default function CommunityChat({ communityId }: Props) {
     handleDelivered,
   ]);
 
-  /*
-   * Native replacement for:
-   *
-   * document.visibilityState
-   * document.addEventListener("visibilitychange")
-   *
-   * AppState is the React Native equivalent.
-   */
   useEffect(() => {
     const socket = socketRef.current;
 
@@ -557,7 +869,7 @@ export default function CommunityChat({ communityId }: Props) {
         }
       );
 
-      toast.success(
+      Alert.alert(
         "Community reported to Tribe"
       );
     } catch (error) {
@@ -566,18 +878,11 @@ export default function CommunityChat({ communityId }: Props) {
         error
       );
 
-      toast.error(
+      Alert.alert(
         "Failed to report community"
       );
     }
   };
-
-  const {
-    callState,
-    connectRoom,
-    disconnect,
-    setCallState,
-  } = useCallManager();
 
   const {
     selectedMessages,
@@ -626,6 +931,9 @@ export default function CommunityChat({ communityId }: Props) {
   });
 
   const {
+    selected,
+    selectedCalls,
+    selectedMessagesOnly,
     getSelectedMessages,
     canDeleteForEveryone,
     handleDeleteForMe,
@@ -637,37 +945,95 @@ export default function CommunityChat({ communityId }: Props) {
     messages,
     setMessages,
     selectedMessages,
+    timelineItems,
+    removeCallFromTimeline,
     currentUser,
     clearSelection,
     closeDeleteModal: () =>
       setShowDeleteModal(false),
     replace,
   });
+  
+  useEffect(() => {
+    let cancelled = false;
+  
+    async function normalizeFiles() {
+      try {
+        const result = await Promise.all(
+          files.map((file) =>
+            normalizeNativeMediaFile(file)
+          )
+        );
+  
+        if (!cancelled) {
+          setNormalizedFiles(result);
+        }
+      } catch (error) {
+        console.error(
+          "[CommunityChat] File normalization failed:",
+          error
+        );
+      }
+    }
+  
+    if (files.length > 0) {
+      normalizeFiles();
+    } else {
+      setNormalizedFiles([]);
+    }
+  
+    return () => {
+      cancelled = true;
+    };
+  }, [files]);
 
   const {
     handleSendMessage,
   } = useSendCommunityMessage({
     communityId,
     input,
-    files,
+    files: normalizedFiles,
     caption,
     replyingTo,
-
+  
     sendMessage,
     handleSendMedia,
     handleSendExternalMedia,
-
+  
     setSelectedFiles,
     setReplyingTo,
   });
+  
+  const addSelectedFiles = (
+    incoming: any | any[]
+  ) => {
+    const items = Array.isArray(incoming)
+      ? incoming
+      : [incoming];
+  
+    setSelectedFiles((prev) => {
+      const existingUris = new Set(
+        prev.map((file) => file.uri)
+      );
+  
+      const uniqueItems = items.filter(
+        (file) =>
+          file?.uri &&
+          !existingUris.has(file.uri)
+      );
+  
+      return [...prev, ...uniqueItems];
+    });
+  };
+  
+  const handleCameraCapture = (file: any) => {
+    if (!file?.uri) return;
+  
+    addSelectedFiles(file);
+  
+    setShowCamera(false);
+  };
 
-  /*
-   * Browser window.scrollTo() is intentionally removed.
-   *
-   * CommunityChatBody owns the native virtualized message list.
-   * When replying starts, its own message positioning can be used
-   * without attempting to manipulate the browser document.
-   */
   useEffect(() => {
     if (!replyingTo) {
       return;
@@ -980,11 +1346,11 @@ export default function CommunityChat({ communityId }: Props) {
         code ===
         "PIN_LIMIT_REACHED"
       ) {
-        toast.error(error);
+        Alert.alert(error);
         return;
       }
 
-      toast.error(error);
+      Alert.alert(error);
     };
 
     socket.on(
@@ -1102,8 +1468,22 @@ export default function CommunityChat({ communityId }: Props) {
       isRecording,
     });
 
+  if (showCamera) {
+    return (
+      <CameraCaptureModal
+        onClose={() => setShowCamera(false)}
+        onCapture={handleCameraCapture}
+      />
+    );
+  }
+  
   return (
-    <View className="flex-1 bg-gray-300 dark:bg-gray-900">
+    <CommunityChatBackground
+      tigerImage={tigerHead}
+    >
+      {/* Existing community chat UI */}
+    
+      <View className="flex-1">
 
       {voice.voiceState ===
         "locked" && (
@@ -1117,9 +1497,6 @@ export default function CommunityChat({ communityId }: Props) {
           isLocked={
             voice.isLocked
           }
-          previewBlob={
-            previewBlob
-          }
           onCancel={
             voice.handleCancelVoice
           }
@@ -1132,12 +1509,6 @@ export default function CommunityChat({ communityId }: Props) {
           }
         />
       )}
-
-      <CallUI
-        callState={callState}
-        onAccept={() => {}}
-        onReject={disconnect}
-      />
 
       {/* HEADER */}
       <CommunityChatHeader
@@ -1153,8 +1524,8 @@ export default function CommunityChat({ communityId }: Props) {
         typingCount={
           typingUsers.length
         }
-        onAudioCall={() => {}}
-        onVideoCall={() => {}}
+        onAudioCall={() => handleStartCall("audio")}
+        onVideoCall={() => handleStartCall("video")}
         onMore={() =>
           setShowChatOptions(true)
         }
@@ -1177,6 +1548,10 @@ export default function CommunityChat({ communityId }: Props) {
           communityId={
             communityId
           }
+          pinnedMessages={
+            pinnedMessages
+          }
+          timelineItems={timelineItems}
           messages={messages}
           closeReactionPicker={
             closeReactionPicker
@@ -1197,6 +1572,7 @@ export default function CommunityChat({ communityId }: Props) {
           setDrawerMode={
             setDrawerMode
           }
+          onOpenDrawer={handleOpenDrawer}
 
           page={page}
           hasMore={hasMore}
@@ -1285,25 +1661,31 @@ export default function CommunityChat({ communityId }: Props) {
         communityId={
           communityId
         }
+        currentUserId={currentUser.id ?? ""}
+        currentUsername={currentUser.username}
+        setShowCamera={setShowCamera}
         saveDraftLocal={
           saveCommunityDraftLocal
+        }
+        emojiReactionMessageId={
+          emojiReactionMessageId
+        }
+        onReactionEmojiSelect={
+          reactToMessage
+        }
+        setEmojiReactionMessageId={
+          setEmojiReactionMessageId
         }
         onSend={
           handleSendMessage
         }
-        onFileSelect={(
-          file: any
-        ) => {
-          setSelectedFiles(
-            prev => [
-              ...prev,
-              file,
-            ]
-          );
-
-          handleFileSelect(
-            file
-          );
+        onFileSelect={(file: any) => {
+          setSelectedFiles((prev) => [
+            ...prev,
+            file,
+          ]);
+        
+          handleFileSelect(file);
         }}
         files={files}
         selectedFiles={
@@ -1341,6 +1723,7 @@ export default function CommunityChat({ communityId }: Props) {
         isRecording={
           isRecording
         }
+        panHandlers={voice.panHandlers}
         micPressed={
           voice.micPressed
         }
@@ -1411,9 +1794,11 @@ export default function CommunityChat({ communityId }: Props) {
               null
             )
           }
-          onReply={
-            previewState.onReply
-          }
+          onReply={(message) => {
+            if (!message) return;
+          
+            setReplyingTo(message as ReplyMessage);
+          }}
         />
       )}
 
@@ -1649,38 +2034,32 @@ export default function CommunityChat({ communityId }: Props) {
         }}
 
         onDelete={() => {
-          messageBodyRef.current?.closeReactionPicker();
-
-          setShowDeleteModal(
-            true
-          );
+          setShowDeleteModal(true);
         }}
       />
 
       <DeleteModal
-        open={
-          showDeleteModal
-        }
+        open={showDeleteModal}
         canDeleteForEveryone={
           canDeleteForEveryone
         }
-
-        onClose={() => {
-          messageBodyRef.current?.closeReactionPicker();
-
-          setShowDeleteModal(
-            false
-          );
-        }}
-
-        onDeleteForMe={
-          handleDeleteForMe
+        itemType={
+          selectedCalls.length > 0 &&
+          selectedMessagesOnly.length > 0
+            ? "mixed"
+            : selectedCalls.length > 0
+            ? "call"
+            : "message"
         }
-
+        onClose={() => {
+          setShowDeleteModal(false);
+        }}
+        onDeleteForMe={handleDeleteForMe}
         onDeleteForEveryone={
           handleDeleteForEveryone
         }
       />
-    </View>
+      </View>
+    </CommunityChatBackground>
   );
 }

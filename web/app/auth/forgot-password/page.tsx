@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex justify-center items-center rounded-2xl bg-gray-50 dark:bg-gray-950">
+    <div className="flex justify-center items-center rounded-2xl bg-gray-50 dark:bg-gray-900">
       <form
         onSubmit={handleForgotPassword}
         className="bg-white dark:bg-gray-900 py-3 px-5 rounded-2xl shadow-xl w-96 space-y-4"

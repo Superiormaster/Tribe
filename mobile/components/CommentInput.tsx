@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import { apiRequest } from "@/utils/api";
 import { Send } from "lucide-react-native";
+import * as Crypto from "expo-crypto";
 
 type ReplyTarget = {
   id: number | null;
@@ -48,13 +49,7 @@ export default function CommentInput({
 
     setSending(true);
 
-    const clientId =
-      typeof crypto !== "undefined" &&
-      typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2)}`;
+    const clientId = Crypto.randomUUID();
 
     const optimisticComment = {
       id: clientId,

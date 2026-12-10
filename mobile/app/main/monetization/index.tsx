@@ -49,11 +49,13 @@ import type {
 } from "@/utils/monetization/types/monetization";
 
 export default function MonetizationPage() {
-  const { push, back } = useNavigation();
+  const { push } = useNavigation();
+
   const [hasPremium, setHasPremium] = useState(false);
 
   const {
     dashboard,
+    monetization,
     revenueSources,
     topContent,
     audienceRewards,
@@ -66,9 +68,12 @@ export default function MonetizationPage() {
     refreshing: dashboardRefreshing,
     refresh: refreshDashboard,
   } = useMonetization();
-  
+
   const currentCurrency = currency;
-  const isMonetized = dashboard?.monetization?.isMonetized === true;
+
+  const isMonetized =
+    monetization?.isMonetized === true ||
+    dashboard?.monetization?.isMonetized === true;
 
   const {
     wallet,
@@ -77,7 +82,6 @@ export default function MonetizationPage() {
     withdrawing: walletWithdrawing,
     error: walletError,
     withdrawalError,
-    withdrawFunds,
   } = useWallet();
 
   const {
@@ -88,27 +92,6 @@ export default function MonetizationPage() {
     submitWithdrawal,
     reset: resetWithdrawal,
   } = useWithdraw();
-
-  useEffect(() => {
-    const loadPremiumStatus = async () => {
-      try {
-        const data = await apiRequest(
-          "api/wallets/premium/subscription/"
-        );
-  
-        setHasPremium(data?.has_premium === true);
-      } catch (error) {
-        console.error(
-          "Failed to load premium subscription status:",
-          error
-        );
-  
-        setHasPremium(false);
-      }
-    };
-  
-    loadPremiumStatus();
-  }, []);
 
   const {
     transactions,
@@ -139,48 +122,34 @@ export default function MonetizationPage() {
     currency: currentCurrency,
   });
 
-  const [withdrawOpen, setWithdrawOpen] =
-    useState(false);
-
-  const [helpOpen, setHelpOpen] =
-    useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const [selectedBankId, setSelectedBankId] =
     useState<number | null>(null);
 
-  const [amount, setAmount] =
-    useState("");
+  const [amount, setAmount] = useState("");
 
   const [
     selectedRevenueSource,
     setSelectedRevenueSource,
-  ] =
-    useState<RevenueSource | null>(
-      null,
-    );
+  ] = useState<RevenueSource | null>(null);
 
   const [selectedPayout, setSelectedPayout] =
     useState<any>(null);
 
-  const [
-    payoutDetailsOpen,
-    setPayoutDetailsOpen,
-  ] = useState(false);
+  const [payoutDetailsOpen, setPayoutDetailsOpen] =
+    useState(false);
 
   const [goalModalOpen, setGoalModalOpen] =
     useState(false);
 
-  const [
-    bankSelectorOpen,
-    setBankSelectorOpen,
-  ] = useState(false);
+  const [bankSelectorOpen, setBankSelectorOpen] =
+    useState(false);
 
-  const loading =
-    dashboardLoading ||
-    walletLoading;
+  const loading = dashboardLoading || walletLoading;
 
-  const error =
-    dashboardError;
+  const error = dashboardError;
 
   const availableBalance =
     wallet?.availableBalance ??
@@ -201,6 +170,37 @@ export default function MonetizationPage() {
   const payouts =
     dashboard?.payouts ?? [];
 
+  useEffect(() => {
+    let mounted = true;
+
+    const loadPremiumStatus = async () => {
+      try {
+        const data = await apiRequest(
+          "api/wallets/premium/subscription/"
+        );
+
+        if (mounted) {
+          setHasPremium(data?.has_premium === true);
+        }
+      } catch (error: unknown) {
+        console.error(
+          "Failed to load premium subscription status:",
+          error
+        );
+
+        if (mounted) {
+          setHasPremium(false);
+        }
+      }
+    };
+
+    void loadPremiumStatus();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const refresh = async () => {
     await Promise.allSettled([
       refreshDashboard(),
@@ -219,6 +219,7 @@ export default function MonetizationPage() {
 
   const closeWithdraw = () => {
     setWithdrawOpen(false);
+    setBankSelectorOpen(false);
     setAmount("");
     setSelectedBankId(null);
     resetWithdrawal();
@@ -229,58 +230,60 @@ export default function MonetizationPage() {
   ) => {
     const numericAmount =
       withdrawalAmount ?? Number(amount);
-  
+
     if (
-      !numericAmount ||
+      !Number.isFinite(numericAmount) ||
       numericAmount <= 0 ||
-      !selectedBankId
+      !selectedBankId ||
+      numericAmount > availableBalance ||
+      withdrawing ||
+      walletWithdrawing
     ) {
       return;
     }
-  
-    setAmount(String(numericAmount));
-  
-    const result =
-      await submitWithdrawal({
-        amount: numericAmount,
-        bankAccountId: selectedBankId,
-      });
-  
-    if (result) {
-      await refresh();
+
+    const result = await submitWithdrawal({
+      amount: numericAmount,
+      bankAccountId: selectedBankId,
+      currency: currentCurrency,
+    });
+
+    // Keep the modal open and preserve the error
+    // when the withdrawal request is unsuccessful.
+    if (!result?.success) {
+      return;
     }
+
+    await refresh();
+
+    setWithdrawOpen(false);
+    setBankSelectorOpen(false);
+    setAmount("");
+    setSelectedBankId(null);
+
+    push("/main/monetization/withdrawals");
   };
 
-  const handleQuickAction = (
-    action: string,
-  ) => {
+  const handleQuickAction = (action: string) => {
     switch (action) {
       case "withdraw":
         handleWithdraw();
         break;
 
       case "transactions":
-        push(
-          "/main/monetization/transactions",
-        );
+        push("/main/monetization/transactions");
         break;
 
       case "wallet":
-        push(
-          "/main/monetization/wallet",
-        );
+        push("/main/monetization/wallet");
         break;
 
       case "rewards":
-        push(
-          "/main/monetization/rewards",
-        );
+        push("/main/monetization/rewards");
         break;
 
       case "settings":
-        push(
-          "/main/monetization/settings",
-        );
+        push("/main/monetization/settings");
         break;
 
       default:
@@ -288,34 +291,24 @@ export default function MonetizationPage() {
     }
   };
 
-  const formatCurrency = (
-    value: number,
-  ) => {
+  const formatCurrency = (value: number) => {
     try {
-      return new Intl.NumberFormat(
-        "en-NG",
-        {
-          style: "currency",
-          currency:
-            currentCurrency,
-          maximumFractionDigits: 0,
-        },
-      ).format(value);
+      return new Intl.NumberFormat("en-NG", {
+        style: "currency",
+        currency: currentCurrency,
+        maximumFractionDigits: 8,
+      }).format(value);
     } catch {
       return `${currentCurrency} ${value.toLocaleString()}`;
     }
   };
 
-  const getBankName = (
-    account: any,
-  ) =>
+  const getBankName = (account: any) =>
     account.bankName ??
     account.bank_name ??
     "Bank";
 
-  const getLastFour = (
-    account: any,
-  ) => {
+  const getLastFour = (account: any) => {
     if (account.last4) {
       return account.last4;
     }
@@ -330,107 +323,105 @@ export default function MonetizationPage() {
       : "";
   };
 
+  const selectedBankAccount =
+    bankAccounts?.find(
+      (account) =>
+        String(account.id) === String(selectedBankId)
+    ) ?? null;
+
   return (
-    <View className="flex-1 relative bg-[#0D0D0D]">
-      {(dashboardLoading || dashboardRefreshing) && dashboard && (
-        <Modal
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Updating monetization"
-        >
-          <View className="w-full max-w-sm rounded-2xl border border-white/[0.08] bg-[#151515] p-6 shadow-2xl">
-            <View className="flex flex-col items-center text-center">
-      
-              <View className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
-                <RefreshCw className="h-6 w-6 animate-spin text-[#FFD84D]" />
+    <View className="flex-1 bg-gray-100 dark:bg-[#0D0D0D]">
+      {/* REFRESH OVERLAY */}
+
+      <Modal
+        visible={
+          (dashboardLoading || dashboardRefreshing) &&
+          !!dashboard
+        }
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+      >
+        <View className="flex-1 items-center justify-center bg-black/60 px-4">
+          <View className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 dark:border-white/[0.08] dark:bg-[#151515]">
+            <View className="items-center">
+              <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
+                <RefreshCw
+                  size={24}
+                  color="#FFD84D"
+                />
               </View>
-      
-              <Text className="mt-4 text-sm font-semibold text-white">
+
+              <Text className="mt-4 text-sm font-semibold text-gray-900 dark:text-white">
                 Updating monetization
               </Text>
-      
-              <Text className="mt-2 max-w-xs text-xs leading-5 text-white/40">
+
+              <Text className="mt-2 max-w-xs text-center text-xs leading-5 text-gray-600 dark:text-white/40">
                 We're updating your earnings, wallet,
                 revenue and other monetization data.
               </Text>
-      
-              <View className="mt-5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <View className="h-full w-1/2 animate-pulse rounded-full bg-[#FFD84D]" />
-              </View>
-      
-              <Text className="mt-3 text-[10px] text-white/25">
+
+              <ActivityIndicator
+                size="small"
+                color="#FFD84D"
+                className="mt-5"
+              />
+
+              <Text className="mt-3 text-[10px] text-gray-700 dark:text-white/25">
                 Please wait...
               </Text>
-      
             </View>
           </View>
-        </Modal>
-      )}
+        </View>
+      </Modal>
 
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingBottom: 40,
         }}
-        showsVerticalScrollIndicator={
-          false
-        }
+        showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         <MonetizationHeader
           title="Tribe Monetization"
           subtitle="Manage your earnings, rewards and creator revenue."
-          availableBalance={
-            availableBalance
-          }
-          isMonetized={isMonetized}
+          availableBalance={availableBalance}
           showHelp
+          isMonetized={isMonetized}
           currency={currentCurrency}
           loading={loading}
-          onWithdraw={
-            handleWithdraw
+          onWithdraw={handleWithdraw}
+          onWalletClick={() =>
+            push("/main/monetization/wallet")
           }
           onAnalytics={() =>
             push("/main/monetization/analytics")
           }
-          onWalletClick={() =>
-            push(
-              "/main/monetization/wallet",
-            )
-          }
           onSettings={() =>
-            push(
-              "/main/monetization/settings",
-            )
+            push("/main/monetization/settings")
           }
-          onHelp={() =>
-            setHelpOpen(true)
+          onCoins={() =>
+            push("/main/coins")
           }
+          onHelp={() => setHelpOpen(true)}
         />
 
         <View className="w-full max-w-7xl self-center px-4 py-5">
-          {loading && !dashboard && (
-            <Loading />
+          {loading && !dashboard && <Loading />}
+
+          {!loading && !dashboard && error && (
+            <ErrorState
+              error={error}
+              onRetry={refresh}
+            />
           )}
 
           {!loading &&
-            !dashboard &&
-            error && (
-              <ErrorState
-                error={error}
-                onRetry={refresh}
-              />
-            )}
-
-          {!loading &&
             dashboard &&
-            dashboard.totalEarnings ===
-              0 &&
-            transactions.length ===
-              0 &&
-            revenueSources.length ===
-              0 && (
+            dashboard.totalEarnings === 0 &&
+            transactions.length === 0 &&
+            revenueSources.length === 0 && (
               <View className="mb-5">
                 <EmptyState
                   title="Your monetization dashboard is ready"
@@ -445,23 +436,25 @@ export default function MonetizationPage() {
               </View>
             )}
 
-          {dashboard && isMonetized && (
+          {/* Render the dashboard whether monetization is active or not. */}
+
+          {dashboard && (
             <>
               {/* STATUS + REFRESH */}
 
               <View className="mb-5 gap-4">
                 <View className="flex-row items-center justify-between gap-3">
-                  <View className="flex items-center gap-2">
+                  <View className="flex-row items-center gap-2">
                     <View
                       className={[
-                        "flex h-2 w-2 rounded-full",
+                        "h-2 w-2 rounded-full",
                         isMonetized
                           ? "bg-emerald-400"
-                          : "bg-gray-400 dark:bg-white/25",
+                          : "bg-gray-400",
                       ].join(" ")}
                     />
-                  
-                    <Text className="text-[11px] text-gray-700 dark:text-white/35">
+
+                    <Text className="text-[11px] text-gray-600 dark:text-white/35">
                       {isMonetized
                         ? "Monetization is active"
                         : "Monetization is not active"}
@@ -469,29 +462,24 @@ export default function MonetizationPage() {
                   </View>
 
                   <Pressable
-                    onPress={refresh}
+                    onPress={() => void refresh()}
                     disabled={loading}
-                    className="flex-row items-center gap-1.5 rounded-lg px-2.5 py-1.5 active:bg-white/[0.04]"
+                    className="flex-row items-center gap-1.5 rounded-lg px-2.5 py-1.5 active:bg-white/[0.04] disabled:opacity-40"
                   >
                     <RefreshCw
                       size={12}
-                      color={
-                        loading
-                          ? "rgba(255,255,255,0.15)"
-                          : "rgba(255,255,255,0.35)"
-                      }
+                      color={loading ? "#9CA3AF" : "#6B7280"}
                     />
-
-                    <Text className="text-[10px] font-medium text-white/35">
+  
+                    <Text className="text-[10px] font-medium text-gray-600 dark:text-white/35">
                       Refresh
                     </Text>
                   </Pressable>
                 </View>
 
                 <QuickActions
-                  onAction={
-                    handleQuickAction
-                  }
+                  onAction={handleQuickAction}
+                  isMonetized={isMonetized}
                   hasPremium={hasPremium}
                 />
               </View>
@@ -499,22 +487,17 @@ export default function MonetizationPage() {
               {/* ERROR */}
 
               {error && (
-                <View className="mb-5 flex-row items-center justify-between gap-3 rounded-xl border border-red-400/10 bg-red-400/[0.04] px-4 py-3">
+                <View className="mb-5 flex-row items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-400/10 dark:bg-red-400/[0.04]">
                   <View className="flex-1 flex-row items-center gap-2">
-                    <CircleHelp
-                      size={16}
-                      color="#f87171"
-                    />
-
-                    <Text className="flex-1 text-xs text-white/50">
+                    <CircleHelp size={16} color="#f87171" />
+                
+                    <Text className="flex-1 text-xs text-gray-600 dark:text-white/50">
                       {error}
                     </Text>
                   </View>
-
-                  <Pressable
-                    onPress={refresh}
-                  >
-                    <Text className="text-[10px] font-semibold text-red-400">
+                
+                  <Pressable onPress={() => void refresh()}>
+                    <Text className="text-[10px] font-semibold text-red-500 dark:text-red-400">
                       Retry
                     </Text>
                   </Pressable>
@@ -525,36 +508,21 @@ export default function MonetizationPage() {
 
               <View className="mb-5 items-end">
                 <CurrencySelector
-                  value={
-                    currentCurrency
-                  }
-                  onChange={
-                    setCurrency
-                  }
+                  value={currentCurrency}
+                  onChange={setCurrency}
                 />
               </View>
 
               {/* OVERVIEW */}
 
               <EarningsOverview
-                totalEarnings={
-                  totalEarnings
-                }
-                availableBalance={
-                  availableBalance
-                }
-                pendingBalance={
-                  pendingBalance
-                }
-                withdrawnAmount={
-                  withdrawnAmount
-                }
-                currency={
-                  currentCurrency
-                }
+                totalEarnings={totalEarnings}
+                availableBalance={availableBalance}
+                pendingBalance={pendingBalance}
+                withdrawnAmount={withdrawnAmount}
+                currency={currentCurrency}
                 periodLabel={
-                  dashboard.periodLabel ??
-                  "This period"
+                  dashboard.periodLabel ?? "This period"
                 }
                 previousPeriodEarnings={
                   dashboard.previousPeriodEarnings
@@ -564,22 +532,13 @@ export default function MonetizationPage() {
                   transactionCount
                 }
                 pendingTransactions={
-                  dashboard.pendingTransactions ??
-                  0
+                  dashboard.pendingTransactions ?? 0
                 }
-                loading={
-                  dashboardLoading
-                }
-                error={
-                  dashboardError
-                }
-                onWithdraw={
-                  handleWithdraw
-                }
+                loading={dashboardLoading}
+                error={dashboardError}
+                onWithdraw={handleWithdraw}
                 onViewTransactions={() =>
-                  push(
-                    "/main/monetization/transactions",
-                  )
+                  push("/main/monetization/transactions")
                 }
               />
 
@@ -587,73 +546,36 @@ export default function MonetizationPage() {
 
               <View className="mt-5 gap-5">
                 <RevenueChart
-                  data={
-                    revenueData?.data ??
-                    []
-                  }
-                  currency={
-                    currentCurrency
-                  }
-                  period={
-                    revenuePeriod
-                  }
-                  metric={
-                    revenueMetric
-                  }
-                  loading={
-                    revenueLoading
-                  }
-                  error={
-                    revenueError
-                  }
-                  onPeriodChange={
-                    setRevenuePeriod
-                  }
-                  onMetricChange={
-                    setRevenueMetric
-                  }
-                  onRetry={
-                    refreshRevenue
-                  }
+                  data={revenueData?.data ?? []}
+                  currency={currentCurrency}
+                  period={revenuePeriod}
+                  metric={revenueMetric}
+                  loading={revenueLoading}
+                  error={revenueError}
+                  onPeriodChange={setRevenuePeriod}
+                  onMetricChange={setRevenueMetric}
+                  onRetry={refreshRevenue}
                 />
 
                 <View className="gap-5">
                   <WalletCard
-                    availableBalance={
-                      availableBalance
-                    }
-                    pendingBalance={
-                      pendingBalance
-                    }
-                    totalEarnings={
-                      totalEarnings
-                    }
-                    currency={
-                      currentCurrency
-                    }
-                    loading={
-                      walletLoading
-                    }
-                    onWithdraw={
-                      handleWithdraw
-                    }
+                    availableBalance={availableBalance}
+                    pendingBalance={pendingBalance}
+                    totalEarnings={totalEarnings}
+                    currency={currentCurrency}
+                    loading={walletLoading}
+                    onWithdraw={handleWithdraw}
                     onViewTransactions={() =>
-                      push(
-                        "/main/monetization/transactions",
-                      )
+                      push("/main/monetization/transactions")
                     }
                   />
 
                   {goal && (
                     <GoalProgress
                       goal={goal}
-                      loading={
-                        dashboardLoading
-                      }
+                      loading={dashboardLoading}
                       onCreateGoal={() =>
-                        setGoalModalOpen(
-                          true,
-                        )
+                        setGoalModalOpen(true)
                       }
                     />
                   )}
@@ -664,12 +586,8 @@ export default function MonetizationPage() {
 
               <View className="mt-5">
                 <MonetizationStats
-                  dashboard={
-                    dashboard
-                  }
-                  loading={
-                    dashboardLoading
-                  }
+                  dashboard={dashboard}
+                  loading={dashboardLoading}
                 />
               </View>
 
@@ -678,32 +596,22 @@ export default function MonetizationPage() {
               {insights.length > 0 && (
                 <View className="mt-5">
                   <View className="mb-3">
-                    <Text className="text-sm font-semibold text-white">
+                    <Text className="text-sm font-semibold text-gray-800 dark:text-white">
                       Insights
                     </Text>
 
-                    <Text className="mt-1 text-xs text-white/35">
-                      Understand what's
-                      driving your
-                      earnings.
+                    <Text className="mt-1 text-xs text-gray-700 dark:text-white/35">
+                      Understand what's driving your earnings.
                     </Text>
                   </View>
 
                   <View className="gap-4">
-                    {insights.map(
-                      (
-                        insight: any,
-                      ) => (
-                        <InsightCard
-                          key={
-                            insight.id
-                          }
-                          insight={
-                            insight
-                          }
-                        />
-                      ),
-                    )}
+                    {insights.map((insight: any) => (
+                      <InsightCard
+                        key={insight.id}
+                        insight={insight}
+                      />
+                    ))}
                   </View>
                 </View>
               )}
@@ -712,56 +620,29 @@ export default function MonetizationPage() {
 
               <View className="mt-5 gap-5">
                 <RevenueSources
-                  sources={
-                    revenueSources
-                  }
-                  currency={
-                    currentCurrency
-                  }
-                  loading={
-                    dashboardLoading
-                  }
-                  error={
-                    dashboardError
-                  }
-                  onViewSource={(
-                    source,
-                  ) => {
-                    setSelectedRevenueSource(
-                      source,
-                    );
+                  sources={revenueSources}
+                  currency={currentCurrency}
+                  loading={dashboardLoading}
+                  error={dashboardError}
+                  onViewSource={(source) => {
+                    setSelectedRevenueSource(source);
                   }}
                 />
 
                 <View>
-                  {topContent.length >
-                  0 ? (
+                  {topContent.length > 0 ? (
                     <View className="gap-4">
                       {topContent.map(
-                        (
-                          content: any,
-                          index: number,
-                        ) => (
+                        (content: any, index: number) => (
                           <TopContentCard
-                            key={
-                              content.id
-                            }
-                            content={
-                              content
-                            }
-                            rank={
-                              index +
-                              1
-                            }
-                            onClick={(
-                              item,
-                            ) => {
-                              push(
-                                `/main/home/${item.id}`,
-                              );
+                            key={content.id}
+                            content={content}
+                            rank={index + 1}
+                            onClick={(item) => {
+                              push(`/main/home/${item.id}`);
                             }}
                           />
-                        ),
+                        )
                       )}
                     </View>
                   ) : (
@@ -783,19 +664,11 @@ export default function MonetizationPage() {
 
               <View className="mt-5">
                 <AudienceRewards
-                  rewards={
-                    audienceRewards
-                  }
-                  loading={
-                    dashboardLoading
-                  }
-                  currency={
-                    currentCurrency
-                  }
+                  rewards={audienceRewards}
+                  loading={dashboardLoading}
+                  currency={currentCurrency}
                   onViewAll={() =>
-                    push(
-                      "/main/monetization/rewards",
-                    )
+                    push("/main/monetization/rewards")
                   }
                 />
               </View>
@@ -804,46 +677,19 @@ export default function MonetizationPage() {
 
               <View className="mt-5">
                 <TransactionsTable
-                  transactions={
-                    transactions
-                  }
-                  count={
-                    transactionCount
-                  }
-                  page={
-                    transactionPage
-                  }
-                  pageSize={
-                    transactionPageSize
-                  }
-                  loading={
-                    transactionsLoading
-                  }
-                  error={
-                    transactionsError
-                  }
-                  hasNext={
-                    hasNext
-                  }
-                  hasPrevious={
-                    hasPrevious
-                  }
-                  onNextPage={
-                    nextPage
-                  }
-                  onPreviousPage={
-                    previousPage
-                  }
-                  onRetry={
-                    refreshTransactions
-                  }
-                  onViewTransaction={(
-                    transaction,
-                  ) => {
-                    console.log(
-                      "Transaction:",
-                      transaction,
-                    );
+                  transactions={transactions}
+                  count={transactionCount}
+                  page={transactionPage}
+                  pageSize={transactionPageSize}
+                  loading={transactionsLoading}
+                  error={transactionsError}
+                  hasNext={hasNext}
+                  hasPrevious={hasPrevious}
+                  onNextPage={nextPage}
+                  onPreviousPage={previousPage}
+                  onRetry={refreshTransactions}
+                  onViewTransaction={(transaction) => {
+                    console.log("Transaction:", transaction);
                   }}
                 />
               </View>
@@ -852,28 +698,13 @@ export default function MonetizationPage() {
 
               <View className="mt-5">
                 <PayoutHistory
-                  payouts={
-                    payouts
-                  }
-                  loading={
-                    dashboardLoading
-                  }
-                  error={
-                    dashboardError
-                  }
-                  onRetry={
-                    refreshDashboard
-                  }
-                  onViewPayout={(
-                    payout,
-                  ) => {
-                    setSelectedPayout(
-                      payout,
-                    );
-
-                    setPayoutDetailsOpen(
-                      true,
-                    );
+                  payouts={payouts}
+                  loading={dashboardLoading}
+                  error={dashboardError}
+                  onRetry={refreshDashboard}
+                  onViewPayout={(payout) => {
+                    setSelectedPayout(payout);
+                    setPayoutDetailsOpen(true);
                   }}
                 />
               </View>
@@ -882,63 +713,42 @@ export default function MonetizationPage() {
 
               <View className="mt-5">
                 <WithdrawCard
-                  availableBalance={
-                    availableBalance
-                  }
-                  currency={
-                    currentCurrency
-                  }
+                  availableBalance={availableBalance}
+                  currency={currentCurrency}
                   minimumWithdrawal={
                     dashboard?.minimumWithdrawal ?? 0
                   }
-                  bankAccounts={
-                    bankAccounts ?? []
-                  }
-                  selectedBankAccount={
-                    bankAccounts?.find(
-                      (account) =>
-                        String(account.id) ===
-                        String(selectedBankId)
-                    ) ?? null
-                  }
-                  loading={
-                    walletLoading ||
-                    withdrawing
-                  }
-                  submitting={
-                    withdrawing ||
-                    walletWithdrawing
-                  }
+                  bankAccounts={bankAccounts ?? []}
+                  selectedBankAccount={selectedBankAccount}
+                  loading={walletLoading || withdrawing}
+                  submitting={withdrawing || walletWithdrawing}
                   error={
                     withdrawalSubmitError ??
                     withdrawalError ??
                     walletError
                   }
                   success={
-                    withdrawalSuccess
-                      ? "Withdrawal submitted successfully."
-                      : null
+                    withdrawalResponse?.message ??
+                    (withdrawalSuccess
+                      ? "Your withdrawal request has been submitted successfully."
+                      : null)
                   }
                   onWithdraw={(withdrawalAmount) => {
                     void handleSubmitWithdrawal(
                       withdrawalAmount
                     );
                   }}
-                  onSelectBankAccount={(
-                    account
-                  ) => {
-                    setSelectedBankId(
-                      String(account.id)
-                    );
+                  onSelectBankAccount={(account) => {
+                    setSelectedBankId(Number(account.id));
                   }}
                 />
               </View>
 
               {/* CREATE CONTENT CTA */}
 
-              <View className="relative mt-5 overflow-hidden rounded-2xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.035] p-5">
+              <View className="relative mt-5 overflow-hidden rounded-2xl border border-[#FFD84D]/10 bg-gray-50 dark:bg-[#FFD84D]/[0.035] p-5">
                 <View className="flex-row items-start gap-3">
-                  <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+                  <View className="h-10 w-10 items-center justify-center rounded-xl bg-yellow-600 dark:bg-[#FFD84D]/10">
                     <Sparkles
                       size={20}
                       color="#FFD84D"
@@ -946,19 +756,13 @@ export default function MonetizationPage() {
                   </View>
 
                   <View className="flex-1">
-                    <Text className="text-sm font-semibold text-white">
-                      Grow your Tribe
-                      earnings
+                    <Text className="text-sm font-semibold text-gray-900 dark:text-white">
+                      Grow your Tribe earnings
                     </Text>
 
-                    <Text className="mt-1 text-xs leading-5 text-white/40">
-                      Keep creating
-                      engaging content,
-                      build your
-                      audience and
-                      unlock more
-                      opportunities
-                      to earn.
+                    <Text className="mt-1 text-xs leading-5 text-gray-600 dark:text-white/40">
+                      Keep creating engaging content, build your
+                      audience and unlock more opportunities to earn.
                     </Text>
 
                     <Pressable
@@ -987,12 +791,10 @@ export default function MonetizationPage() {
         visible={helpOpen}
         transparent
         animationType="slide"
-        onRequestClose={() =>
-          setHelpOpen(false)
-        }
+        onRequestClose={() => setHelpOpen(false)}
       >
         <View className="flex-1 justify-end bg-black/70">
-          <View className="rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5">
+          <View className="rounded-t-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#151515] p-5">
             <View className="flex-row items-center gap-3">
               <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
                 <CircleHelp
@@ -1002,40 +804,31 @@ export default function MonetizationPage() {
               </View>
 
               <View className="flex-1">
-                <Text className="text-sm font-semibold text-white">
+                <Text className="text-sm font-semibold text-gray-900 dark:text-white">
                   Monetization help
                 </Text>
 
-                <Text className="mt-1 text-xs text-white/35">
-                  Learn how Tribe
-                  creator earnings
-                  work.
+                <Text className="mt-1 text-xs text-gray-600 dark:text-white/35">
+                  Learn how Tribe creator earnings work.
                 </Text>
               </View>
             </View>
 
             <View className="mt-5 gap-3">
-              <Text className="text-xs leading-5 text-white/45">
-                Your monetization
-                dashboard shows
-                earnings, available
-                balance, pending
-                earnings, revenue
+              <Text className="text-xs leading-5 text-gray-600 dark:text-white/45">
+                Your monetization dashboard shows earnings,
+                available balance, pending earnings, revenue
                 sources and payouts.
               </Text>
 
-              <Text className="text-xs leading-5 text-white/45">
-                Available earnings can
-                be withdrawn once your
-                payout account meets
-                the requirements.
+              <Text className="text-xs leading-5 text-gray-600 dark:text-white/45">
+                Available earnings can be withdrawn once your
+                payout account meets the requirements.
               </Text>
             </View>
 
             <Pressable
-              onPress={() =>
-                setHelpOpen(false)
-              }
+              onPress={() => setHelpOpen(false)}
               className="mt-5 h-10 items-center justify-center rounded-xl bg-[#FFD84D] active:bg-[#FFE066]"
             >
               <Text className="text-xs font-semibold text-black">
@@ -1052,121 +845,86 @@ export default function MonetizationPage() {
         visible={withdrawOpen}
         transparent
         animationType="slide"
-        onRequestClose={
-          closeWithdraw
-        }
+        onRequestClose={closeWithdraw}
       >
         <View className="flex-1 justify-end bg-black/70">
-          <View className="max-h-[90%] rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5">
+          <View className="max-h-[90%] rounded-t-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#151515] p-5">
             <ScrollView
-              showsVerticalScrollIndicator={
-                false
-              }
+              showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
             >
               <View className="flex-row items-start justify-between gap-4">
                 <View className="flex-1">
-                  <Text className="text-base font-semibold text-white">
+                  <Text className="text-base font-semibold text-gray-900 dark:text-white">
                     Withdraw earnings
                   </Text>
 
-                  <Text className="mt-1 text-xs leading-5 text-white/40">
-                    Withdraw your
-                    available Tribe
-                    earnings.
+                  <Text className="mt-1 text-xs leading-5 text-gray-600 dark:text-white/40">
+                    Withdraw your available Tribe earnings.
                   </Text>
                 </View>
 
                 <Pressable
-                  onPress={
-                    closeWithdraw
-                  }
+                  onPress={closeWithdraw}
                   className="h-8 w-8 items-center justify-center rounded-lg active:bg-white/[0.05]"
                 >
-                  <Text className="text-xl text-white/40">
+                  <Text className="text-xl text-gray-600 dark:text-white/40">
                     ×
                   </Text>
                 </Pressable>
               </View>
 
               <View className="mt-5 rounded-xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.035] p-4">
-                <Text className="text-[10px] uppercase tracking-wide text-white/30">
+                <Text className="text-[10px] uppercase tracking-wide text-gray-600 dark:text-white/30">
                   Available
                 </Text>
 
-                <Text className="mt-1 text-2xl font-bold text-white">
-                  {formatCurrency(
-                    availableBalance,
-                  )}
+                <Text className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">
+                  {formatCurrency(availableBalance)}
                 </Text>
               </View>
 
               {/* AMOUNT */}
 
               <View className="mt-5">
-                <Text className="text-xs font-medium text-white/50">
+                <Text className="text-xs font-medium text-gray-600 dark:text-white/50">
                   Amount
                 </Text>
 
                 <TextInput
                   value={amount}
-                  onChangeText={
-                    setAmount
-                  }
+                  onChangeText={setAmount}
                   placeholder="Enter amount"
                   placeholderTextColor="rgba(255,255,255,0.2)"
                   keyboardType="decimal-pad"
-                  className="mt-2 h-11 w-full rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 text-sm text-white"
+                  className="mt-2 h-11 w-full rounded-xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-white/[0.025] px-3 text-sm text-gray-900 dark:text-white"
                 />
               </View>
 
               {/* BANK ACCOUNT */}
 
               <View className="mt-4">
-                <Text className="text-xs font-medium text-white/50">
+                <Text className="text-xs font-medium text-gray-600 dark:text-white/50">
                   Payout account
                 </Text>
 
                 <Pressable
-                  onPress={() =>
-                    setBankSelectorOpen(
-                      true,
-                    )
-                  }
-                  className="mt-2 min-h-11 flex-row items-center justify-between rounded-xl border border-white/[0.08] bg-[#1A1A1A] px-3 py-3"
+                  onPress={() => setBankSelectorOpen(true)}
+                  className="mt-2 min-h-11 flex-row items-center justify-between rounded-xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#1A1A1A] px-3 py-3"
                 >
                   <Text
                     className={
                       selectedBankId
-                        ? "flex-1 text-sm text-white"
-                        : "flex-1 text-sm text-white/30"
+                        ? "flex-1 text-sm text-gray-900 dark:text-white"
+                        : "flex-1 text-sm text-gray-600 dark:text-white/30"
                     }
                   >
-                    {selectedBankId
-                      ? (() => {
-                          const account =
-                            bankAccounts?.find(
-                              (
-                                item: any,
-                              ) =>
-                                String(
-                                  item.id,
-                                ) ===
-                                String(
-                                  selectedBankId,
-                                ),
-                            );
-
-                          if (!account) {
-                            return "Selected payout account";
-                          }
-
-                          return `${getBankName(account)} ••••${getLastFour(account)}`;
-                        })()
+                    {selectedBankAccount
+                      ? `${getBankName(selectedBankAccount)} ••••${getLastFour(selectedBankAccount)}`
                       : "Select payout account"}
                   </Text>
 
-                  <Text className="ml-2 text-white/40">
+                  <Text className="ml-2 text-gray-600 dark:text-white/40">
                     ▼
                   </Text>
                 </Pressable>
@@ -1182,16 +940,13 @@ export default function MonetizationPage() {
 
               {withdrawalSuccess && (
                 <Text className="mt-3 text-xs text-emerald-400">
-                  Withdrawal submitted
-                  successfully.
+                  Withdrawal submitted successfully.
                 </Text>
               )}
 
               <View className="mt-5 flex-row gap-2">
                 <Pressable
-                  onPress={
-                    closeWithdraw
-                  }
+                  onPress={closeWithdraw}
                   className="h-11 flex-1 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.025] active:bg-white/[0.05]"
                 >
                   <Text className="text-xs font-semibold text-white/60">
@@ -1204,15 +959,15 @@ export default function MonetizationPage() {
                     withdrawing ||
                     walletWithdrawing ||
                     !Number(amount) ||
+                    Number(amount) > availableBalance ||
                     !selectedBankId
                   }
-                  onPress={
-                    handleSubmitWithdrawal
-                  }
+                  onPress={() => {
+                    void handleSubmitWithdrawal();
+                  }}
                   className="h-11 flex-1 items-center justify-center rounded-xl bg-[#FFD84D] active:bg-[#FFE066] disabled:opacity-40"
                 >
-                  {withdrawing ||
-                  walletWithdrawing ? (
+                  {withdrawing || walletWithdrawing ? (
                     <ActivityIndicator
                       size="small"
                       color="#000000"
@@ -1232,16 +987,10 @@ export default function MonetizationPage() {
       {/* BANK SELECTOR */}
 
       <Modal
-        visible={
-          bankSelectorOpen
-        }
+        visible={bankSelectorOpen}
         transparent
         animationType="slide"
-        onRequestClose={() =>
-          setBankSelectorOpen(
-            false,
-          )
-        }
+        onRequestClose={() => setBankSelectorOpen(false)}
       >
         <View className="flex-1 justify-end bg-black/70">
           <View className="max-h-[70%] rounded-t-2xl bg-[#151515] p-5">
@@ -1251,14 +1000,10 @@ export default function MonetizationPage() {
               </Text>
 
               <Pressable
-                onPress={() =>
-                  setBankSelectorOpen(
-                    false,
-                  )
-                }
+                onPress={() => setBankSelectorOpen(false)}
                 className="h-8 w-8 items-center justify-center rounded-lg"
               >
-                <Text className="text-xl text-white/40">
+                <Text className="text-xl text-gray-600 dark:text-white/40">
                   ×
                 </Text>
               </Pressable>
@@ -1266,66 +1011,42 @@ export default function MonetizationPage() {
 
             <ScrollView
               className="mt-4"
-              showsVerticalScrollIndicator={
-                false
-              }
+              showsVerticalScrollIndicator={false}
             >
               {bankAccounts?.length ? (
-                bankAccounts.map(
-                  (
-                    account: any,
-                  ) => {
-                    const accountId =
-                      String(
-                        account.id,
-                      );
+                bankAccounts.map((account: any) => {
+                  const accountId = Number(account.id);
 
-                    const selected =
-                      String(
-                        selectedBankId,
-                      ) ===
-                      accountId;
+                  const selected =
+                    selectedBankId === accountId;
 
-                    return (
-                      <Pressable
-                        key={
-                          account.id
-                        }
-                        onPress={() => {
-                          setSelectedBankId(
-                            accountId,
-                          );
-                          setBankSelectorOpen(
-                            false,
-                          );
-                        }}
-                        className={`mb-2 rounded-xl border p-4 ${
-                          selected
-                            ? "border-[#FFD84D]/40 bg-[#FFD84D]/10"
-                            : "border-white/[0.08] bg-white/[0.025]"
-                        }`}
-                      >
-                        <Text className="text-sm font-semibold text-white">
-                          {getBankName(
-                            account,
-                          )}
-                        </Text>
+                  return (
+                    <Pressable
+                      key={account.id}
+                      onPress={() => {
+                        setSelectedBankId(accountId);
+                        setBankSelectorOpen(false);
+                      }}
+                      className={`mb-2 rounded-xl border p-4 ${
+                        selected
+                          ? "border-[#FFD84D]/40 bg-[#FFD84D]/10"
+                          : "border-white/[0.08] bg-white/[0.025]"
+                      }`}
+                    >
+                      <Text className="text-sm font-semibold text-gray-900 dark:text-white">
+                        {getBankName(account)}
+                      </Text>
 
-                        <Text className="mt-1 text-xs text-white/40">
-                          ••••
-                          {getLastFour(
-                            account,
-                          )}
-                        </Text>
-                      </Pressable>
-                    );
-                  },
-                )
+                      <Text className="mt-1 text-xs text-gray-600 dark:text-white/40">
+                        ••••{getLastFour(account)}
+                      </Text>
+                    </Pressable>
+                  );
+                })
               ) : (
                 <View className="items-center py-8">
-                  <Text className="text-sm text-white/40">
-                    No payout accounts
-                    available.
+                  <Text className="text-sm text-gray-600 dark:text-white/40">
+                    No payout accounts available.
                   </Text>
                 </View>
               )}
@@ -1337,35 +1058,23 @@ export default function MonetizationPage() {
       {/* REVENUE SOURCE DETAILS */}
 
       <Modal
-        visible={
-          !!selectedRevenueSource
-        }
+        visible={!!selectedRevenueSource}
         transparent
         animationType="slide"
-        onRequestClose={() =>
-          setSelectedRevenueSource(
-            null,
-          )
-        }
+        onRequestClose={() => setSelectedRevenueSource(null)}
       >
         <View className="flex-1 justify-end bg-black/70">
-          <View className="rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5">
-            <Text className="text-base font-semibold text-white">
+          <View className="rounded-t-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#151515] p-5">
+            <Text className="text-base font-semibold text-gray-900 dark:text-white">
               {selectedRevenueSource?.name}
             </Text>
 
-            <Text className="mt-2 text-xs leading-5 text-white/40">
-              Revenue source details
-              and performance will
-              appear here.
+            <Text className="mt-2 text-xs leading-5 text-gray-600 dark:text-white/40">
+              Revenue source details and performance will appear here.
             </Text>
 
             <Pressable
-              onPress={() =>
-                setSelectedRevenueSource(
-                  null,
-                )
-              }
+              onPress={() => setSelectedRevenueSource(null)}
               className="mt-5 h-10 items-center justify-center rounded-xl bg-[#FFD84D] active:bg-[#FFE066]"
             >
               <Text className="text-xs font-semibold text-black">
@@ -1379,40 +1088,25 @@ export default function MonetizationPage() {
       {/* PAYOUT DETAILS */}
 
       <Modal
-        visible={
-          payoutDetailsOpen &&
-          !!selectedPayout
-        }
+        visible={payoutDetailsOpen && !!selectedPayout}
         transparent
         animationType="slide"
-        onRequestClose={() =>
-          setPayoutDetailsOpen(
-            false,
-          )
-        }
+        onRequestClose={() => setPayoutDetailsOpen(false)}
       >
         <View className="flex-1 justify-end bg-black/70">
-          <View className="max-h-[80%] rounded-t-2xl border border-white/[0.08] bg-[#151515] p-5">
-            <Text className="text-base font-semibold text-white">
+          <View className="max-h-[80%] rounded-t-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#151515] p-5">
+            <Text className="text-base font-semibold text-gray-900 dark:text-white">
               Payout details
             </Text>
 
             <ScrollView className="mt-4">
-              <Text className="rounded-xl bg-black/30 p-3 text-[10px] leading-4 text-white/40">
-                {JSON.stringify(
-                  selectedPayout,
-                  null,
-                  2,
-                )}
+              <Text className="rounded-xl bg-black/30 p-3 text-[10px] leading-4 text-gray-600 dark:text-white/40">
+                {JSON.stringify(selectedPayout, null, 2)}
               </Text>
             </ScrollView>
 
             <Pressable
-              onPress={() =>
-                setPayoutDetailsOpen(
-                  false,
-                )
-              }
+              onPress={() => setPayoutDetailsOpen(false)}
               className="mt-5 h-10 items-center justify-center rounded-xl bg-[#FFD84D] active:bg-[#FFE066]"
             >
               <Text className="text-xs font-semibold text-black">
@@ -1429,30 +1123,20 @@ export default function MonetizationPage() {
         visible={goalModalOpen}
         transparent
         animationType="fade"
-        onRequestClose={() =>
-          setGoalModalOpen(
-            false,
-          )
-        }
+        onRequestClose={() => setGoalModalOpen(false)}
       >
         <View className="flex-1 items-center justify-center bg-black/70 px-4">
-          <View className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#151515] p-5">
-            <Text className="text-base font-semibold text-white">
+          <View className="w-full max-w-md rounded-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#151515] p-5">
+            <Text className="text-base font-semibold text-gray-900 dark:text-white">
               Create earnings goal
             </Text>
 
-            <Text className="mt-2 text-xs leading-5 text-white/40">
-              Set a target for your
-              Tribe monetization
-              earnings.
+            <Text className="mt-2 text-xs leading-5 text-gray-600 dark:text-white/40">
+              Set a target for your Tribe monetization earnings.
             </Text>
 
             <Pressable
-              onPress={() =>
-                setGoalModalOpen(
-                  false,
-                )
-              }
+              onPress={() => setGoalModalOpen(false)}
               className="mt-5 h-10 items-center justify-center rounded-xl bg-[#FFD84D] active:bg-[#FFE066]"
             >
               <Text className="text-xs font-semibold text-black">

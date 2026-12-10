@@ -6,6 +6,7 @@ import AppLink from "@/components/AppLink";
 
 import {
   getMyFootballBets,
+  deleteMyFootballBet,
   type FootballBetsPage,
 } from "@/lib/challenges/football";
 
@@ -20,6 +21,12 @@ export default function FootballBetsPage() {
 
   const [loading, setLoading] =
     useState(true);
+
+  const [deletingId, setDeletingId] =
+    useState<number | null>(null);
+  
+  const [deleteError, setDeleteError] =
+    useState<string | null>(null);
 
   const [error, setError] =
     useState<string | null>(null);
@@ -48,6 +55,47 @@ export default function FootballBetsPage() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+  
+  async function handleDeleteBet(challengeId: number) {
+    const confirmed = window.confirm(
+      "Permanently delete this completed football bet from your history? This action cannot be undone."
+    );
+  
+    if (!confirmed) {
+      return;
+    }
+  
+    try {
+      setDeletingId(challengeId);
+      setDeleteError(null);
+  
+      await deleteMyFootballBet(challengeId);
+  
+      // Remove the deleted bet immediately from the frontend.
+      setData((current) => {
+        if (!current) {
+          return current;
+        }
+  
+        return {
+          ...current,
+          count: Math.max(0, current.count - 1),
+          bets: current.bets.filter(
+            (bet) => bet.challenge_id !== challengeId
+          ),
+        };
+      });
+  
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? err.message
+          : "Unable to delete this football bet."
+      );
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -106,6 +154,12 @@ export default function FootballBetsPage() {
             {error}
           </div>
         )}
+  
+        {deleteError && (
+          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400">
+            {deleteError}
+          </div>
+        )}
 
 
         {loading && (
@@ -161,6 +215,8 @@ export default function FootballBetsPage() {
                   <FootballBetCard
                     key={bet.id}
                     bet={bet}
+                    onDelete={handleDeleteBet}
+                    deleting={deletingId === bet.challenge_id}
                   />
                 ))}
 

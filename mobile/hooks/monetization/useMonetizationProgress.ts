@@ -36,7 +36,7 @@ export function useMonetizationProgress() {
         const result = await getMonetizationProgress();
 
         setProgress(result);
-      } catch (err) {
+      } catch (err: unknown) {
         console.error(
           "Failed to load monetization progress:",
           err
@@ -71,3 +71,5 @@ export function useMonetizationProgress() {
     refresh,
   };
 }
+
+export default useMonetizationProgress;

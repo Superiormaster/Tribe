@@ -519,7 +519,7 @@ class PostViewSet(viewsets.ModelViewSet):
           TribeRewardService.record(
               creator=post.user,
               event_type="post_created",
-              actor=request.user,
+              actor=user,
               post_id=post.id,
               source_type="post_created",
               source_id=post.id,
@@ -2974,7 +2974,7 @@ class CommentViewSet(viewsets.ModelViewSet):
           TribeRewardService.record(
               creator=comment.post.user,
               event_type="comment_received",
-              actor=request.user,
+              actor=self.request.user,
               post_id=comment.post.id,
               source_type="post_comment",
               source_id=comment.post.id,

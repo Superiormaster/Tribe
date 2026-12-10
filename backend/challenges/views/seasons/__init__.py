@@ -1,6 +1,7 @@
 from .season import (
     HeadToHeadSeasonListCreateView,
     HeadToHeadSeasonDetailView,
+    HeadToHeadSeasonHistoryListView,
 )
 
 from .registration import (
@@ -17,11 +18,12 @@ from .fixtures import (
     HeadToHeadSeasonFixtureEnterView,
     HeadToHeadSeasonFixtureReadyView,
     HeadToHeadSeasonFixtureMatchView,
+    HeadToHeadSeasonFixtureDetailView,
 )
 
 from .leaderboard import (
+    HeadToHeadSeasonListView,
     HeadToHeadSeasonLeaderboardView,
-    HeadToHeadSeasonMyLeaderboardView,
 )
 
 from .rewards import (

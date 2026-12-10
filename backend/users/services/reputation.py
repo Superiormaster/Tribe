@@ -3,6 +3,8 @@ from django.db.models import F
 from django.utils import timezone
 
 from users.models import User, ReputationEvent
+from datetime import timedelta
+from decimal import Decimal
 
 REPUTATION_VALUES = {
     "post_created": 10,
@@ -222,6 +224,8 @@ class ReputationService:
             points = ReputationService.get_points(
                 event_type
             )
+  
+        points = Decimal(str(points))
 
         metadata = metadata or {}
 

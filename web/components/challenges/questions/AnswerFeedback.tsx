@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChallengeAnswerResult } from "@/types/challenges";
+import type { ChallengeAnswerResult } from "@/utils/types/challenges";
 
 interface AnswerFeedbackProps {
   result: ChallengeAnswerResult | null;
@@ -60,7 +60,7 @@ export default function AnswerFeedback({
           </h2>
 
           <p className="mt-2 text-sm text-gray-400">
-            {result.points_awarded > 0
+            {Number(result.points_awarded) > 0
               ? `You earned ${result.points_awarded} ${
                   result.points_awarded === 1
                     ? "point"

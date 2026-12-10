@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import AppLink from "@/components/AppLink";
 
 import type { PremiumCreator } from "@/lib/premium/types";
 
@@ -21,7 +21,7 @@ creator.username ||
 "Creator";
 
 const username = creator.username
-? "@${creator.username}"
+? `@${creator.username}`
 : null;
 
 const content = (
@@ -75,8 +75,8 @@ return content;
 }
 
 return (
-<Link href={href} className="block">
+<AppLink href={href} className="block">
 {content}
-</Link>
+</AppLink>
 );
 }

@@ -1,6 +1,6 @@
 import * as SQLite from "expo-sqlite";
 
-const DB_VERSION = 19;
+const DB_VERSION = 22;
 const DB_NAME = "tribe-chat-db";
 
 export const MESSAGE_STORE = "messages";
@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT,
   updated_at TEXT,
   files TEXT,
+  documents TEXT,
   reactions TEXT,
   hidden_for TEXT,
   is_deleted INTEGER DEFAULT 0,
@@ -68,7 +69,9 @@ CREATE TABLE IF NOT EXISTS messages (
   seen_by TEXT,
   read_by TEXT,
   reply_to TEXT,
-  mentions TEXT
+  mentions TEXT,
+  mention_user_ids TEXT,
+  mention_all INTEGER DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS
@@ -197,10 +200,17 @@ CREATE INDEX IF NOT EXISTS
   idx_outbox_retry
   ON message_outbox(status, next_attempt_at);
 
-
-PRAGMA user_version = ${DB_VERSION};
-
 `);
+
+// Run migrations after creating the tables.
+await ensureMessageColumns(db);
+await ensureOutboxColumns(db);
+await ensurePostDraftColumns(db);
+
+// Update database version after successful migrations.
+await db.execAsync(
+  `PRAGMA user_version = ${DB_VERSION};`
+);
 
 console.log(
   `[SQLite] Database initialized at version ${DB_VERSION}`
@@ -232,6 +242,114 @@ await SQLite.openDatabaseAsync(DB_NAME);
 }
 
 return dbPromise;
+}
+
+async function ensureOutboxColumns(
+  db: SQLite.SQLiteDatabase
+) {
+  const columns = await db.getAllAsync<{
+    name: string;
+  }>(
+    `PRAGMA table_info(${OUTBOX_STORE})`
+  );
+
+  const existingColumns = new Set(
+    columns.map(column => column.name)
+  );
+
+  const requiredColumns = [
+    ["client_sequence", "INTEGER"],
+  ] as const;
+
+  for (const [column, definition] of requiredColumns) {
+    if (!existingColumns.has(column)) {
+      await db.execAsync(
+        `ALTER TABLE ${OUTBOX_STORE} ADD COLUMN ${column} ${definition}`
+      );
+
+      console.log(
+        `[DB MIGRATION] Added ${OUTBOX_STORE}.${column}`
+      );
+    }
+  }
+}
+
+async function ensureMessageColumns(
+  db: SQLite.SQLiteDatabase
+) {
+  const columns = await db.getAllAsync<{
+    name: string;
+  }>(
+    "PRAGMA table_info(messages)"
+  );
+
+  const existingColumns = new Set(
+    columns.map(column => column.name)
+  );
+
+  const requiredColumns = [
+    ["media_assets", "TEXT"],
+    ["media_asset_ids", "TEXT"],
+    ["documents", "TEXT"],
+    ["server_created_at", "TEXT"],
+    ["client_created_at", "TEXT"],
+    ["reply_to_id", "TEXT"],
+    ["reply_to_client_id", "TEXT"],
+    ["retryable", "INTEGER DEFAULT 0"],
+    ["mention_user_ids", "TEXT"],
+    ["mention_all", "INTEGER DEFAULT 0"],
+  
+    // Message error and retry metadata
+    ["error_type", "TEXT"],
+    ["error_message", "TEXT"],
+    ["retry_count", "INTEGER DEFAULT 0"],
+    ["last_retry_at", "INTEGER"],
+    ["next_retry_at", "INTEGER"],
+  ] as const;
+
+  for (const [column, definition] of requiredColumns) {
+    if (!existingColumns.has(column)) {
+      await db.execAsync(
+        `ALTER TABLE messages ADD COLUMN ${column} ${definition}`
+      );
+
+      console.log(
+        `[DB MIGRATION] Added messages.${column}`
+      );
+    }
+  }
+}
+
+async function ensurePostDraftColumns(
+  db: SQLite.SQLiteDatabase
+) {
+  const columns = await db.getAllAsync<{
+    name: string;
+  }>(
+    `PRAGMA table_info(${POST_DRAFT_STORE})`
+  );
+
+  const existingColumns = new Set(
+    columns.map(column => column.name)
+  );
+
+  const requiredColumns = [
+    ["created_at", "INTEGER NOT NULL DEFAULT 0"],
+    ["communityName", "TEXT"],
+    ["title", "TEXT"],
+  ] as const;
+
+  for (const [column, definition] of requiredColumns) {
+    if (!existingColumns.has(column)) {
+      await db.execAsync(
+        `ALTER TABLE ${POST_DRAFT_STORE} ADD COLUMN ${column} ${definition}`
+      );
+
+      console.log(
+        `[DB MIGRATION] Added ${POST_DRAFT_STORE}.${column}`
+      );
+    }
+  }
 }
 
 export async function resetDatabase() {

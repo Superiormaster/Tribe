@@ -21,7 +21,7 @@ export default function AttachmentSection({
           <Camera size={24} color="#60a5fa" />
         </View>
 
-        <Text className="text-xs text-gray-300">
+        <Text className="text-xs text-gray-700 dark:text-gray-300">
           Camera
         </Text>
       </Pressable>
@@ -34,7 +34,7 @@ export default function AttachmentSection({
           <Image size={24} color="#f472b6" />
         </View>
 
-        <Text className="text-xs text-gray-300">
+        <Text className="text-xs text-gray-700 dark:text-gray-300">
           Gallery
         </Text>
       </Pressable>

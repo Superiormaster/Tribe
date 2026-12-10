@@ -30,8 +30,8 @@ export default function MyStarsPage() {
   };
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
-      <View className="w-full max-w-xl self-center px-4 pt-20">
+    <View className="flex-1 bg-white dark:bg-gray-900">
+      <View className="w-full max-w-xl self-center px-4 pt-6">
         <Text className="mb-4 text-xl font-bold text-gray-700 dark:text-white">
           ⭐ Stars I received
         </Text>

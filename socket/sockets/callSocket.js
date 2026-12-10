@@ -1,58 +1,36 @@
-// sockets/callSocket.js
-
 const {
   USER_ROOM,
-} = require('../servers/rooms');
+} = require("../servers/rooms");
+
 
 module.exports = function callSocket(
   io,
   socket
 ) {
 
-  socket.on(
-    'call-user',
-    ({ to, roomId }) => {
+  if (!socket.user || !socket.user.id) {
 
-      io.to(
-        USER_ROOM(to)
-      ).emit(
-        'incoming-call',
-        {
-          from: socket.user.id,
-          roomId,
-        }
-      );
-    }
+    socket.disconnect(true);
+
+    return;
+  }
+
+
+  const userId = String(
+    socket.user.id
   );
 
-  socket.on(
-    'call-reject',
-    ({ to }) => {
 
-      io.to(
-        USER_ROOM(to)
-      ).emit(
-        'call-rejected',
-        {
-          from: socket.user.id,
-        }
-      );
-    }
+  // Every authenticated device joins
+  // its owner's private Socket.IO room.
+
+  socket.join(
+    USER_ROOM(userId)
   );
 
-  socket.on(
-    'call-accept',
-    ({ to, roomId }) => {
 
-      io.to(
-        USER_ROOM(to)
-      ).emit(
-        'call-accepted',
-        {
-          from: socket.user.id,
-          roomId,
-        }
-      );
-    }
+  console.log(
+    `User ${userId} joined call signaling room.`
   );
+
 };

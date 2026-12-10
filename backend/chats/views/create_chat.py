@@ -197,6 +197,14 @@ def get_or_create_community_chat(request):
 
             # Safety check in case an old/bad record already exists
             if chat.chat_type != "community":
+                if chat.community_id != community.id:
+                  return Response(
+                      {
+                          "detail": "This chat is not associated with the requested community."
+                      },
+                      status=status.HTTP_409_CONFLICT,
+                  )
+
                 return Response(
                     {
                         "detail": "Invalid chat type for community."

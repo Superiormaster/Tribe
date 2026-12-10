@@ -27,6 +27,7 @@ urlpatterns = [
     path('api/users/', include('users.urls')),
     path('api/', include('post.urls')),
     path('api/', include('communities.urls')),
+    path('api/', include('ads.urls')),
     path('api/chats/', include('chats.urls')),
     path("api/notifications/", include("notifications.urls")),
     path('api/comments/', include('post.urls')),

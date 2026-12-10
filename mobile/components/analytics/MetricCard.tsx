@@ -21,7 +21,7 @@ export default function MetricCard({
   return (
     <Pressable
       onPress={onClick}
-      className="w-full rounded-3xl border border-indigo-300 bg-gray-200 p-5 dark:border-white/10 dark:bg-gray-900/70"
+      className="w-full rounded-3xl border border-indigo-300 bg-white p-5 dark:border-white/10 dark:bg-gray-900/70"
     >
       {/* Header */}
       <View className="flex-row items-center justify-between">
@@ -38,19 +38,13 @@ export default function MetricCard({
       </Text>
 
       {/* Growth */}
-      <View className="mt-4 flex-row items-center gap-2">
+      <View className="mt-4 flex-row flex-wrap items-center gap-x-2 gap-y-1">
         {metric.positive ? (
-          <ArrowUpRight
-            size={18}
-            color="#22c55e"
-          />
+          <ArrowUpRight size={18} color="#22c55e" />
         ) : (
-          <ArrowDownRight
-            size={18}
-            color="#ef4444"
-          />
+          <ArrowDownRight size={18} color="#ef4444" />
         )}
-
+  
         <Text
           className={
             metric.positive
@@ -60,8 +54,8 @@ export default function MetricCard({
         >
           {metric.growth}%
         </Text>
-
-        <Text className="text-xs text-gray-600 dark:text-gray-400">
+  
+        <Text className="flex-shrink text-xs text-gray-600 dark:text-gray-400">
           vs previous period
         </Text>
       </View>

@@ -1,94 +1,109 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import type {
-Competition,
-CompetitionPageData,
+  Competition,
+  CompetitionPageData,
 } from "@/utils/sports/types/sports";
 
 interface UseCompetitionOptions {
-competitionId?: string;
-enabled?: boolean;
+  competitionId?: string;
+  enabled?: boolean;
 }
 
 interface UseCompetitionReturn {
-competition: Competition | null;
-data: CompetitionPageData | null;
-loading: boolean;
-error: string | null;
-refetch: () => Promise<void>;
+  competition: Competition | null;
+  data: CompetitionPageData | null;
+  loading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
 }
 
-const API_URL =
-process.env.EXPO_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
 
 export function useCompetition({
-competitionId,
-enabled = true,
+  competitionId,
+  enabled = true,
 }: UseCompetitionOptions): UseCompetitionReturn {
-const [competition, setCompetition] =
-useState<Competition | null>(null);
+  const [competition, setCompetition] =
+    useState<Competition | null>(null);
 
-const [data, setData] =
-useState<CompetitionPageData | null>(null);
+  const [data, setData] =
+    useState<CompetitionPageData | null>(null);
 
-const [loading, setLoading] = useState(false);
-const [error, setError] =
-useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
-const fetchCompetition = useCallback(async () => {
-if (!competitionId || !enabled) {
-return;
-}
+  const [error, setError] =
+    useState<string | null>(null);
 
-setLoading(true);
-setError(null);
-
-try {
-  const response = await fetch(
-    `${API_URL}/api/sports/competitions/${competitionId}/`,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-      },
+  const fetchCompetition = useCallback(async () => {
+    if (!competitionId || !enabled) {
+      return;
     }
-  );
 
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch competition (${response.status})`
-    );
-  }
+    setLoading(true);
+    setError(null);
 
-  const result: CompetitionPageData =
-    await response.json();
+    try {
+      const response = await fetch(
+        `${API_URL}/api/sports/competitions/${competitionId}/`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+          },
+        }
+      );
 
-  setData(result);
-  setCompetition(result.competition ?? null);
-} catch (err) {
-  const message =
-    err instanceof Error
-      ? err.message
-      : "Failed to load competition.";
+      if (!response.ok) {
+        throw new Error(
+          `Failed to fetch competition (${response.status})`
+        );
+      }
 
-  setError(message);
-  setCompetition(null);
-  setData(null);
-} finally {
-  setLoading(false);
-}
+      const result: CompetitionPageData & {
+        competition?: Competition | null;
+        result?: Competition | null;
+      } = await response.json();
 
-}, [competitionId, enabled]);
+      const competitionData =
+        result.competition ?? result.result ?? null;
 
-useEffect(() => {
-fetchCompetition();
-}, [fetchCompetition]);
+      const pageData: CompetitionPageData = {
+        ...result,
+        competition: competitionData,
+      };
 
-return {
-competition,
-data,
-loading,
-error,
-refetch: fetchCompetition,
-};
+      setData(pageData);
+      setCompetition(competitionData);
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to load competition.";
+
+      setError(message);
+      setCompetition(null);
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [competitionId, enabled]);
+
+  useEffect(() => {
+    void fetchCompetition();
+  }, [fetchCompetition]);
+
+  return {
+    competition,
+    data,
+    loading,
+    error,
+    refetch: fetchCompetition,
+  };
 }

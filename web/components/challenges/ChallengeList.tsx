@@ -1,6 +1,6 @@
 "use client";
 
-import type { Challenge } from "@/types/challenges";
+import type { Challenge } from "@/utils/types/challenges";
 import ChallengeCard from "./ChallengeCard";
 
 interface ChallengeListProps {

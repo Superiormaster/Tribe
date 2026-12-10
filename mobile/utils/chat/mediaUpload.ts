@@ -1,7 +1,13 @@
 // utils/chat/mediaUpload.ts
 
-import { uploadFile } from "@/utils/mediaUpload/uploadFile";
+import {
+  uploadFile,
+} from "@/utils/mediaUpload/uploadFile";
 
+import {
+  isDocumentFile,
+  type DocumentUploadResponse,
+} from "@/utils/mediaUpload/uploadDocument";
 import {
   getCompressedVideo,
   getCompressedVideoKey,
@@ -16,20 +22,34 @@ import {
 import {
   UploadNetworkError,
 } from "@/utils/mediaUpload/errors";
-import { getVideoDuration } from "@/utils/chat/videoThumbnail";
+
+import {
+  getVideoDuration,
+} from "@/utils/chat/videoThumbnail";
+
+import {
+  normalizeNativeMediaFile,
+  type NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
+
 import type {
   MessageType,
 } from "@/utils/chat/messageContract";
 
-const isBlobUrl = (value: unknown): boolean =>
+const isBlobUrl = (
+  value: unknown
+): boolean =>
   typeof value === "string" &&
   value.startsWith("blob:");
 
 function createAbortError(
   message = "Upload cancelled."
 ): Error {
-  const error = new Error(message);
+  const error =
+    new Error(message);
+
   error.name = "AbortError";
+
   return error;
 }
 
@@ -48,18 +68,37 @@ export type ChatUploadNetwork = {
 
 type UploadedChatMedia = {
   media_id: string;
+
   url: string;
-  type: "video" | "audio" | "image";
+
+  type:
+    | "video"
+    | "audio"
+    | "image";
+
   thumbnail: string | null;
 };
 
+type UploadedChatDocument = {
+  document_id: string;
+  id: number;
+  name: string;
+  extension: string;
+  content_type: string;
+  document_type: string;
+  size: number;
+  url: string;
+  status: string;
+};
+
 export async function uploadMediaFiles(
-  files: File[],
+  files: NativeMediaFile[],
   {
     networkStatus,
     connectionType,
     signal,
     onProgress,
+    duration,
   }: {
     networkStatus:
       | "offline"
@@ -74,59 +113,51 @@ export async function uploadMediaFiles(
 
     signal?: AbortSignal;
 
+    duration?: number[];
+
     onProgress?: (
       percent: number,
-      file: File
+      file: NativeMediaFile
     ) => void;
   }
 ) {
   console.log(
-    "🚨🚨 [UPLOAD MEDIA FILES] RECEIVED",
+    "🚨 [UPLOAD MEDIA FILES] RECEIVED",
     {
       count: files.length,
 
-      files: files.map(
-        (file: any) => ({
-          name:
-            file?.name,
+      files: files.map(file => ({
+        name: file?.name,
+        uri: file?.uri,
+        type: file?.type,
+        size: file?.size,
 
-          type:
-            file?.type,
-
-          size:
-            file?.size,
-
-          constructor:
-            file?.constructor?.name,
-
-          isFile:
-            typeof File !== "undefined" &&
-            file instanceof File,
-
-          isBlob:
-            typeof Blob !== "undefined" &&
-            file instanceof Blob,
-
-          hasArrayBuffer:
-            typeof file?.arrayBuffer ===
-            "function",
-
-          hasStream:
-            typeof file?.stream ===
-            "function",
-        })
-      ),
+        isNativeFile:
+          typeof file?.uri === "string",
+      })),
     }
   );
 
-  const uploaded: UploadedChatMedia[] = [];
+  const uploaded:
+    UploadedChatMedia[] = [];
+  const uploadedDocuments: UploadedChatDocument[] = [];
 
   if (!files.length) {
     return {
       media_type: "text" as MessageType,
+
       media_url: [],
+
       thumbnail: [],
+
+      media_asset_ids: [],
     };
+  }
+
+  if (networkStatus === "offline") {
+    throw new UploadNetworkError(
+      "Network connection unavailable."
+    );
   }
 
   for (
@@ -134,56 +165,136 @@ export async function uploadMediaFiles(
     index < files.length;
     index++
   ) {
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
+
     const originalFile =
-      files[index];
-    
+      await normalizeNativeMediaFile(
+        files[index]
+      );
+
     console.log(
       "📄 [UPLOAD FILE]",
       {
         index,
-        name:
-          originalFile?.name,
-        type:
-          originalFile?.type,
-    
-        size:
-          originalFile?.size,
-    
-        constructor:
-          originalFile?.constructor?.name,
-    
-        isFile:
-          typeof File !== "undefined" &&
-          originalFile instanceof File,
-    
-        isBlob:
-          typeof Blob !== "undefined" &&
-          originalFile instanceof Blob,
+
+        name: originalFile.name,
+
+        uri: originalFile.uri,
+
+        type: originalFile.type,
+
+        size: originalFile.size,
       }
     );
-
-    if (signal?.aborted) {
-      throw createAbortError(
-        "Upload cancelled."
-      );
-    }
-
-    if (
-      networkStatus === "offline"
-    ) {
-      throw new UploadNetworkError(
-        "Network connection unavailable."
-      );
-    }
 
     let fileToUpload =
       originalFile;
 
-    if (
-      originalFile.type.startsWith(
-        "image/"
-      )
-    ) {
+    const isDocument =
+      isDocumentFile(originalFile);
+    
+    const isImage =
+      originalFile.type.startsWith("image/");
+    
+    const isVideo =
+      originalFile.type.startsWith("video/");
+    
+    const isAudio =
+      originalFile.type.startsWith("audio/");
+    
+    if (isDocument) {
+      console.log(
+        "📄 [CHAT] Document detected",
+        {
+          name: originalFile.name,
+          type: originalFile.type,
+          size: originalFile.size,
+        }
+      );
+    
+      if (signal?.aborted) {
+        throw createAbortError();
+      }
+    
+      try {
+        onProgress?.(0, originalFile);
+    
+        const response =
+          await uploadFile({
+            file: originalFile,
+            signal,
+            onProgress: percent => {
+              onProgress?.(percent, originalFile);
+            },
+          });
+        
+        if (!("document_id" in response)) {
+          throw new Error(
+            "Expected a document upload response."
+          );
+        }
+    
+        console.log(
+          "📄 [CHAT] Document upload response",
+          response
+        );
+    
+        if (
+          !response?.document_id ||
+          !response?.url ||
+          response.status !== "ready"
+        ) {
+          throw new Error(
+            "Document upload completed but valid document information was not returned."
+          );
+        }
+    
+        uploadedDocuments.push({
+          id: response.id,
+          document_id: response.document_id,
+          name: response.name,
+          extension: response.extension,
+          content_type: response.content_type,
+          document_type: response.document_type,
+          size: response.size,
+          url: response.url,
+          status: response.status,
+        });
+    
+        onProgress?.(100, originalFile);
+    
+        console.log(
+          "✅ [CHAT] Document uploaded successfully",
+          {
+            name: response.name,
+            document_id: response.document_id,
+            url: response.url,
+          }
+        );
+    
+        continue;
+    
+      } catch (error) {
+        if (
+          signal?.aborted ||
+          (
+            error instanceof Error &&
+            error.name === "AbortError"
+          )
+        ) {
+          throw createAbortError();
+        }
+    
+        throw error;
+      }
+    }
+
+    /*
+     * IMAGE COMPRESSION
+     */
+    if (isImage) {
       onProgress?.(
         0,
         originalFile
@@ -201,46 +312,49 @@ export async function uploadMediaFiles(
       );
     }
 
+    /*
+     * VIDEO / AUDIO PROCESSING
+     */
     let compressedVideoKey:
       string | null = null;
-    
-    let mediaDuration:
-      number | null = null;
-    
-    const isVideo =
-      originalFile.type.startsWith("video/");
-    
-    const isAudio =
-      originalFile.type.startsWith("audio/");
-    
-    if (isVideo || isAudio) {
+
+    let mediaDuration: number | null = null;
+
+    if (isAudio) {
+      const suppliedDuration = duration?.[index];
     
       mediaDuration =
-        await getVideoDuration(
-          originalFile
-        );
+        typeof suppliedDuration === "number" &&
+        Number.isFinite(suppliedDuration) &&
+        suppliedDuration > 0
+          ? suppliedDuration
+          : null;
     
       console.log(
-        "⏱️ [CHAT] Media duration:",
+        "[AUDIO] Using recorder duration:",
         {
-          name:
-            originalFile.name,
-    
-          type:
-            originalFile.type,
-    
-          duration:
-            mediaDuration,
+          name: originalFile.name,
+          duration: mediaDuration,
         }
       );
-  
+    } else if (isVideo) {
+      mediaDuration =
+        await getVideoDuration(originalFile);
+    }
+
+    /*
+     * VIDEO COMPRESSION
+     */
+    if (isVideo) {
       const shouldCompress =
-        mediaDuration > 3 &&
-        originalFile.size > 8 * 1024 * 1024;
-  
+        mediaDuration! > 3 &&
+        originalFile.size >
+          8 * 1024 * 1024;
+
       const targetQuality =
         networkStatus === "poor" ||
-        networkStatus === "slow"
+        networkStatus === "slow" ||
+        connectionType === "cellular"
           ? "720p"
           : "1080p";
 
@@ -256,115 +370,88 @@ export async function uploadMediaFiles(
         );
 
       if (cached) {
+        try {
+          fileToUpload =
+            await normalizeNativeMediaFile(
+              cached
+            );
 
-        console.log(
-          "🎥 [CHAT] Using persisted compressed video",
-          {
-            original:
-              originalFile.name,
-
-            compressed:
-              cached.name,
-
-            size:
-              (
-                cached.size /
-                1024 /
-                1024
-              ).toFixed(2) + " MB",
-
-            quality:
-              targetQuality,
-          }
-        );
-
-        fileToUpload =
-          cached;
-
-        onProgress?.(
-          50,
-          originalFile
-        );
-
-      } else {
-
-        console.log(
-          "🎥 [CHAT] Compressing video",
-          {
-            name:
-              originalFile.name,
-
-            size:
-              (
-                originalFile.size /
-                1024 /
-                1024
-              ).toFixed(2) + " MB",
-
-            quality:
-              targetQuality,
-          }
-        );
-
-        onProgress?.(
-          0,
-          originalFile
-        );
-
-        const { compressVideo } =
-          await import(
-            "@/utils/mediaUpload/videoCompressor"
-          );
-  
-        if (shouldCompress) {
-          const compressed =
-            await compressVideo({
-              file:
-                originalFile,
-  
-              networkStatus,
-  
-              connectionType,
-  
-              signal,
-  
-              onProgress:
-                percent => {
-  
-                  onProgress?.(
-                    Math.round(
-                      percent / 2
-                    ),
-                    originalFile
-                  );
-                },
-            });
-  
-          onProgress?.(
-            50,
-            originalFile
-          );
-  
           console.log(
-            "🎥 [CHAT] Compression result:",
+            "🎥 [CHAT] Using cached compressed video",
             {
-              originalName:
+              original:
                 originalFile.name,
-          
-              originalSize:
-                originalFile.size,
-          
-              compressedName:
-                compressed.name,
-          
-              compressedSize:
-                compressed.size,
-          
-              compressedType:
-                compressed.type,
+
+              compressed:
+                fileToUpload.name,
+
+              size:
+                fileToUpload.size,
+
+              quality:
+                targetQuality,
             }
           );
-          
+
+        } catch (error) {
+          console.warn(
+            "[CHAT] Cached compressed video is unavailable:",
+            error
+          );
+
+          await deleteCompressedVideo(
+            compressedVideoKey
+          );
+        }
+      }
+
+      if (
+        !cached ||
+        fileToUpload.uri === originalFile.uri
+      ) {
+        if (shouldCompress) {
+          console.log(
+            "🎥 [CHAT] Compressing video",
+            {
+              name: originalFile.name,
+
+              size: originalFile.size,
+
+              quality: targetQuality,
+            }
+          );
+
+          onProgress?.(
+            0,
+            originalFile
+          );
+
+          const {
+            compressVideo,
+          } = await import(
+            "@/utils/mediaUpload/videoCompressor"
+          );
+
+          const compressed =
+            await compressVideo({
+              file: originalFile,
+
+              networkStatus,
+
+              connectionType,
+
+              signal,
+
+              onProgress: percent => {
+                onProgress?.(
+                  Math.round(
+                    percent / 2
+                  ),
+                  originalFile
+                );
+              },
+            });
+
           if (
             !compressed ||
             compressed.size <= 0
@@ -373,124 +460,110 @@ export async function uploadMediaFiles(
               "Video compression produced an empty file."
             );
           }
-  
+
+          fileToUpload =
+            compressed;
+
           await saveCompressedVideo(
             compressedVideoKey,
             compressed,
             originalFile,
             targetQuality
           );
-  
+
           console.log(
             "💾 [CHAT] Compressed video persisted",
             {
-              name:
-                compressed.name,
-  
-              size:
-                (
-                  compressed.size /
-                  1024 /
-                  1024
-                ).toFixed(2) + " MB",
-  
-              quality:
-                targetQuality,
+              name: compressed.name,
+
+              size: compressed.size,
+
+              quality: targetQuality,
             }
           );
-  
-          fileToUpload =
-            compressed;
-        } else {
-          fileToUpload = originalFile;
-        
-          onProgress?.(50, originalFile);
         }
       }
+
+      onProgress?.(
+        50,
+        originalFile
+      );
+    }
+
+    if (signal?.aborted) {
+      throw createAbortError();
     }
 
     /*
-     * Check cancellation again before upload.
+     * NORMALIZE FINAL FILE
      */
-    if (signal?.aborted) {
-      throw createAbortError(
-        "Upload cancelled."
+    fileToUpload =
+      await normalizeNativeMediaFile(
+        fileToUpload
       );
-    }
+
+    console.log(
+      "🚀 [UPLOAD FILE] ABOUT TO SEND ACTUAL NATIVE FILE",
+      {
+        name: fileToUpload.name,
+
+        uri: fileToUpload.uri,
+
+        type: fileToUpload.type,
+
+        size: fileToUpload.size,
+
+        sizeMB: (
+          fileToUpload.size /
+          1024 /
+          1024
+        ).toFixed(2),
+      }
+    );
 
     try {
-
-      console.log(
-        "🚀 [UPLOAD FILE] ABOUT TO SEND ACTUAL FILE",
-        {
-          name:
-            fileToUpload?.name,
-      
-          type:
-            fileToUpload?.type,
-      
-          size:
-            fileToUpload?.size,
-      
-          constructor:
-            fileToUpload?.constructor?.name,
-      
-          isFile:
-            typeof File !== "undefined" &&
-            fileToUpload instanceof File,
-      
-          isBlob:
-            typeof Blob !== "undefined" &&
-            fileToUpload instanceof Blob,
-      
-          hasArrayBuffer:
-            typeof fileToUpload?.arrayBuffer ===
-            "function",
-      
-          hasStream:
-            typeof fileToUpload?.stream ===
-            "function",
-        }
-      );
-    
       const response =
         await uploadFile({
-          file:
-            fileToUpload,
+          file: fileToUpload,
 
           signal,
+
           duration: mediaDuration,
 
-          onProgress:
-            percent => {
-
-              const uploadProgress =
-                50 +
-                Math.round(
-                  percent / 2
-                );
-
-              onProgress?.(
-                uploadProgress,
-                originalFile
+          onProgress: percent => {
+            const uploadProgress =
+              50 +
+              Math.round(
+                percent / 2
               );
-            },
+
+            onProgress?.(
+              uploadProgress,
+              originalFile
+            );
+          },
         });
+
+      if (!("original_url" in response)) {
+        throw new Error(
+          "Expected a media upload response, but received a document response."
+        );
+      }
 
       console.log(
         "📥 [UPLOAD FILE] SERVER RESPONSE",
         {
           response,
-      
+
           original_url:
             response?.original_url,
-      
+
           media_id:
             response?.media_id,
-      
+
           thumbnail_url:
             response?.thumbnail_url,
-      
+
           originalUrlIsBlob:
             Array.isArray(
               response?.original_url
@@ -503,20 +576,26 @@ export async function uploadMediaFiles(
                 ),
         }
       );
-  
+
       if (
         !response?.original_url ||
-        response?.media_id == null
+        response?.media_id == null ||
+        response?.status !== "ready"
       ) {
         throw new Error(
-          "Media upload completed but required media information was not returned."
+          `Media upload returned invalid or unready media information. Status: ${
+            response?.status ?? "unknown"
+          }`
         );
       }
 
+      /*
+       * Delete compressed video cache
+       * only after successful upload.
+       */
       if (
         compressedVideoKey
       ) {
-
         await deleteCompressedVideo(
           compressedVideoKey
         );
@@ -526,16 +605,6 @@ export async function uploadMediaFiles(
         );
       }
 
-      const isVideo =
-        originalFile.type.startsWith(
-          "video/"
-        );
-
-      const isAudio =
-        originalFile.type.startsWith(
-          "audio/"
-        );
-
       const url =
         Array.isArray(
           response.original_url
@@ -543,8 +612,19 @@ export async function uploadMediaFiles(
           ? response.original_url[0]
           : response.original_url;
 
+      if (
+        typeof url !== "string" ||
+        !url
+      ) {
+        throw new Error(
+          "Server returned an invalid media URL."
+        );
+      }
+
       uploaded.push({
-        media_id: String(response.media_id),
+        media_id:
+          String(response.media_id),
+
         url,
 
         type:
@@ -565,17 +645,13 @@ export async function uploadMediaFiles(
       );
 
     } catch (error) {
-
       if (
-        error instanceof
-        UploadNetworkError ||
+        error instanceof UploadNetworkError ||
         (
           error instanceof Error &&
-          error.name ===
-            "UploadNetworkError"
+          error.name === "UploadNetworkError"
         )
       ) {
-
         console.warn(
           "⏸️ [CHAT] Upload paused. Cached compressed media preserved."
         );
@@ -584,16 +660,17 @@ export async function uploadMediaFiles(
       }
 
       if (
-        error instanceof Error &&
-        error.name ===
-          "AbortError"
+        signal?.aborted ||
+        (
+          error instanceof Error &&
+          error.name === "AbortError"
+        )
       ) {
-
         console.warn(
           "⏸️ [CHAT] Upload aborted. Cached compressed media preserved."
         );
 
-        throw error;
+        throw createAbortError();
       }
 
       throw error;
@@ -602,31 +679,54 @@ export async function uploadMediaFiles(
 
   const media_url =
     uploaded.map(
-      media =>
-        media.url
+      media => media.url
     );
 
   const thumbnail =
     uploaded.map(
-      media =>
-        media.thumbnail
+      media => media.thumbnail
     );
 
   const media_type: MessageType =
     uploaded.length > 1
       ? "gallery"
-      : uploaded[0]?.type ??
-        "text";
-  
+      : uploaded[0]?.type ?? "text";
+
   const media_asset_ids =
     uploaded.map(
       media => media.media_id
     );
 
+  const hasMedia =
+    uploaded.length > 0;
+  
+  const hasDocuments =
+    uploadedDocuments.length > 0;
+  
+  let finalMediaType: MessageType;
+  
+  if (hasMedia) {
+    finalMediaType =
+      uploaded.length > 1
+        ? "gallery"
+        : uploaded[0].type;
+  } else if (hasDocuments) {
+    finalMediaType = "file" as MessageType;
+  } else {
+    finalMediaType = "text";
+  }
+  
   return {
-    media_type,
+    media_type: finalMediaType,
+  
+    // Existing R2 media attachments.
     media_url,
+  
     thumbnail,
+  
     media_asset_ids,
+  
+    // Separate Django document attachments.
+    documents: uploadedDocuments,
   };
 }

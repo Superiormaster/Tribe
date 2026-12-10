@@ -143,6 +143,33 @@ class CreateHeadToHeadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        difficulty = request.data.get(
+            "difficulty",
+            "medium",
+        )
+
+        if not isinstance(difficulty, str):
+            return Response(
+                {
+                    "detail": "difficulty must be a string."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        difficulty = difficulty.strip().lower()
+
+        try:
+            SoloHeadToHeadService.validate_difficulty(
+                difficulty
+            )
+        except ValueError as exc:
+            return Response(
+                {
+                    "detail": str(exc),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+  
         entry_fee_value = request.data.get("entry_fee")
 
         if entry_fee_value is None:
@@ -231,6 +258,7 @@ class CreateHeadToHeadView(APIView):
         challenge = SoloHeadToHeadService.create_challenge(
             game_type=game_type,
             ends_at=expires_at,
+            difficulty=difficulty,
         )
 
         try:
@@ -498,19 +526,52 @@ class SubmitHeadToHeadActionView(APIView):
                 )
             )
   
-            if (
-                isinstance(result, dict)
-                and result.get("status")
-                == "match_expired"
-            ):
+            completion_required = False
+            timed_out = False
+            completion_reason = "rounds_completed"
+            
+            if isinstance(result, dict):
+            
+                # Overall match duration expired.
+                if result.get("status") == "match_expired":
+                    completion_required = True
+                    timed_out = True
+                    completion_reason = result.get(
+                        "reason",
+                        "duration_elapsed",
+                    )
+            
+                # A round timed out and it was the final round.
+                elif (
+                    result.get("status") == "expired"
+                    and result.get("match_rounds_finished")
+                ):
+                    completion_required = True
+            
+                # Handle any other final-round transition.
+                elif result.get("match_rounds_finished"):
+                    completion_required = True
+            
+            # A successful final submission returns an action record.
+            elif hasattr(result, "result"):
+            
+                action_result = result.result or {}
+            
+                if action_result.get("match_rounds_finished"):
+                    completion_required = True
+            
+            
+            if completion_required:
+            
                 from challenges.services.head_to_head.completion import (
                     HeadToHeadCompletionService,
                 )
             
                 try:
                     HeadToHeadCompletionService.complete_public_match(
-                        match_id=result["match_id"],
-                        reason=result["reason"],
+                        match_id=match_id,
+                        reason=completion_reason,
+                        timed_out=timed_out,
                     )
             
                 except ValueError as exc:
@@ -521,11 +582,15 @@ class SubmitHeadToHeadActionView(APIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
             
+            
+            # An overall timeout has no action record to return.
+            if (
+                isinstance(result, dict)
+                and result.get("status") == "match_expired"
+            ):
                 return Response(
                     {
-                        "detail": (
-                            "This head-to-head match has ended."
-                        )
+                        "detail": "This head-to-head match has ended."
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -587,6 +652,7 @@ class HeadToHeadHeartbeatView(APIView):
             .select_related(
                 "player_one",
                 "player_two",
+                "winner",
             )
             .order_by("-updated_at")
             .first()
@@ -598,51 +664,99 @@ class HeadToHeadHeartbeatView(APIView):
                 "match": None,
             })
 
-        # First, check whether the overall match has expired.
-        # Settlement remains the responsibility of the
-        # public-match or season-specific service.
-        if HeadToHeadEngine.is_gameplay_expired(
-            match=match,
-        ):
-            round_obj = (
-                HeadToHeadRound.objects
-                .filter(
-                    match=match,
-                    status=HeadToHeadRound.STATUS_ACTIVE,
-                )
-                .order_by("-round_number")
-                .first()
+        # -------------------------------------------------
+        # TIMEOUT PROCESSING
+        # -------------------------------------------------
+        
+        overall_expired = (
+            HeadToHeadEngine.is_gameplay_expired(
+                match=match,
             )
-
-            if round_obj is not None:
-                HeadToHeadEngine.expire_active_round(
-                    round_id=round_obj.id,
-                )
-
-            match.refresh_from_db()
-
-        else:
-            # If the current round has expired, finalize it
-            # before constructing the heartbeat response.
-            round_obj = (
-                HeadToHeadRound.objects
-                .filter(
-                    match=match,
-                    status=HeadToHeadRound.STATUS_ACTIVE,
-                )
-                .order_by("-round_number")
-                .first()
+        )
+        
+        expiration_result = None
+        
+        round_obj = (
+            HeadToHeadRound.objects
+            .filter(
+                match=match,
+                status=HeadToHeadRound.STATUS_ACTIVE,
             )
-
-            if (
-                round_obj is not None
-                and round_obj.ends_at is not None
+            .order_by("-round_number")
+            .first()
+        )
+        
+        if round_obj is not None:
+        
+            round_expired = (
+                round_obj.ends_at is not None
                 and timezone.now() >= round_obj.ends_at
-            ):
-                HeadToHeadEngine.expire_active_round(
-                    round_id=round_obj.id,
+            )
+        
+            if overall_expired or round_expired:
+        
+                expiration_result = (
+                    HeadToHeadEngine.expire_active_round(
+                        round_id=round_obj.id,
+                    )
                 )
-
+        
+                match.refresh_from_db()
+        
+        
+        # -------------------------------------------------
+        # PUBLIC MATCH COMPLETION
+        # -------------------------------------------------
+        
+        if not match.season_id:
+        
+            transition = (
+                expiration_result.get("transition", {})
+                if expiration_result
+                else {}
+            )
+        
+            rounds_finished = (
+                transition.get(
+                    "match_rounds_finished",
+                    False,
+                )
+            )
+        
+            should_settle = (
+                overall_expired
+                or rounds_finished
+            )
+        
+            if should_settle:
+        
+                completed_rounds = (
+                    HeadToHeadRound.objects
+                    .filter(
+                        match=match,
+                        status=HeadToHeadRound.STATUS_COMPLETED,
+                    )
+                    .count()
+                )
+        
+                timed_out = (
+                    completed_rounds < match.total_rounds
+                )
+        
+                from challenges.services.head_to_head.completion import (
+                    HeadToHeadCompletionService,
+                )
+        
+                HeadToHeadCompletionService.complete_public_match(
+                    match_id=match.id,
+                    reason=(
+                        "duration_elapsed"
+                        if timed_out
+                        else "rounds_completed"
+                    ),
+                    timed_out=timed_out,
+                )
+        
                 match.refresh_from_db()
 
         # Refresh the current active round after processing
@@ -655,6 +769,17 @@ class HeadToHeadHeartbeatView(APIView):
             )
             .order_by("-round_number")
             .first()
+        )
+  
+        round_data = (
+            HeadToHeadRoundSerializer(
+                current_round,
+                context={
+                    "request": request,
+                },
+            ).data
+            if current_round is not None
+            else None
         )
 
         opponent = (
@@ -669,13 +794,36 @@ class HeadToHeadHeartbeatView(APIView):
             )
         )
 
-        round_data = None
+        round_progress = None
+        my_progress = None
+        opponent_progress = None
+        waiting_for_opponent = False
 
         if current_round is not None:
-            round_data = HeadToHeadRoundSerializer(
-                current_round,
-                context={"request": request},
-            ).data
+            round_progress = (
+                HeadToHeadEngine.get_round_progress(
+                    round_obj=current_round,
+                )
+            )
+
+            player_progress = round_progress.get(
+                "players",
+                {},
+            )
+
+            my_progress = player_progress.get(
+                str(user.id),
+                {},
+            )
+
+            opponent_progress = player_progress.get(
+                str(opponent.id),
+                {},
+            )
+
+            waiting_for_opponent = bool(
+                my_progress.get("waiting", False)
+            )
 
         return Response({
             "online": True,
@@ -683,12 +831,29 @@ class HeadToHeadHeartbeatView(APIView):
                 "id": match.id,
                 "status": match.status,
                 "mode": match.mode,
+                "winner": match.winner_id,
+                "player_one": match.player_one_id,
+                "player_two": match.player_two_id,
+                "player_one_score": str(match.player_one_score),
+                "player_two_score": str(match.player_two_score),
+                "completed_at": match.completed_at,
+                "settled_at": match.settled_at,
                 "current_round": (
                     current_round.round_number
                     if current_round is not None
                     else match.current_round
                 ),
                 "round": round_data,
+
+                "round_progress": round_progress,
+
+                "my_progress": my_progress,
+                "opponent_progress": opponent_progress,
+
+                "waiting_for_opponent": (
+                    waiting_for_opponent
+                ),
+
                 "opponent": {
                     "id": opponent.id,
                     "username": opponent.username,

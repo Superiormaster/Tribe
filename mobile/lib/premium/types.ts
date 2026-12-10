@@ -1,3 +1,7 @@
+import type {
+  PostCardData
+} from "@/components/PostCard";
+
 export type PremiumType =
   | "single"
   | "collection"
@@ -15,6 +19,14 @@ export type PurchaseStatus =
   | "failed"
   | "refunded";
 
+export type PurchaseState =
+  | "idle"
+  | "creating"
+  | "checkout"
+  | "verifying"
+  | "success"
+  | "failed";
+
 export type PaymentStatus =
   | "pending"
   | "success"
@@ -26,6 +38,20 @@ export interface PremiumCreator {
   username?: string | null;
   display_name?: string | null;
   avatar?: string | null;
+}
+
+export interface CreatorPremiumPurchaseStats {
+  total_sales: number;
+  total_revenue: string;
+  total_trbc_revenue: string;
+}
+
+export interface CreatorPremiumPurchasesResponse {
+  currency: string;
+
+  stats: CreatorPremiumPurchaseStats;
+
+  purchases: CreatorPremiumPurchase[];
 }
 
 export interface CreatorPremium {
@@ -78,7 +104,6 @@ export interface CreateCreatorPremiumRequest {
   video_media_id?: number | null;
 }
 
-
 export interface PremiumAccess {
   premium_id: number;
   has_access: boolean;
@@ -101,6 +126,33 @@ export interface CreatorPremiumPurchase {
   created_at?: string;
 }
 
+export interface StartPremiumPurchaseResponse {
+  detail: string;
+  purchase: CreatorPremiumPurchase;
+  payment_required: boolean;
+}
+
+export interface PremiumContentItem {
+  id: number;
+  position: number;
+  created_at: string;
+  post: PostCardData;
+}
+
+export interface PremiumContentResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: PremiumContentItem[];
+}
+
+export interface CreatePremiumContentResponse {
+  id: number;
+  position: number;
+  created_at: string;
+  post: PostCardData;
+}
+
 export interface TribePremiumTRBCQuote {
   payment_method: "trbc";
   plan_id: number;
@@ -120,51 +172,47 @@ export interface TribePremiumTRBCQuote {
   sufficient_balance: boolean;
 }
 
-export interface StartPremiumPurchaseResponse {
-  detail: string;
-  purchase: CreatorPremiumPurchase;
-  payment_required: boolean;
-}
-
-export interface PremiumCheckoutResponse {
-  checkout_url: string;
-  reference: string;
-  amount: string;
-  currency: string;
-}
-
-export interface PremiumPaymentVerification {
-  success: boolean;
-  reference: string;
-  status: PaymentStatus;
-  premium_id?: number;
-  purchase_id?: number;
-}
-
-export interface PremiumPost {
-  id: number;
-  updated_at?: string;
-
-  caption?: string | null;
-  content?: string | null;
-  content_type?: string | null;
-  created_at?: string;
-  media?: any[];
-  media_files?: any[];
-  [key: string]: any;
-}
-
-export interface PremiumContentItem {
-  id: number;
-  position: number;
-  created_at: string;
-  post: PremiumPost;
-}
-
-export interface PremiumContentResponse {
+export interface CreatorPremiumTRBCQuote {
+  payment_method: "trbc";
   premium_id: number;
   title: string;
-  posts: PremiumPost[];
+  creator_id: number;
+  
+  price: string;
+  price_currency: string;
+  price_usd: string;
+  
+  required_trbc: string;
+  trbc_currency: "TRBC";
+  
+  purchased_balance: string;
+  reward_balance: string;
+  earnings_balance: string;
+  total_balance: string;
+  
+  sufficient_balance: boolean;
+  already_purchased: boolean;
+}
+
+export interface CreatorPremiumTRBCPurchaseResponse {
+  success: boolean;
+  payment_method: "trbc";
+  reference: string;
+  
+  purchase_id: number;
+  premium_id: number;
+  title: string;
+  
+  trbc_amount: string;
+  trbc_currency: "TRBC";
+  platform_fee_trbc: string;
+  creator_earnings_credited: string;
+  
+  buyer_remaining_balance: string;
+  creator_earnings_balance: string;
+  purchased_at: string;
+  
+  detail: string;
 }
 
 export type PremiumBillingPeriod = "monthly" | "yearly";

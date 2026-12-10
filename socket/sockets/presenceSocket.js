@@ -2,158 +2,313 @@ const {
   USER_ROOM,
 } = require("../servers/rooms");
 
+
 const {
   onlineUsers,
   addUserSocket,
   removeUserSocket,
-  setUserState,
+  setSocketState,
 } = require("../servers/presence");
+
 
 const {
   emitCommunityOnlineCount,
 } = require("../servers/communityOnline");
 
+
 async function updateUserCommunityPresence(
   io,
   socket
 ) {
+
   try {
-    const res =
-      await socket.api.get(
-        "chats/presence-communities/"
-      );
+
+    const res = await socket.api.get(
+      "chats/presence-communities/"
+    );
+
 
     const communityIds =
-      Array.isArray(
-        res.data.community_ids
-      )
+      Array.isArray(res.data.community_ids)
         ? res.data.community_ids
         : [];
 
-    console.log(
-      "🌍 AFFECTED COMMUNITIES:",
-      communityIds
-    );
 
-    for (
-      const communityId of communityIds
-    ) {
+    for (const communityId of communityIds) {
+
       await emitCommunityOnlineCount(
         io,
         socket,
         communityId
       );
+
     }
 
   } catch (err) {
+
     console.error(
-      "❌ FAILED TO UPDATE USER COMMUNITY PRESENCE:",
+      "COMMUNITY PRESENCE UPDATE FAILED:",
       {
-        status:
-          err.response?.status,
-        data:
-          err.response?.data,
-        message:
-          err.message,
+        status: err.response?.status,
+        message: err.message,
       }
     );
+
   }
+
 }
 
-module.exports = async function presenceSocket(
+
+// ==========================================
+// PRESENCE SOCKET
+// ==========================================
+
+module.exports = function presenceSocket(
   io,
   socket
 ) {
-  const userId =
-    Number(socket.user.id);
-  
+
+  const userId = Number(
+    socket.user.id
+  );
+
+  const socketId = socket.id;
+
+
+  if (
+    !Number.isSafeInteger(userId) ||
+    userId <= 0
+  ) {
+    socket.disconnect(true);
+    return;
+  }
+
+
   const wasOffline =
     !onlineUsers.has(userId);
-  
+
+
   addUserSocket(
     userId,
-    socket.id
+    socketId
   );
-  
+
+
   socket.join(
     USER_ROOM(userId)
   );
-  
+
+
   console.log(
-    `🟢 PRESENCE CONNECTED: ${socket.user.username} | socket=${socket.id} | firstSocket=${wasOffline}`
+    `PRESENCE CONNECTED: user=${userId} socket=${socketId}`
   );
-  
-  if (wasOffline) {
-    try {
-      await socket.api.post(
-        "users/presence/online/"
+
+
+  let disconnected = false;
+
+
+  // ========================================
+  // DISCONNECT HANDLER
+  // REGISTER BEFORE ASYNC OPERATIONS
+  // ========================================
+
+  socket.once(
+    "disconnect",
+    async (reason) => {
+
+      disconnected = true;
+
+
+      if (socket.heartbeatInterval) {
+
+        clearInterval(
+          socket.heartbeatInterval
+        );
+
+      }
+
+
+      const isOffline = removeUserSocket(
+        userId,
+        socketId
       );
-    } catch (err) {
-      console.error(
-        "presence online failed:",
-        err.response?.data ||
-        err.message
+
+
+      console.log(
+        `PRESENCE DISCONNECTED: user=${userId} reason=${reason} offline=${isOffline}`
       );
+
+
+      // Another device is still connected.
+
+      if (!isOffline) {
+        return;
+      }
+
+
+      try {
+
+        const friends = await socket.api.get(
+          "users/presence-receivers/"
+        );
+
+
+        const response = await socket.api.post(
+          "users/presence/offline/"
+        );
+
+
+        for (const friendId of friends.data) {
+
+          io.to(
+            USER_ROOM(friendId)
+          ).emit(
+            "user_status",
+            {
+              userId,
+              status: "offline",
+              last_seen:
+                response.data.last_seen,
+            }
+          );
+
+        }
+
+
+        await updateUserCommunityPresence(
+          io,
+          socket
+        );
+
+
+        console.log(
+          `USER OFFLINE: ${userId}`
+        );
+
+      } catch (err) {
+
+        console.error(
+          "PRESENCE DISCONNECT ERROR:",
+          {
+            status: err.response?.status,
+            message: err.message,
+          }
+        );
+
+      }
+
     }
-  }
+  );
 
-  /*
-   * Notify friends.
-   */
-  try {
-    const friends =
-      await socket.api.get(
-        "users/presence-receivers/"
-      );
 
-    for (const id of friends.data) {
-      io.to(
-        USER_ROOM(id)
-      ).emit(
-        "user_status",
+  // ========================================
+  // FIRST CONNECTION
+  // ========================================
+
+  async function initializePresence() {
+
+    try {
+
+      if (wasOffline) {
+
+        await socket.api.post(
+          "users/presence/online/"
+        );
+
+
+        if (disconnected) {
+          return;
+        }
+
+
+        const friends = await socket.api.get(
+          "users/presence-receivers/"
+        );
+
+
+        for (const friendId of friends.data) {
+
+          io.to(
+            USER_ROOM(friendId)
+          ).emit(
+            "user_status",
+            {
+              userId,
+              status: "online",
+            }
+          );
+
+        }
+
+
+        await updateUserCommunityPresence(
+          io,
+          socket
+        );
+
+      }
+
+
+    } catch (err) {
+
+      console.error(
+        "PRESENCE INITIALIZATION FAILED:",
         {
-          userId,
-          status: "online",
+          status: err.response?.status,
+          message: err.message,
         }
       );
-    }
-  } catch (err) {
-    console.error(
-      "presence receivers failed:",
-      err.response?.data ||
-      err.message
-    );
-  }
-  
-  await updateUserCommunityPresence(
-    io,
-    socket
-  );
 
-  /*
-   * HEARTBEAT
-   */
-  socket.heartbeatInterval =
-    setInterval(async () => {
+    }
+
+  }
+
+
+  initializePresence();
+
+
+  // ========================================
+  // HEARTBEAT
+  // ========================================
+
+  socket.heartbeatInterval = setInterval(
+    async () => {
+
+      if (disconnected || !socket.connected) {
+        return;
+      }
+
       try {
+
         await socket.api.post(
           "users/presence/heartbeat/"
         );
-      } catch (err) {
-        console.error(
-          "heartbeat failed:",
-          err.response?.data ||
-          err.message
-        );
-      }
-    }, 15000);
 
-  /*
-   * APP STATE
-   */
+      } catch (err) {
+
+        console.error(
+          "PRESENCE HEARTBEAT FAILED:",
+          {
+            status: err.response?.status,
+            message: err.message,
+          }
+        );
+
+      }
+
+    },
+    15000
+  );
+
+
+  // ========================================
+  // APP STATE
+  // ========================================
+
   socket.on(
     "app_state",
     ({ state } = {}) => {
+
       if (
         state !== "foreground" &&
         state !== "background"
@@ -161,82 +316,19 @@ module.exports = async function presenceSocket(
         return;
       }
 
-      setUserState(
+
+      setSocketState(
         userId,
+        socketId,
         state
       );
 
+
       console.log(
-        `📱 APP STATE: ${socket.user.username} → ${state}`
+        `APP STATE: user=${userId} socket=${socketId} state=${state}`
       );
+
     }
   );
 
-  /*
-   * DISCONNECT
-   */
-  socket.on(
-    "disconnect",
-    async (reason) => {
-      try {
-        clearInterval(
-          socket.heartbeatInterval
-        );
-
-        const isOffline =
-          removeUserSocket(
-            userId,
-            socket.id
-          );
-
-        console.log(
-          `🔴 SOCKET DISCONNECTED: ${socket.user.username} | socket=${socket.id} | reason=${reason} | completelyOffline=${isOffline}`
-        );
-
-        if (!isOffline) {
-          return;
-        }
-
-        const friends =
-          await socket.api.get(
-            "users/presence-receivers/"
-          );
-
-        const res =
-          await socket.api.post(
-            "users/presence/offline/"
-          );
-
-        for (const id of friends.data) {
-          io.to(
-            USER_ROOM(id)
-          ).emit(
-            "user_status",
-            {
-              userId,
-              status: "offline",
-              last_seen:
-                res.data.last_seen,
-            }
-          );
-        }
-
-        await updateUserCommunityPresence(
-          io,
-          socket
-        );
-
-        console.log(
-          `⚫ USER OFFLINE: ${socket.user.username}`
-        );
-
-      } catch (err) {
-        console.error(
-          "disconnect error:",
-          err.response?.data ||
-          err.message
-        );
-      }
-    }
-  );
 };

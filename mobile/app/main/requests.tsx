@@ -251,11 +251,11 @@ export default function ConnectionsPage() {
   );
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingTop: 80,
+          paddingTop: 40,
           paddingBottom: 40,
           paddingHorizontal: 16,
         }}

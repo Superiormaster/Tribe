@@ -14,8 +14,8 @@ export default function ForwardButton({
   return (
     <Pressable
       onPress={onClick}
-      className={`absolute top-1/2 z-20 -translate-y-1/2 rounded-full bg-black/40 p-2 ${
-        isCurrentUser ? "-left-10" : "-right-10"
+      className={`absolute top-40 z-20 rounded-full bg-black/40 p-2 ${
+        isCurrentUser ? "-left-16" : "-right-16"
       }`}
     >
       <Forward

@@ -12,26 +12,12 @@ class NotificationConsumer(AsyncWebsocketConsumer):
   
       user = self.scope.get("user")
   
-      print(
-          "[NOTIFICATION WS] USER:",
-          user,
-          "AUTH:",
-          getattr(user, "is_authenticated", None),
-          "ID:",
-          getattr(user, "id", None),
-      )
-  
       if not user or user.is_anonymous:
           print("[NOTIFICATION WS] REJECTING UNAUTHENTICATED USER")
           await self.close(code=4001)
           return
   
       self.group_name = f"notifications_{user.id}"
-  
-      print(
-          "[NOTIFICATION WS] JOINING GROUP:",
-          self.group_name
-      )
   
       await self.channel_layer.group_add(
           self.group_name,

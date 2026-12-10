@@ -1,5 +1,3 @@
-// hooks/useChatStatus.ts
-
 'use client';
 
 import {
@@ -8,8 +6,11 @@ import {
   useState,
 } from "react";
 
+import {
+  DeviceEventEmitter,
+} from "react-native";
+
 import type {
-  Message,
   MessageStatus,
 } from "@/utils/chat/messageContract";
 
@@ -17,15 +18,22 @@ import {
   updateStatus,
 } from "@/utils/inbox/status";
 
+import {
+  CHAT_EVENTS,
+  type ChatStatusEvent,
+} from "@/utils/chat/chatDeviceEmitter";
+
 
 interface UseChatStatusProps {
   chatId: number;
   currentUser: number;
+  chatType?: "community" | "private";
 }
 
 export function useChatStatus({
   chatId,
   currentUser,
+  chatType,
 }: UseChatStatusProps) {
 
   const [
@@ -47,7 +55,10 @@ export function useChatStatus({
       },
       []
     );
-  
+
+  /**
+   * Direct status update
+   */
   const updateLastStatus =
     useCallback(
       (status: MessageStatus) => {
@@ -57,58 +68,34 @@ export function useChatStatus({
     );
 
   /**
-   * Browser events
+   * React Native device events
    */
   useEffect(() => {
+    if (!chatId) return;
 
-    const onDelivered: EventListener = (
-      event
-    ) => {
-      const e = event as CustomEvent<{
-        chatId: number;
-      }>;
+    const deliveredSubscription =
+      DeviceEventEmitter.addListener(
+        CHAT_EVENTS.MESSAGE_DELIVERED,
+        (event: ChatStatusEvent) => {
+          if (event?.chatId !== chatId) return;
 
-      if (e.detail.chatId !== chatId) return;
-
-      updateConversationStatus(
-        "delivered"
+          updateConversationStatus("delivered");
+        }
       );
-    };
 
-    const onSeen: EventListener = (
-      event
-    ) => {
-      const e = event as CustomEvent<{
-        chatId: number;
-      }>;
+    const seenSubscription =
+      DeviceEventEmitter.addListener(
+        CHAT_EVENTS.MESSAGE_SEEN,
+        (event: ChatStatusEvent) => {
+          if (event?.chatId !== chatId) return;
 
-      if (e.detail.chatId !== chatId) return;
-
-      updateConversationStatus("seen");
-    };
-
-    window.addEventListener(
-      "message-delivered",
-      onDelivered
-    );
-
-    window.addEventListener(
-      "message-seen",
-      onSeen
-    );
+          updateConversationStatus("seen");
+        }
+      );
 
     return () => {
-
-      window.removeEventListener(
-        "message-delivered",
-        onDelivered
-      );
-
-      window.removeEventListener(
-        "message-seen",
-        onSeen
-      );
-
+      deliveredSubscription.remove();
+      seenSubscription.remove();
     };
 
   }, [
@@ -117,11 +104,8 @@ export function useChatStatus({
   ]);
 
   return {
-
     lastMessageStatus,
     setLastMessageStatus: updateLastStatus,
     updateConversationStatus,
-
   };
-
 }

@@ -21,6 +21,14 @@ import {
   type NativeUploadFile,
 } from "@/utils/mediaUpload/uploadFile";
 
+import type {
+  DocumentUploadResponse,
+} from "@/utils/mediaUpload/uploadDocument";
+
+import type {
+  CompleteResponse,
+} from "@/utils/mediaUpload/uploadMedia";
+
 import {
   compressImage,
 } from "@/utils/compressImage";
@@ -145,6 +153,15 @@ function isFile(
     file.type.length > 0 &&
     typeof file.size === "number" &&
     file.size > 0
+  );
+}
+
+function isDocumentUploadResponse(
+  response: DocumentUploadResponse | CompleteResponse,
+): response is DocumentUploadResponse {
+  return (
+    "document_id" in response &&
+    typeof response.document_id === "string"
   );
 }
 
@@ -1193,11 +1210,45 @@ class PostUploadManager {
       },
     );
 
-    if (
-      !isFile(media.file)
-    ) {
+    const candidate = media.file as any;
+
+    const fileDiagnostics = {
+      mediaKey: media.media_key,
+      file: candidate,
+      isObject:
+        !!candidate &&
+        typeof candidate === "object",
+      uri: candidate?.uri,
+      hasUri:
+        typeof candidate?.uri === "string" &&
+        candidate.uri.length > 0,
+      name: candidate?.name,
+      hasName:
+        typeof candidate?.name === "string" &&
+        candidate.name.length > 0,
+      type: candidate?.type,
+      hasType:
+        typeof candidate?.type === "string" &&
+        candidate.type.length > 0,
+      size: candidate?.size,
+      hasValidSize:
+        typeof candidate?.size === "number" &&
+        candidate.size > 0,
+    };
+
+    console.log(
+      "[POST UPLOAD][FILE VALIDATION]",
+      fileDiagnostics,
+    );
+
+    if (!isFile(media.file)) {
       throw new Error(
-        `Media file is missing for ${media.media_key}.`,
+        `Invalid media file for ${media.media_key}: ${JSON.stringify({
+          uri: candidate?.uri,
+          name: candidate?.name,
+          type: candidate?.type,
+          size: candidate?.size,
+        })}`,
       );
     }
 
@@ -1367,67 +1418,81 @@ class PostUploadManager {
             },
         });
 
+      if (isDocumentUploadResponse(uploaded)) {
+        if (!uploaded.document_id || !uploaded.url) {
+          throw new Error(
+            "Document upload completed without a valid document ID or URL.",
+          );
+        }
+      
+        const documentId = String(uploaded.document_id);
+      
+        await updatePostMedia(
+          job.job_id,
+          media.media_key,
+          {
+            status: "uploaded",
+            progress: 100,
+            media_id: documentId,
+            uploaded_url: uploaded.url,
+            thumbnail_url: undefined,
+            error: undefined,
+          },
+        );
+      
+        await recalculatePostProgress(job.job_id);
+        await this.notify();
+      
+        return {
+          media_id: documentId,
+          original_url: uploaded.url,
+          media_type: media.media_type,
+          document_id: uploaded.document_id,
+          name: uploaded.name,
+          content_type: uploaded.content_type,
+        };
+      }
+      
       if (
-        !uploaded ||
-        uploaded.media_id ==
-          null ||
+        !uploaded.media_id ||
         !uploaded.original_url
       ) {
         throw new Error(
           "Media upload completed without a valid media ID or URL.",
         );
       }
-
-      const mediaId =
-        String(
-          uploaded.media_id,
+      
+      const mediaId = String(uploaded.media_id);
+      
+      const originalUrl = Array.isArray(uploaded.original_url)
+        ? uploaded.original_url[0]
+        : uploaded.original_url;
+      
+      if (!originalUrl) {
+        throw new Error(
+          "Media upload completed without a valid original URL.",
         );
-
-      const originalUrl =
-        Array.isArray(
-          uploaded.original_url,
-        )
-          ? uploaded.original_url[0]
-          : uploaded.original_url;
-
+      }
+      
       await updatePostMedia(
         job.job_id,
         media.media_key,
         {
-          status:
-            "uploaded",
-
-          progress:
-            100,
-
-          media_id:
-            mediaId,
-
-          uploaded_url:
-            originalUrl,
-
-          thumbnail_url:
-            uploaded.thumbnail_url ??
-            undefined,
-
-          error:
-            undefined,
+          status: "uploaded",
+          progress: 100,
+          media_id: mediaId,
+          uploaded_url: originalUrl,
+          thumbnail_url: uploaded.thumbnail_url ?? undefined,
+          error: undefined,
         },
       );
-
-      await recalculatePostProgress(
-        job.job_id,
-      );
-
+  
+      await recalculatePostProgress(job.job_id);
       await this.notify();
-
-      if (
-        compressedVideoKey
-      ) {
+  
+      if (compressedVideoKey) {
         try {
-          await deleteCompressedVideo(
-            compressedVideoKey,
-          );
+          await deleteCompressedVideo(compressedVideoKey);
         } catch (error) {
           console.warn(
             "[PostUploadManager] Could not delete compressed video cache",
@@ -1435,22 +1500,13 @@ class PostUploadManager {
           );
         }
       }
-
+  
       return {
         ...uploaded,
-
-        media_id:
-          mediaId,
-
-        original_url:
-          originalUrl,
-
-        thumbnail_url:
-          uploaded.thumbnail_url,
-
-        media_type:
-          uploaded.media_type ??
-          media.media_type,
+        media_id: mediaId,
+        original_url: originalUrl,
+        thumbnail_url: uploaded.thumbnail_url,
+        media_type: uploaded.media_type ?? media.media_type,
       };
     } catch (error) {
       /**

@@ -70,13 +70,40 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 function formatDate(value?: string) {
-    if (!value) return "";
-    
-    const date = new Date(value);
-    
-    if (Number.isNaN(date.getTime())) return "";
-    
-    return date.toLocaleString();
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  const seconds = Math.max(
+    0,
+    Math.floor((Date.now() - date.getTime()) / 1000)
+  );
+
+  if (seconds < 60) return "Just now";
+
+  const minutes = Math.floor(seconds / 60);
+
+  if (minutes < 60) return `${minutes}m`;
+
+  const hours = Math.floor(minutes / 60);
+
+  if (hours < 24) return `${hours}h`;
+
+  const days = Math.floor(hours / 24);
+
+  if (days < 7) return `${days}d`;
+
+  const weeks = Math.floor(days / 7);
+
+  if (weeks < 5) return `${weeks}w`;
+
+  const months = Math.floor(days / 30);
+
+  if (months < 12) return `${months}mo`;
+
+  return `${Math.floor(days / 365)}y`;
 }
 
 export default function CampaignAdCommentsModal({
@@ -521,123 +548,153 @@ export default function CampaignAdCommentsModal({
     const isOwner =
       user?.id !== undefined &&
       Number(user.id) === Number(comment.user?.id);
-    
+  
     const avatar = comment.user?.avatar;
     const username = comment.user?.username || "User";
   
     return (
       <div
         key={comment.id}
-        className={isReply ? "ml-8 mt-4" : "mt-5"}
+        className={`flex gap-2 ${isReply ? "mt-3 ml-6" : "mt-4"}`}
       >
-        <div className="flex items-start gap-3">
+        <div className="shrink-0">
           {avatar ? (
             <img
               src={avatar}
               alt=""
-              className="h-9 w-9 flex-shrink-0 rounded-full object-cover"
+              className={`rounded-full object-cover ${
+                isReply ? "h-7 w-7" : "h-8 w-8"
+              }`}
             />
           ) : (
-            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200">
+            <div
+              className={`flex items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200 ${
+                isReply ? "h-7 w-7 text-xs" : "h-8 w-8 text-sm"
+              }`}
+            >
               {username.slice(0, 1).toUpperCase()}
             </div>
           )}
+        </div>
+  
+        <div className="min-w-0 flex-1">
+  
+          <div className="flex justify-between items-center">
+            {/* USERNAME */}
+            <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+              {username}
+            </p>
     
-          <div className="min-w-0 flex-1">
-            <div className="rounded-2xl bg-gray-100 px-4 py-3 dark:bg-gray-800">
-              <div className="flex items-center justify-between gap-2">
-                <p className="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
-                  {username}
-                </p>
-    
-                {isOwner && (
-                  <div className="relative">
-                    <button
-                      type="button"
-                      aria-label="Comment options"
-                      onClick={() =>
-                        setMenuCommentId((current) =>
-                          current === comment.id
-                            ? null
-                            : comment.id
-                        )
-                      }
-                      className="rounded-full p-1 hover:bg-gray-200 dark:hover:bg-gray-700"
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </button>
-    
-                    {menuCommentId === comment.id && (
-                      <div className="absolute right-0 top-full z-20 mt-1 w-36 rounded-lg border bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-900">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(comment)}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800"
-                        >
-                          <Pencil className="h-4 w-4" />
-                          Edit
-                        </button>
-    
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMenuCommentId(null);
-                            void handleDelete(comment);
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-600 hover:bg-gray-100 dark:hover:bg-gray-800"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-    
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-gray-700 dark:text-gray-200">
-                {comment.text}
+            {/* REPLY TARGET */}
+            {comment.reply_to_user && (
+              <p className="mb-1 text-xs text-blue-500">
+                Replying to @{comment.reply_to_user.username}
               </p>
-            </div>
-    
-            <div className="mt-2 flex flex-wrap items-center gap-4 px-2 text-xs text-gray-500">
-              {comment.created_at && (
-                <span>{formatDate(comment.created_at)}</span>
-              )}
-    
-              <button
-                type="button"
-                disabled={busyCommentIds.includes(comment.id)}
-                onClick={() => void handleLike(comment)}
-                className={`inline-flex items-center gap-1 ${
-                  comment.is_liked ? "text-red-500" : ""
-                }`}
-              >
-                <Heart
-                  className={`h-3.5 w-3.5 ${
-                    comment.is_liked ? "fill-current" : ""
-                  }`}
-                />
-                {comment.likes_count > 0 &&
-                  formatCount(comment.likes_count)}
-                Like
-              </button>
-    
-              {!isReply && (
+            )}
+  
+            {/* OPTIONS */}
+            {isOwner && (
+              <div className="relative">
+  
                 <button
                   type="button"
-                  onClick={() => startReply(comment)}
-                  className="font-medium hover:text-indigo-600"
+                  aria-label="Comment options"
+                  onClick={() =>
+                    setMenuCommentId((current) =>
+                      current === comment.id
+                        ? null
+                        : comment.id
+                    )
+                  }
+                  className="rounded-md text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
                 >
-                  Reply
+                  <MoreHorizontal className="h-4 w-4" />
                 </button>
-              )}
-            </div>
-    
-            {(comment.replies ?? []).map((reply) =>
-              renderComment(reply, true)
+  
+                {menuCommentId === comment.id && (
+                  <div className="absolute right-0 top-full z-30 mt-1 w-32 rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800">
+  
+                    <button
+                      type="button"
+                      onClick={() => startEdit(comment)}
+                      className="w-full px-3 py-2 text-left text-xs hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      Edit
+                    </button>
+  
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuCommentId(null);
+                        void handleDelete(comment);
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs text-red-500 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    >
+                      Delete
+                    </button>
+  
+                  </div>
+                )}
+  
+              </div>
             )}
           </div>
+  
+          {/* COMMENT TEXT */}
+          <p className="mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+            {comment.text}
+          </p>
+  
+          {/* ACTIONS */}
+          <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-gray-500">
+  
+            {/* LIKE */}
+            <button
+              type="button"
+              disabled={busyCommentIds.includes(comment.id)}
+              onClick={() => void handleLike(comment)}
+              className={`inline-flex items-center gap-1 font-medium transition ${
+                comment.is_liked
+                  ? "text-blue-600"
+                  : "hover:text-blue-600"
+              }`}
+            >
+              <Heart
+                className={`h-3.5 w-3.5 ${
+                  comment.is_liked ? "fill-current" : ""
+                }`}
+              />
+  
+              {comment.likes_count > 0 && (
+                <span>{formatCount(comment.likes_count)}</span>
+              )}
+            </button>
+  
+            {/* REPLY */}
+            {!isReply && (
+              <button
+                type="button"
+                onClick={() => startReply(comment)}
+                className="font-medium hover:text-green-600"
+              >
+                Reply
+              </button>
+            )}
+  
+            {/* TIME */}
+            {comment.created_at && (
+              <span>
+                {formatDate(comment.created_at)}
+              </span>
+            )}
+  
+          </div>
+  
+          {/* REPLIES */}
+          {(comment.replies ?? []).map((reply) =>
+            renderComment(reply, true)
+          )}
+  
         </div>
       </div>
     );

@@ -86,6 +86,7 @@ export default function CreateSportsNewsPage() {
     featured: false,
   });
   
+  const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
   const isEditMode = Boolean(editId);
 

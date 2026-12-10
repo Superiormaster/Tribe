@@ -1,11 +1,11 @@
-import { waitForAccessToken } from "@/utils/api";
+import { getValidAccessToken } from "@/utils/api";
 
 const WS_BASE = process.env.EXPO_PUBLIC_WS_URL || "";
 
 export async function connectCommentsSocket(postId: number) {
   console.log("[COMMENT WS] WS_BASE:", WS_BASE);
 
-  const token = await waitForAccessToken();
+  const token = await getValidAccessToken();
 
   if (!token) {
     console.error("[COMMENT WS] No access token");

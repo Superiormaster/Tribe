@@ -23,7 +23,7 @@ export default function HeadToHeadMatchPage() {
   const searchParams = useSearchParams();
   const { back, replace } = useNavigation();
 
-  const { user, loading: authLoading } = useContext(UserContext)!;
+  const { user, loadingUser: authLoading } = useContext(UserContext)!;
 
   const matchId = useMemo(() => {
     const value = params?.matchId;

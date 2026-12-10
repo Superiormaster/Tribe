@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useCallback,
 } from "react";
 
 import {
@@ -122,6 +123,35 @@ export function useChatSocket({
     socketReady,
     setSocketReady,
   ] = useState(false);
+  
+  const handlersRef = useRef<{
+    setMessages?: Dispatch<
+      SetStateAction<Message[]>
+    >;
+    setIsTyping?: Dispatch<
+      SetStateAction<boolean>
+    >;
+  }>({});
+  
+  const setHandlers = useCallback(
+    ({
+      setMessages,
+      setIsTyping,
+    }: {
+      setMessages?: Dispatch<
+        SetStateAction<Message[]>
+      >;
+      setIsTyping?: Dispatch<
+        SetStateAction<boolean>
+      >;
+    }) => {
+      handlersRef.current = {
+        setMessages,
+        setIsTyping,
+      };
+    },
+    []
+  );
 
   useEffect(() => {
     if (
@@ -228,26 +258,19 @@ export function useChatSocket({
           return;
         }
 
-        socket
-          ?.setPrivateChatMessages
-          ?.(
-            id,
-            (
-              setMessages: Dispatch<
-                SetStateAction<Message[]>
-              >
-            ) => {
-              setMessages(
-                (prev) =>
-                  sortMessages(
-                    mergeMessages(
-                      prev,
-                      [message]
-                    )
-                  )
-              );
-            }
+        const updateMessages =
+          handlersRef.current.setMessages;
+  
+        if (updateMessages) {
+          updateMessages((prev) =>
+            sortMessages(
+              mergeMessages(
+                prev,
+                [message]
+              )
+            )
           );
+        }
       };
 
     const handleTyping =
@@ -733,8 +756,6 @@ export function useChatSocket({
           ?.delete(id);
       }
 
-      delete cleanupSocket.setPrivateChatMessages;
-
       setSocketReady(false);
 
       console.log(
@@ -753,5 +774,6 @@ export function useChatSocket({
   return {
     socketRef,
     socketReady,
+    setHandlers,
   };
 }

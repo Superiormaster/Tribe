@@ -11,7 +11,6 @@ from .views import (
     mark_all_delivered,
     react_message,
     retrieve_community_chat,
-    livekit_token,
     report_community,
     report,
     unmute_chat,
@@ -31,17 +30,17 @@ from .views import (
     archive_community_chat,
     archive_community_chats,
     get_or_create_chat,
-    create_call,
-    accept_call,
     pin_chat,
     pin_community_chat,
     pin_community_message,
     unpin_community_message,
-    end_call,
     community_pinned_messages,
     mark_community_delivered,
     VoiceRoomViewSet,
+    delete_call,
     CommunityEventViewSet,
+    community_timeline,
+    private_chat_timeline,
     AnnouncementChannelViewSet,
     AnnouncementPostViewSet,
     block_messages,
@@ -57,6 +56,24 @@ from .views import (
     community_message_window,
     community_detail,
     report_chat,
+    calls_expiration_cron,
+    create_call,
+    accept_call,
+    reject_call,
+    cancel_call,
+    join_call_view,
+    call_livekit_token,
+    leave_call_view,
+    end_group_call_view,
+    disconnect_from_call,
+    reconnect_to_call,
+    update_call_microphone,
+    update_call_camera,
+    remove_call_participant,
+    active_calls,
+    call_detail,
+    call_history,
+    missed_calls,
 )
 
 router = DefaultRouter()
@@ -150,6 +167,17 @@ urlpatterns = [
         "private-chat-push/",
         PrivateChatPushView.as_view(),
         name="private-chat-push",
+    ),
+    path(
+        "<int:chat_id>/timeline/",
+        private_chat_timeline,
+        name="private-chat-timeline",
+    ),
+
+    path(
+        "communities/<int:community_id>/timeline/",
+        community_timeline,
+        name="community-timeline",
     ),
   
     # COMMUNITY CHAT
@@ -253,13 +281,123 @@ urlpatterns = [
         name="report-chat",
     ),
 
-    # LIVEKIT
-    path("livekit/token/", livekit_token),
+    path(
+        "cron/expire-overdue-calls/",
+        calls_expiration_cron,
+        name="calls-expiration-cron",
+    ),
 
+    # =====================================================
     # CALLS
-    path("calls/create/", create_call),
-    path("calls/<int:call_id>/end/", end_call),
-    path("calls/<int:call_id>/accept/", accept_call),
+    # =====================================================
+
+    path(
+        "calls/create/",
+        create_call,
+        name="create-call",
+    ),
+
+    path(
+        "calls/active/",
+        active_calls,
+        name="active-calls",
+    ),
+
+    path(
+        "calls/history/",
+        call_history,
+        name="call-history",
+    ),
+
+    path(
+        "calls/missed/",
+        missed_calls,
+        name="missed-calls",
+    ),
+
+    path(
+        "calls/<int:call_id>/",
+        call_detail,
+        name="call-detail",
+    ),
+
+    path(
+        "calls/<int:call_id>/accept/",
+        accept_call,
+        name="accept-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/reject/",
+        reject_call,
+        name="reject-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/cancel/",
+        cancel_call,
+        name="cancel-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/join/",
+        join_call_view,
+        name="join-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/leave/",
+        leave_call_view,
+        name="leave-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/end-group/",
+        end_group_call_view,
+        name="end-group-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/token/",
+        call_livekit_token,
+        name="call-livekit-token",
+    ),
+
+    path(
+        "calls/<int:call_id>/disconnect/",
+        disconnect_from_call,
+        name="disconnect-from-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/reconnect/",
+        reconnect_to_call,
+        name="reconnect-to-call",
+    ),
+
+    path(
+        "calls/<int:call_id>/microphone/",
+        update_call_microphone,
+        name="update-call-microphone",
+    ),
+
+    path(
+        "calls/<int:call_id>/camera/",
+        update_call_camera,
+        name="update-call-camera",
+    ),
+
+    path(
+        "calls/<int:call_id>/remove-participant/",
+        remove_call_participant,
+        name="remove-call-participant",
+    ),
+
+    path(
+        "calls/<int:call_id>/delete/",
+        delete_call,
+        name="delete-call",
+    ),
 
     path("", include(router.urls)),
 ]

@@ -7,14 +7,20 @@ import {
   XCircle,
 } from "lucide-react-native";
 
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
 import type {
   Payout,
   PayoutStatus,
 } from "@/utils/monetization/types/monetization";
-
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 interface PayoutHistoryProps {
   payouts: Payout[];
@@ -30,36 +36,36 @@ const STATUS_CONFIG: Record<
   {
     label: string;
     icon: typeof CheckCircle2;
-    className: string;
     color: string;
+    backgroundColor: string;
   }
 > = {
   completed: {
     label: "Completed",
     icon: CheckCircle2,
-    className: "bg-emerald-400/10",
-    color: "#34d399",
+    color: "#059669",
+    backgroundColor: "rgba(16, 185, 129, 0.10)",
   },
 
   pending: {
     label: "Pending",
     icon: Clock3,
-    className: "bg-amber-400/10",
-    color: "#fbbf24",
+    color: "#D97706",
+    backgroundColor: "rgba(245, 158, 11, 0.10)",
   },
 
   processing: {
     label: "Processing",
     icon: Loader2,
-    className: "bg-blue-400/10",
-    color: "#60a5fa",
+    color: "#2563EB",
+    backgroundColor: "rgba(59, 130, 246, 0.10)",
   },
 
   failed: {
     label: "Failed",
     icon: XCircle,
-    className: "bg-red-400/10",
-    color: "#f87171",
+    color: "#DC2626",
+    backgroundColor: "rgba(239, 68, 68, 0.10)",
   },
 };
 
@@ -100,35 +106,19 @@ function StatusBadge({
 
   return (
     <View
-      className={[
-        "flex-row items-center gap-1.5",
-        "self-start rounded-lg px-2.5 py-1",
-        config.className,
-      ].join(" ")}
+      className="flex-row items-center self-start gap-1.5 rounded-lg px-2.5 py-1"
+      style={{
+        backgroundColor: config.backgroundColor,
+      }}
     >
-      {status === "processing" ? (
-        <ActivityIndicator
-          size={12}
-          color={config.color}
-        />
-      ) : (
-        <Icon
-          size={14}
-          color={config.color}
-        />
-      )}
+      <Icon
+        size={14}
+        color={config.color}
+      />
 
       <Text
-        className={[
-          "text-xs font-medium",
-          status === "completed"
-            ? "text-emerald-400"
-            : status === "pending"
-              ? "text-amber-400"
-              : status === "processing"
-                ? "text-blue-400"
-                : "text-red-400",
-        ].join(" ")}
+        className="text-xs font-medium"
+        style={{ color: config.color }}
       >
         {config.label}
       </Text>
@@ -136,43 +126,21 @@ function StatusBadge({
   );
 }
 
-function PayoutIcon({
-  large = false,
-}: {
-  large?: boolean;
-}) {
+function PayoutSkeleton() {
   return (
-    <View
-      className={[
-        "items-center justify-center rounded-xl",
-        large
-          ? "h-14 w-14 rounded-2xl bg-[#FFD84D]/10"
-          : "h-10 w-10 bg-[#FFD84D]/10",
-      ].join(" ")}
-    >
-      <ArrowDownToLine
-        size={large ? 24 : 16}
-        color="#FFD84D"
-      />
-    </View>
-  );
-}
-
-function PayoutLoadingRow() {
-  return (
-    <View className="flex-row items-center gap-4 border-b border-white/[0.05] px-4 py-4">
-      <View className="h-10 w-10 rounded-xl bg-white/[0.06]" />
+    <View className="flex-row items-center gap-4 border-b border-gray-100 px-4 py-4 dark:border-white/[0.05]">
+      <View className="h-10 w-10 rounded-xl bg-gray-200 dark:bg-white/[0.06]" />
 
       <View className="min-w-0 flex-1">
-        <View className="h-3 w-28 rounded bg-white/[0.07]" />
+        <View className="h-3 w-28 rounded bg-gray-200 dark:bg-white/[0.07]" />
 
-        <View className="mt-2 h-2.5 w-40 rounded bg-white/[0.05]" />
+        <View className="mt-2 h-2.5 w-40 rounded bg-gray-100 dark:bg-white/[0.05]" />
       </View>
 
       <View className="items-end">
-        <View className="h-3 w-20 rounded bg-white/[0.07]" />
+        <View className="h-3 w-20 rounded bg-gray-200 dark:bg-white/[0.07]" />
 
-        <View className="mt-2 h-2.5 w-14 rounded bg-white/[0.05]" />
+        <View className="mt-2 h-2.5 w-14 rounded bg-gray-100 dark:bg-white/[0.05]" />
       </View>
     </View>
   );
@@ -185,97 +153,96 @@ function PayoutCard({
   payout: Payout;
   onViewPayout?: (payout: Payout) => void;
 }) {
-  const content = (
-    <View className="flex-row items-start gap-3 p-4">
-      <PayoutIcon />
+  const amount = formatCurrency(
+    payout.netAmount ?? payout.amount,
+    payout.currency
+  );
+
+  return (
+    <Pressable
+      onPress={() => onViewPayout?.(payout)}
+      disabled={!onViewPayout}
+      accessibilityRole={onViewPayout ? "button" : undefined}
+      accessibilityLabel={`Withdrawal ${payout.reference}`}
+      className="flex-row items-start gap-3 border-b border-gray-100 p-4 dark:border-white/[0.05]"
+    >
+      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+        <ArrowDownToLine
+          size={17}
+          color="#CA8A04"
+        />
+      </View>
 
       <View className="min-w-0 flex-1">
         <View className="flex-row items-start justify-between gap-3">
           <View className="min-w-0 flex-1">
             <Text
               numberOfLines={1}
-              className="text-sm font-medium text-white"
+              className="text-sm font-medium text-gray-800 dark:text-white"
             >
               Withdrawal
             </Text>
 
             <Text
               numberOfLines={1}
-              className="mt-0.5 text-xs text-white/30"
+              className="mt-0.5 text-xs text-gray-400 dark:text-white/30"
             >
               {payout.reference}
             </Text>
           </View>
 
-          <Text className="shrink-0 text-sm font-semibold text-white">
-            {formatCurrency(
-              payout.netAmount ?? payout.amount,
-              payout.currency
-            )}
+          <Text className="shrink-0 text-sm font-semibold text-gray-800 dark:text-white">
+            {amount}
           </Text>
         </View>
 
         <View className="mt-3 flex-row flex-wrap items-center gap-2">
           <StatusBadge status={payout.status} />
 
-          <Text className="text-xs text-white/30">
+          <Text className="text-xs text-gray-400 dark:text-white/30">
             {formatDate(payout.createdAt)}
           </Text>
 
           {payout.bankAccount && (
             <Text
               numberOfLines={1}
-              className="max-w-[130px] text-xs text-white/30"
+              className="text-xs text-gray-400 dark:text-white/30"
             >
-              • {payout.bankAccount.accountNumber}
+              • {payout.bankAccount.account_number}
             </Text>
           )}
         </View>
 
+        {payout.fee ? (
+          <Text className="mt-2 text-xs text-gray-400 dark:text-white/30">
+            Fee: {formatCurrency(payout.fee, payout.currency)}
+          </Text>
+        ) : null}
+
         {payout.bankAccount && (
-          <View className="mt-3">
-            <Text className="text-xs text-white/30">
-              {payout.bankAccount.bankName}
+          <View className="mt-2">
+            <Text
+              numberOfLines={1}
+              className="text-xs text-gray-500 dark:text-white/50"
+            >
+              {payout.bankAccount.bank_name}
             </Text>
           </View>
         )}
 
-        {payout.fee ? (
-          <Text className="mt-2 text-xs text-white/30">
-            Fee{" "}
-            {formatCurrency(
-              payout.fee,
-              payout.currency
-            )}
-          </Text>
-        ) : null}
+        <Text className="mt-1 text-xs text-gray-400 dark:text-white/30">
+          {formatTime(payout.createdAt)}
+        </Text>
       </View>
 
       {onViewPayout && (
-        <MoreHorizontal
-          size={18}
-          color="rgba(255,255,255,0.3)"
-        />
+        <View className="pt-1">
+          <MoreHorizontal
+            size={18}
+            color="#9CA3AF"
+          />
+        </View>
       )}
-    </View>
-  );
-
-  if (!onViewPayout) {
-    return (
-      <View className="border-b border-white/[0.05]">
-        {content}
-      </View>
-    );
-  }
-
-  return (
-    <Pressable
-      onPress={() => onViewPayout(payout)}
-      className="border-b border-white/[0.05] active:bg-white/[0.025]"
-      accessibilityRole="button"
-      accessibilityLabel={`View payout ${payout.reference}`}
-    >
-      {content}
     </Pressable>
   );
 }
@@ -291,28 +258,26 @@ export default function PayoutHistory({
   return (
     <View
       className={[
-        "w-full overflow-hidden rounded-2xl",
-        "border border-white/[0.08]",
-        "bg-[#121212]",
+        "w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#121212]",
         className,
       ].join(" ")}
     >
       {/* Header */}
-      <View className="flex-row items-center justify-between gap-4 border-b border-white/[0.07] px-4 py-4">
-        <View className="min-w-0 flex-1">
-          <Text className="text-base font-semibold text-white">
+      <View className="flex-row items-center justify-between gap-4 border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
+        <View className="flex-1">
+          <Text className="text-base font-semibold text-gray-800 dark:text-white">
             Payout history
           </Text>
 
-          <Text className="mt-1 text-xs text-white/40">
+          <Text className="mt-1 text-xs text-gray-500 dark:text-white/40">
             Track your Tribe withdrawals
           </Text>
         </View>
 
-        <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+        <View className="h-9 w-9 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
           <ArrowDownToLine
-            size={16}
-            color="#FFD84D"
+            size={17}
+            color="#CA8A04"
           />
         </View>
       </View>
@@ -320,25 +285,25 @@ export default function PayoutHistory({
       {/* Error */}
       {error && !loading && (
         <View className="items-center justify-center px-5 py-10">
-          <View className="h-11 w-11 items-center justify-center rounded-xl bg-red-400/10">
+          <View className="h-11 w-11 items-center justify-center rounded-xl bg-red-50 dark:bg-red-400/10">
             <XCircle
-              size={20}
-              color="#f87171"
+              size={21}
+              color="#DC2626"
             />
           </View>
 
-          <Text className="mt-3 text-sm font-medium text-white">
+          <Text className="mt-3 text-center text-sm font-medium text-gray-800 dark:text-white">
             Unable to load payouts
           </Text>
 
-          <Text className="mt-1 max-w-sm text-center text-xs text-white/40">
+          <Text className="mt-1 text-center text-xs text-gray-500 dark:text-white/40">
             {error}
           </Text>
 
           {onRetry && (
             <Pressable
               onPress={onRetry}
-              className="mt-4 rounded-xl bg-[#FFD84D] px-4 py-2 active:bg-[#FFE066]"
+              className="mt-4 rounded-xl bg-[#FFD84D] px-4 py-2"
             >
               <Text className="text-xs font-semibold text-black">
                 Try again
@@ -351,46 +316,47 @@ export default function PayoutHistory({
       {/* Loading */}
       {loading && (
         <View>
-          {Array.from({ length: 4 }).map(
-            (_, index) => (
-              <PayoutLoadingRow key={index} />
-            )
-          )}
+          {Array.from({ length: 4 }).map((_, index) => (
+            <PayoutSkeleton key={index} />
+          ))}
         </View>
       )}
 
       {/* Empty */}
-      {!loading &&
-        !error &&
-        payouts.length === 0 && (
-          <View className="items-center justify-center px-5 py-12">
-            <PayoutIcon large />
-
-            <Text className="mt-4 text-sm font-semibold text-white">
-              No payouts yet
-            </Text>
-
-            <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
-              Your withdrawal history will appear here
-              after you make your first payout.
-            </Text>
+      {!loading && !error && payouts.length === 0 && (
+        <View className="items-center justify-center px-5 py-12">
+          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+            <ArrowDownToLine
+              size={25}
+              color="#CA8A04"
+            />
           </View>
-        )}
+
+          <Text className="mt-4 text-sm font-semibold text-gray-800 dark:text-white">
+            No payouts yet
+          </Text>
+
+          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-gray-500 dark:text-white/40">
+            Your withdrawal history will appear here after you make your first payout.
+          </Text>
+        </View>
+      )}
 
       {/* Payout list */}
-      {!loading &&
-        !error &&
-        payouts.length > 0 && (
-          <View>
-            {payouts.map((payout) => (
-              <PayoutCard
-                key={payout.id}
-                payout={payout}
-                onViewPayout={onViewPayout}
-              />
-            ))}
-          </View>
-        )}
+      {!loading && !error && payouts.length > 0 && (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+        >
+          {payouts.map((payout) => (
+            <PayoutCard
+              key={payout.id}
+              payout={payout}
+              onViewPayout={onViewPayout}
+            />
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 }

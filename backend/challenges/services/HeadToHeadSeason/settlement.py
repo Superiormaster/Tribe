@@ -9,6 +9,10 @@ from challenges.models import (
     HeadToHeadSeasonFixture,
     HeadToHeadSeasonPlayer,
     HeadToHeadMatch,
+    HeadToHeadRound,
+)
+from challenges.services.HeadToHeadSeason.leaderboard import (
+    HeadToHeadSeasonLeaderboard,
 )
 
 from challenges.services.HeadToHeadSeason.fixture_rules import (
@@ -39,7 +43,12 @@ class HeadToHeadSeasonSettlement:
 
     @classmethod
     @transaction.atomic
-    def settle_fixture(cls, fixture_id):
+    def settle_fixture(
+        cls,
+        fixture_id,
+        now=None,
+        force=False,
+    ):
         fixture = (
             HeadToHeadSeasonFixture.objects
             .select_for_update()
@@ -65,13 +74,25 @@ class HeadToHeadSeasonSettlement:
                 "Cancelled fixtures cannot be settled."
             )
 
-        now = timezone.now()
+        now = now or timezone.now()
 
-        if fixture.expires_at > now:
+        # ----------------------------------------------------------
+        # Fixture deadline validation
+        # ----------------------------------------------------------
+
+        if (
+            not force
+            and fixture.expires_at
+            and fixture.expires_at > now
+        ):
             if not fixture.match_id:
                 raise ValidationError(
                     "Fixture cannot be settled before its deadline."
                 )
+
+        # ----------------------------------------------------------
+        # Match settlement
+        # ----------------------------------------------------------
 
         if fixture.match_id:
             match = (
@@ -81,6 +102,7 @@ class HeadToHeadSeasonSettlement:
             )
 
             if match.status == HeadToHeadMatch.STATUS_COMPLETED:
+
                 result = cls._result_from_completed_match(
                     fixture=fixture,
                     match=match,
@@ -90,18 +112,42 @@ class HeadToHeadSeasonSettlement:
                 HeadToHeadMatch.STATUS_EXPIRED,
                 HeadToHeadMatch.STATUS_CANCELLED,
             ):
-                if fixture.expires_at > now:
+            
+                if (
+                    not force
+                    and fixture.expires_at
+                    and fixture.expires_at > now
+                ):
                     raise ValidationError(
                         "An unfinished fixture cannot be settled "
                         "before its deadline."
                     )
-
-                result = cls._result_from_missed_match(
-                    fixture=fixture,
-                )
+            
+                # An expired match that actually started should be
+                # settled using its completed rounds.
+                if (
+                    match.status == HeadToHeadMatch.STATUS_EXPIRED
+                    and match.started_at
+                ):
+                    result = cls._result_from_incomplete_match(
+                        fixture=fixture,
+                        match=match,
+                    )
+            
+                else:
+                    # Cancelled or never-started matches use
+                    # the existing participation/no-show rules.
+                    result = cls._result_from_missed_match(
+                        fixture=fixture,
+                    )
 
             else:
-                if fixture.expires_at > now:
+
+                if (
+                    not force
+                    and fixture.expires_at
+                    and fixture.expires_at > now
+                ):
                     raise ValidationError(
                         "The match is still in progress."
                     )
@@ -111,7 +157,12 @@ class HeadToHeadSeasonSettlement:
                 )
 
         else:
-            if fixture.expires_at > now:
+
+            if (
+                not force
+                and fixture.expires_at
+                and fixture.expires_at > now
+            ):
                 raise ValidationError(
                     "Fixture cannot be settled before its deadline."
                 )
@@ -119,6 +170,10 @@ class HeadToHeadSeasonSettlement:
             result = cls._result_from_missed_match(
                 fixture=fixture,
             )
+
+        # ----------------------------------------------------------
+        # Apply result exactly once
+        # ----------------------------------------------------------
 
         cls._apply_result(
             fixture=fixture,
@@ -128,12 +183,14 @@ class HeadToHeadSeasonSettlement:
         fixture.status = (
             HeadToHeadSeasonFixture.STATUS_COMPLETED
         )
+
         fixture.completed_at = now
 
         fixture.metadata = {
             **(fixture.metadata or {}),
             "settlement": {
                 "result": result["result"],
+                "reason": result["reason"],
                 "settled_at": now.isoformat(),
                 "player_one_points": str(
                     result["player_one_points"]
@@ -156,6 +213,29 @@ class HeadToHeadSeasonSettlement:
             ]
         )
 
+        # ----------------------------------------------------------
+        # Refresh the season leaderboard after fixture settlement.
+        # This recalculates and persists every player's rank.
+        # ----------------------------------------------------------
+        
+        HeadToHeadSeasonLeaderboard.refresh(
+            fixture.season_id
+        ) 
+  
+        # ----------------------------------------------------------
+        # Generate the next Swiss round when the current round
+        # has been completely settled.
+        # ----------------------------------------------------------
+  
+        if fixture.season.format == HeadToHeadSeason.FORMAT_SWISS:
+            from challenges.services.HeadToHeadSeason.scheduler import (
+                HeadToHeadSeasonScheduler,
+            )
+  
+            HeadToHeadSeasonScheduler.generate_next_swiss_round(
+                fixture.season_id
+            )
+        
         return fixture
 
     # --------------------------------------------------------------
@@ -543,13 +623,24 @@ class HeadToHeadSeasonSettlement:
 
     @staticmethod
     def all_fixtures_settled(season_id):
-        """
-        A season is settled when every fixture is completed or cancelled.
-        """
-
+        season = HeadToHeadSeason.objects.get(
+            pk=season_id
+        )
+    
+        if season.format == HeadToHeadSeason.FORMAT_SWISS:
+            from challenges.services.HeadToHeadSeason.scheduler import (
+                HeadToHeadSeasonScheduler,
+            )
+    
+            return (
+                HeadToHeadSeasonScheduler.is_swiss_complete(
+                    season
+                )
+            )
+    
         return not (
             HeadToHeadSeasonFixture.objects
-            .filter(season_id=season_id)
+            .filter(season=season)
             .exclude(
                 status__in=[
                     HeadToHeadSeasonFixture.STATUS_COMPLETED,
@@ -557,6 +648,95 @@ class HeadToHeadSeasonSettlement:
                 ]
             )
             .exists()
+        )
+
+    @classmethod
+    def _result_from_incomplete_match(
+        cls,
+        *,
+        fixture,
+        match,
+    ):
+        """
+        Settle a season match that expired after starting,
+        using only its completed rounds.
+        """
+    
+        rounds = list(
+            match.rounds
+            .select_for_update()
+            .filter(
+                status=HeadToHeadRound.STATUS_COMPLETED
+            )
+            .order_by("round_number")
+        )
+    
+        # No completed rounds: use the existing participation rules.
+        if not rounds:
+            return cls._result_from_missed_match(
+                fixture=fixture,
+            )
+    
+        if len(rounds) >= cls.RULES.TOTAL_ROUNDS:
+            raise ValidationError(
+                "A match with three completed rounds must use "
+                "normal completed-match settlement."
+            )
+    
+        player_one_round_wins = 0
+        player_two_round_wins = 0
+        round_draws = 0
+    
+        player_one_score = Decimal("0")
+        player_two_score = Decimal("0")
+    
+        for round_obj in rounds:
+            if round_obj.round_type != fixture.game_type:
+                raise ValidationError(
+                    "Completed rounds must use the fixture's "
+                    "selected game type."
+                )
+    
+            score_one = Decimal(
+                str(round_obj.player_one_score or 0)
+            )
+            score_two = Decimal(
+                str(round_obj.player_two_score or 0)
+            )
+    
+            player_one_score += score_one
+            player_two_score += score_two
+    
+            if round_obj.winner_id == match.player_one_id:
+                player_one_round_wins += 1
+    
+            elif round_obj.winner_id == match.player_two_id:
+                player_two_round_wins += 1
+    
+            elif (
+                round_obj.winner_id is None
+                and score_one == score_two
+            ):
+                round_draws += 1
+    
+            else:
+                raise ValidationError(
+                    "A completed round has an invalid result."
+                )
+    
+        rule_result = cls.RULES.determine_incomplete_result(
+            player_one_round_wins=player_one_round_wins,
+            player_two_round_wins=player_two_round_wins,
+            player_one_round_draws=round_draws,
+            player_two_round_draws=round_draws,
+            player_one_score=player_one_score,
+            player_two_score=player_two_score,
+        )
+    
+        return cls._normalize_result(
+            fixture=fixture,
+            rule_result=rule_result,
+            reason="gameplay_timeout_after_completed_rounds",
         )
 
     @classmethod

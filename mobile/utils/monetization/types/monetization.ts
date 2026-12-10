@@ -28,19 +28,21 @@ export type TribeCoinWithdrawalLimits = {
   minimum: string;
 };
 
-export type TribeCoinBalance = {
+export interface TribeCoinBalance {
   id: number;
   reward_balance: string;
   purchased_balance: string;
+  earnings_balance: string;
   total_balance: string;
   withdrawable_balance: string;
   lifetime_rewarded: string;
   lifetime_purchased: string;
+  lifetime_earned: string;
   lifetime_spent: string;
   lifetime_withdrawn: string;
   created_at: string;
   updated_at: string;
-};
+}
 
 export type TribeCoinTransaction = {
   id: number;
@@ -168,11 +170,16 @@ export interface Growth {
 export interface MonetizationDashboard {
   currency: MonetizationCurrency;
 
+  // Add this:
+  monetization?: MonetizationStatus;
+
   totalEarnings: number;
   availableBalance: number;
   pendingBalance: number;
   lifetimeEarnings: number;
   withdrawnAmount?: number;
+
+  minimumWithdrawal: number;
 
   todayEarnings: number;
   todayGrowth: number;
@@ -190,26 +197,16 @@ export interface MonetizationDashboard {
 
   lastUpdated: string;
 
-  // Dashboard overview data
   periodLabel?: string;
-
   previousPeriodEarnings?: number;
-
   completedTransactions?: number;
-
   pendingTransactions?: number;
 
-  // Dashboard sections
   revenueSources?: RevenueSource[];
-
   audienceRewards?: AudienceReward[];
-
   topContent?: MonetizedContent[];
-
   payouts?: Payout[];
-
   insights?: MonetizationInsight[];
-
   goal?: CreatorGoal | null;
 }
 
@@ -302,6 +299,7 @@ export interface Wallet {
   availableBalance: number;
   pendingBalance: number;
 
+  totalEarnings: number;
   lifetimeEarnings: number;
   totalWithdrawn: number;
 
@@ -319,8 +317,13 @@ export interface BankAccount {
   account_name: string;
   account_number: string;
 
-  masked_account_number?: string;
+  // Optional camelCase API aliases
+  bankName?: string;
+  accountName?: string;
+  accountNumber?: string;
+  isDefault?: boolean;
 
+  masked_account_number?: string;
   bank_code?: string;
 
   is_verified: boolean;
@@ -332,18 +335,148 @@ export interface BankAccount {
 export interface WithdrawalRequest {
   amount: number;
   bankAccountId: number;
+  currency: MonetizationCurrency;
 }
 
 export interface WithdrawalResponse {
   success: boolean;
-
   message: string;
 
+  detail?: string;
+
+  withdrawal?: {
+    id?: number;
+    reference?: string;
+    status: string;
+    currency: string;
+    payout_currency?: string;
+    amount?: string | number;
+    response_deadline?: string;
+    created_at?: string;
+  };
+
   transaction?: Transaction;
-
   payout?: Payout;
-
   newAvailableBalance?: number;
+}
+
+export type WithdrawalStatus =
+  | "pending"
+  | "under_review"
+  | "approved"
+  | "processing"
+  | "completed"
+  | "rejected"
+  | "failed"
+  | "cancelled";
+
+export type WithdrawalAuditAction =
+  | "requested"
+  | "review_started"
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "processing"
+  | "completed"
+  | "failed";
+
+export interface WithdrawalBankAccount {
+  id: number;
+
+  bank_name: string;
+  account_name: string;
+  account_number: string;
+  masked_account_number?: string | null;
+  bank_code: string;
+
+  provider: string;
+  account_type: string;
+
+  country: string;
+  currency: string | null;
+
+  verification_status: string;
+  is_verified: boolean;
+  is_active: boolean;
+  is_default: boolean;
+
+  verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WithdrawalLedgerTransaction {
+  id: number;
+  
+  reference: string;
+  
+  transaction_type: string;
+  direction: "credit" | "debit";
+  
+  status:
+    | "pending"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "reversed";
+  
+  amount: string;
+  currency: string;
+  description: string;
+  
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface WithdrawalAuditEntry {
+  action: WithdrawalAuditAction | string;
+  
+  previous_status: string;
+  new_status: string;
+  
+  reason: string;
+  
+  created_at: string;
+}
+
+export interface WithdrawalDetails {
+  id: number;
+  
+  reference: string;
+  provider_reference: string | null;
+  
+  amount: string;
+  currency: string;
+  payout_currency: string;
+  
+  status: WithdrawalStatus;
+  
+  failure_reason: string;
+  
+  response_deadline: string | null;
+  
+  requested_at: string;
+  created_at: string;
+  updated_at: string;
+  
+  approved_at: string | null;
+  rejected_at: string | null;
+  processed_at: string | null;
+  completed_at: string | null;
+  requested_amount: string;
+  
+  bank_account: WithdrawalBankAccount;
+  
+  transactions: WithdrawalLedgerTransaction[];
+  
+  audit_history: WithdrawalAuditEntry[];
+}
+
+export interface PendingWithdrawalsResponse {
+  results: WithdrawalDetails[];
+  count: number;
+  next: string | null;
+  previous: string | null;
 }
 
 export type TransactionStatus =
@@ -388,6 +521,12 @@ export interface Transaction {
   metadata?: Record<string, unknown>;
 }
 
+export interface MonetizationApplicationResponse {
+  detail: string;
+  status: string;
+  applicationSubmittedAt?: string;
+}
+
 export interface TransactionsResponse {
   results: Transaction[];
 
@@ -396,6 +535,10 @@ export interface TransactionsResponse {
   next?: string | null;
 
   previous?: string | null;
+
+  available_balance: string;
+
+  currency: MonetizationCurrency;
 }
 
 export type PayoutStatus =
@@ -633,29 +776,27 @@ export interface CreatorAnalytics {
 }
 
 export interface MonetizationSettings {
+  currency: MonetizationCurrency;
+
+  rewardNotifications: boolean;
+  payoutNotifications: boolean;
+
   monetizationEnabled: boolean;
-
   adsEnabled: boolean;
-
   subscriptionsEnabled: boolean;
-
   tipsEnabled: boolean;
-
   giftsEnabled: boolean;
-
   sponsoredPostsEnabled: boolean;
-
   affiliateEnabled: boolean;
-
   marketplaceEnabled: boolean;
 
   payoutCurrency: MonetizationCurrency;
-
   minimumWithdrawal: number;
 }
 
 export interface MonetizationDashboardResponse {
   dashboard: MonetizationDashboard;
+
   earnings: EarningsOverview;
 
   wallet: Wallet;
@@ -665,6 +806,8 @@ export interface MonetizationDashboardResponse {
   chart: RevenueChartResponse;
 
   topContent: MonetizedContent[];
+
+  monetization: MonetizationStatus;
 
   audienceRewards: AudienceReward[];
 
@@ -756,6 +899,26 @@ export type TribeCoinPurchaseResponse = {
   status: "pending" | "completed" | "failed";
 };
 
+export interface TribeCoinTransferResponse {
+  success: boolean;
+  purchase_id: number;
+  reference: string;
+  package_id: string;
+  coins: string;
+  payment_amount: string;
+  payment_currency: "NGN";
+  exchange_rate: string;
+  payment_method: "bank_transfer";
+  virtual_account: {
+    account_number: string;
+    bank_name: string;
+    account_name: string;
+    order_reference: string;
+    expires_at: string | null;
+  };
+  status: string;
+}
+
 export type TribeCoinPurchaseVerifyRequest = {
   purchase_id: number;
   transaction_id: string | number;
@@ -784,10 +947,51 @@ export type TribeCoinPurchaseVerifyResponse = {
   };
 };
 
-export interface MonetizationApplicationResponse {
-  detail: string;
+export interface MonetizationStatus {
   status: string;
-  applicationSubmittedAt?: string;
+
+  isEligible: boolean;
+  isMonetized: boolean;
+
+  criteria: Record<string, boolean>;
+
+  progress: {
+    accountAge: {
+      current: number;
+      required: number;
+      met: boolean;
+    };
+
+    views: {
+      current: number;
+      required: number;
+      met: boolean;
+    };
+
+    posts: {
+      current: number;
+      required: number;
+      met: boolean;
+    };
+
+    engagement: {
+      current: number;
+      required: number;
+      rate: number;
+      requiredRate: number;
+      met: boolean;
+    };
+  };
+
+  requirements: {
+    minimumAccountAgeDays: number;
+    minimumViews: number;
+    viewPeriodDays: number;
+    minimumPosts: number;
+    postPeriodDays: number;
+    minimumEngagements: number;
+    minimumEngagementRate: number;
+  };
 }
 
 export interface MonetizationProgressMetric {
@@ -830,6 +1034,8 @@ export interface MonetizationProgressResponse {
   status:
     | "not_eligible"
     | "eligible"
+    | "pending_review"
+    | "approved"
     | "active"
     | "suspended";
 

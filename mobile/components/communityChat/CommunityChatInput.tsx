@@ -29,6 +29,7 @@ import { getVideoDuration } from "@/utils/chat/videoThumbnail";
 import MediaPickerSheet from "@/components/chat/MediaPickerSheet";
 import PreviewViewer from "@/components/chat/PreviewViewer";
 import { useCommunityMentions } from "@/utils/chat/mention/useCommunityMentions";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 import MentionDropdown from "@/components/chat/MentionDropdown";
 import {
   insertMention,
@@ -50,6 +51,9 @@ type Props = {
   onSend: (payload?: any) => Promise<void>;
 
   onFileSelect: (file: MediaFile) => void;
+  setShowCamera: React.Dispatch<
+    React.SetStateAction<boolean>
+  >;
 
   disabled?: boolean;
   replyingTo?: ReplyMessage | null;
@@ -61,10 +65,16 @@ type Props = {
   isLocked?: boolean;
   voiceState?: string;
   duration?: number;
+  currentUserId: string | number;
+  currentUsername?: string;
 
   onMicStart?: (e: any) => void;
-  onMicMove?: (e: any) => void;
+  onMicMove?: (
+    dx: number,
+    dy: number
+  ) => void;
   onMicEnd?: () => void;
+  panHandlers?: any;
 
   drag: {
     x: number;
@@ -105,6 +115,15 @@ type Props = {
   setIndex?: React.Dispatch<
     React.SetStateAction<number>
   >;
+  emojiReactionMessageId: string | null;
+  setEmojiReactionMessageId: React.Dispatch<
+    React.SetStateAction<string | null>
+  >;
+
+  onReactionEmojiSelect: (
+    messageId: string,
+    emoji: string
+  ) => void;
 
   onClose?: () => void;
 
@@ -130,6 +149,10 @@ export interface MediaFile {
   preview?: string;
   file?: any;
   [key: string]: any;
+  mimeType?: string;
+  format?: "image" | "video" | "file";
+  width?: number;
+  height?: number;
 }
 
 export default function CommunityChatInput({
@@ -141,9 +164,14 @@ export default function CommunityChatInput({
   onSend,
   onFileSelect,
   disabled,
+  emojiReactionMessageId,
+  setEmojiReactionMessageId,
+  onReactionEmojiSelect,
+  setShowCamera,
   replyingTo,
   onCancelReply,
   drag,
+  panHandlers,
   selectedFiles,
   setSelectedFiles,
   previewIndex,
@@ -160,18 +188,15 @@ export default function CommunityChatInput({
   showDrawer,
   setShowDrawer,
   drawerMode,
+  currentUserId,
+  currentUsername,
 }: Props) {
   const GIPHY_KEY =
-    process.env.EXPO_PUBLIC_GIPHY_KEY ??
-    process.env.NEXT_PUBLIC_GIPHY_KEY ??
-    "";
+    process.env.EXPO_PUBLIC_GIPHY_KEY;
 
   const textRef = useRef<TextInput | null>(null);
 
   const media = useChatInputState();
-
-  const [showCamera, setShowCamera] =
-    useState(false);
 
   const [capturedImage, setCapturedImage] =
     useState<string | null>(null);
@@ -407,13 +432,67 @@ export default function CommunityChatInput({
     isDragging.current = false;
 
     if (dragY > 120) {
-      setShowDrawer(false);
-      setDrawerMode(null);
+      closeDrawer();
     }
 
     setDragY(0);
   };
 
+  const getReplySenderLabel = (
+    reply: ReplyMessage
+  ): string => {
+    const senderId =
+      reply.sender ??
+      reply.sender_info?.id;
+  
+    if (
+      senderId != null &&
+      currentUserId != null &&
+      String(senderId) === String(currentUserId)
+    ) {
+      return "You";
+    }
+  
+    const username =
+      reply.sender_username ??
+      reply.sender_info?.username;
+  
+    if (
+      typeof username === "string" &&
+      username.trim() &&
+      username.trim().toLowerCase() !== "unknown"
+    ) {
+      return username.trim();
+    }
+  
+    return "User";
+  };
+  
+  const getFirstValidImage = (
+    ...sources: any[]
+  ): string | null => {
+    for (const source of sources) {
+      const candidates = Array.isArray(source)
+        ? source
+        : [source];
+  
+      for (const candidate of candidates) {
+        if (typeof candidate !== "string") {
+          continue;
+        }
+  
+        const normalized =
+          normalizeImageUri(candidate);
+  
+        if (normalized) {
+          return normalized;
+        }
+      }
+    }
+  
+    return null;
+  };
+  
   /*
    * Cursor-aware emoji insertion.
    */
@@ -451,6 +530,7 @@ export default function CommunityChatInput({
   const closeDrawer = () => {
     setShowDrawer(false);
     setDrawerMode(null);
+    setEmojiReactionMessageId(null);
     setInputMode("keyboard");
 
     requestAnimationFrame(() => {
@@ -458,162 +538,150 @@ export default function CommunityChatInput({
     });
   };
 
+  const getFileUri = (
+    file: MediaFile
+  ): string | null => {
+    return (
+      normalizeImageUri(file.preview) ??
+      normalizeImageUri(file.uri) ??
+      normalizeImageUri(file.thumbnail)
+    );
+  };
+  
   /*
    * Native preview items.
    */
   const previewItems = useMemo(() => {
-    return selectedFiles.map(
-      (file: MediaFile) => ({
+    return selectedFiles.map((file: MediaFile) => {
+      const url = getFileUri(file);
+  
+      return {
         file,
-        url:
-          file.preview ??
-          file.uri ??
-          file.thumbnail ??
-          "",
-        type: file.type?.startsWith(
-          "video/"
-        )
+        url,
+        type: file.type?.startsWith("video/")
           ? "video"
-          : "image",
-      })
-    );
+          : file.type?.startsWith("image/")
+            ? "image"
+            : "file",
+      };
+    });
   }, [selectedFiles]);
-
+  
   /*
    * Reply preview.
    */
-  const getReplyPreview = (reply: any) => {
+  const getReplyPreview = (
+    reply: ReplyMessage
+  ) => {
+    const mediaUrl = getFirstValidImage(
+      reply.media_assets?.map(
+        (asset) => asset.original_url
+      ),
+      reply.media_url,
+      reply.external_media_urls
+    );
+  
+    const thumbnailUrl = getFirstValidImage(
+      reply.media_assets?.map(
+        (asset) => asset.thumbnail_url
+      ),
+      reply.thumbnail,
+      mediaUrl
+    );
+  
     if (reply.encrypted_text) {
       return {
         type: "text",
         text: reply.encrypted_text,
+        thumb: null,
       };
     }
-
+  
     switch (reply.media_type) {
       case "image":
         return {
           type: "image",
-          thumb: reply.media_url,
-          text:
-            reply.caption || "Photo",
+          thumb: thumbnailUrl,
+          text: reply.caption || "Photo",
         };
-
+  
       case "video":
         return {
           type: "video",
-          thumb:
-            reply.thumbnail ||
-            reply.media_url,
-          text:
-            reply.caption || "Video",
+          thumb: thumbnailUrl,
+          text: reply.caption || "Video",
         };
-
+  
       case "gif":
         return {
           type: "gif",
-          thumb: reply.media_url,
+          thumb: thumbnailUrl,
           text: "GIF",
         };
-
+  
       case "sticker":
         return {
           type: "sticker",
-          thumb: reply.media_url,
+          thumb: thumbnailUrl,
           text: "Sticker",
         };
-
+  
       case "audio":
         return {
           type: "audio",
+          thumb: null,
           text: "Voice message",
         };
-
+  
       case "gallery": {
-        const assets =
-          Array.isArray(
-            reply.media_assets
-          )
-            ? reply.media_assets
-            : [];
-
-        const media =
-          Array.isArray(
-            reply.media_url
-          )
-            ? reply.media_url
-            : [];
-
-        const items = assets.length
-          ? assets
-          : media.map(
-              (
-                url: string,
-                index: number
-              ) => ({
-                original_url: url,
-                media_type:
-                  reply.media_type ===
-                  "video"
-                    ? "video"
-                    : reply.media_type ===
-                        "audio"
-                      ? "audio"
-                      : "image",
-              })
-            );
-
-        const images = items.filter(
-          (item: any) =>
-            item.content_type?.startsWith(
-              "image/"
-            ) ||
-            item.media_type === "image" ||
-            !item.media_type
-        ).length;
-
-        const videos = items.filter(
-          (item: any) =>
-            item.content_type?.startsWith(
-              "video/"
-            ) ||
-            item.media_type === "video"
-        ).length;
-
+        const assets = reply.media_assets ?? [];
+  
+        const images = assets.filter(
+          (item) => item.media_type === "image"
+        );
+  
+        const videos = assets.filter(
+          (item) => item.media_type === "video"
+        );
+  
+        const urls = Array.isArray(reply.media_url)
+          ? reply.media_url
+          : [];
+  
+        const imageCount =
+          images.length ||
+          (assets.length === 0 ? urls.length : 0);
+  
+        const videoCount = videos.length;
+  
         let text = "Media";
-
-        if (
-          images > 0 &&
-          videos > 0
-        ) {
-          text = `${images} photo${
-            images > 1 ? "s" : ""
-          }, ${videos} video${
-            videos > 1 ? "s" : ""
-          }`;
-        } else if (images > 0) {
-          text = `${images} photo${
-            images > 1 ? "s" : ""
-          }`;
-        } else if (videos > 0) {
-          text = `${videos} video${
-            videos > 1 ? "s" : ""
-          }`;
+  
+        if (imageCount && videoCount) {
+          text = `${imageCount} photo${imageCount > 1 ? "s" : ""}, ${videoCount} video${videoCount > 1 ? "s" : ""}`;
+        } else if (imageCount) {
+          text = `${imageCount} photo${imageCount > 1 ? "s" : ""}`;
+        } else if (videoCount) {
+          text = `${videoCount} video${videoCount > 1 ? "s" : ""}`;
         }
-
+  
+        const galleryThumbnail = getFirstValidImage(
+          images.map((item) => item.thumbnail_url),
+          images.map((item) => item.original_url),
+          reply.thumbnail,
+          reply.media_url
+        );
+  
         return {
           type: "gallery",
-          thumb:
-            assets[0]?.thumbnail_url ||
-            assets[0]?.original_url ||
-            media[0],
+          thumb: galleryThumbnail,
           text,
         };
       }
-
+  
       default:
         return {
           type: "file",
+          thumb: null,
           text: "Attachment",
         };
     }
@@ -674,6 +742,7 @@ export default function CommunityChatInput({
 
     setShowDrawer(false);
     setDrawerMode(null);
+    setEmojiReactionMessageId(null);
     setInputMode("keyboard");
   };
 
@@ -732,12 +801,13 @@ export default function CommunityChatInput({
         isActiveTab={isActiveTab}
         media={media}
         isNative={true}
-        fileRef={undefined}
+        emojiReactionMessageId={emojiReactionMessageId}
+        onReactionEmojiSelect={onReactionEmojiSelect}
         setShowCamera={setShowCamera}
       />
 
       {/* Input area */}
-      <View className="border-t border-gray-800 bg-gray-300 dark:bg-[#111b21]">
+      <View className="border-t border-gray-800 bg-gray-100 dark:bg-[#111b21]">
         <View className="flex-row items-end gap-2 px-3 py-2">
           {/* Attachment / drawer button */}
           <Pressable
@@ -745,11 +815,14 @@ export default function CommunityChatInput({
             onPress={() => {
               if (showDrawer) {
                 closeDrawer();
-              } else {
-                setDrawerMode("plus");
-                setShowDrawer(true);
-                setInputMode("plus");
+                return;
               }
+            
+              textRef.current?.blur?.();
+            
+              setDrawerMode("plus");
+              setShowDrawer(true);
+              setInputMode("plus");
             }}
           >
             {selectedFiles.length > 0 ? (
@@ -759,16 +832,24 @@ export default function CommunityChatInput({
                 }
                 className="relative h-8 w-8 overflow-hidden rounded-md bg-gray-700"
               >
-                {previewItems[0]?.url ? (
+                {previewItems[0]?.url &&
+                 previewItems[0]?.type !== "file" ? (
                   <Image
                     source={{
-                      uri:
-                        previewItems[0].url,
+                      uri: previewItems[0].url,
                     }}
-                    resizeMode="cover"
                     className="h-8 w-8"
+                    resizeMode="cover"
                   />
-                ) : null}
+                ) : (
+                  <View className="h-8 w-8 items-center justify-center rounded-md bg-gray-600">
+                    <Text className="text-[9px] font-bold text-white">
+                      {previewItems[0]?.type === "file"
+                        ? "FILE"
+                        : "MEDIA"}
+                    </Text>
+                  </View>
+                )}
 
                 {selectedFiles.length >
                   1 && (
@@ -893,12 +974,7 @@ export default function CommunityChatInput({
                       />
 
                       <Text className="ml-2 text-xs font-semibold text-gray-900 dark:text-indigo-400">
-                        Replying to{" "}
-                        {replyingTo.sender_username ??
-                          replyingTo
-                            .sender_info
-                            ?.username ??
-                          "Unknown"}
+                        Replying to {getReplySenderLabel(replyingTo)}
                       </Text>
                     </View>
 
@@ -991,7 +1067,7 @@ export default function CommunityChatInput({
                 editable={!disabled}
                 multiline
                 scrollEnabled
-                textAlignVertical="top"
+                textAlignVertical="center"
                 maxLength={10000}
                 className="min-h-[48px] max-h-32 w-full bg-transparent px-4 py-3 pr-12 text-white"
               />
@@ -1006,7 +1082,7 @@ export default function CommunityChatInput({
                 >
                   <Camera
                     size={20}
-                    color="#9ca3af"
+                    color="#6b7280"
                   />
                 </Pressable>
               )}
@@ -1056,16 +1132,9 @@ export default function CommunityChatInput({
               )}
 
               {/* Mic */}
-              <Pressable
-                onPressIn={(event) =>
-                  onMicStart?.(event)
-                }
-                onTouchMove={(event) =>
-                  onMicMove?.(event)
-                }
-                onPressOut={() =>
-                  onMicEnd?.()
-                }
+              <View
+                {...panHandlers}
+                collapsable={false}
                 className={`z-50 items-center justify-center rounded-full border shadow-xl ${
                   micPressed
                     ? "h-14 w-14 bg-gray-500"
@@ -1074,54 +1143,35 @@ export default function CommunityChatInput({
                 style={{
                   transform: [
                     {
-                      translateX:
-                        drag.x,
+                      translateX: drag.x,
                     },
                     {
-                      translateY:
-                        drag.y,
+                      translateY: drag.y,
                     },
                     {
-                      scale:
-                        1 - 0.4 * p,
+                      scale: 1 - 0.4 * p,
                     },
                   ],
                   opacity: 1 - p,
                 }}
               >
                 <Mic
-                  size={
-                    micPressed ? 30 : 20
-                  }
-                  color={
-                    micPressed
-                      ? "#d1d5db"
-                      : "#d1d5db"
-                  }
+                  size={micPressed ? 30 : 20}
+                  color={micPressed ? "#d1d5db" : "#6b7280"}
                 />
-              </Pressable>
+              </View>
             </View>
           )}
         </View>
       </View>
 
-      {/* Camera */}
-      {showCamera && (
-        <CameraCaptureModal
-          onClose={() => {
-            setShowCamera(false);
-            setCapturedImage(null);
-          }}
-          onCapture={(file) => {
-            handleFileSelect(file);
-            setShowCamera(false);
-          }}
-        />
-      )}
-
       {/* Media picker */}
       {media.showMediaPicker && (
-        <MediaPickerSheet {...media} />
+        <MediaPickerSheet
+          {...media}
+          selectedFiles={selectedFiles}
+          setSelectedFiles={setSelectedFiles}
+        />
       )}
 
       {/* Preview viewer */}
@@ -1130,44 +1180,33 @@ export default function CommunityChatInput({
           files={selectedFiles}
           index={previewIndex}
           setIndex={setPreviewIndex}
-          onClose={() =>
-            setPreviewIndex(null)
-          }
-          onAddFiles={(
-            newFiles: MediaFile[]
-          ) => {
-            setSelectedFiles(
-              (prev) => [
-                ...prev,
-                ...newFiles,
-              ]
-            );
+          onClose={() => setPreviewIndex(null)}
+          onAddFiles={(newFiles: MediaFile[]) => {
+            setSelectedFiles((prev) => [
+              ...prev,
+              ...newFiles,
+            ]);
           }}
           onDelete={(index: number) => {
-            setSelectedFiles(
-              (prev) => {
-                const next =
-                  prev.filter(
-                    (_, i) =>
-                      i !== index
-                  );
-
-                if (next.length === 0) {
-                  setPreviewIndex(null);
-                } else if (
-                  previewIndex !==
-                    null &&
-                  previewIndex >=
-                    next.length
-                ) {
-                  setPreviewIndex(
-                    next.length - 1
-                  );
-                }
-
-                return next;
+            setSelectedFiles((prev) => {
+              const next = prev.filter(
+                (_, i) => i !== index
+              );
+        
+              if (next.length === 0) {
+                setPreviewIndex(null);
+              } else if (
+                previewIndex !== null &&
+                previewIndex >= next.length
+              ) {
+                setPreviewIndex(next.length - 1);
               }
-            );
+        
+              return next;
+            });
+          }}
+          onOpenMediaPicker={() => {
+            media.setShowMediaPicker(true);
           }}
         />
       )}

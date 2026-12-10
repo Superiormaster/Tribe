@@ -11,7 +11,7 @@ resetDatabase,
 import type { Message } from "@/utils/chat/messageContract";
 
 function generateId() {
-return "${Date.now()}-${Math.random() .toString(36) .slice(2)}-${Math.random() .toString(36) .slice(2)}";
+return `${Date.now()}-${Math.random() .toString(36) .slice(2)}-${Math.random() .toString(36) .slice(2)}`;
 }
 
 function json(value: any, fallback: any = null) {
@@ -95,6 +95,8 @@ hidden_for: parseJson(row.hidden_for, []),
 reactions: parseJson(row.reactions, []),
 files: parseJson(row.files, []),
 media_assets: parseJson(row.media_assets, []),
+media_asset_ids: parseJson(row.media_asset_ids, []),
+documents: parseJson(row.documents, []),
 media_url: parseJson(row.media_url, []),
 thumbnail: parseJson(row.thumbnail, []),
 duration: parseJson(row.duration, []),
@@ -110,20 +112,22 @@ mentions: parseJson(row.mentions, []),
 
 function serializeMessage(record: any) {
 const {
-hidden_for,
-reactions,
-files,
-media_assets,
-media_url,
-thumbnail,
-duration,
-waveform,
-delivered_to,
-seen_by,
-read_by,
-reply_to,
-mentions,
-...rest
+  hidden_for,
+  reactions,
+  files,
+  media_assets,
+  media_asset_ids,
+  media_url,
+  thumbnail,
+  duration,
+  waveform,
+  delivered_to,
+  seen_by,
+  read_by,
+  reply_to,
+  documents,
+  mentions,
+  ...rest
 } = record;
 
 return {
@@ -133,6 +137,8 @@ hidden_for: json(hidden_for, []),
 reactions: json(reactions, []),
 files: json(files, []),
 media_assets: json(media_assets, []),
+media_asset_ids: json(media_asset_ids, []),
+documents: json(documents, []),
 media_url: json(media_url, []),
 thumbnail: json(thumbnail, []),
 duration: json(duration, []),
@@ -147,68 +153,103 @@ mentions: json(mentions, []),
 }
 
 function messageColumns() {
-return [
-"account_message_key",
-"client_id",
-"id",
-"server_id",
-"ownerId",
-"client_sequence",
-"sender",
-"chat",
-"community",
-"communityId",
-"chat_type",
-"encrypted_text",
-"caption",
-"media_type",
-"media_source",
-"media_url",
-"thumbnail",
-"duration",
-"waveform",
-"status",
-"media_status",
-"upload_progress",
-"created_at",
-"updated_at",
-"server_created_at",
-"client_created_at",
-"files",
-"reactions",
-"hidden_for",
-"is_deleted",
-"delivered_to",
-"seen_by",
-"read_by",
-"reply_to",
-"reply_to_id",
-"reply_to_client_id",
-"mentions",
-"retryable",
-];
+  return [
+    "account_message_key",
+    "client_id",
+    "id",
+    "server_id",
+    "ownerId",
+    "client_sequence",
+    "sender",
+    "chat",
+    "community",
+    "communityId",
+    "chat_type",
+    "encrypted_text",
+    "caption",
+    "media_type",
+    "media_source",
+    "media_url",
+    "thumbnail",
+    "duration",
+    "waveform",
+    "status",
+    "media_status",
+    "upload_progress",
+    "created_at",
+    "updated_at",
+    "server_created_at",
+    "client_created_at",
+    "files",
+    "media_assets",
+    "media_asset_ids",
+    "documents",
+    "reactions",
+    "hidden_for",
+    "is_deleted",
+    "delivered_to",
+    "seen_by",
+    "read_by",
+    "reply_to",
+    "reply_to_id",
+    "reply_to_client_id",
+    "mentions",
+    "retryable",
+    "error_type",
+    "error_message",
+    "retry_count",
+    "last_retry_at",
+    "next_retry_at",
+  ];
 }
 
-async function upsertMessage(db: any, record: any) {
-const serialized = serializeMessage(record);
+async function upsertMessage(
+  db: any,
+  record: any
+) {
+  const serialized =
+    serializeMessage(record);
 
-const columns = messageColumns();
+  const columns =
+    messageColumns();
 
-const values = columns.map(
-(column) =>
-serialized[column] !== undefined
-? serialized[column]
-: null
-);
+  const values =
+    columns.map((column) =>
+      serialized[column] !== undefined
+        ? serialized[column]
+        : null
+    );
 
-const placeholders = columns
-.map(() => "?")
-.join(", ");
+  const placeholders =
+    columns.map(() => "?").join(", ");
 
-await db.runAsync(
-"INSERT OR REPLACE INTO messages (${columns.join(", ")}) VALUES (${placeholders})",
-values
-);
+  if (columns.length !== values.length) {
+    throw new Error(
+      `[SQLITE UPSERT] Column/value mismatch: ${columns.length} columns, ${values.length} values`
+    );
+  }
+
+  console.log(
+    "💾 [SQLITE UPSERT]",
+    {
+      chatType: record.chat_type,
+      columns: columns.length,
+      values: values.length,
+      placeholders: columns.length,
+    }
+  );
+
+  await db.runAsync(
+    `
+      INSERT OR REPLACE INTO messages (
+        ${columns.join(", ")}
+      )
+      VALUES (
+        ${placeholders}
+      )
+    `,
+    values
+  );
 }
 
 async function getMessageByKey(
@@ -239,10 +280,10 @@ msg.ownerId ?? ownerId
 );
 
 const clientId =
-msg.client_id ?? "server-${msg.id}";
+msg.client_id ?? `server-${msg.id}`;
 
 const accountMessageKey =
-"${effectiveOwnerId}:${clientId}";
+`${effectiveOwnerId}:${clientId}`;
 
 const clean = {
 ...msg,
@@ -262,6 +303,8 @@ is_deleted:
 
 reactions:
   msg.reactions || [],
+
+documents: msg.documents ?? [],
 
 files: (msg.files || []).map(
   (file: any) => ({
@@ -304,7 +347,7 @@ const db = await getDB();
 if (!db) return;
 
 const accountMessageKey =
-"${Number(ownerId)}:${clientId}";
+`${Number(ownerId)}:${clientId}`;
 
 const message =
 await getMessageByKey(
@@ -529,7 +572,7 @@ return;
 }
 
 console.log(
-"💾 [SQLITE SAVE] Saving ${messages.length} messages for owner ${effectiveOwnerId}"
+`💾 [SQLITE SAVE] Saving ${messages.length} messages for owner ${effectiveOwnerId}`
 );
 
 for (const msg of messages) {
@@ -538,7 +581,7 @@ const clientId =
 msg.client_id ??
 (
 msg.id != null
-? "server-${msg.id}"
+? `server-${msg.id}`
 : generateId()
 );
 
@@ -708,6 +751,13 @@ msg.id != null
     client_sequence:
       existing?.client_sequence ??
       msg.client_sequence,
+
+    documents:
+      Array.isArray((msg as any).documents)
+        ? (msg as any).documents
+        : Array.isArray(existing?.documents)
+          ? existing.documents
+          : [],
 
     files:
       files.map(
@@ -1244,7 +1294,7 @@ const db = await getDB();
 if (!db) return;
 
 const accountMessageKey =
-"${ownerId}:${client_id}";
+`${ownerId}:${client_id}`;
 
 const msg =
 await getMessageByKey(
@@ -1340,7 +1390,7 @@ const effectiveOwnerId =
 Number(ownerId);
 
 const accountMessageKey =
-"${effectiveOwnerId}:${client_id}";
+`${effectiveOwnerId}:${client_id}`;
 
 const local =
 await getMessageByKey(
@@ -1761,16 +1811,25 @@ return db.getAllAsync(
 // POST DRAFTS
 // ============================================================
 
+type PostDraftRow = {
+  draftId: string;
+  type: "manual" | "auto";
+  content: string;
+  imageFiles: string;
+  imageUrls: string;
+  video: string | null;
+  selectedCommunity: number | null;
+  updated_at: number;
+  title?: string;
+  communityName?: string;
+};
+
 export async function savePostDraft(
 draft: {
 draftId: string;
 
 content: string;
 
-/**
- * Expo NativeMediaFile objects or
- * compatible native media objects.
- */
 imageFiles: any[];
 
 video:
@@ -1839,49 +1898,42 @@ console.error(
 "savePostDraft failed",
 err
 );
-
-await resetDatabase();
-
 }
 }
 
 export async function getPostDraft(
-draftId: string
-) {
-const db = await getDB();
+  draftId: string
+): Promise<PostDraft | null> {
+  const db = await getDB();
 
-if (!db) return null;
+  if (!db) return null;
 
-const row =
-await db.getFirstAsync(
-"SELECT * FROM post_drafts WHERE draftId = ? LIMIT 1",
-[draftId]
-);
+  const row =
+    await db.getFirstAsync<PostDraftRow>(
+      "SELECT * FROM post_drafts WHERE draftId = ? LIMIT 1",
+      [draftId]
+    );
 
-if (!row) return null;
+  if (!row) return null;
 
-return {
-...row,
+  return {
+    ...row,
 
-imageFiles:
-  parseJson(
-    row.imageFiles,
-    []
-  ),
+    imageFiles: parseJson(
+      row.imageFiles,
+      []
+    ),
 
-imageUrls:
-  parseJson(
-    row.imageUrls,
-    []
-  ),
+    imageUrls: parseJson(
+      row.imageUrls,
+      []
+    ),
 
-video:
-  parseJson(
-    row.video,
-    null
-  ),
-
-};
+    video: parseJson(
+      row.video,
+      null
+    ),
+  };
 }
 
 export async function saveManualPostDraft(
@@ -2120,65 +2172,75 @@ return db.runAsync(
 // CHAT SCROLL
 // ============================================================
 
+export type ChatScrollPosition = {
+  id: string;
+  chatId: number;
+  userId: number;
+  messageId: number | string | null;
+  clientId: number | string | null;
+  offset: number;
+  updatedAt: number;
+};
+
 export async function saveChatScroll({
-chatId,
-userId,
-messageId,
-clientId,
-offset,
+  chatId,
+  userId,
+  messageId,
+  clientId,
+  offset,
 }: {
-chatId: number;
-userId: number;
-messageId?: number | string;
-clientId?: number | string;
-offset: number;
+  chatId: number;
+  userId: number;
+  messageId?: number | string;
+  clientId?: number | string;
+  offset: number;
 }) {
-const db = await getDB();
+  const db = await getDB();
 
-if (!db) return;
+  if (!db) return;
 
-return db.runAsync(
-"INSERT OR REPLACE INTO chat_scroll ( id, chatId, userId, messageId, clientId, offset, updatedAt ) VALUES (?, ?, ?, ?, ?, ?, ?)",
-[
-"${userId}-${chatId}",
-
-  Number(chatId),
-
-  Number(userId),
-
-  messageId ??
-    null,
-
-  clientId ??
-    null,
-
-  Number(offset),
-
-  Date.now(),
-]
-
-);
+  return db.runAsync(
+    `INSERT OR REPLACE INTO chat_scroll
+    (id, chatId, userId, messageId, clientId, offset, updatedAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      `${userId}-${chatId}`,
+      Number(chatId),
+      Number(userId),
+      messageId ?? null,
+      clientId ?? null,
+      Number(offset),
+      Date.now(),
+    ]
+  );
 }
 
 export async function getChatScroll(
-chatId: number,
-userId: number
-) {
-const db = await getDB();
+  chatId: number,
+  userId: number
+): Promise<ChatScrollPosition | null> {
+  const db = await getDB();
 
-if (!db) return null;
+  if (!db) return null;
 
-return db.getFirstAsync(
-"SELECT * FROM chat_scroll WHERE id = ? LIMIT 1",
-[
-"${userId}-${chatId}",
-]
-);
+  return db.getFirstAsync<ChatScrollPosition>(
+    "SELECT * FROM chat_scroll WHERE id = ? LIMIT 1",
+    [`${userId}-${chatId}`]
+  );
 }
 
 // ============================================================
 // CHAT READ
 // ============================================================
+
+export interface ChatReadRecord {
+  id: string;
+  chatId: number;
+  userId: number;
+  messageId: number | string | null;
+  clientId: string | null;
+  updatedAt: number;
+}
 
 export async function saveChatRead({
 chatId,
@@ -2198,7 +2260,7 @@ if (!db) return;
 return db.runAsync(
 "INSERT OR REPLACE INTO chat_read ( id, chatId, userId, messageId, clientId, updatedAt ) VALUES (?, ?, ?, ?, ?, ?)",
 [
-"${userId}-${chatId}",
+`${userId}-${chatId}`,
 
   Number(chatId),
 
@@ -2217,17 +2279,18 @@ return db.runAsync(
 }
 
 export async function getChatRead(
-chatId: number,
-userId: number
-) {
-const db = await getDB();
+  chatId: number,
+  userId: number
+): Promise<ChatReadRecord | null> {
+  const db = await getDB();
 
-if (!db) return null;
+  if (!db) return null;
 
-return db.getFirstAsync(
-"SELECT * FROM chat_read WHERE id = ? LIMIT 1",
-[
-"${userId}-${chatId}",
-]
-);
+  return db.getFirstAsync<ChatReadRecord>(
+    `SELECT *
+     FROM chat_read
+     WHERE id = ?
+     LIMIT 1`,
+    [`${userId}-${chatId}`]
+  );
 }

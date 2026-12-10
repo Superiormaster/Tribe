@@ -117,16 +117,10 @@ export default function HeadToHeadRoomCreatePage() {
 
   const [match, setMatch] =
     useState<HeadToHeadMatch | null>(null);
+  
+  const [difficulty, setDifficulty] =
+    useState<"easy" | "medium" | "hard">("medium");
 
-
-  /*
-   * Create waiting-room timestamps.
-   *
-   * These are NOT the game duration.
-   *
-   * The room remains available for 10 minutes
-   * while waiting for another player.
-   */
   const getRoomWindow = useCallback(() => {
     const scheduledAt =
       new Date();
@@ -149,11 +143,15 @@ export default function HeadToHeadRoomCreatePage() {
 
   const openMatch = useCallback(
     (matchId: number) => {
+      if (!gameType) {
+        return;
+      }
+  
       replace(
-        `/challenges/head-to-head/match/${matchId}`
+        `/challenges/head-to-head/match/${matchId}?game=${gameType}`
       );
     },
-    [replace],
+    [replace, gameType],
   );
 
 
@@ -183,13 +181,8 @@ export default function HeadToHeadRoomCreatePage() {
 
         setMatch(updated);
 
-        if (
-          updated.status === "ready"
-          || updated.player_two
-        ) {
-          openMatch(
-            updated.id
-          );
+        if (updated.player_two !== null) {
+          openMatch(updated.id);
         }
       } catch (err) {
         if (cancelled) {
@@ -270,6 +263,7 @@ export default function HeadToHeadRoomCreatePage() {
 
       const created = await createHeadToHead({
         game_type: gameType,
+        difficulty,
         entry_fee: amount,
         duration_seconds: durationSeconds,
       });
@@ -459,6 +453,68 @@ export default function HeadToHeadRoomCreatePage() {
 
                 </div>
 
+                {/* Difficulty */}
+                <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5 dark:border-gray-700 dark:bg-gray-800">
+
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                      Game difficulty
+                    </p>
+
+                    <p className="mt-1 text-xs text-gray-400 dark:text-white/30">
+                      Choose how challenging your match should be.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+
+                    {[
+                      {
+                        value: "easy",
+                        label: "Easy",
+                        description: "Relaxed",
+                      },
+                      {
+                        value: "medium",
+                        label: "Medium",
+                        description: "Balanced",
+                      },
+                      {
+                        value: "hard",
+                        label: "Hard",
+                        description: "Advanced",
+                      },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() =>
+                          setDifficulty(
+                            option.value as
+                              | "easy"
+                              | "medium"
+                              | "hard"
+                          )
+                        }
+                        disabled={creating}
+                        className={`rounded-xl border px-2 py-3 text-center transition ${
+                          difficulty === option.value
+                            ? "border-indigo-200 bg-indigo-50 text-indigo-600 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300"
+                            : "border-gray-200 bg-white text-gray-500 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white/45 dark:hover:bg-gray-800"
+                        }`}
+                      >
+                        <span className="block text-sm font-semibold">
+                          {option.label}
+                        </span>
+
+                        <span className="mt-1 block text-[10px]">
+                          {option.description}
+                        </span>
+                      </button>
+                    ))}
+
+                  </div>
+                </div>
 
                 {/* Duration */}
                 <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5 dark:border-gray-700 dark:bg-gray-800">

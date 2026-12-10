@@ -75,6 +75,11 @@ export default function Sidebar({
       icon: Users,
     },
     {
+      name: 'Ads List',
+      path: '/admin/ads',
+      icon: Users,
+    },
+    {
       name: 'Feedback',
       path: '/admin/feedback',
       icon: MessageSquare,

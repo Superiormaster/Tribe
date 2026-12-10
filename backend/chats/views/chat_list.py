@@ -28,11 +28,114 @@ from chats.models import (
     ChatReadState,
     Message,
     MessageMention,
+    Call,
 )
 
 from communities.models import CommunityMute
 
 from chats.serializers import ChatSerializer
+
+def get_latest_calls_by_chat(chat_ids, user, community=False):
+    """
+    Return the latest call for each chat.
+
+    Private:
+        Only calls the user initiated or participated in.
+
+    Community:
+        Calls are visible to members of the community chat.
+    """
+
+    if not chat_ids:
+        return {}
+
+    calls = Call.objects.filter(
+        chat_id__in=chat_ids,
+    )
+
+    if not community:
+        calls = calls.filter(
+            Q(initiator=user)
+            | Q(participants__user=user)
+        )
+
+    calls = (
+        calls
+        .select_related(
+            "initiator",
+        )
+        .exclude(is_deleted=True)
+        .exclude(hidden_for=user)
+        .prefetch_related(
+            "participants",
+        )
+        .order_by(
+            "-created_at",
+            "-id",
+        )
+        .distinct()
+    )
+
+    latest_calls = {}
+
+    for call in calls:
+
+        if call.chat_id not in latest_calls:
+            latest_calls[call.chat_id] = call
+
+    return latest_calls
+
+
+def get_call_preview_text(call, user, community=False):
+    """
+    Generate a chat-list preview for a call.
+    """
+
+    call_type = (
+        "video"
+        if call.call_type == "video"
+        else "voice"
+    )
+
+    viewer_participant = next(
+        (
+            participant
+            for participant in call.participants.all()
+            if participant.user_id == user.id
+        ),
+        None,
+    )
+
+    viewer_missed = (
+        viewer_participant
+        and viewer_participant.status == "missed"
+    )
+
+    is_outgoing = call.initiator_id == user.id
+
+    if viewer_missed and not is_outgoing:
+        return f"Missed {call_type} call"
+
+    if community:
+
+        if is_outgoing:
+            return f"You started a {call_type} call"
+
+        return (
+            f"{call.initiator.username} started "
+            f"a {call_type} call"
+        )
+
+    if call.status == "missed" and is_outgoing:
+        return f"No answer · {call_type} call"
+
+    if call.status == "rejected" and is_outgoing:
+        return f"Declined · {call_type} call"
+
+    if is_outgoing:
+        return f"You started a {call_type} call"
+
+    return f"Incoming {call_type} call"
 
 def serialize_reply_snapshot(message):
     """
@@ -341,6 +444,12 @@ class ChatViewSet(viewsets.ModelViewSet):
             participant.chat_id
             for participant in page_participants
         ]
+  
+        latest_calls = get_latest_calls_by_chat(
+            chat_ids=chat_ids,
+            user=user,
+            community=False,
+        )
 
         latest_message_ids = [
             participant.latest_message_id
@@ -460,8 +569,118 @@ class ChatViewSet(viewsets.ModelViewSet):
             last_msg = message_map.get(
                 participant.latest_message_id
             )
+  
+            latest_call = latest_calls.get(
+                chat.id
+            )
+  
+            message_display_time = None
+  
+            if last_msg:
+  
+                message_display_time = (
+                    last_msg.client_created_at
+                    if (
+                        last_msg.sender_id == user.id
+                        and last_msg.client_created_at
+                    )
+                    else last_msg.created_at
+                )
+  
+            call_is_latest = (
+                latest_call is not None
+                and (
+                    message_display_time is None
+                    or latest_call.created_at >= message_display_time
+                )
+            )
+  
+            # No message or call activity.
+            if not last_msg and not latest_call:
+                continue
 
-            if not last_msg:
+            # Use the call as the latest chat preview.
+            if call_is_latest:
+  
+                data.append({
+
+                    "chat_id": chat.id,
+  
+                    "chat_key": chat.chat_key,
+
+                    "chat_type": "private",
+  
+                    "username": other_user.username,
+  
+                    "avatar": get_user_avatar(other_user),
+  
+                    "text": get_call_preview_text(
+                        latest_call,
+                        user,
+                        community=False,
+                    ),
+
+                    "created_at": latest_call.created_at,
+  
+                    "client_created_at": None,
+
+                    "display_created_at": latest_call.created_at,
+
+                    "fromUserId": latest_call.initiator_id,
+
+                    "last_sender_id": latest_call.initiator_id,
+
+                    "media_type": "call",
+  
+                    "reply_to": None,
+            
+                    "status": None,
+            
+                    "unseen": unseen_counts.get(
+                        chat.id,
+                        0,
+                    ),
+            
+                    "pinned": participant.pinned,
+            
+                    "pinned_at": participant.pinned_at,
+            
+                    "is_muted": (
+                        participant.is_muted
+                        if (
+                            participant.is_muted
+                            and (
+                                participant.muted_until is None
+                                or participant.muted_until > now
+                            )
+                        )
+                        else False
+                    ),
+            
+                    # Call-specific information.
+                    "last_item_type": "call",
+            
+                    "call_id": latest_call.id,
+            
+                    "call_type": latest_call.call_type,
+            
+                    "call_scope": latest_call.call_scope,
+            
+                    "call_status": latest_call.status,
+            
+                    "call_end_reason": latest_call.end_reason,
+            
+                    "call_duration": latest_call.duration,
+            
+                    "call_initiator": {
+                        "id": latest_call.initiator_id,
+                        "username": latest_call.initiator.username,
+                        "avatar": get_user_avatar(
+                            latest_call.initiator
+                        ),
+                    },
+                })
+            
                 continue
 
             message_status = None
@@ -508,6 +727,7 @@ class ChatViewSet(viewsets.ModelViewSet):
                 "chat_type":
                     "private",
 
+                "last_item_type": "message",
                 "username":
                     other_user.username,
 
@@ -692,6 +912,12 @@ class ChatViewSet(viewsets.ModelViewSet):
             participant.chat_id
             for participant in page_participants
         ]
+  
+        latest_calls = get_latest_calls_by_chat(
+            chat_ids=chat_ids,
+            user=user,
+            community=True,
+        )
 
         community_ids = [
             participant.chat.community_id
@@ -872,8 +1098,130 @@ class ChatViewSet(viewsets.ModelViewSet):
             last_msg = message_map.get(
                 participant.latest_message_id
             )
-
-            if not last_msg:
+            
+            latest_call = latest_calls.get(
+                chat.id
+            )
+            
+            message_display_time = None
+            
+            if last_msg:
+            
+                message_display_time = (
+                    last_msg.client_created_at
+                    if (
+                        last_msg.sender_id == user.id
+                        and last_msg.client_created_at
+                    )
+                    else last_msg.created_at
+                )
+            
+            call_is_latest = (
+                latest_call is not None
+                and (
+                    message_display_time is None
+                    or latest_call.created_at >= message_display_time
+                )
+            )
+            
+            if not last_msg and not latest_call:
+                continue
+    
+            mute = mute_map.get(
+                community.id
+            )
+            
+            is_muted = False
+            
+            if mute and mute.is_active:
+            
+                if (
+                    mute.muted_until is None
+                    or mute.muted_until > now
+                ):
+                    is_muted = True
+    
+            if call_is_latest:
+            
+                data.append({
+            
+                    "community_id": community.id,
+            
+                    "chat_type": "community",
+            
+                    "chat_id": chat.id,
+            
+                    "community_name": community.name,
+            
+                    "community_cover": (
+                        community.cover_image_asset.original_url
+                        if community.cover_image_asset
+                        else community.cover_image
+                    ),
+            
+                    "username": latest_call.initiator.username,
+            
+                    "avatar": get_user_avatar(
+                        latest_call.initiator
+                    ),
+            
+                    "text": get_call_preview_text(
+                        latest_call,
+                        user,
+                        community=True,
+                    ),
+            
+                    "reply_to": None,
+            
+                    "status": None,
+            
+                    "mentioned": False,
+            
+                    "created_at": latest_call.created_at,
+            
+                    "client_created_at": None,
+            
+                    "display_created_at": latest_call.created_at,
+            
+                    "last_sender_id": latest_call.initiator_id,
+            
+                    "media_type": "call",
+            
+                    "unseen": unseen_counts.get(
+                        chat.id,
+                        0,
+                    ),
+            
+                    "pinned": participant.pinned,
+            
+                    "pinned_at": participant.pinned_at,
+            
+                    "is_muted": is_muted,
+            
+                    # Call-specific information.
+                    "last_item_type": "call",
+            
+                    "call_id": latest_call.id,
+            
+                    "call_type": latest_call.call_type,
+            
+                    "call_scope": latest_call.call_scope,
+            
+                    "call_status": latest_call.status,
+            
+                    "call_end_reason": latest_call.end_reason,
+            
+                    "call_duration": latest_call.duration,
+            
+                    "call_initiator": {
+                        "id": latest_call.initiator_id,
+                        "username": latest_call.initiator.username,
+                        "avatar": get_user_avatar(
+                            latest_call.initiator
+                        ),
+                    },
+                })
+            
                 continue
 
             mentioned = (
@@ -890,16 +1238,6 @@ class ChatViewSet(viewsets.ModelViewSet):
             mute = mute_map.get(
                 community.id
             )
-
-            is_muted = False
-
-            if mute and mute.is_active:
-
-                if (
-                    mute.muted_until is None
-                    or mute.muted_until > now
-                ):
-                    is_muted = True
 
             if community.cover_image_asset:
 
@@ -957,6 +1295,7 @@ class ChatViewSet(viewsets.ModelViewSet):
                 "chat_type":
                     "community",
 
+                "last_item_type": "message",
                 "chat_id":
                     chat.id,
 

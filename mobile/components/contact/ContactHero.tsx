@@ -1,11 +1,13 @@
 import React from "react";
+
 import {
   Pressable,
   Text,
   View,
 } from "react-native";
+
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+
 import {
   MessageCircle,
   ArrowDown,
@@ -13,13 +15,13 @@ import {
 
 import AppLink from "@/components/AppLink";
 
-export default function ContactHero() {
-  const router = useRouter();
+interface ContactHeroProps {
+  onScrollToForm: () => void;
+}
 
-  const scrollToForm = () => {
-    router.push("/contact#contact-form");
-  };
-
+export default function ContactHero({
+  onScrollToForm,
+}: ContactHeroProps) {
   return (
     <View className="relative overflow-hidden">
       {/* Background */}
@@ -36,6 +38,7 @@ export default function ContactHero() {
 
       {/* Glow */}
       <View className="absolute -left-20 -top-32 h-80 w-80 rounded-full bg-white/10" />
+
       <View className="absolute bottom-0 right-0 h-72 w-72 rounded-full bg-cyan-300/20" />
 
       {/* Grid */}
@@ -52,12 +55,10 @@ export default function ContactHero() {
 
       {/* Content */}
       <View className="relative min-h-[70vh] items-center justify-center px-6 py-24">
+
         {/* Badge */}
         <View className="mb-6 flex-row items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2">
-          <MessageCircle
-            size={18}
-            color="#ffffff"
-          />
+          <MessageCircle size={18} color="#ffffff" />
 
           <Text className="text-sm font-medium text-white">
             We'd love to hear from you
@@ -83,7 +84,7 @@ export default function ContactHero() {
         {/* CTA */}
         <View className="mt-10 flex-row flex-wrap items-center justify-center gap-4">
           <Pressable
-            onPress={scrollToForm}
+            onPress={onScrollToForm}
             className="rounded-full bg-white px-8 py-3"
           >
             <Text className="font-semibold text-blue-700">
@@ -103,7 +104,7 @@ export default function ContactHero() {
 
         {/* Scroll Indicator */}
         <Pressable
-          onPress={scrollToForm}
+          onPress={onScrollToForm}
           className="absolute bottom-8 items-center"
         >
           <Text className="mb-2 text-sm text-blue-100">
@@ -115,6 +116,7 @@ export default function ContactHero() {
             color="#dbeafe"
           />
         </Pressable>
+
       </View>
     </View>
   );

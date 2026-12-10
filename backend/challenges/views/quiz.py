@@ -10,6 +10,7 @@ from challenges.models import (
     ChallengeQuestion,
     ChallengeOption,
     ChallengeAnswer,
+    ChallengeResult,
 )
 
 from challenges.serializers import (
@@ -217,6 +218,121 @@ class QuizTimeoutView(APIView):
             )
 
         try:
+            entry = (
+                ChallengeEntry.objects
+                .select_related("challenge")
+                .get(
+                    id=entry_id,
+                    user=request.user,
+                )
+            )
+
+            challenge = entry.challenge
+
+            question = ChallengeQuestion.objects.get(
+                id=question_id,
+                challenge=challenge,
+            )
+
+        except ChallengeEntry.DoesNotExist:
+            return Response(
+                {"detail": "Quiz entry not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        except ChallengeQuestion.DoesNotExist:
+            return Response(
+                {"detail": "Question not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        # Check whether the overall quiz deadline has passed.
+        overall_expired = bool(
+            challenge.ends_at
+            and timezone.now() >= challenge.ends_at
+        )
+
+        if overall_expired:
+            try:
+                # Automatically time out all unanswered
+                # questions and settle the quiz.
+                QuizEngine.expire_quiz(
+                    challenge_id=challenge.id,
+                )
+
+            except ValueError as exc:
+                return Response(
+                    {"detail": str(exc)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            entry.refresh_from_db()
+
+            answer = ChallengeAnswer.objects.filter(
+                entry=entry,
+                question=question,
+            ).first()
+
+            if answer is None:
+                return Response(
+                    {
+                        "detail": (
+                            "Quiz expiry could not record "
+                            "the question timeout."
+                        )
+                    },
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+
+            total_questions = (
+                ChallengeQuestion.objects
+                .filter(challenge=challenge)
+                .count()
+            )
+
+            answered = (
+                ChallengeAnswer.objects
+                .filter(entry=entry)
+                .count()
+            )
+
+            return Response(
+                {
+                    "answer": (
+                        ChallengeAnswerResultSerializer(
+                            answer
+                        ).data
+                    ),
+
+                    "entry": {
+                        "id": entry.id,
+                        "score": str(entry.score),
+                        "total_answers": entry.total_answers,
+                        "correct_answers": (
+                            entry.correct_answers
+                        ),
+                        "status": entry.status,
+                    },
+
+                    "question_attempt": None,
+
+                    "progress": {
+                        "answered": answered,
+                        "total": total_questions,
+                        "completed": True,
+                    },
+
+                    "next_question_id": None,
+
+                    "timed_out": True,
+
+                    "quiz_ended": True,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        # Normal individual question timeout.
+        try:
             answer = QuizEngine.timeout_question(
                 user=request.user,
                 entry_id=entry_id,
@@ -258,25 +374,128 @@ class QuizTimeoutView(APIView):
 
         completed = answered >= total_questions
 
+        # Check again because the overall deadline could
+        # have passed while processing the question timeout.
+        if (
+            challenge.ends_at
+            and timezone.now() >= challenge.ends_at
+            and not completed
+        ):
+            QuizEngine.expire_quiz(
+                challenge_id=challenge.id,
+            )
+
+            entry.refresh_from_db()
+
+            answered = (
+                ChallengeAnswer.objects
+                .filter(entry=entry)
+                .count()
+            )
+
+            return Response(
+                {
+                    "answer": (
+                        ChallengeAnswerResultSerializer(
+                            answer
+                        ).data
+                    ),
+
+                    "entry": {
+                        "id": entry.id,
+                        "score": str(entry.score),
+                        "total_answers": entry.total_answers,
+                        "correct_answers": (
+                            entry.correct_answers
+                        ),
+                        "status": entry.status,
+                    },
+
+                    "question_attempt": None,
+
+                    "progress": {
+                        "answered": answered,
+                        "total": total_questions,
+                        "completed": True,
+                    },
+
+                    "next_question_id": None,
+
+                    "timed_out": True,
+
+                    "quiz_ended": True,
+                },
+                status=status.HTTP_200_OK,
+            )
+
         next_question = (
             ChallengeQuestion.objects
             .filter(challenge=challenge)
-            .exclude(
-                answers__entry=entry,
-            )
+            .exclude(answers__entry=entry)
             .order_by("order")
             .first()
         )
-  
+
         next_attempt = None
 
         if next_question is not None:
-            next_attempt = (
-                QuizEngine.get_or_start_question_attempt(
-                    entry_id=entry.id,
-                    question_id=next_question.id,
+            try:
+                next_attempt = (
+                    QuizEngine.get_or_start_question_attempt(
+                        entry_id=entry.id,
+                        question_id=next_question.id,
+                    )
                 )
-            )
+
+            except ValueError:
+                # The overall deadline may have passed
+                # between the previous check and this call.
+                if (
+                    challenge.ends_at
+                    and timezone.now() >= challenge.ends_at
+                ):
+                    QuizEngine.expire_quiz(
+                        challenge_id=challenge.id,
+                    )
+
+                    entry.refresh_from_db()
+
+                    answered = (
+                        ChallengeAnswer.objects
+                        .filter(entry=entry)
+                        .count()
+                    )
+
+                    return Response(
+                        {
+                            "answer": (
+                                ChallengeAnswerResultSerializer(
+                                    answer
+                                ).data
+                            ),
+                            "entry": {
+                                "id": entry.id,
+                                "score": str(entry.score),
+                                "total_answers": entry.total_answers,
+                                "correct_answers": (
+                                    entry.correct_answers
+                                ),
+                                "status": entry.status,
+                            },
+                            "question_attempt": None,
+                            "progress": {
+                                "answered": answered,
+                                "total": total_questions,
+                                "completed": True,
+                            },
+                            "next_question_id": None,
+                            "timed_out": True,
+                            "quiz_ended": True,
+                        },
+                        status=status.HTTP_200_OK,
+                    )
+
+                raise
 
         return Response(
             {
@@ -285,6 +504,7 @@ class QuizTimeoutView(APIView):
                         answer
                     ).data
                 ),
+
                 "entry": {
                     "id": entry.id,
                     "score": str(entry.score),
@@ -294,11 +514,16 @@ class QuizTimeoutView(APIView):
                     ),
                     "status": entry.status,
                 },
+
                 "question_attempt": (
                     {
                         "question_id": next_attempt.question_id,
-                        "started_at": next_attempt.started_at.isoformat(),
-                        "deadline_at": next_attempt.deadline_at.isoformat(),
+                        "started_at": (
+                            next_attempt.started_at.isoformat()
+                        ),
+                        "deadline_at": (
+                            next_attempt.deadline_at.isoformat()
+                        ),
                         "remaining_seconds": max(
                             0,
                             int(
@@ -313,17 +538,22 @@ class QuizTimeoutView(APIView):
                     if next_attempt
                     else None
                 ),
+
                 "progress": {
                     "answered": answered,
                     "total": total_questions,
                     "completed": completed,
                 },
+
                 "next_question_id": (
                     next_question.id
                     if next_question
                     else None
                 ),
+
                 "timed_out": True,
+
+                "quiz_ended": False,
             },
             status=status.HTTP_200_OK,
         )
@@ -339,6 +569,19 @@ class QuizStartView(APIView):
               user=request.user,
               challenge_id=challenge_id,
           )
+  
+          if attempt is None:
+              return Response({
+                  "quiz_ended": True,
+                  "entry": {
+                      "id": entry.id,
+                      "score": str(entry.score),
+                      "total_answers": entry.total_answers,
+                      "correct_answers": entry.correct_answers,
+                      "status": entry.status,
+                  },
+                  "question_attempt": None,
+              })
   
           now = timezone.now()
   
@@ -515,7 +758,7 @@ class QuizAnswerView(APIView):
         if next_question is not None:
             next_attempt = (
                 QuizEngine.get_or_start_question_attempt(
-                    entry_id=entry.id,
+                    entry_id=answer.entry_id,
                     question_id=next_question.id,
                 )
             )
@@ -604,6 +847,10 @@ class QuizResultView(APIView):
             )
             .first()
         )
+  
+        result = ChallengeResult.objects.filter(
+            entry=entry,
+        ).first()
 
         if entry is None:
             return Response(
@@ -639,6 +886,7 @@ class QuizResultView(APIView):
                     challenge.challenge_type
                 ),
                 "difficulty": challenge.difficulty,
+                "status": challenge.status,
             },
 
             "entry": {
@@ -652,6 +900,12 @@ class QuizResultView(APIView):
                 ),
                 "status": entry.status,
             },
+  
+            "reputation_points": (
+                result.reputation_points
+                if result
+                else 0
+            ),
 
             "statistics": {
                 "answered": entry.total_answers,

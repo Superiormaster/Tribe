@@ -49,7 +49,7 @@ export async function getTeamPlayer(
 
   return (
     players.find(
-      (player) => player.player.id === playerId
+      (player) => String(player.player.id) === playerId
     ) ?? null
   );
 }
@@ -145,12 +145,12 @@ export async function getTopRatedPlayers(
     .filter(
       (player) =>
         player.rating !== undefined &&
-        player.rating !== null
+        player.rating !== null &&
+        Number.isFinite(Number(player.rating))
     )
     .sort(
       (a, b) =>
-        (b.rating ?? 0) -
-        (a.rating ?? 0)
+        Number(b.rating) - Number(a.rating)
     )
     .slice(0, Math.max(0, limit));
 }

@@ -1,14 +1,12 @@
-import React from "react";
+import {
+  Check,
+  CreditCard,
+} from "lucide-react-native";
 import {
   Pressable,
   Text,
   View,
 } from "react-native";
-
-import {
-  Check,
-  CreditCard,
-} from "lucide-react-native";
 
 import type { MonetizationCurrency } from "@/utils/monetization/types/monetization";
 
@@ -58,14 +56,13 @@ export default function TribeCoinPurchaseCurrency({
     CURRENCIES[0];
 
   return (
-    <View className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/[0.07] dark:bg-[#111111]">
-      <View className="flex-row items-start justify-between">
-        <View className="flex-1 flex-row items-start">
-          <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 dark:bg-indigo-400/10">
-            <CreditCard
-              size={19}
-              color="#6366f1"
-            />
+    <View className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/[0.07] dark:bg-[#111111]">
+      {/* HEADER */}
+
+      <View className="flex-row items-start justify-between gap-4">
+        <View className="flex-1 flex-row items-start gap-3">
+          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 dark:bg-indigo-400/10">
+            <CreditCard size={19} color="#818cf8" />
           </View>
 
           <View className="flex-1">
@@ -80,14 +77,16 @@ export default function TribeCoinPurchaseCurrency({
           </View>
         </View>
 
-        <View className="ml-3 rounded-full bg-gray-100 px-2.5 py-1 dark:bg-white/[0.05]">
+        <View className="rounded-full bg-gray-100 px-2.5 py-1 dark:bg-white/[0.05]">
           <Text className="text-[10px] font-medium text-gray-500 dark:text-white/40">
             Checkout
           </Text>
         </View>
       </View>
 
-      <View className="mt-4 flex-row flex-wrap justify-between">
+      {/* CURRENCY OPTIONS */}
+
+      <View className="mt-4 flex-row flex-wrap gap-2">
         {CURRENCIES.map((currency) => {
           const isSelected = currency.code === value;
 
@@ -96,18 +95,15 @@ export default function TribeCoinPurchaseCurrency({
               key={currency.code}
               onPress={() => onChange(currency.code)}
               accessibilityRole="radio"
-              accessibilityState={{
-                selected: isSelected,
-              }}
+              accessibilityState={{ selected: isSelected }}
               className={[
-                "relative mb-2 w-[48%] rounded-xl border px-3 py-3",
-                "active:opacity-80",
+                "relative min-h-[76px] w-[48%] justify-center rounded-xl border px-3 py-3",
                 isSelected
                   ? "border-indigo-500 bg-indigo-500/[0.07] dark:border-indigo-400 dark:bg-indigo-400/[0.08]"
                   : "border-gray-200 bg-gray-50 dark:border-white/[0.07] dark:bg-white/[0.025]",
               ].join(" ")}
             >
-              <Text className="text-lg">
+              <Text className="text-lg leading-none">
                 {currency.flag}
               </Text>
 
@@ -130,8 +126,8 @@ export default function TribeCoinPurchaseCurrency({
                 <View className="absolute right-2 top-2 h-5 w-5 items-center justify-center rounded-full bg-indigo-500 dark:bg-indigo-400">
                   <Check
                     size={12}
-                    color="#ffffff"
                     strokeWidth={3}
+                    color="#ffffff"
                   />
                 </View>
               )}
@@ -140,8 +136,10 @@ export default function TribeCoinPurchaseCurrency({
         })}
       </View>
 
-      <View className="mt-2 flex-row items-center rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-white/[0.025]">
-        <Text className="mr-2 text-sm">
+      {/* PAYMENT INFORMATION */}
+
+      <View className="mt-4 flex-row items-start gap-2 rounded-xl bg-gray-50 px-3 py-2.5 dark:bg-white/[0.025]">
+        <Text className="text-sm">
           {selected.flag}
         </Text>
 

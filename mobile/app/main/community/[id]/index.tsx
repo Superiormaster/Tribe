@@ -32,7 +32,7 @@ export default function Page() {
 
   if (!communityId) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-900">
         <ActivityIndicator size="small" color="#4f46e5" />
       </View>
     );

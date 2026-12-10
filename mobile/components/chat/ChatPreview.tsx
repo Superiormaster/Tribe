@@ -16,6 +16,7 @@ import {
   Pressable,
   Text,
   View,
+  DeviceEventEmitter as RNDeviceEventEmitter,
 } from "react-native";
 
 import {
@@ -28,7 +29,7 @@ import {
   VideoView,
 } from "expo-video";
 
-import { Reply } from "lucide-react-native";
+import { Reply, Play } from "lucide-react-native";
 
 import {
   normalizeMediaList,
@@ -149,12 +150,8 @@ type VideoMediaProps = {
   videoError: boolean;
   isOnline: boolean;
   serverReachable: boolean;
-  onPlayingChange?: (
-    playing: boolean
-  ) => void;
-  onLoading?: (
-    loading: boolean
-  ) => void;
+  onPlayingChange?: (playing: boolean) => void;
+  onLoading?: (loading: boolean) => void;
   onError?: () => void;
 };
 
@@ -171,14 +168,41 @@ function VideoMedia({
   onLoading,
   onError,
 }: VideoMediaProps) {
-  const player =
-    useVideoPlayer(uri, (player) => {
-      player.loop = false;
-    });
+  const player = useVideoPlayer(uri, (player) => {
+    player.loop = false;
+  });
 
-  const lastSource =
-    useRef(uri);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
 
+  const handlePlay = useCallback(() => {
+    if (!isActive || !isOnline || !serverReachable) {
+      return;
+    }
+
+    setHasStarted(true);
+    setIsPreparing(true);
+    onLoading?.(true);
+
+    try {
+      player.play();
+    } catch (error) {
+      console.warn("[PREVIEW] Video playback failed:", error);
+      setIsPreparing(false);
+      onLoading?.(false);
+      onError?.();
+    }
+  }, [
+    isActive,
+    isOnline,
+    serverReachable,
+    player,
+    onLoading,
+    onError,
+  ]);
+
+  // Pause when this video is no longer active.
   useEffect(() => {
     if (!isActive) {
       try {
@@ -186,74 +210,114 @@ function VideoMedia({
       } catch {
         // Ignore pause errors.
       }
-
-      return;
     }
+  }, [isActive, player]);
 
-    if (lastSource.current !== uri) {
-      lastSource.current = uri;
-    }
-  }, [
-    isActive,
-    uri,
-    player,
-  ]);
-
+  // Track the actual player status.
   useEffect(() => {
-    if (!isActive) return;
-
-    const interval =
-      setInterval(() => {
-        try {
-          if (
-            player.playing
-          ) {
-            onPlayingChange?.(
-              true
-            );
-          }
-        } catch {
-          // Ignore player state errors.
+    const subscription = player.addListener(
+      "statusChange",
+      (event) => {
+        if (event.status === "readyToPlay") {
+          setIsPreparing(false);
+          onLoading?.(false);
         }
-      }, 250);
 
-    return () =>
-      clearInterval(interval);
-  }, [
-    isActive,
-    player,
-    onPlayingChange,
-  ]);
-
-  useEffect(() => {
-    if (!isActive) return;
-
-    onLoading?.(
-      !player.status
-        ? true
-        : false
+        if (event.status === "error") {
+          setIsPreparing(false);
+          onLoading?.(false);
+          onError?.();
+        }
+      }
     );
-  }, [
-    isActive,
-    player.status,
-    onLoading,
-  ]);
+
+    return () => subscription.remove();
+  }, [player, onLoading, onError]);
+
+  // Report playback state.
+  useEffect(() => {
+    const subscription = player.addListener(
+      "playingChange",
+      (event) => {
+        setIsPlaying(event.isPlaying);
+  
+        onPlayingChange?.(event.isPlaying);
+  
+        if (event.isPlaying) {
+          setIsPreparing(false);
+          onLoading?.(false);
+        }
+      }
+    );
+  
+    return () => subscription.remove();
+  }, [player, onLoading, onPlayingChange]);
+
+  // Reset when the media source changes.
+  useEffect(() => {
+    setHasStarted(false);
+    setIsPreparing(false);
+    setIsPlaying(false);
+  }, [uri]);
+
+  const showThumbnail = !hasStarted;
 
   return (
-    <View className="relative h-full w-full items-center justify-center">
-      <VideoView
-        player={player}
-        nativeControls
-        contentFit="contain"
-        allowsFullscreen
-        className="h-full w-full"
-      />
+    <View className="relative h-full w-full items-center justify-center bg-black">
 
-      {/* LOADING / RECONNECTING */}
+      {/* THUMBNAIL */}
+      {showThumbnail && (
+        <>
+          {thumbnail ? (
+            <Image
+              source={{ uri: thumbnail }}
+              resizeMode="contain"
+              className="absolute inset-0 h-full w-full"
+            />
+          ) : (
+            <View className="absolute inset-0 items-center justify-center bg-gray-900">
+              <Text className="text-sm text-gray-400">
+                Video
+              </Text>
+            </View>
+          )}
+
+          {/* PLAY BUTTON */}
+          <Pressable
+            onPress={handlePlay}
+            disabled={!isActive}
+            className="absolute h-16 w-16 items-center justify-center rounded-full bg-black/60"
+          >
+            <Play
+              size={32}
+              color="#ffffff"
+              fill="#ffffff"
+            />
+          </Pressable>
+        </>
+      )}
+
+      {/* VIDEO PLAYER */}
+      {hasStarted && (
+        <VideoView
+          player={player}
+          nativeControls
+          contentFit="contain"
+          allowsFullscreen
+          surfaceType="textureView"
+          style={{
+            width: "100%",
+            height: "100%",
+          }}
+        />
+      )}
+
+      {/* LOADING */}
       {isActive &&
-        (reconnecting ||
-          videoLoading) && (
-          <View className="absolute inset-0 items-center justify-center bg-black/40">
+        hasStarted &&
+        !isPlaying &&
+        (isPreparing || videoLoading || reconnecting) && (
+          <View className="absolute inset-0 items-center justify-center bg-black/20">
             <ActivityIndicator
               size="large"
               color="#ffffff"
@@ -262,31 +326,31 @@ function VideoMedia({
         )}
 
       {/* OFFLINE */}
-      {isActive &&
-        videoError &&
-        !isOnline && (
-          <View className="absolute inset-0 items-center justify-center">
-            <View className="rounded-lg bg-black/70 px-4 py-2">
-              <Text className="text-sm text-white">
-                Waiting for connection…
-              </Text>
-            </View>
-          </View>
-        )}
+      {isActive && !isOnline && (
+        <View className="absolute bottom-6 items-center rounded-lg bg-black/80 px-4 py-2">
+          <Text className="text-sm text-white">
+            Waiting for connection…
+          </Text>
+        </View>
+      )}
 
       {/* SERVER UNREACHABLE */}
-      {isActive &&
-        videoError &&
-        isOnline &&
-        !serverReachable && (
-          <View className="absolute inset-0 items-center justify-center">
-            <View className="rounded-lg bg-black/70 px-4 py-2">
-              <Text className="text-sm text-white">
-                Reconnecting…
-              </Text>
-            </View>
-          </View>
-        )}
+      {isActive && isOnline && !serverReachable && (
+        <View className="absolute bottom-6 items-center rounded-lg bg-black/80 px-4 py-2">
+          <Text className="text-sm text-white">
+            Reconnecting…
+          </Text>
+        </View>
+      )}
+
+      {/* VIDEO ERROR */}
+      {isActive && videoError && (
+        <View className="absolute bottom-6 rounded-lg bg-black/80 px-4 py-2">
+          <Text className="text-sm text-white">
+            Unable to load video. Check your connection.
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -300,12 +364,6 @@ export default function PreviewViewer({
   onReply,
   isMine,
 }: PreviewViewerProps) {
-  /*
-   * =========================================================
-   * NETWORK
-   * =========================================================
-   */
-
   const {
     isOnline,
     serverReachable,
@@ -313,23 +371,11 @@ export default function PreviewViewer({
     finishReconnect,
   } = useNetwork();
 
-  /*
-   * =========================================================
-   * MEDIA
-   * =========================================================
-   */
-
   const media = useMemo<MediaItem[]>(
     () =>
       normalizeMediaList(files),
     [files]
   );
-
-  /*
-   * =========================================================
-   * REFS
-   * =========================================================
-   */
 
   const flatListRef =
     useRef<FlatList<MediaItem> | null>(
@@ -345,12 +391,6 @@ export default function PreviewViewer({
   const videoSourceRef =
     useRef<string | null>(null);
 
-  /*
-   * =========================================================
-   * STATE
-   * =========================================================
-   */
-
   const [isZoomed, setIsZoomed] =
     useState(false);
 
@@ -360,20 +400,8 @@ export default function PreviewViewer({
   const [videoLoading, setVideoLoading] =
     useState(false);
 
-  /*
-   * =========================================================
-   * CURRENT MEDIA
-   * =========================================================
-   */
-
   const currentMedia =
     media[index] ?? null;
-
-  /*
-   * =========================================================
-   * KEEP INDEX VALID
-   * =========================================================
-   */
 
   useEffect(() => {
     if (media.length === 0) {
@@ -398,12 +426,6 @@ export default function PreviewViewer({
     setIndex,
   ]);
 
-  /*
-   * =========================================================
-   * SYNC FLATLIST WITH EXTERNAL INDEX
-   * =========================================================
-   */
-
   useEffect(() => {
     if (!flatListRef.current) {
       return;
@@ -427,12 +449,6 @@ export default function PreviewViewer({
     media.length,
   ]);
 
-  /*
-   * =========================================================
-   * RESET STATE WHEN MEDIA CHANGES
-   * =========================================================
-   */
-
   useEffect(() => {
     setIsZoomed(false);
     setVideoError(false);
@@ -452,22 +468,6 @@ export default function PreviewViewer({
     currentMedia?.type,
   ]);
 
-  /*
-   * =========================================================
-   * SAVE VIDEO POSITION WHEN OFFLINE
-   * =========================================================
-   *
-   * expo-video does not expose the
-   * HTMLVideoElement API. We use the
-   * active player through the currently
-   * rendered VideoMedia component.
-   *
-   * The state is retained here so the
-   * reconnect flow can preserve the
-   * architecture of the original viewer.
-   * =========================================================
-   */
-
   useEffect(() => {
     if (isOnline) {
       return;
@@ -485,12 +485,6 @@ export default function PreviewViewer({
     isOnline,
     currentMedia?.type,
   ]);
-
-  /*
-   * =========================================================
-   * RECOVER VIDEO
-   * =========================================================
-   */
 
   const recoverVideo =
     useCallback(() => {
@@ -511,13 +505,6 @@ export default function PreviewViewer({
       setVideoError(false);
       setVideoLoading(true);
 
-      /*
-       * The native expo-video player
-       * keeps the same source URL.
-       *
-       * We don't replace the URL simply
-       * because connectivity changed.
-       */
       try {
         setVideoLoading(false);
         finishReconnect();
@@ -532,32 +519,19 @@ export default function PreviewViewer({
       finishReconnect,
     ]);
 
-  /*
-   * =========================================================
-   * NETWORK RECONNECTED EVENT
-   * =========================================================
-   */
-
   useEffect(() => {
     const subscription =
-      DeviceEventEmitter.addListener(
+      RNDeviceEventEmitter.addListener(
         "network-reconnected",
         () => {
           recoverVideo();
         }
       );
-
-    return () =>
+  
+    return () => {
       subscription.remove();
-  }, [
-    recoverVideo,
-  ]);
-
-  /*
-   * =========================================================
-   * RECOVER VIDEO AFTER ERROR
-   * =========================================================
-   */
+    };
+  }, [recoverVideo]);
 
   useEffect(() => {
     if (!isOnline) {
@@ -580,12 +554,6 @@ export default function PreviewViewer({
     recoverVideo,
   ]);
 
-  /*
-   * =========================================================
-   * INDEX CHANGE
-   * =========================================================
-   */
-
   const changeIndex =
     useCallback(
       (
@@ -599,17 +567,6 @@ export default function PreviewViewer({
       },
       [setIndex]
     );
-
-  /*
-   * =========================================================
-   * SWIPE
-   * =========================================================
-   *
-   * FlatList handles native horizontal
-   * swiping, so the old mouse/touch
-   * handlers are no longer required.
-   * =========================================================
-   */
 
   const handleMomentumEnd =
     useCallback(
@@ -651,12 +608,6 @@ export default function PreviewViewer({
       ]
     );
 
-  /*
-   * =========================================================
-   * MEDIA RENDER
-   * =========================================================
-   */
-
   const renderItem =
     useCallback(
       ({
@@ -697,7 +648,7 @@ export default function PreviewViewer({
               <VideoMedia
                 uri={item.src}
                 thumbnail={
-                  item.thumbnail
+                  item.thumbnail ?? undefined
                 }
                 isActive={
                   isActive
@@ -748,21 +699,13 @@ export default function PreviewViewer({
       ]
     );
 
-  /*
-   * =========================================================
-   * EMPTY STATE
-   * =========================================================
-   */
+  const handleClose = () => {
+    onClose();
+  };
 
   if (!currentMedia) {
     return null;
   }
-
-  /*
-   * =========================================================
-   * RENDER
-   * =========================================================
-   */
 
   return (
     <View className="absolute inset-0 z-[999] flex-1 bg-black">
@@ -805,7 +748,7 @@ export default function PreviewViewer({
 
         {/* CLOSE */}
         <Pressable
-          onPress={onClose}
+          onPress={handleClose}
           className="z-10 px-2 py-1"
         >
           <Text className="text-lg text-white">

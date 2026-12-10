@@ -1,28 +1,35 @@
-export function formatCount(value: number | null |undefined): string {
-  if (value == null) return "0";
+export function formatCount(
+value: number | string | null | undefined
+): string {
+if (value == null || value === "") return "0";
 
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
+const parsed = Number(value);
 
-  if (abs < 1000) {
-    return value.toString();
-  }
+if (!Number.isFinite(parsed)) return "0";
 
-  if (abs < 1_000_000) {
-    const num = abs / 1_000;
-    return `${sign}${Number.isInteger(num) ? num : num.toFixed(1).replace(/\.0$/, "")}K`;
-  }
+const abs = Math.abs(parsed);
+const sign = parsed < 0 ? "-" : "";
 
-  if (abs < 1_000_000_000) {
-    const num = abs / 1_000_000;
-    return `${sign}${Number.isInteger(num) ? num : num.toFixed(1).replace(/\.0$/, "")}M`;
-  }
+if (abs < 1000) {
+return parsed.toString();
+}
 
-  if (abs < 1_000_000_000_000) {
-    const num = abs / 1_000_000_000;
-    return `${sign}${Number.isInteger(num) ? num : num.toFixed(1).replace(/\.0$/, "")}B`;
-  }
+const format = (num: number) =>
+Number.isInteger(num)
+? num.toString()
+: num.toFixed(1).replace(/.0$/, "");
 
-  const num = abs / 1_000_000_000_000;
-  return `${sign}${Number.isInteger(num) ? num : num.toFixed(1).replace(/\.0$/, "")}T`;
+if (abs < 1_000_000) {
+return `${sign}${format(abs / 1_000)}K`;
+}
+
+if (abs < 1_000_000_000) {
+return `${sign}${format(abs / 1_000_000)}M`;
+}
+
+if (abs < 1_000_000_000_000) {
+return `${sign}${format(abs / 1_000_000_000)}B`;
+}
+
+return `${sign}${format(abs / 1_000_000_000_000)}T`;
 }

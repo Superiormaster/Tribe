@@ -1,7 +1,7 @@
 "use client";
 
 import AppLink from '@/components/AppLink';
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
@@ -13,14 +13,16 @@ import {
   X,
 } from "lucide-react";
 
+import {
+  useSportsSearch,
+  type CategoryPagination,
+} from "@/hooks/sports/useSportsSearch";
+
 import SportsHeader from "@/components/sports/SportsHeader";
 import SportsSidebar from "@/components/sports/SportsSidebar";
 import SportsMobileNav from "@/components/sports/SportsMobileNav";
 import SportsAd from "@/components/sports/SportsAd";
 
-import { useTeams } from "@/hooks/sports/useTeams";
-import { useCompetitions } from "@/hooks/sports/useCompetitions";
-import { useMatches } from "@/hooks/sports/useMatches";
 
 type SearchTab =
   | "all"
@@ -30,132 +32,79 @@ type SearchTab =
 
 export default function SportsSearchPage() {
   const [query, setQuery] = useState("");
+
   const [submittedQuery, setSubmittedQuery] =
     useState("");
-
+  
   const [activeTab, setActiveTab] =
     useState<SearchTab>("all");
+  
+  const [page, setPage] = useState(1);
+  
+  const PAGE_SIZE = 8;
 
+  // Backend search
   const {
-    teams = [],
-    loading: teamsLoading,
-  } = useTeams();
+    results,
+    counts,
+    pagination,
+    total: totalResults,
+    loading: isLoading,
+    error,
+    refetch,
+  } = useSportsSearch(
+    submittedQuery,
+    "all",
+    Boolean(submittedQuery.trim()),
+    page,
+    PAGE_SIZE
+  );
 
-  const {
-    competitions = [],
-    loading: competitionsLoading,
-  } = useCompetitions();
+  // Results returned by Django
+  const filteredTeams = results.teams;
 
-  const {
-    matches = [],
-    loading: matchesLoading,
-  } = useMatches();
+  const filteredCompetitions =
+    results.competitions;
 
-  const isLoading =
-    teamsLoading ||
-    competitionsLoading ||
-    matchesLoading;
-
-  const normalizedQuery =
-    submittedQuery.trim().toLowerCase();
-
-  const filteredTeams = useMemo(() => {
-    if (!normalizedQuery) return [];
-
-    return teams
-      .filter((team: any) => {
-        const name =
-          team.name ??
-          team.team_name ??
-          "";
-
-        const shortName =
-          team.short_name ??
-          team.shortName ??
-          "";
-
-        return (
-          String(name)
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          String(shortName)
-            .toLowerCase()
-            .includes(normalizedQuery)
-        );
-      })
-      .slice(0, 8);
-  }, [teams, normalizedQuery]);
-
-  const filteredCompetitions = useMemo(() => {
-    if (!normalizedQuery) return [];
-
-    return competitions
-      .filter((competition: any) => {
-        const name =
-          competition.name ??
-          competition.competition_name ??
-          "";
-
-        return String(name)
-          .toLowerCase()
-          .includes(normalizedQuery);
-      })
-      .slice(0, 8);
-  }, [competitions, normalizedQuery]);
-
-  const filteredMatches = useMemo(() => {
-    if (!normalizedQuery) return [];
-
-    return matches
-      .filter((match: any) => {
-        const home =
-          match.home_team?.name ??
-          match.homeTeam?.name ??
-          "";
-
-        const away =
-          match.away_team?.name ??
-          match.awayTeam?.name ??
-          "";
-
-        const competition =
-          match.competition?.name ??
-          match.league?.name ??
-          "";
-
-        return (
-          String(home)
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          String(away)
-            .toLowerCase()
-            .includes(normalizedQuery) ||
-          String(competition)
-            .toLowerCase()
-            .includes(normalizedQuery)
-        );
-      })
-      .slice(0, 8);
-  }, [matches, normalizedQuery]);
+  const filteredMatches = results.matches;
 
   const totalResults =
-    filteredTeams.length +
-    filteredCompetitions.length +
-    filteredMatches.length;
+    counts.teams +
+    counts.competitions +
+    counts.matches;
+  
+  // Count for the currently selected tab
+  const activeTabCount =
+    activeTab === "teams"
+      ? counts.teams
+      : activeTab === "competitions"
+        ? counts.competitions
+        : activeTab === "matches"
+          ? counts.matches
+          : totalResults;
 
   function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
-
-    setSubmittedQuery(query.trim());
+  
+    const trimmedQuery = query.trim();
+  
+    if (!trimmedQuery) {
+      clearSearch();
+      return;
+    }
+  
+    setPage(1);
     setActiveTab("all");
+    setSubmittedQuery(trimmedQuery);
   }
 
   function clearSearch() {
     setQuery("");
     setSubmittedQuery("");
     setActiveTab("all");
+    setPage(1);
   }
 
   return (
@@ -262,27 +211,58 @@ export default function SportsSearchPage() {
 
                 <SearchTabs
                   activeTab={activeTab}
-                  setActiveTab={setActiveTab}
-                  teams={filteredTeams.length}
-                  competitions={
-                    filteredCompetitions.length
-                  }
-                  matches={filteredMatches.length}
+                  setActiveTab={(tab) => {
+                    setActiveTab(tab);
+                    setPage(1);
+                  }}
+                  teams={counts.teams}
+                  competitions={counts.competitions}
+                  matches={counts.matches}
                 />
 
                 {isLoading ? (
                   <LoadingState />
-                ) : totalResults === 0 ? (
+                ) : error ? (
+                  <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center dark:border-red-900 dark:bg-red-950/30">
+                    <h3 className="text-sm font-bold text-red-600 dark:text-red-400">
+                      Search failed
+                    </h3>
+                
+                    <p className="mt-2 text-xs text-red-500 dark:text-red-400">
+                      {error}
+                    </p>
+                
+                    <button
+                      type="button"
+                      onClick={() => void refetch()}
+                      className="mt-4 rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-700"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                ) : activeTabCount === 0 ? (
                   <EmptyState query={submittedQuery} />
                 ) : (
-                  <SearchResults
-                    activeTab={activeTab}
-                    teams={filteredTeams}
-                    competitions={
-                      filteredCompetitions
-                    }
-                    matches={filteredMatches}
-                  />
+                  <>
+                    <SearchResults
+                      activeTab={activeTab}
+                      teams={filteredTeams}
+                      competitions={filteredCompetitions}
+                      matches={filteredMatches}
+                      onViewAll={(tab) => {
+                        setActiveTab(tab);
+                        setPage(1);
+                      }}
+                    />
+  
+                    {activeTab !== "all" && (
+                      <SearchPagination
+                        pagination={pagination[activeTab]}
+                        loading={isLoading}
+                        onPageChange={setPage}
+                      />
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -396,9 +376,7 @@ function SearchTabs({
           <button
             key={tab.key}
             type="button"
-            onClick={() =>
-              setActiveTab(tab.key)
-            }
+            onClick={() => setActiveTab(tab.key)}
             className={`relative flex items-center gap-2 px-4 py-3 text-xs font-bold transition ${
               activeTab === tab.key
                 ? "text-indigo-600 dark:text-indigo-400"
@@ -427,16 +405,91 @@ function SearchTabs({
   );
 }
 
+function SearchPagination({
+  pagination,
+  onPageChange,
+  loading,
+}: {
+  pagination?: CategoryPagination;
+  onPageChange: (page: number) => void;
+  loading: boolean;
+}) {
+  if (!pagination || pagination.total_pages <= 1) {
+    return null;
+  }
+
+  return (
+    <div className="mt-6 flex flex-col items-center justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900 sm:flex-row">
+      <p className="text-xs text-gray-500 dark:text-gray-400">
+        Page{" "}
+        <span className="font-bold text-gray-900 dark:text-white">
+          {pagination.page}
+        </span>{" "}
+        of{" "}
+        <span className="font-bold text-gray-900 dark:text-white">
+          {pagination.total_pages}
+        </span>
+
+        <span className="ml-2">
+          ({pagination.count} results)
+        </span>
+      </p>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={
+            !pagination.has_previous || loading
+          }
+          onClick={() => {
+            if (pagination.previous_page) {
+              onPageChange(
+                pagination.previous_page
+              );
+            }
+          }}
+          className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+        >
+          Previous
+        </button>
+
+        <span className="rounded-xl bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
+          {pagination.page}
+        </span>
+
+        <button
+          type="button"
+          disabled={
+            !pagination.has_next || loading
+          }
+          onClick={() => {
+            if (pagination.next_page) {
+              onPageChange(
+                pagination.next_page
+              );
+            }
+          }}
+          className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SearchResults({
   activeTab,
   teams,
   competitions,
   matches,
+  onViewAll,
 }: {
   activeTab: SearchTab;
   teams: any[];
   competitions: any[];
   matches: any[];
+  onViewAll: (tab: SearchTab) => void;
 }) {
   if (activeTab === "teams") {
     return (
@@ -484,7 +537,7 @@ function SearchResults({
       {teams.length > 0 && (
         <ResultSection
           title="Teams"
-          href="/sports/teams"
+          onViewAll={() => onViewAll("teams")}
         >
           {teams.slice(0, 5).map((team) => (
             <TeamResult
@@ -498,7 +551,7 @@ function SearchResults({
       {competitions.length > 0 && (
         <ResultSection
           title="Competitions"
-          href="/sports/competitions"
+          onViewAll={() => onViewAll("competitions")}
         >
           {competitions
             .slice(0, 5)
@@ -514,7 +567,7 @@ function SearchResults({
       {matches.length > 0 && (
         <ResultSection
           title="Matches"
-          href="/sports/matches"
+          onViewAll={() => onViewAll("matches")}
         >
           {matches.slice(0, 5).map((match) => (
             <MatchResult
@@ -530,11 +583,11 @@ function SearchResults({
 
 function ResultSection({
   title,
-  href,
+  onViewAll,
   children,
 }: {
   title: string;
-  href: string;
+  onViewAll: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -544,12 +597,13 @@ function ResultSection({
           {title}
         </h2>
 
-        <AppLink
-          href={href}
+        <button
+          onClick={onViewAll}
+          type="button"
           className="text-xs font-bold text-indigo-600 dark:text-indigo-400"
         >
           View all
-        </AppLink>
+        </button>
       </div>
 
       <div className="space-y-2">

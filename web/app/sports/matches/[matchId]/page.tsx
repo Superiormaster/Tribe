@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import AppLink from '@/components/AppLink';
 import {
   ArrowLeft,
@@ -26,6 +26,7 @@ import MatchStats from "@/components/sports/MatchStats";
 import MatchLineups from "@/components/sports/MatchLineups";
 
 import { useMatch } from "@/hooks/sports/useMatch";
+import { useMatchDetailMonitor } from "@/hooks/sports/useMatchDetailMonitor";
 
 interface MatchPageProps {
   params: {
@@ -52,6 +53,39 @@ export default function MatchPage({
     error,
     refetch,
   } = useMatch(matchId);
+  
+  const isLive = Boolean(
+    match &&
+    ["live", "halftime"].includes(
+      normalizeStatus(match.status)
+    )
+  );
+  
+  const isPopularCompetition = Boolean(
+    match?.competition?.is_popular
+  );
+  
+  const shouldLoadLiveDetails =
+    isLive && isPopularCompetition;
+  
+  const activeCategory =
+    activeTab === "events"
+      ? "events"
+      : activeTab === "stats"
+        ? "statistics"
+        : activeTab === "lineups"
+          ? "lineups"
+          : null;
+  
+  const {
+    data: detailData,
+    loading: detailLoading,
+    error: detailError,
+  } = useMatchDetailMonitor({
+    matchId,
+    category: activeCategory,
+    enabled: Boolean(match),
+  });
 
   if (isLoading) {
     return <LoadingPage />;
@@ -76,10 +110,6 @@ export default function MatchPage({
   const isUpcoming =
     status === "scheduled" ||
     status === "unknown";
-
-  const isLive =
-    status === "live" ||
-    status === "halftime";
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -166,12 +196,10 @@ export default function MatchPage({
               competitionName={
                 match.competition?.name
               }
-              competitionLogo={
-                match.competition?.logo
-              }
-              matchDate={match.kickoff_at ?? match.date}
-              venue={match.venue_name}
-              venueCity={match.venue_city}
+              competitionLogo={match.competition?.logo_url}
+              matchDate={match.kickoff_at}
+              venue_name={match.venue_name}
+              venue_city={match.venue_city}
               showCompetition={false}
               showVenue={true}
               clickable={false}
@@ -180,11 +208,11 @@ export default function MatchPage({
             {/* Match information */}
             <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
               <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-xs text-gray-500 dark:text-gray-400">
-                {(match.kickoff_at ?? match.date) && (
+                {match.kickoff_at && (
                   <div className="flex items-center gap-1.5">
                     <CalendarDays className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
                     <span>
-                      {formatDate(match.kickoff_at ?? match.date)}
+                      {formatDate(match.kickoff_at)}
                     </span>
                   </div>
                 )}
@@ -201,14 +229,14 @@ export default function MatchPage({
 
             {/* Upcoming countdown */}
             {isUpcoming &&
-              (match.kickoff_at ?? match.date) && (
+              (match.kickoff_at) && (
                 <div className="mt-4">
                   <MatchCountdown
-                    matchDate={match.kickoff_at ?? match.date}
+                    matchDate={match.kickoff_at}
                     homeTeamName={match.homeTeam?.name}
                     awayTeamName={match.awayTeam?.name}
-                    homeTeamLogo={match.homeTeam?.logo_url}
-                    awayTeamLogo={match.awayTeam?.logo_url}
+                    homeTeamLogo={match.homeTeam.logo_url ?? undefined}
+                    awayTeamLogo={match.awayTeam.logo_url ?? undefined}
                     competitionName={match.competition?.name}
                     status={match.status}
                   />
@@ -244,25 +272,19 @@ export default function MatchPage({
                 <TabButton
                   label="Events"
                   active={activeTab === "events"}
-                  onClick={() =>
-                    setActiveTab("events")
-                  }
+                  onClick={() => setActiveTab("events")}
                 />
-
+  
                 <TabButton
                   label="Stats"
                   active={activeTab === "stats"}
-                  onClick={() =>
-                    setActiveTab("stats")
-                  }
+                  onClick={() => setActiveTab("stats")}
                 />
-
+  
                 <TabButton
                   label="Lineups"
                   active={activeTab === "lineups"}
-                  onClick={() =>
-                    setActiveTab("lineups")
-                  }
+                  onClick={() => setActiveTab("lineups")}
                 />
               </div>
             </div>
@@ -270,31 +292,53 @@ export default function MatchPage({
             {/* Tab content */}
             <div className="mt-5">
               {activeTab === "overview" && (
-                <Overview
-                  match={match}
-                />
+                <Overview match={match} />
               )}
-
+            
               {activeTab === "events" && (
-                <MatchEvents
-                  events={match.events ?? []}
-                  homeTeamId={match.homeTeam?.id}
-                  awayTeamId={match.awayTeam?.id}
-                  homeTeamName={match.homeTeam?.name ?? "Home"}
-                  awayTeamName={match.awayTeam?.name ?? "Away"}
-                />
+                detailLoading ? (
+                  <DetailLoading message="Loading match events..." />
+                ) : detailError ? (
+                  <DetailUnavailable message="Match events are temporarily unavailable. Please try again shortly." />
+                ) : (
+                  <MatchEvents
+                    events={detailData}
+                    homeTeamId={match.homeTeam?.id}
+                    awayTeamId={match.awayTeam?.id}
+                    homeTeamName={match.homeTeam?.name ?? "Home"}
+                    awayTeamName={match.awayTeam?.name ?? "Away"}
+                  />
+                )
               )}
-
+            
               {activeTab === "stats" && (
-                <MatchStats
-                  match={match}
-                />
+                detailLoading ? (
+                  <DetailLoading message="Loading match statistics..." />
+                ) : detailError ? (
+                  <DetailUnavailable message="Match statistics are temporarily unavailable. Please try again shortly." />
+                ) : (
+                  <MatchStats
+                    match={{
+                      ...match,
+                      statistics: detailData,
+                    }}
+                  />
+                )
               )}
-
+            
               {activeTab === "lineups" && (
-                <MatchLineups
-                  match={match.lineups}
-                />
+                detailLoading ? (
+                  <DetailLoading message="Loading team lineups..." />
+                ) : detailError ? (
+                  <DetailUnavailable message="Team lineups are temporarily unavailable. Please try again shortly." />
+                ) : (
+                  <MatchLineups
+                    lineups={detailData}
+                    homeTeam={match.homeTeam}
+                    awayTeam={match.awayTeam}
+                    events={match.events}
+                  />
+                )
               )}
             </div>
           </section>
@@ -692,4 +736,40 @@ function formatStatus(status?: string) {
     .replace(/\b\w/g, (char) =>
       char.toUpperCase()
     );
+}
+
+function DetailLoading({
+  message,
+}: {
+  message: string;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center dark:border-gray-800 dark:bg-gray-900">
+      <RefreshCw className="mx-auto h-5 w-5 animate-spin text-indigo-600" />
+
+      <p className="mt-3 text-sm text-gray-500 dark:text-gray-400">
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function DetailUnavailable({
+  message,
+}: {
+  message: string;
+}) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center dark:border-gray-800 dark:bg-gray-900">
+      <RefreshCw className="mx-auto h-6 w-6 text-gray-400" />
+
+      <h3 className="mt-3 text-sm font-bold text-gray-800 dark:text-gray-200">
+        Temporarily unavailable
+      </h3>
+
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-500 dark:text-gray-400">
+        {message}
+      </p>
+    </div>
+  );
 }

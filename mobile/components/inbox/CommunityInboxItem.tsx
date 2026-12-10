@@ -2,6 +2,7 @@ import React from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import InboxChatBubble from "./InboxChatBubble";
 import type { CommunityChatMeta } from "@/hooks/communityInbox/useCommunityPendingMessages";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 interface Props {
   chat: any;
@@ -30,6 +31,9 @@ export default function CommunityInboxItem({
     pending?.cover_image_url ??
     chatMeta?.cover_image_url ??
     null;
+  
+  const communityCoverUri =
+    normalizeImageUri(communityCover);
 
   const communityName =
     chat.community_name ??
@@ -64,9 +68,9 @@ export default function CommunityInboxItem({
       }`}
     >
       {/* COMMUNITY AVATAR */}
-      {communityCover ? (
+      {communityCoverUri ? (
         <Image
-          source={{ uri: communityCover }}
+          source={{ uri: communityCoverUri }}
           accessibilityLabel={communityName}
           resizeMode="cover"
           className="h-12 w-12 shrink-0 rounded-full"

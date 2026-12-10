@@ -8,6 +8,7 @@ import {
   X,
   Send,
   RotateCcw,
+  RefreshCw,
 } from "lucide-react-native";
 
 import {
@@ -40,11 +41,13 @@ export default function CameraCaptureModal({
   onClose,
   onCapture,
 }: Props) {
-  const cameraRef =
-    useRef<CameraView | null>(null);
+  const cameraRef = useRef<CameraView | null>(null);
 
   const [permission, requestPermission] =
     useCameraPermissions();
+
+  const [facing, setFacing] =
+    useState<"back" | "front">("back");
 
   const [preview, setPreview] =
     useState<string | null>(null);
@@ -56,21 +59,10 @@ export default function CameraCaptureModal({
     useState(false);
 
   useEffect(() => {
-    if (!permission) return;
-
-    if (!permission.granted) {
+    if (permission && !permission.granted) {
       requestPermission();
     }
-  }, [
-    permission,
-    requestPermission,
-  ]);
-
-  const handleClose = () => {
-    setPreview(null);
-    setCameraReady(false);
-    onClose();
-  };
+  }, [permission, requestPermission]);
 
   const takePhoto = async () => {
     if (
@@ -91,17 +83,12 @@ export default function CameraCaptureModal({
         });
 
       if (!photo?.uri) {
-        throw new Error(
-          "Camera did not return a photo."
-        );
+        throw new Error("Camera did not return a photo.");
       }
 
       setPreview(photo.uri);
     } catch (error) {
-      console.error(
-        "Camera capture failed:",
-        error
-      );
+      console.error("Camera capture failed:", error);
 
       Alert.alert(
         "Camera Error",
@@ -112,36 +99,28 @@ export default function CameraCaptureModal({
     }
   };
 
+  const switchCamera = () => {
+    setFacing((current) =>
+      current === "back" ? "front" : "back"
+    );
+  };
+
   const retakePhoto = () => {
     setPreview(null);
     setCameraReady(false);
   };
 
-  const sendPhoto = async () => {
+  const sendPhoto = () => {
     if (!preview) return;
 
-    try {
-      const file: NativeCameraFile = {
-        uri: preview,
-        name: `camera-${Date.now()}.jpg`,
-        type: "image/jpeg",
+    const file: NativeCameraFile = {
+      uri: preview,
+      name: `camera-${Date.now()}.jpg`,
+      type: "image/jpeg",
+      size: 0,
+    };
 
-        size: 0,
-      };
-
-      onCapture(file);
-      handleClose();
-    } catch (error) {
-      console.error(
-        "Sending camera photo failed:",
-        error
-      );
-
-      Alert.alert(
-        "Error",
-        "Unable to use this photo."
-      );
-    }
+    onCapture(file);
   };
 
   if (!permission) {
@@ -157,18 +136,14 @@ export default function CameraCaptureModal({
   if (!permission.granted) {
     return (
       <View className="flex-1 items-center justify-center bg-black px-6">
-        <Camera
-          size={48}
-          color="#ffffff"
-        />
+        <Camera size={48} color="#ffffff" />
 
         <Text className="mt-4 text-center text-lg font-semibold text-white">
           Camera permission is required
         </Text>
 
         <Text className="mt-2 text-center text-gray-400">
-          Allow Tribe to access your camera
-          to take photos.
+          Allow Tribe to access your camera.
         </Text>
 
         <Pressable
@@ -194,54 +169,68 @@ export default function CameraCaptureModal({
 
   return (
     <View className="flex-1 bg-black">
-      {/* TOP BAR */}
-      <View className="absolute left-0 right-0 top-0 z-20 flex-row items-center justify-between p-4">
-        <Pressable
-          onPress={handleClose}
-          className="h-12 w-12 items-center justify-center"
-          hitSlop={10}
-        >
-          <X
-            size={28}
-            color="#ffffff"
-          />
-        </Pressable>
-      </View>
 
-      {/* CONTENT */}
-      <View className="flex-1 items-center justify-center overflow-hidden">
+      {/* CAMERA / PREVIEW */}
+      <View className="absolute inset-0">
         {!preview ? (
           <CameraView
             ref={cameraRef}
+            style={{ flex: 1 }}
+            facing={facing}
+            mode="picture"
+            onCameraReady={() => {
+              console.log("Camera ready:", facing);
+              setCameraReady(true);
+            }}
+            onMountError={(error) => {
+              console.error("Camera mount error:", error);
+              setCameraReady(false);
+            }}
+          />
+        ) : (
+          <Image
+            source={{ uri: preview }}
             style={{
               width: "100%",
               height: "100%",
             }}
-            facing="back"
-            mode="picture"
-            onCameraReady={() =>
-              setCameraReady(true)
-            }
-          />
-        ) : (
-          <Image
-            source={{
-              uri: preview,
-            }}
-            className="h-full w-full"
             resizeMode="contain"
           />
         )}
       </View>
 
-      {/* CONTROLS */}
-      <View className="absolute bottom-0 left-0 right-0 flex-row items-center justify-center gap-8 p-6">
+      {/* TOP CONTROLS */}
+      <View className="absolute left-0 right-0 top-0 z-20 flex-row items-center justify-between px-5 pt-12">
+
+        <Pressable
+          onPress={onClose}
+          className="h-12 w-12 items-center justify-center rounded-full bg-black/40"
+          hitSlop={10}
+        >
+          <X size={26} color="#ffffff" />
+        </Pressable>
+
+        {!preview && (
+          <Pressable
+            onPress={switchCamera}
+            disabled={capturing}
+            className="h-12 w-12 items-center justify-center rounded-full bg-black/40"
+          >
+            <RefreshCw
+              size={24}
+              color="#ffffff"
+            />
+          </Pressable>
+        )}
+      </View>
+
+      {/* BOTTOM CONTROLS */}
+      <View className="absolute bottom-0 left-0 right-0 z-20 flex-row items-center justify-center gap-10 bg-black/30 px-6 pb-10 pt-8">
+
         {!preview ? (
           <Pressable
             onPress={takePhoto}
-            disabled={
-              !cameraReady || capturing
-            }
+            disabled={!cameraReady || capturing}
             className={`h-20 w-20 items-center justify-center rounded-full border-4 border-white ${
               !cameraReady || capturing
                 ? "opacity-50"
@@ -252,7 +241,6 @@ export default function CameraCaptureModal({
           </Pressable>
         ) : (
           <>
-            {/* RETAKE */}
             <Pressable
               onPress={retakePhoto}
               className="h-14 w-14 items-center justify-center rounded-full bg-white/20"
@@ -263,7 +251,6 @@ export default function CameraCaptureModal({
               />
             </Pressable>
 
-            {/* SEND */}
             <Pressable
               onPress={sendPhoto}
               className="h-16 w-16 items-center justify-center rounded-full bg-indigo-600"

@@ -7,6 +7,10 @@ import React, {
   useImperativeHandle,
 } from "react";
 
+import type {
+  LayoutChangeEvent,
+} from "react-native";
+
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -15,9 +19,16 @@ import {
   Text,
   View,
 } from "react-native";
+import { Image as RNImage } from "react-native";
+import { ArrowDown } from "lucide-react-native";
 
 import CommunityBubbles from "@/components/communityChat/CommunityBubbles";
 import formatMessageDate from "@/components/chat/utils";
+import CallMessageBubble from "@/components/Com-Pri-Chat/CallMessageBubble";
+
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
 
 import {
   saveCommunityChatScroll,
@@ -28,9 +39,28 @@ import {
 
 import { Message } from "@/utils/chat/messageContract";
 
+type TimelineMessage = Message & {
+  item_type?: "message";
+};
+
+type TimelineItem =
+  | TimelineMessage
+  | CallTimelineItem;
+
+function isCallTimelineItem(
+  item: TimelineItem
+): item is CallTimelineItem {
+  return (
+    "item_type" in item &&
+    item.item_type === "call"
+  );
+}
+
 type Props = {
   communityId: number;
   messages: Message[];
+  timelineItems: TimelineItem[];
+  pinnedMessages: Message[];
   currentUserId: number;
 
   loadMore?: () => void;
@@ -91,7 +121,7 @@ type Props = {
 
   loadMessageWindow?: (
     messageId: number
-  ) => Promise<void>;
+  ) => Promise<Message[]>;
 
   replyingTo?: any;
 
@@ -100,7 +130,8 @@ type Props = {
   ) => void;
 
   onOpenDrawer?: (
-    mode: "plus" | "emoji"
+    mode: "plus" | "emoji",
+    reactionMessageId?: string | null
   ) => void;
 };
 
@@ -117,19 +148,20 @@ type MessageLayout = {
   height: number;
 };
 
-const CommunityMessageBubbles =
-  React.forwardRef<
-    CommunityMessageBubblesHandle,
-    Props
-  >(function CommunityMessageBubbles(
+const CommunityMessageBubbles = React.forwardRef<
+  CommunityMessageBubblesHandle,
+  Props
+>(function CommunityMessageBubbles(
     {
       communityId,
       messages,
+      timelineItems,
       currentUserId,
       loadMore,
       loadNewer,
       hasMore,
       hasNewer,
+      pinnedMessages,
       loadMessageWindow,
       onCloseReactionPicker,
       resendPendingMessage,
@@ -156,6 +188,32 @@ const CommunityMessageBubbles =
         Map<string | number, MessageLayout>
       >(new Map());
 
+    const messageLocalLayoutsRef =
+      useRef<
+        Map<string | number, MessageLayout>
+      >(new Map());
+
+    const [highlightedMessageId, setHighlightedMessageId] =
+      useState<number | null>(null);
+
+    const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const contentContainerRef = useRef<View | null>(null);
+
+    const messagesRef = useRef<Message[]>(messages);
+    
+    // Keep the latest messages available to an ongoing jump.
+    messagesRef.current = messages;
+
+    const groupLayoutsRef =
+      useRef<Map<string, number>>(
+        new Map()
+      );
+
+    const groupMessageKeysRef =
+      useRef<
+        Map<string, Set<string | number>>
+      >(new Map());
+  
     const messageRefs =
       useRef<
         Map<
@@ -258,26 +316,6 @@ const CommunityMessageBubbles =
       }
     }, [selectedMessages]);
 
-    /*
-     * ------------------------------------------------
-     * MESSAGE LAYOUT
-     * ------------------------------------------------
-     */
-
-    const registerMessageLayout =
-      useCallback(
-        (
-          messageId: string | number,
-          layout: MessageLayout
-        ) => {
-          messageLayoutsRef.current.set(
-            messageId,
-            layout
-          );
-        },
-        []
-      );
-
     const registerMessageRef =
       useCallback(
         (
@@ -297,62 +335,31 @@ const CommunityMessageBubbles =
      * HIGHLIGHT MESSAGE
      * ------------------------------------------------
      */
-
-    const highlightTimerRef =
-      useRef<ReturnType<
-        typeof setTimeout
-      > | null>(null);
-
-    const highlightMessage =
-      useCallback(
-        (messageId: number) => {
-          /*
-           * CommunityBubbles can receive the
-           * jump target through its normal state.
-           *
-           * Since React Native has no DOM class
-           * manipulation, we use the native
-           * message ref/layout as the target.
-           */
-
-          const target =
-            messageRefs.current.get(
-              messageId
-            );
-
-          if (!target) {
-            return;
-          }
-
-          /*
-           * Give the target a temporary
-           * visual indication through a native
-           * event/state.
-           *
-           * The bubble itself remains responsible
-           * for its own styling.
-           */
-          if (highlightTimerRef.current) {
-            clearTimeout(
-              highlightTimerRef.current
-            );
-          }
-
-          highlightTimerRef.current =
-            setTimeout(() => {
-              highlightTimerRef.current =
-                null;
-            }, 2000);
-        },
-        []
-      );
-
+    
+    const highlightMessage = useCallback(
+      (messageId: number) => {
+        if (!Number.isFinite(messageId) || messageId <= 0) {
+          return;
+        }
+    
+        if (highlightTimeoutRef.current) {
+          clearTimeout(highlightTimeoutRef.current);
+        }
+    
+        setHighlightedMessageId(messageId);
+    
+        highlightTimeoutRef.current = setTimeout(() => {
+          setHighlightedMessageId(null);
+          highlightTimeoutRef.current = null;
+        }, 2500);
+      },
+      []
+    );
+    
     useEffect(() => {
       return () => {
-        if (highlightTimerRef.current) {
-          clearTimeout(
-            highlightTimerRef.current
-          );
+        if (highlightTimeoutRef.current) {
+          clearTimeout(highlightTimeoutRef.current);
         }
       };
     }, []);
@@ -362,165 +369,234 @@ const CommunityMessageBubbles =
      * JUMP TO MESSAGE
      * ------------------------------------------------
      */
-
-    const jumpToMessage =
-      useCallback(
-        async (messageId: number) => {
-          if (
-            jumpInProgressRef.current
-          ) {
-            console.log(
-              "[JUMP] Already in progress"
-            );
+    
+    const waitForNextFrame = useCallback(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => resolve());
+        }),
+      []
+    );
+    
+    const measureMessagePosition = useCallback(
+      (messageId: string | number) => {
+        return new Promise<MessageLayout | null>((resolve) => {
+          const messageNode =
+            messageRefs.current.get(messageId);
+    
+          const contentNode =
+            contentContainerRef.current;
+    
+          if (!messageNode || !contentNode) {
+            resolve(null);
             return;
           }
-
-          if (!messageId) {
-            console.warn(
-              "[JUMP] Invalid message ID:",
-              messageId
-            );
-            return;
-          }
-
-          if (!scrollRef.current) {
-            console.warn(
-              "[JUMP] Scroll container unavailable"
-            );
-            return;
-          }
-
-          jumpInProgressRef.current =
-            true;
-
-          try {
-            console.log(
-              "[JUMP] Starting:",
-              messageId
-            );
-
-            let targetLayout =
-              messageLayoutsRef.current.get(
-                messageId
-              );
-
-            /*
-             * If the message isn't currently
-             * rendered, ask the parent to load
-             * its window.
-             */
-            if (!targetLayout) {
-              console.log(
-                "[JUMP] Message not rendered."
-              );
-
-              if (!loadMessageWindow) {
-                console.warn(
-                  "[JUMP] loadMessageWindow unavailable."
-                );
-
-                return;
-              }
-
-              await loadMessageWindow(
-                messageId
-              );
-
-              /*
-               * Wait for React Native to render
-               * the newly loaded messages.
-               */
-              for (
-                let i = 0;
-                i < 50;
-                i++
-              ) {
-                await new Promise<void>(
-                  (resolve) => {
-                    requestAnimationFrame(
-                      () => resolve()
-                    );
-                  }
-                );
-
-                targetLayout =
-                  messageLayoutsRef.current.get(
-                    messageId
-                  );
-
-                if (targetLayout) {
-                  break;
-                }
-              }
+    
+          messageNode.measureLayout(
+            contentNode,
+            (_x, y, _width, height) => {
+              resolve({
+                y,
+                height,
+              });
+            },
+            () => {
+              resolve(null);
             }
-
-            if (!targetLayout) {
+          );
+        });
+      },
+      []
+    );
+    
+    const jumpToMessage = useCallback(
+      async (messageId: number) => {
+        const numericId = Number(messageId);
+    
+        if (
+          !Number.isFinite(numericId) ||
+          numericId <= 0
+        ) {
+          console.warn(
+            "[COMMUNITY JUMP] Invalid message ID:",
+            messageId
+          );
+          return;
+        }
+    
+        if (jumpInProgressRef.current) {
+          console.log(
+            "[COMMUNITY JUMP] Another jump is already running"
+          );
+          return;
+        }
+    
+        if (!scrollRef.current) {
+          console.warn(
+            "[COMMUNITY JUMP] ScrollView is unavailable"
+          );
+          return;
+        }
+    
+        jumpInProgressRef.current = true;
+    
+        try {
+          console.log(
+            "[COMMUNITY JUMP] Starting:",
+            numericId
+          );
+    
+          // Find the message using the latest message state.
+          let targetMessage = messagesRef.current.find(
+            (msg) =>
+              String(msg.id) === String(numericId)
+          );
+    
+          // Load the message window if it isn't currently available.
+          if (!targetMessage) {
+            if (!loadMessageWindow) {
               console.warn(
-                "[JUMP] Message could not be rendered:",
-                messageId
+                "[COMMUNITY JUMP] loadMessageWindow is unavailable"
               );
-
               return;
             }
-
-            const viewportHeight =
-              viewportHeightRef.current;
-
-            const targetCenter =
-              targetLayout.y +
-              targetLayout.height / 2;
-
-            const targetOffset =
-              targetCenter -
-              viewportHeight / 2;
-
-            const maxOffset = Math.max(
-              0,
-              contentHeightRef.current -
-                viewportHeight
-            );
-
-            const finalOffset =
-              Math.max(
-                0,
-                Math.min(
-                  targetOffset,
-                  maxOffset
-                )
+    
+            await loadMessageWindow(numericId);
+    
+            // Wait for the state update and render.
+            for (let i = 0; i < 120; i++) {
+              await waitForNextFrame();
+    
+              targetMessage = messagesRef.current.find(
+                (msg) =>
+                  String(msg.id) === String(numericId)
               );
-
-            scrollRef.current.scrollTo({
-              y: finalOffset,
-              animated: true,
-            });
-
-            setTimeout(() => {
-              highlightMessage(
-                messageId
-              );
-            }, 400);
-
-            console.log(
-              "[JUMP] Completed:",
-              messageId
-            );
-          } catch (error) {
-            console.error(
-              "[JUMP] Failed:",
-              error
-            );
-          } finally {
-            setTimeout(() => {
-              jumpInProgressRef.current =
-                false;
-            }, 450);
+    
+              if (targetMessage) {
+                break;
+              }
+            }
           }
-        },
-        [
-          loadMessageWindow,
-          highlightMessage,
-        ]
-      );
+    
+          if (!targetMessage) {
+            console.warn(
+              "[COMMUNITY JUMP] Message was not found after loading:",
+              numericId
+            );
+            return;
+          }
+    
+          const targetKey =
+            targetMessage.client_id ??
+            targetMessage.id;
+    
+          if (
+            targetKey === undefined ||
+            targetKey === null
+          ) {
+            console.warn(
+              "[COMMUNITY JUMP] Target has no valid message key"
+            );
+            return;
+          }
+    
+          let targetLayout: MessageLayout | null = null;
+    
+          for (let i = 0; i < 120; i++) {
+            await waitForNextFrame();
+    
+            targetLayout =
+              await measureMessagePosition(targetKey);
+    
+            if (targetLayout) {
+              break;
+            }
+          }
+    
+          if (!targetLayout) {
+            console.warn(
+              "[COMMUNITY JUMP] Could not measure target:",
+              {
+                messageId: numericId,
+                targetKey,
+                hasMessageRef:
+                  messageRefs.current.has(targetKey),
+                hasContentRef:
+                  !!contentContainerRef.current,
+              }
+            );
+            return;
+          }
+    
+          const viewportHeight =
+            viewportHeightRef.current;
+    
+          if (viewportHeight <= 0) {
+            console.warn(
+              "[COMMUNITY JUMP] Invalid viewport height:",
+              viewportHeight
+            );
+            return;
+          }
+    
+          const targetCenter =
+            targetLayout.y +
+            targetLayout.height / 2;
+    
+          const desiredOffset =
+            targetCenter -
+            viewportHeight / 2;
+    
+          const maxOffset = Math.max(
+            0,
+            contentHeightRef.current -
+              viewportHeight
+          );
+    
+          const finalOffset = Math.max(
+            0,
+            Math.min(desiredOffset, maxOffset)
+          );
+    
+          // Apply the highlight before scrolling so it is
+          // already visible when the message enters the viewport.
+          highlightMessage(numericId);
+    
+          scrollRef.current?.scrollTo({
+            y: finalOffset,
+            animated: true,
+          });
+    
+          console.log(
+            "[COMMUNITY JUMP] Completed:",
+            {
+              messageId: numericId,
+              targetKey,
+              targetY: targetLayout.y,
+              targetHeight: targetLayout.height,
+              finalOffset,
+            }
+          );
+        } catch (error) {
+          console.error(
+            "[COMMUNITY JUMP] Failed:",
+            error
+          );
+        } finally {
+          // Allow the native scroll animation to finish before
+          // accepting another jump.
+          setTimeout(() => {
+            jumpInProgressRef.current = false;
+          }, 700);
+        }
+      },
+      [
+        loadMessageWindow,
+        waitForNextFrame,
+        measureMessagePosition,
+        highlightMessage,
+      ]
+    );
 
     useImperativeHandle(
       ref,
@@ -533,12 +609,6 @@ const CommunityMessageBubbles =
         closeReactionPicker,
       ]
     );
-
-    /*
-     * ------------------------------------------------
-     * RESET WHEN COMMUNITY / USER CHANGES
-     * ------------------------------------------------
-     */
 
     useEffect(() => {
       restoringScrollRef.current = true;
@@ -555,6 +625,9 @@ const CommunityMessageBubbles =
 
       messageLayoutsRef.current.clear();
       messageRefs.current.clear();
+      messageLocalLayoutsRef.current.clear();
+      groupLayoutsRef.current.clear();
+      groupMessageKeysRef.current.clear();
 
       setScrollReady(false);
       setUnreadCount(0);
@@ -581,7 +654,7 @@ const CommunityMessageBubbles =
         }
 
         try {
-          await Image.prefetch(url);
+          await RNImage.prefetch(url);
         } catch {
           // Ignore preload failures.
         }
@@ -616,41 +689,44 @@ const CommunityMessageBubbles =
             case "image":
             case "gif":
             case "sticker":
-            case "gallery":
-              urls.forEach(
-                (url: string) =>
-                  preloadImage(url)
-              );
-
-              thumbnails.forEach(
-                (url: string) =>
-                  preloadImage(url)
-              );
+            case "gallery": {
+              urls
+                .filter(
+                  (url): url is string =>
+                    typeof url === "string" && url.length > 0
+                )
+                .forEach((url) => {
+                  void preloadImage(url);
+                });
+          
+              thumbnails
+                .filter(
+                  (url): url is string =>
+                    typeof url === "string" && url.length > 0
+                )
+                .forEach((url) => {
+                  void preloadImage(url);
+                });
+          
               break;
-
-            case "video":
-              /*
-               * Native video metadata is handled
-               * by expo-video when the bubble renders.
-               *
-               * We still preload thumbnails.
-               */
-              thumbnails.forEach(
-                (url: string) =>
-                  preloadImage(url)
-              );
+            }
+          
+            case "video": {
+              thumbnails
+                .filter(
+                  (url): url is string =>
+                    typeof url === "string" && url.length > 0
+                )
+                .forEach((url) => {
+                  void preloadImage(url);
+                });
+          
               break;
-
+            }
+          
             case "audio":
-              /*
-               * No browser Audio object exists
-               * in React Native.
-               *
-               * Audio loading/playback is handled
-               * by AudioBubble.
-               */
               break;
-
+          
             default:
               break;
           }
@@ -728,11 +804,6 @@ const CommunityMessageBubbles =
 
               requestAnimationFrame(
                 () => {
-                  /*
-                   * Scroll preservation is
-                   * handled after content changes
-                   * below.
-                   */
                   const newHeight =
                     contentHeightRef.current;
 
@@ -954,9 +1025,7 @@ const CommunityMessageBubbles =
      */
 
     useEffect(() => {
-      if (!messages.length) {
-        return;
-      }
+      if (!timelineItems.length) return;
 
       let cancelled = false;
 
@@ -1159,7 +1228,7 @@ const CommunityMessageBubbles =
     }, [
       communityId,
       currentUserId,
-      messages.length,
+      messages,
       getMessageKey,
     ]);
 
@@ -1454,38 +1523,34 @@ const CommunityMessageBubbles =
 
     /*
      * ------------------------------------------------
-     * GROUP BY DATE
+     * GROUP TIMELINE BY DATE
      * ------------------------------------------------
      */
-
-    const grouped = useMemo(() => {
-      return messages.reduce(
+    
+    const groupedTimeline = useMemo(() => {
+      return timelineItems.reduce(
         (
-          acc: Record<
-            string,
-            Message[]
-          >,
-          msg
+          acc: Record<string, TimelineItem[]>,
+          item
         ) => {
-          const date =
-            formatMessageDate(
-              msg.created_at
-            );
-
+          const date = formatMessageDate(
+            item.created_at
+          );
+    
           if (!acc[date]) {
             acc[date] = [];
           }
-
-          acc[date].push(msg);
-
+    
+          acc[date].push(item);
+    
           return acc;
         },
         {}
       );
-    }, [messages]);
-
+    }, [timelineItems]);
+    
     const groupedEntries =
-      Object.entries(grouped);
+      Object.entries(groupedTimeline);
 
     /*
      * ------------------------------------------------
@@ -1521,23 +1586,25 @@ const CommunityMessageBubbles =
             viewportHeightRef.current =
               event.nativeEvent.layout.height;
           }}
-          onContentSizeChange={(
-            width,
-            height
-          ) => {
-            contentHeightRef.current =
-              height;
-
+          onContentSizeChange={(width, height) => {
+            contentHeightRef.current = height;
             setContentHeight(height);
           }}
         >
+          <View
+            ref={contentContainerRef}
+            collapsable={false}
+          >
           {groupedEntries.map(
-            ([date, msgs]) => (
+            ([date, items]) => (
               <View
                 key={date}
-                className="mb-4 mt-12"
+                className={`mb-4 ${
+                  pinnedMessages.length > 0 ? "" : "mt-20"
+                }`}
               >
                 {/* DATE */}
+          
                 <View className="mb-4 items-center justify-center">
                   <View className="rounded-full bg-gray-700 px-3 py-1">
                     <Text className="text-[11px] text-white">
@@ -1545,184 +1612,147 @@ const CommunityMessageBubbles =
                     </Text>
                   </View>
                 </View>
-
-                {/* MESSAGES */}
-                {msgs.map(
-                  (
-                    msg: Message,
-                    index: number
-                  ) => {
-                    const isCurrentUser =
-                      String(
-                        msg.sender
-                      ) ===
-                      String(
-                        currentUserId
-                      );
-
-                    const prev =
-                      msgs[index - 1];
-
-                    const sameUser =
-                      !!prev &&
-                      String(
-                        prev.sender
-                      ) ===
-                        String(
-                          msg.sender
-                        );
-
-                    const messageKey =
-                      msg.client_id ??
-                      msg.id;
-
-                    if (
-                      messageKey ===
-                        undefined ||
-                      messageKey === null
-                    ) {
-                      return null;
-                    }
-
-                    const isMedia = [
-                      "image",
-                      "video",
-                      "gif",
-                      "sticker",
-                      "gallery",
-                    ].includes(
-                      msg.media_type ?? ""
-                    );
-
-                    const priority =
-                      isMedia &&
-                      mediaPriorityIds.has(
-                        messageKey
-                      );
-
+          
+                {/* TIMELINE ITEMS */}
+          
+                {items.map((item, index) => {
+          
+                  // --------------------------------
+                  // CALL EVENT
+                  // --------------------------------
+          
+                  if (isCallTimelineItem(item)) {
                     return (
                       <View
-                        key={String(
-                          messageKey
-                        )}
-                        ref={(node) => {
-                          registerMessageRef(
-                            messageKey,
-                            node
-                          );
-                        }}
-                        onLayout={(
-                          event
-                        ) => {
-                          registerMessageLayout(
-                            messageKey,
-                            {
-                              y: event
-                                .nativeEvent
-                                .layout
-                                .y,
-                              height:
-                                event
-                                  .nativeEvent
-                                  .layout
-                                  .height,
-                            }
-                          );
-                        }}
+                        key={`call-${item.id}`}
+                        className="w-full"
                       >
-                        <Pressable
-                          onPress={
-                            selectedMessages.size >
-                            0
-                              ? undefined
-                              : undefined
-                          }
-                        >
-                          <CommunityBubbles
-                            msg={msg}
-                            closeReactionPicker={
-                              closeReactionPicker
-                            }
-                            isCurrentUser={
-                              isCurrentUser
-                            }
-                            currentUserId={
-                              currentUserId
-                            }
-                            sameUser={
-                              sameUser
-                            }
-                            priority={
-                              priority
-                            }
-                            resendPendingMessage={
-                              resendPendingMessage
-                            }
-                            jumpToMessage={
-                              jumpToMessage
-                            }
-                            retryFailedMessage={
-                              retryFailedMessage
-                            }
-                            resendMedia={
-                              resendMedia
-                            }
-                            onForward={
-                              onForward
-                            }
-                            selectedMessages={
-                              selectedMessages
-                            }
-                            toggleSelectMessage={
-                              toggleSelectMessage
-                            }
-                            selectedMode={
-                              selectedMessages.size >
-                              0
-                            }
-                            previewState={
-                              previewState
-                            }
-                            setPreviewState={
-                              setPreviewState
-                            }
-                            onOpenDrawer={
-                              onOpenDrawer
-                            }
-                            clearSelection={
-                              clearSelection
-                            }
-                            replyingTo={
-                              replyingTo
-                            }
-                            setReplyingTo={
-                              onReply
-                            }
-                            onReaction={
-                              onReaction
-                            }
-                            activeReaction={
-                              activeReaction
-                            }
-                            setActiveReaction={(
-                              value
-                            ) => {
-                              setActiveReaction(
-                                value
-                              );
-
-                              activeReactionRef.current =
-                                value;
-                            }}
-                          />
-                        </Pressable>
+                        <CallMessageBubble
+                          call={item}
+                          currentUserId={currentUserId}
+                          selectedMessages={selectedMessages}
+                          toggleSelectMessage={toggleSelectMessage}
+                        />
                       </View>
                     );
                   }
-                )}
+          
+                  // --------------------------------
+                  // NORMAL COMMUNITY MESSAGE
+                  // --------------------------------
+          
+                  const msg = item as Message;
+          
+                  const isCurrentUser =
+                    String(msg.sender) ===
+                    String(currentUserId);
+          
+                  const prev = items[index - 1];
+          
+                  const sameUser =
+                    !!prev &&
+                    !isCallTimelineItem(prev) &&
+                    String(prev.sender) ===
+                      String(msg.sender);
+          
+                  const messageKey =
+                    msg.client_id ?? msg.id;
+          
+                  if (
+                    messageKey === undefined ||
+                    messageKey === null
+                  ) {
+                    return null;
+                  }
+          
+                  const isMedia = [
+                    "image",
+                    "video",
+                    "gif",
+                    "sticker",
+                    "gallery",
+                  ].includes(msg.media_type ?? "");
+          
+                  const priority =
+                    isMedia &&
+                    mediaPriorityIds.has(messageKey);
+          
+                  return (
+                    <View
+                      key={`message-${String(messageKey)}`}
+                      ref={(node) => {
+                        registerMessageRef(
+                          messageKey,
+                          node
+                        );
+                      }}
+                    >
+                      <Pressable
+                        onPress={
+                          selectedMessages.size > 0
+                            ? undefined
+                            : undefined
+                        }
+                      >
+                        <CommunityBubbles
+                          msg={msg}
+                          closeReactionPicker={
+                            closeReactionPicker
+                          }
+                          isCurrentUser={isCurrentUser}
+                          currentUserId={currentUserId}
+                          sameUser={sameUser}
+                          priority={priority}
+          
+                          resendPendingMessage={
+                            resendPendingMessage
+                          }
+                          jumpToMessage={jumpToMessage}
+                          retryFailedMessage={
+                            retryFailedMessage
+                          }
+                          resendMedia={resendMedia}
+                          onForward={onForward}
+          
+                          selectedMessages={
+                            selectedMessages
+                          }
+                          toggleSelectMessage={
+                            toggleSelectMessage
+                          }
+                          selectedMode={
+                            selectedMessages.size > 0
+                          }
+          
+                          previewState={previewState}
+                          setPreviewState={
+                            setPreviewState
+                          }
+          
+                          onOpenDrawer={onOpenDrawer}
+                          highlightedMessageId={highlightedMessageId}
+                          clearSelection={clearSelection}
+          
+                          replyingTo={replyingTo}
+                          setReplyingTo={onReply}
+          
+                          onReaction={onReaction}
+                          activeReaction={activeReaction}
+                          setActiveReaction={(value: string | null) => {
+                            setActiveReaction(value);
+          
+                            activeReactionRef.current =
+                              value;
+                          }}
+                        />
+                      </Pressable>
+                    </View>
+                  );
+                })}
               </View>
             )
           )}
+          </View>
         </ScrollView>
 
         {/* Scroll-to-bottom button */}
@@ -1731,11 +1761,12 @@ const CommunityMessageBubbles =
             onPress={
               scrollToBottom
             }
-            className="absolute bottom-4 right-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-gray-300 bg-gray-300 shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            className="absolute bottom-4 right-4 z-50 h-12 w-12 items-center justify-center rounded-full border border-gray-300 bg-gray-200 shadow-lg dark:border-gray-700 dark:bg-gray-900"
           >
-            <Text className="text-xl text-gray-800 dark:text-white">
-              ↓
-            </Text>
+            <ArrowDown
+              size={17}
+              color="#9ca3af"
+            />
 
             {unreadCount > 0 && (
               <View className="absolute -right-1 -top-1 h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1">

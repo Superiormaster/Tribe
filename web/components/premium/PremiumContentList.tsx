@@ -2,9 +2,11 @@
 
 import PostCard from "@/components/PostCard";
 import ReelCard from "@/components/ReelCard";
+import type {
+  PostCardData
+} from "@/components/PostCard";
 
 import type {
-  PremiumPost,
   PremiumContentItem,
 } from "@/lib/premium/types";
 
@@ -13,7 +15,7 @@ interface PremiumContentListProps {
   loading?: boolean;
   error?: string | null;
   emptyMessage?: string;
-  onPostPress?: (post: PremiumPost) => void;
+  onPostPress?: (post: PostCardData) => void;
   onRemove?: (item: PremiumContentItem) => void;
   removingItemId?: number | null;
 }

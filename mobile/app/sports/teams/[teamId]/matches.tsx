@@ -1,16 +1,21 @@
 import AppLink from "@/components/AppLink";
-import { useMemo, useState } from "react";
+
+import React, { useMemo, useState } from "react";
+
 import {
   ArrowLeft,
   CalendarDays,
   RefreshCw,
 } from "lucide-react-native";
+
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
 import SportsHeader from "@/components/sports/SportsHeader";
 import SportsAd from "@/components/sports/SportsAd";
@@ -20,20 +25,21 @@ import UpcomingMatchCard from "@/components/sports/UpcomingMatchCard";
 import ResultMatchCard from "@/components/sports/ResultMatchCard";
 import LiveMatchCard from "@/components/sports/LiveMatchCard";
 
+import { useLiveClock } from "@/hooks/sports/useLiveClock";
 import { useTeam } from "@/hooks/sports/useTeam";
-import { useMatches } from "@/hooks/sports/useMatches";
-
-interface TeamMatchesPageProps {
-  params: {
-    teamId: string;
-  };
-}
+import { useTeamMatches } from "@/hooks/sports/useTeamMatches";
 
 type MatchTab = "all" | "upcoming" | "results";
 
-export default function TeamMatchesPage({
-  params,
-}: TeamMatchesPageProps) {
+export default function TeamMatchesPage() {
+  const routeParams = useLocalSearchParams<{
+    teamId: string | string[];
+  }>();
+
+  const teamId = Array.isArray(routeParams.teamId)
+    ? routeParams.teamId[0] ?? ""
+    : routeParams.teamId ?? "";
+
   const [activeTab, setActiveTab] =
     useState<MatchTab>("all");
 
@@ -43,39 +49,82 @@ export default function TeamMatchesPage({
     error: teamError,
     refetch: refetchTeam,
   } = useTeam({
-    teamId: params.teamId,
+    teamId: teamId,
   });
 
   const {
-    matches,
+    matches = [],
+    count,
     loading: matchesLoading,
     error: matchesError,
     refetch: refetchMatches,
-  } = useMatches();
+  } = useTeamMatches({
+    teamId,
+    page: 1,
+    pageSize: 20,
+    enabled: Boolean(teamId),
+  });
 
-  const teamMatches = useMemo(() => {
-    if (!matches || !team) return [];
+  const now = useLiveClock();
 
-    return matches.filter((match: any) =>
-      matchBelongsToTeam(match, team.id)
-    );
-  }, [matches, team]);
+  const loading = teamLoading || matchesLoading;
+  const error = teamError || matchesError;
 
-  const liveMatches = useMemo(() => {
-    return teamMatches.filter(isLiveMatch);
-  }, [teamMatches]);
+  const liveMatches = useMemo(
+    () => matches.filter((match) => match.is_live),
+    [matches]
+  );
 
-  const upcomingMatches = useMemo(() => {
-    return teamMatches
-      .filter(isUpcomingMatch)
-      .sort(sortByDateAscending);
-  }, [teamMatches]);
+  const results = useMemo(
+    () => matches.filter((match) => match.is_finished),
+    [matches]
+  );
 
-  const results = useMemo(() => {
-    return teamMatches
-      .filter(isFinishedMatch)
-      .sort(sortByDateDescending);
-  }, [teamMatches]);
+  const upcomingMatches = useMemo(
+    () =>
+      matches.filter(
+        (match) =>
+          !match.is_live &&
+          !match.is_finished
+      ),
+    [matches]
+  );
+
+  const matchCountry = useMemo(() => {
+    for (const match of matches) {
+      const country =
+        match.competition?.country ??
+        match.competition_country ??
+        match.competition?.country_data;
+
+      if (country?.name || country?.flag_url) {
+        return country;
+      }
+    }
+
+    return null;
+  }, [matches]);
+
+  const teamCountry = useMemo(() => {
+    const country = team?.country;
+
+    return {
+      name: country?.name ?? matchCountry?.name ?? null,
+      flag_url:
+        country?.flag_url ??
+        matchCountry?.flag_url ??
+        null,
+    };
+  }, [team, matchCountry]);
+
+  const allMatches = useMemo(
+    () => [
+      ...liveMatches,
+      ...upcomingMatches,
+      ...results,
+    ],
+    [liveMatches, upcomingMatches, results]
+  );
 
   const displayedMatches = useMemo(() => {
     switch (activeTab) {
@@ -86,28 +135,20 @@ export default function TeamMatchesPage({
         return results;
 
       default:
-        return [
-          ...liveMatches,
-          ...upcomingMatches,
-          ...results,
-        ];
+        return allMatches;
     }
   }, [
     activeTab,
-    liveMatches,
+    allMatches,
     upcomingMatches,
     results,
   ]);
 
-  const loading =
-    teamLoading || matchesLoading;
-
-  const error =
-    teamError || matchesError;
-
-  const handleRefresh = () => {
-    refetchTeam?.();
-    refetchMatches?.();
+  const handleRefresh = async () => {
+    await Promise.all([
+      refetchTeam?.(),
+      refetchMatches?.(),
+    ]);
   };
 
   if (loading) {
@@ -116,9 +157,7 @@ export default function TeamMatchesPage({
 
   if (error) {
     return (
-      <ErrorState
-        onRetry={handleRefresh}
-      />
+      <ErrorState onRetry={handleRefresh} />
     );
   }
 
@@ -127,29 +166,25 @@ export default function TeamMatchesPage({
   }
 
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title={`${team.name ?? "Team"} Matches`}
-        subtitle="Fixtures, results and live matches"
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="pb-28"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title={`${team.name ?? "Team"} Matches`}
+          subtitle="Fixtures, results and live matches"
+        />
 
-      <View className="px-4 py-5">
-
-        <View className="mt-5 min-w-0">
+        <View className="px-4 py-5">
           {/* Navigation */}
           <View className="mb-5 flex-row items-center justify-between">
             <AppLink
-              href={`/sports/teams/${params.teamId}`}
+              href={`/sports/teams/${teamId}`}
               className="flex-row items-center gap-2"
             >
-              <ArrowLeft
-                size={16}
-                color="#6b7280"
-              />
+              <ArrowLeft size={16} color="#6b7280" />
 
               <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
                 Back to team
@@ -157,7 +192,6 @@ export default function TeamMatchesPage({
             </AppLink>
 
             <Pressable
-              type="button"
               onPress={handleRefresh}
               disabled={loading}
               className={[
@@ -165,14 +199,17 @@ export default function TeamMatchesPage({
                 loading ? "opacity-60" : "",
               ].join(" ")}
             >
-              <RefreshCw
-                size={14}
-                color={
-                  loading
-                    ? "#9ca3af"
-                    : "#6b7280"
-                }
-              />
+              {loading ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#6b7280"
+                />
+              ) : (
+                <RefreshCw
+                  size={14}
+                  color="#6b7280"
+                />
+              )}
 
               <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
                 Refresh
@@ -181,9 +218,14 @@ export default function TeamMatchesPage({
           </View>
 
           {/* Team header */}
-          <TeamHeader team={team} />
+          <TeamHeader
+            team={team}
+            showBackButton={false}
+            teamId={teamId}
+            country={teamCountry}
+          />
 
-          {/* Ad */}
+          {/* Advertisement */}
           <View className="my-6">
             <SportsAd />
           </View>
@@ -197,21 +239,21 @@ export default function TeamMatchesPage({
               />
             </View>
 
-            <View>
+            <View className="flex-1">
               <Text className="text-xl font-extrabold text-gray-900 dark:text-white">
                 Matches
               </Text>
 
               <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {teamMatches.length}{" "}
-                {teamMatches.length === 1
+                {count ?? allMatches.length}{" "}
+                {(count ?? allMatches.length) === 1
                   ? "match"
                   : "matches"}
               </Text>
             </View>
           </View>
 
-          {/* Summary */}
+          {/* Match summary */}
           <MatchSummary
             live={liveMatches.length}
             upcoming={upcomingMatches.length}
@@ -228,85 +270,75 @@ export default function TeamMatchesPage({
             <View className="flex-row">
               <TabButton
                 label="All"
-                count={teamMatches.length}
+                count={allMatches.length}
                 active={activeTab === "all"}
-                onClick={() =>
-                  setActiveTab("all")
-                }
+                onPress={() => setActiveTab("all")}
               />
 
               <TabButton
                 label="Upcoming"
                 count={upcomingMatches.length}
-                active={
-                  activeTab === "upcoming"
-                }
-                onClick={() =>
-                  setActiveTab("upcoming")
-                }
+                active={activeTab === "upcoming"}
+                onPress={() => setActiveTab("upcoming")}
               />
 
               <TabButton
                 label="Results"
                 count={results.length}
-                active={
-                  activeTab === "results"
-                }
-                onClick={() =>
-                  setActiveTab("results")
-                }
+                active={activeTab === "results"}
+                onPress={() => setActiveTab("results")}
               />
             </View>
           </ScrollView>
 
           {/* Matches */}
           {displayedMatches.length === 0 ? (
-            <EmptyState
-              tab={activeTab}
-            />
+            <EmptyState tab={activeTab} />
           ) : (
             <View className="gap-3">
-              {displayedMatches.map(
-                (match: any) => (
-                  <TeamMatchItem
-                    key={match.id}
-                    match={match}
-                  />
-                )
-              )}
+              {displayedMatches.map((match: any) => (
+                <TeamMatchItem
+                  key={match.id ?? match.provider_id}
+                  match={match}
+                  now={now}
+                />
+              ))}
             </View>
           )}
+
+          <View className="mt-8">
+            <SportsAd />
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 function TeamMatchItem({
   match,
+  now,
 }: {
   match: any;
+  now?: number;
 }) {
   if (isLiveMatch(match)) {
     return (
       <LiveMatchCard
         match={match}
+        now={now}
       />
     );
   }
 
   if (isFinishedMatch(match)) {
     return (
-      <ResultMatchCard
-        match={match}
-      />
+      <ResultMatchCard match={match} />
     );
   }
 
   return (
-    <UpcomingMatchCard
-      match={match}
-    />
+    <UpcomingMatchCard match={match} />
   );
 }
 
@@ -378,16 +410,16 @@ function TabButton({
   label,
   count,
   active,
-  onClick,
+  onPress,
 }: {
   label: string;
   count: number;
   active: boolean;
-  onClick: () => void;
+  onPress: () => void;
 }) {
   return (
     <Pressable
-      onPress={onClick}
+      onPress={onPress}
       className="relative flex-row items-center gap-2 px-5 py-3"
     >
       <Text
@@ -464,43 +496,38 @@ function EmptyState({
 
 function LoadingState() {
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title="Matches"
-        subtitle="Loading fixtures..."
-      />
-
-      <SportsMobileNav />
-
-      <View className="px-4 py-8">
-        <SportsSidebar />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-4 pb-28 pt-8"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title="Matches"
+          subtitle="Loading fixtures..."
+        />
 
         <View className="mt-5 gap-5">
           <View className="h-28 rounded-3xl bg-gray-200 dark:bg-gray-800" />
 
           <View className="flex-row gap-2">
-            <View className="h-20 flex-1 rounded-2xl bg-gray-200 dark:bg-gray-800" />
-
-            <View className="h-20 flex-1 rounded-2xl bg-gray-200 dark:bg-gray-800" />
-
-            <View className="h-20 flex-1 rounded-2xl bg-gray-200 dark:bg-gray-800" />
-          </View>
-
-          {Array.from({ length: 5 }).map(
-            (_, index) => (
+            {Array.from({ length: 3 }).map((_, index) => (
               <View
                 key={index}
-                className="h-28 rounded-2xl bg-gray-200 dark:bg-gray-800"
+                className="h-20 flex-1 rounded-2xl bg-gray-200 dark:bg-gray-800"
               />
-            )
-          )}
+            ))}
+          </View>
+
+          {Array.from({ length: 5 }).map((_, index) => (
+            <View
+              key={index}
+              className="h-28 rounded-2xl bg-gray-200 dark:bg-gray-800"
+            />
+          ))}
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -510,19 +537,17 @@ function ErrorState({
   onRetry: () => void;
 }) {
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title="Matches"
-        subtitle="Team fixtures and results"
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-4 pb-28 pt-16"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title="Matches"
+          subtitle="Team fixtures and results"
+        />
 
-      <SportsMobileNav />
-
-      <View className="px-4 py-16">
         <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
           <View className="items-center">
             <CalendarDays
@@ -535,13 +560,12 @@ function ErrorState({
             </Text>
 
             <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
-              We couldn't retrieve this team's
-              matches right now.
+              We couldn't retrieve this team's matches right now.
             </Text>
 
             <Pressable
               onPress={onRetry}
-              className="mt-5 flex-row items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 active:bg-indigo-700"
+              className="mt-5 flex-row items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5"
             >
               <RefreshCw
                 size={14}
@@ -554,26 +578,24 @@ function ErrorState({
             </Pressable>
           </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 function NotFoundState() {
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title="Matches"
-        subtitle="Team fixtures"
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="px-4 pb-28 pt-16"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title="Matches"
+          subtitle="Team fixtures"
+        />
 
-      <SportsMobileNav />
-
-      <View className="px-4 py-16">
         <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
           <View className="items-center">
             <CalendarDays
@@ -599,39 +621,8 @@ function NotFoundState() {
             </AppLink>
           </View>
         </View>
-      </View>
-    </ScrollView>
-  );
-}
-
-function matchBelongsToTeam(
-  match: any,
-  teamId: string | number
-) {
-  const homeId =
-    match.home_team?.id ??
-    match.homeTeam?.id ??
-    match.home_team_id ??
-    match.homeTeamId;
-
-  const awayId =
-    match.away_team?.id ??
-    match.awayTeam?.id ??
-    match.away_team_id ??
-    match.awayTeamId;
-
-  const teams = match.teams ?? [];
-
-  return (
-    String(homeId) === String(teamId) ||
-    String(awayId) === String(teamId) ||
-    teams.some(
-      (item: any) =>
-        String(
-          item.id ??
-            item.team_id
-        ) === String(teamId)
-    )
+      </ScrollView>
+    </View>
   );
 }
 
@@ -648,6 +639,10 @@ function getStatus(match: any) {
 }
 
 function isLiveMatch(match: any) {
+  if (match.is_live === true) {
+    return true;
+  }
+
   const status = getStatus(match);
 
   return [
@@ -667,6 +662,10 @@ function isLiveMatch(match: any) {
 }
 
 function isFinishedMatch(match: any) {
+  if (match.is_finished === true) {
+    return true;
+  }
+
   const status = getStatus(match);
 
   return [
@@ -678,72 +677,4 @@ function isFinishedMatch(match: any) {
     "after_extra_time",
     "after_penalties",
   ].includes(status);
-}
-
-function isUpcomingMatch(match: any) {
-  const status = getStatus(match);
-
-  if (isLiveMatch(match)) {
-    return false;
-  }
-
-  if (isFinishedMatch(match)) {
-    return false;
-  }
-
-  return [
-    "",
-    "scheduled",
-    "upcoming",
-    "not_started",
-    "notstarted",
-    "fixture",
-    "ns",
-    "delayed",
-    "postponed",
-  ].includes(status);
-}
-
-function getMatchDate(match: any) {
-  return (
-    match.start_time ??
-    match.startTime ??
-    match.date ??
-    match.match_date ??
-    match.kickoff ??
-    match.kickoff_time ??
-    null
-  );
-}
-
-function getTimestamp(match: any) {
-  const value = getMatchDate(match);
-
-  if (!value) return 0;
-
-  const timestamp = new Date(value).getTime();
-
-  return Number.isNaN(timestamp)
-    ? 0
-    : timestamp;
-}
-
-function sortByDateAscending(
-  a: any,
-  b: any
-) {
-  return (
-    getTimestamp(a) -
-    getTimestamp(b)
-  );
-}
-
-function sortByDateDescending(
-  a: any,
-  b: any
-) {
-  return (
-    getTimestamp(b) -
-    getTimestamp(a)
-  );
 }

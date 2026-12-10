@@ -28,6 +28,12 @@ class Message(models.Model):
         blank=True,
         related_name="messages",
     )
+
+    documents = models.ManyToManyField(
+        "media.DocumentAsset",
+        blank=True,
+        related_name="messages",
+    )
     
     media_type = models.CharField(
         max_length=10,
@@ -39,6 +45,7 @@ class Message(models.Model):
             ("gallery", "Gallery"),
             ('gif', 'GIF'),
             ('sticker', 'Sticker'),
+            ('file', 'File'),
         ],
         blank=True,
         default="text",

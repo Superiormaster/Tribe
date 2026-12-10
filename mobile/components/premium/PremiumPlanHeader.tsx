@@ -1,22 +1,15 @@
 import React from "react";
-import {
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ChevronLeft } from "lucide-react-native";
 
 interface PremiumPlanHeaderProps {
   title?: string;
   subtitle?: string;
-
   showBackButton?: boolean;
   onBack?: () => void;
-
   actionLabel?: string;
   onAction?: () => void;
   actionDisabled?: boolean;
-
   className?: string;
 }
 
@@ -32,15 +25,7 @@ export default function PremiumPlanHeader({
 }: PremiumPlanHeaderProps) {
   return (
     <View
-      className={`
-        w-full
-        border-b border-gray-200
-        bg-white
-        px-4 py-4
-        dark:border-gray-800
-        dark:bg-gray-950
-        ${className}
-      `}
+      className={`w-full border-b border-gray-200 bg-white px-4 py-4 dark:border-gray-800 dark:bg-gray-900 ${className}`}
     >
       <View className="flex-row items-center gap-3">
         {showBackButton ? (
@@ -49,15 +34,12 @@ export default function PremiumPlanHeader({
             disabled={!onBack}
             accessibilityRole="button"
             accessibilityLabel="Go back"
-            className={`
-              h-10 w-10 shrink-0 items-center justify-center
-              rounded-full
-              ${onBack ? "active:bg-gray-100 dark:active:bg-gray-800" : "opacity-40"}
-            `}
+            className="h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-gray-100 disabled:opacity-40 dark:active:bg-gray-800"
           >
             <ChevronLeft
               size={22}
-              color="#6b7280"
+              color="#374151"
+              strokeWidth={2}
             />
           </Pressable>
         ) : null}
@@ -82,14 +64,7 @@ export default function PremiumPlanHeader({
             onPress={onAction}
             disabled={actionDisabled}
             accessibilityRole="button"
-            accessibilityState={{
-              disabled: actionDisabled,
-            }}
-            className={`
-              shrink-0 rounded-lg bg-indigo-600
-              px-4 py-2 dark:bg-indigo-500
-              ${actionDisabled ? "opacity-50" : "active:opacity-80"}
-            `}
+            className="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 active:bg-indigo-700 disabled:opacity-50 dark:bg-indigo-500 dark:active:bg-indigo-600"
           >
             <Text className="text-sm font-semibold text-white">
               {actionLabel}

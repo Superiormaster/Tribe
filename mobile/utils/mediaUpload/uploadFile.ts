@@ -1,23 +1,40 @@
-// utils/mediaUpload/uploadFile.ts
+import {
+  uploadMedia,
+} from "./uploadMedia";
 
-import { uploadMedia } from "./uploadMedia";
-import { uploadMediaResumable } from "./uploadMediaResumable";
+import {
+  uploadMediaResumable,
+} from "./uploadMediaResumable";
 
-const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024; // 8 MB
+import {
+  uploadDocument,
+  isDocumentFile,
+  type DocumentUploadResponse,
+} from "./uploadDocument";
 
-export type NativeUploadFile = {
-  uri: string;
-  name: string;
-  type: string;
-  size: number;
-  lastModified?: number;
-};
+import type {
+  CompleteResponse,
+} from "./uploadMedia";
+
+import {
+  normalizeNativeMediaFile,
+  type NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
+
+const DIRECT_UPLOAD_MAX =
+  8 * 1024 * 1024;
 
 function createAbortError(): Error {
   const error = new Error("Upload cancelled.");
   error.name = "AbortError";
   return error;
 }
+
+export type NativeUploadFile = NativeMediaFile;
+
+export type UploadFileResponse =
+  | DocumentUploadResponse
+  | CompleteResponse;
 
 export async function uploadFile({
   file,
@@ -29,90 +46,88 @@ export async function uploadFile({
   duration?: number | null;
   onProgress?: (percent: number) => void;
   signal?: AbortSignal;
-}) {
-  if (!file) {
-    throw new Error(
-      "No file provided."
-    );
-  }
-
-  if (
-    !file.uri ||
-    !file.name ||
-    !file.type ||
-    !file.size ||
-    file.size <= 0
-  ) {
-    throw new Error(
-      "Invalid file provided."
-    );
+}): Promise<UploadFileResponse> {
+  if (!file?.uri) {
+    throw new Error("No file provided.");
   }
 
   if (signal?.aborted) {
     throw createAbortError();
   }
 
+  const normalized =
+    await normalizeNativeMediaFile(file);
+
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  // ==========================================
+  // 1. DOCUMENT UPLOAD — DJANGO
+  // ==========================================
+
+  if (isDocumentFile(normalized)) {
+    console.log(
+      "📄 [DOCUMENT UPLOAD ROUTER]",
+      {
+        name: normalized.name,
+        type: normalized.type,
+        size: normalized.size,
+        strategy: "DJANGO_DOCUMENT_UPLOAD",
+      }
+    );
+
+    return uploadDocument(
+      normalized,
+      onProgress,
+      signal
+    );
+  }
+
+  // ==========================================
+  // 2. EXISTING MEDIA UPLOAD — R2
+  // ==========================================
+
   const isVideo =
-    file.type.startsWith("video/");
+    normalized.type.startsWith("video/");
 
   const isAudio =
-    file.type.startsWith("audio/");
+    normalized.type.startsWith("audio/");
 
   const isLarge =
-    file.size > DIRECT_UPLOAD_MAX;
+    normalized.size > DIRECT_UPLOAD_MAX;
 
   const useMultipart =
-    isVideo ||
-    isAudio ||
-    isLarge;
+    isVideo || isAudio || isLarge;
 
   console.log(
-    "🚦 [UPLOAD ROUTER]",
+    "🚦 [MEDIA UPLOAD ROUTER]",
     {
-      name: file.name,
-      type: file.type,
-      size: file.size,
-      sizeMB:
-        (
-          file.size /
-          1024 /
-          1024
-        ).toFixed(2),
-
-      uri: file.uri,
-
-      isVideo,
-      isAudio,
-      isLarge,
-
-      thresholdMB: 8,
-
-      strategy:
-        useMultipart
-          ? "MULTIPART"
-          : "DIRECT",
+      name: normalized.name,
+      type: normalized.type,
+      size: normalized.size,
+      strategy: useMultipart
+        ? "MULTIPART"
+        : "DIRECT",
     }
   );
 
-  if (useMultipart) {
-    console.log(
-      "🧩 [UPLOAD ROUTER] Using multipart upload"
-    );
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
 
+  if (useMultipart) {
     return uploadMediaResumable({
-      file,
+      file: normalized,
       duration,
       onProgress,
       signal,
     });
   }
 
-  console.log(
-    "⚡ [UPLOAD ROUTER] Using direct upload"
-  );
-
   return uploadMedia(
-    file,
-    onProgress
+    normalized,
+    onProgress,
+    signal
   );
 }

@@ -30,7 +30,6 @@ type Props = {
   drag: { x: number; y: number };
 
   isLocked: boolean;
-  previewBlob: Blob | null;
   isPaused: boolean;
   onPauseToggle: () => void;
 
@@ -46,7 +45,6 @@ export default function VoiceRecorderUI({
   isLocked,
   isPaused,
   onPauseToggle,
-  previewBlob,
   onCancel,
   onSend,
 }: Props) {

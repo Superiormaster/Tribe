@@ -1,15 +1,20 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import {
   ActivityIndicator,
-  Dimensions,
   Text,
   View,
 } from "react-native";
+
+import { useColorScheme } from "nativewind";
+
 import Svg, {
-  Area,
   Circle,
   Defs,
-  G,
   Line,
   LinearGradient,
   Path,
@@ -17,9 +22,11 @@ import Svg, {
   Stop,
 } from "react-native-svg";
 
-import AnalyticsTooltip from "./AnalyticsTooltip";
+import {
+  ChartPoint,
+  ChartType,
+} from "@/hooks/analytics/types";
 
-import { ChartPoint, ChartType } from "@/hooks/analytics/types";
 
 interface AnalyticsChartProps {
   data: ChartPoint[];
@@ -30,7 +37,6 @@ interface AnalyticsChartProps {
   formatter?: (value: number) => string;
 }
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
 
 export default function AnalyticsChart({
   data,
@@ -41,69 +47,95 @@ export default function AnalyticsChart({
   formatter = (value) =>
     new Intl.NumberFormat("en", {
       notation: "compact",
+      maximumFractionDigits: 1,
     }).format(value),
 }: AnalyticsChartProps) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [chartWidth, setChartWidth] = useState(
-    Math.max(SCREEN_WIDTH - 48, 280)
-  );
+  const { colorScheme } = useColorScheme();
+
+  const isDark = colorScheme === "dark";
+
+  const textColor = isDark
+    ? "#FFFFFF"
+    : "#374151";
+
+  const gridColor = isDark
+    ? "rgba(255,255,255,0.12)"
+    : "rgba(55,65,81,0.12)";
+
+  const [selectedIndex, setSelectedIndex] =
+    useState<number | null>(null);
+
+  const [chartWidth, setChartWidth] =
+    useState(0);
 
   const chartHeight = Math.max(height - 40, 220);
 
   const padding = {
-    top: 20,
-    right: 16,
-    bottom: 40,
-    left: 46,
+    top: 24,
+    right: 12,
+    bottom: 12,
+    left: 0,
   };
 
-  const innerWidth =
-    chartWidth - padding.left - padding.right;
+  const axisWidth = 54;
+  const labelHeight = 32;
 
-  const innerHeight =
-    chartHeight - padding.top - padding.bottom;
+  const innerWidth = Math.max(
+    chartWidth - axisWidth - padding.right,
+    1
+  );
+
+  const innerHeight = Math.max(
+    chartHeight - padding.top - padding.bottom,
+    1
+  );
 
   const values = useMemo(
-    () => data.map((point) => Number(point.value) || 0),
+    () =>
+      data.map(
+        (point) => Number(point.value) || 0
+      ),
     [data]
   );
 
-  const maxValue = useMemo(() => {
-    if (!values.length) return 1;
+  const maxValue = useMemo(
+    () =>
+      values.length
+        ? Math.max(...values, 0)
+        : 1,
+    [values]
+  );
 
-    const max = Math.max(...values);
+  const minValue = useMemo(
+    () =>
+      values.length
+        ? Math.min(...values, 0)
+        : 0,
+    [values]
+  );
 
-    return max <= 0 ? 1 : max;
-  }, [values]);
-
-  const minValue = useMemo(() => {
-    if (!values.length) return 0;
-
-    const min = Math.min(...values);
-
-    return min >= 0 ? 0 : min;
-  }, [values]);
-
-  const valueRange = Math.max(maxValue - minValue, 1);
+  const valueRange = Math.max(
+    maxValue - minValue,
+    1
+  );
 
   const getX = (index: number) => {
     if (data.length <= 1) {
-      return padding.left + innerWidth / 2;
+      return axisWidth + innerWidth / 2;
     }
 
     return (
-      padding.left +
-      (index / (data.length - 1)) * innerWidth
+      axisWidth +
+      (index / (data.length - 1)) *
+        innerWidth
     );
   };
 
-  const getY = (value: number) => {
-    return (
-      padding.top +
-      innerHeight -
-      ((value - minValue) / valueRange) * innerHeight
-    );
-  };
+  const getY = (value: number) =>
+    padding.top +
+    innerHeight -
+    ((value - minValue) / valueRange) *
+      innerHeight;
 
   const points = useMemo(
     () =>
@@ -111,12 +143,11 @@ export default function AnalyticsChart({
         x: getX(index),
         y: getY(Number(point.value) || 0),
         value: Number(point.value) || 0,
-        label: point.label,
+        label: String(point.label ?? ""),
       })),
     [
       data,
       chartWidth,
-      chartHeight,
       innerWidth,
       innerHeight,
       maxValue,
@@ -125,16 +156,16 @@ export default function AnalyticsChart({
     ]
   );
 
-  const linePath = useMemo(() => {
-    if (!points.length) return "";
-
-    return points
-      .map(
-        (point, index) =>
-          `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
-      )
-      .join(" ");
-  }, [points]);
+  const linePath = useMemo(
+    () =>
+      points
+        .map(
+          (point, index) =>
+            `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
+        )
+        .join(" "),
+    [points]
+  );
 
   const areaPath = useMemo(() => {
     if (!points.length) return "";
@@ -144,25 +175,20 @@ export default function AnalyticsChart({
     return [
       `M ${points[0].x} ${bottom}`,
       ...points.map(
-        (point, index) =>
-          `${index === 0 ? "L" : "L"} ${point.x} ${point.y}`
+        (point) => `L ${point.x} ${point.y}`
       ),
       `L ${points[points.length - 1].x} ${bottom}`,
       "Z",
     ].join(" ");
   }, [points, innerHeight]);
 
-  const barWidth = useMemo(() => {
-    if (!data.length) return 0;
-
-    const available =
-      innerWidth / data.length;
-
-    return Math.max(
-      Math.min(available * 0.65, 42),
-      8
-    );
-  }, [data.length, innerWidth]);
+  const barWidth = Math.max(
+    4,
+    Math.min(
+      (innerWidth / Math.max(data.length, 1)) * 0.6,
+      42
+    )
+  );
 
   useEffect(() => {
     setSelectedIndex(null);
@@ -170,7 +196,10 @@ export default function AnalyticsChart({
 
   if (loading) {
     return (
-      <View className="h-[340px] items-center justify-center rounded-3xl bg-white/5">
+      <View
+        className="items-center justify-center rounded-3xl bg-white/5"
+        style={{ height }}
+      >
         <ActivityIndicator
           size="small"
           color={color}
@@ -185,7 +214,7 @@ export default function AnalyticsChart({
         className="items-center justify-center rounded-3xl border border-indigo-300 bg-gray-200 p-6 dark:border-white/10 dark:bg-gray-900/70"
         style={{ height }}
       >
-        <Text className="text-sm text-gray-500 dark:text-gray-400">
+        <Text className="text-sm text-gray-800 dark:text-white">
           No analytics data available
         </Text>
       </View>
@@ -197,233 +226,321 @@ export default function AnalyticsChart({
       ? points[selectedIndex]
       : null;
 
+  const labelInterval = Math.max(
+    1,
+    Math.ceil(data.length / 5)
+  );
+
   return (
     <View
-      className="rounded-3xl border border-indigo-300 bg-gray-200 p-4 dark:border-white/10 dark:bg-gray-900/70"
+      className="rounded-3xl border border-indigo-300 bg-white p-4 dark:border-white/10 dark:bg-gray-900/70"
       style={{ height }}
       onLayout={(event) => {
-        const width = event.nativeEvent.layout.width;
+        const width =
+          event.nativeEvent.layout.width - 32;
 
         if (width > 0 && width !== chartWidth) {
           setChartWidth(width);
         }
       }}
     >
-      {selectedPoint && (
-        <View className="absolute right-4 top-4 z-20">
-          <View className="rounded-xl bg-white px-3 py-2 shadow-lg dark:bg-gray-800">
-            <Text className="text-xs text-gray-500 dark:text-gray-400">
-              {selectedPoint.label}
-            </Text>
+      {/* Selected point */}
 
-            <Text className="text-base font-semibold text-gray-900 dark:text-white">
-              {formatter(selectedPoint.value)}
-            </Text>
-          </View>
+      {selectedPoint && (
+        <View className="absolute right-4 top-3 z-20 rounded-xl bg-gray-100 px-3 py-2 dark:bg-gray-800">
+          <Text className="text-xs text-gray-800 dark:text-white">
+            {selectedPoint.label}
+          </Text>
+
+          <Text className="text-base font-semibold text-gray-900 dark:text-white">
+            {formatter(selectedPoint.value)}
+          </Text>
         </View>
       )}
 
-      <Svg
-        width={chartWidth}
-        height={chartHeight}
-      >
-        <Defs>
-          <LinearGradient
-            id="tribeArea"
-            x1="0"
-            y1="0"
-            x2="0"
-            y2="1"
-          >
-            <Stop
-              offset="5%"
-              stopColor={color}
-              stopOpacity={0.4}
-            />
+      {chartWidth > 0 && (
+        <>
+          {/* Chart and Y-axis */}
 
-            <Stop
-              offset="95%"
-              stopColor={color}
-              stopOpacity={0}
-            />
-          </LinearGradient>
-        </Defs>
+          <View className="flex-row">
+            {/* Y-axis labels */}
 
-        {/* Horizontal grid */}
-        {[0, 0.25, 0.5, 0.75, 1].map(
-          (ratio) => {
-            const y =
-              padding.top +
-              innerHeight * ratio;
-
-            return (
-              <Line
-                key={`grid-${ratio}`}
-                x1={padding.left}
-                x2={chartWidth - padding.right}
-                y1={y}
-                y2={y}
-                stroke="rgba(156,163,175,0.18)"
-                strokeDasharray="4 4"
-              />
-            );
-          }
-        )}
-
-        {/* Y-axis labels */}
-        {[0, 0.25, 0.5, 0.75, 1].map(
-          (ratio) => {
-            const value =
-              maxValue -
-              valueRange * ratio;
-
-            const y =
-              padding.top +
-              innerHeight * ratio;
-
-            return (
-              <G key={`y-label-${ratio}`}>
-                <Text
-                  x={padding.left - 8}
-                  y={y + 4}
-                  fill="#9CA3AF"
-                  fontSize="10"
-                  textAnchor="end"
-                >
-                  {formatter(value)}
-                </Text>
-              </G>
-            );
-          }
-        )}
-
-        {/* X-axis labels */}
-        {points.map((point, index) => {
-          const shouldShow =
-            data.length <= 6 ||
-            index === 0 ||
-            index === data.length - 1 ||
-            index % Math.ceil(data.length / 5) === 0;
-
-          if (!shouldShow) return null;
-
-          return (
-            <G key={`x-label-${index}`}>
-              <Text
-                x={point.x}
-                y={chartHeight - 12}
-                fill="#9CA3AF"
-                fontSize="10"
-                textAnchor="middle"
-              >
-                {point.label}
-              </Text>
-            </G>
-          );
-        })}
-
-        {/* Line chart */}
-        {type === "line" && (
-          <>
-            <Path
-              d={linePath}
-              fill="none"
-              stroke={color}
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {points.map((point, index) => (
-              <Circle
-                key={`point-${index}`}
-                cx={point.x}
-                cy={point.y}
-                r={selectedIndex === index ? 6 : 0}
-                fill={color}
-              />
-            ))}
-          </>
-        )}
-
-        {/* Bar chart */}
-        {type === "bar" &&
-          points.map((point, index) => {
-            const bottom =
-              padding.top + innerHeight;
-
-            const barHeight =
-              bottom - point.y;
-
-            return (
-              <Rect
-                key={`bar-${index}`}
-                x={point.x - barWidth / 2}
-                y={point.y}
-                width={barWidth}
-                height={Math.max(barHeight, 0)}
-                rx={8}
-                ry={8}
-                fill={color}
-              />
-            );
-          })}
-
-        {/* Area chart */}
-        {type === "area" && (
-          <>
-            <Path
-              d={areaPath}
-              fill="url(#tribeArea)"
-            />
-
-            <Path
-              d={linePath}
-              fill="none"
-              stroke={color}
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </>
-        )}
-      </Svg>
-
-      {/* Touch points */}
-      <View
-        pointerEvents="box-none"
-        className="absolute inset-0"
-      >
-        {points.map((point, index) => {
-          const touchSize = Math.max(
-            chartWidth / Math.max(data.length, 1),
-            32
-          );
-
-          return (
             <View
-              key={`touch-${index}`}
               style={{
-                position: "absolute",
-                left: Math.max(
-                  point.x - touchSize / 2,
-                  0
-                ),
-                top: padding.top,
-                width: touchSize,
-                height: innerHeight,
+                width: axisWidth,
+                height: chartHeight,
+                justifyContent: "space-between",
+                paddingTop: padding.top - 7,
+                paddingBottom: padding.bottom - 7,
+                alignItems: "flex-start",
               }}
             >
+              {[0, 0.25, 0.5, 0.75, 1].map(
+                (ratio) => {
+                  const value =
+                    maxValue -
+                    valueRange * ratio;
+
+                  return (
+                    <Text
+                      key={ratio}
+                      numberOfLines={1}
+                      style={{
+                        color: textColor,
+                        fontSize: 10,
+                        textAlign: "left",
+                        width: axisWidth - 4,
+                      }}
+                    >
+                      {formatter(value)}
+                    </Text>
+                  );
+                }
+              )}
+            </View>
+
+            {/* SVG chart */}
+
+            <View>
+              <Svg
+                width={innerWidth + padding.right}
+                height={chartHeight}
+              >
+                <Defs>
+                  <LinearGradient
+                    id="tribeArea"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <Stop
+                      offset="5%"
+                      stopColor={color}
+                      stopOpacity={0.4}
+                    />
+
+                    <Stop
+                      offset="95%"
+                      stopColor={color}
+                      stopOpacity={0}
+                    />
+                  </LinearGradient>
+                </Defs>
+
+                {/* Grid */}
+
+                {[0, 0.25, 0.5, 0.75, 1].map(
+                  (ratio) => {
+                    const y =
+                      padding.top +
+                      innerHeight * ratio;
+
+                    return (
+                      <Line
+                        key={ratio}
+                        x1={0}
+                        x2={innerWidth}
+                        y1={y}
+                        y2={y}
+                        stroke={gridColor}
+                        strokeDasharray="4 4"
+                      />
+                    );
+                  }
+                )}
+
+                {/* Line chart */}
+
+                {type === "line" && (
+                  <>
+                    <Path
+                      d={linePath}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+
+                    {points.map(
+                      (point, index) => (
+                        <Circle
+                          key={index}
+                          cx={point.x - axisWidth}
+                          cy={point.y}
+                          r={
+                            selectedIndex === index
+                              ? 6
+                              : 0
+                          }
+                          fill={color}
+                        />
+                      )
+                    )}
+                  </>
+                )}
+
+                {/* Area chart */}
+
+                {type === "area" && (
+                  <>
+                    <Path
+                      d={areaPath.replace(
+                        new RegExp(
+                          `M ${axisWidth} `,
+                          "g"
+                        ),
+                        "M 0 "
+                      ).replace(
+                        /L (\d+\.?\d*)/g,
+                        (match, x) =>
+                          `L ${Number(x) - axisWidth}`
+                      )}
+                      fill="url(#tribeArea)"
+                    />
+
+                    <Path
+                      d={linePath
+                        .replace(
+                          new RegExp(
+                            `M ${axisWidth} `,
+                            "g"
+                          ),
+                          "M 0 "
+                        )
+                        .replace(
+                          /L (\d+\.?\d*)/g,
+                          (match, x) =>
+                            `L ${Number(x) - axisWidth}`
+                        )}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={3}
+                    />
+                  </>
+                )}
+
+                {/* Bar chart */}
+
+                {type === "bar" &&
+                  points.map(
+                    (point, index) => {
+                      const bottom =
+                        padding.top +
+                        innerHeight;
+
+                      return (
+                        <Rect
+                          key={index}
+                          x={
+                            point.x -
+                            axisWidth -
+                            barWidth / 2
+                          }
+                          y={point.y}
+                          width={barWidth}
+                          height={Math.max(
+                            bottom - point.y,
+                            0
+                          )}
+                          rx={6}
+                          fill={color}
+                        />
+                      );
+                    }
+                  )}
+              </Svg>
+            </View>
+          </View>
+
+          {/* Horizontal X-axis day labels */}
+
+          <View
+            style={{
+              marginLeft: axisWidth,
+              marginRight: padding.right,
+              height: labelHeight,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            {points.map((point, index) => {
+              const shouldShow =
+                data.length <= 6 ||
+                index === 0 ||
+                index === data.length - 1 ||
+                index % labelInterval === 0;
+
+              if (!shouldShow) {
+                return (
+                  <View
+                    key={index}
+                    style={{ flex: 1 }}
+                  />
+                );
+              }
+
+              return (
+                <View
+                  key={index}
+                  style={{
+                    position: "absolute",
+                    left:
+                      data.length <= 1
+                        ? "50%"
+                        : `${(index / (data.length - 1)) * 100}%`,
+                    transform: [
+                      { translateX: -20 },
+                    ],
+                    width: 40,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: textColor,
+                      fontSize: 10,
+                      textAlign: "center",
+                    }}
+                  >
+                    {point.label}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+
+          {/* Touch selection */}
+
+          <View
+            pointerEvents="box-none"
+            className="absolute"
+            style={{
+              left: axisWidth + 16,
+              right: 16,
+              top: 16,
+              height: chartHeight,
+              flexDirection: "row",
+            }}
+          >
+            {points.map((point, index) => (
               <View
-                className="flex-1"
+                key={index}
+                style={{
+                  flex: 1,
+                  height: "100%",
+                }}
                 onTouchStart={() =>
                   setSelectedIndex(index)
                 }
               />
-            </View>
-          );
-        })}
-      </View>
+            ))}
+          </View>
+        </>
+      )}
     </View>
   );
 }

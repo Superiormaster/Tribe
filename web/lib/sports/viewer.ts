@@ -9,11 +9,11 @@ export function getAnonymousViewerId(): string {
     return "";
   }
 
-  let viewerId = localStorage.getItem(VIEWER_ID_KEY);
+  let viewerId = sessionStorage.getItem(VIEWER_ID_KEY);
 
   if (!viewerId) {
     viewerId = createViewerId();
-    localStorage.setItem(VIEWER_ID_KEY, viewerId);
+    sessionStorage.setItem(VIEWER_ID_KEY, viewerId);
   }
 
   return viewerId;

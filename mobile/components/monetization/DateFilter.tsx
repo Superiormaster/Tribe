@@ -1,6 +1,16 @@
-import { CalendarDays, ChevronDown, Check } from "lucide-react-native";
+import {
+  CalendarDays,
+  ChevronDown,
+  Check,
+} from "lucide-react-native";
+
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import {
   REVENUE_PERIODS,
@@ -23,8 +33,12 @@ export default function DateFilter({
   const [open, setOpen] = useState(false);
 
   const selectedPeriod =
-    REVENUE_PERIODS.find((period) => period.key === value) ??
-    REVENUE_PERIODS.find((period) => period.key === "30d")!;
+    REVENUE_PERIODS.find(
+      (period) => period.key === value
+    ) ??
+    REVENUE_PERIODS.find(
+      (period) => period.key === "30d"
+    )!;
 
   const handleSelect = (period: RevenuePeriod) => {
     if (disabled) return;
@@ -35,15 +49,23 @@ export default function DateFilter({
 
   return (
     <View className={`relative ${className}`}>
-      {/* Selected Period */}
+      {/* Filter Button */}
       <Pressable
         disabled={disabled}
         onPress={() => setOpen((current) => !current)}
+        accessibilityRole="button"
+        accessibilityLabel={`Date range: ${selectedPeriod.label}`}
+        accessibilityState={{
+          disabled,
+          expanded: open,
+        }}
         className={[
           "h-10 flex-row items-center gap-2",
           "rounded-xl border border-white/[0.08]",
           "bg-[#121212] px-3.5",
-          disabled ? "opacity-50" : "",
+          disabled
+            ? "opacity-50"
+            : "active:border-[#FFD84D]/30 active:bg-[#1A1A1A]",
         ].join(" ")}
       >
         <CalendarDays
@@ -57,12 +79,10 @@ export default function DateFilter({
 
         <ChevronDown
           size={16}
-          color="rgba(255,255,255,0.4)"
+          color="#FFFFFF66"
           style={{
             transform: [
-              {
-                rotate: open ? "180deg" : "0deg",
-              },
+              { rotate: open ? "180deg" : "0deg" },
             ],
           }}
         />
@@ -70,54 +90,65 @@ export default function DateFilter({
 
       {/* Dropdown */}
       {open && !disabled && (
-        <View
-          className={[
-            "absolute right-0 top-12 z-50",
-            "min-w-[150px]",
-            "overflow-hidden rounded-2xl",
-            "border border-white/[0.08]",
-            "bg-[#121212]",
-            "p-1.5",
-          ].join(" ")}
-        >
-          {REVENUE_PERIODS.map((period) => {
-            const selected = period.key === value;
+        <>
+          <Pressable
+            className="absolute inset-0 z-40"
+            onPress={() => setOpen(false)}
+            accessibilityLabel="Close date filter"
+          />
 
-            return (
-              <Pressable
-                key={period.key}
-                onPress={() =>
-                  handleSelect(period.key)
-                }
-                className={[
-                  "w-full flex-row items-center justify-between",
-                  "rounded-xl px-3 py-2.5",
-                  selected
-                    ? "bg-[#FFD84D]/10"
-                    : "active:bg-white/[0.05]",
-                ].join(" ")}
-              >
-                <Text
+          <View
+            className={[
+              "absolute right-0 top-12 z-50 min-w-[150px]",
+              "overflow-hidden rounded-2xl",
+              "border border-white/[0.08]",
+              "bg-[#121212]",
+              "p-1.5",
+              "shadow-2xl",
+            ].join(" ")}
+          >
+            {REVENUE_PERIODS.map((period) => {
+              const selected = period.key === value;
+
+              return (
+                <Pressable
+                  key={period.key}
+                  onPress={() =>
+                    handleSelect(period.key)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={period.label}
+                  accessibilityState={{ selected }}
                   className={[
-                    "text-sm",
+                    "flex-row items-center justify-between",
+                    "rounded-xl px-3 py-2.5",
                     selected
-                      ? "text-[#FFD84D]"
-                      : "text-white/70",
+                      ? "bg-[#FFD84D]/10"
+                      : "active:bg-white/[0.05]",
                   ].join(" ")}
                 >
-                  {period.label}
-                </Text>
+                  <Text
+                    className={[
+                      "text-sm",
+                      selected
+                        ? "text-[#FFD84D]"
+                        : "text-white/70",
+                    ].join(" ")}
+                  >
+                    {period.label}
+                  </Text>
 
-                {selected && (
-                  <Check
-                    size={16}
-                    color="#FFD84D"
-                  />
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
+                  {selected && (
+                    <Check
+                      size={16}
+                      color="#FFD84D"
+                    />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
       )}
     </View>
   );

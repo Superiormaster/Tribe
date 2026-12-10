@@ -5,8 +5,10 @@ from .matches import (
     MatchEventsView,
     MatchStatisticsView,
     MatchLineupsView,
-    LiveMatchMonitorView,
-    LiveMatchHeartbeatView,
+    GlobalLiveMatchMonitorView,
+    GlobalLiveMatchHeartbeatView,
+    GlobalLiveMatchStopView,
+    MatchDetailMonitorView,
 )
 
 from .fixtures import (
@@ -61,4 +63,7 @@ from .cron_views import (
     sports_popular_competitions_cron,
     sports_players_by_season_cron,
     sports_standings_cron,
+    sports_historical_match_details_cron,
 )
+
+from .search import SportsSearchView

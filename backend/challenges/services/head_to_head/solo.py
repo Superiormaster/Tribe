@@ -25,6 +25,12 @@ class SoloHeadToHeadService:
         "shift",
     }
 
+    DIFFICULTIES = {
+        "easy",
+        "medium",
+        "hard",
+    }
+
     @staticmethod
     def validate_game_type(game_type):
         if game_type not in SoloHeadToHeadService.GAME_TYPES:
@@ -33,18 +39,36 @@ class SoloHeadToHeadService:
             )
 
     @staticmethod
-    def create_challenge(*, game_type, ends_at):
-        SoloHeadToHeadService.validate_game_type(game_type)
-    
+    def validate_difficulty(difficulty):
+        if difficulty not in SoloHeadToHeadService.DIFFICULTIES:
+            raise ValueError(
+                "Difficulty must be easy, medium, or hard."
+            )
+
+    @staticmethod
+    def create_challenge(
+        *,
+        game_type,
+        ends_at,
+        difficulty="medium",
+    ):
+        SoloHeadToHeadService.validate_game_type(
+            game_type
+        )
+
+        SoloHeadToHeadService.validate_difficulty(
+            difficulty
+        )
+
         now = timezone.now()
-    
+
         title = SoloHeadToHeadService.GAME_TITLES[game_type]
-    
+
         if ends_at <= now:
             raise ValueError(
                 "Challenge end time must be in the future."
             )
-    
+
         return Challenge.objects.create(
             title=title,
             slug=SoloHeadToHeadService.generate_challenge_slug(
@@ -52,7 +76,7 @@ class SoloHeadToHeadService:
             ),
             description=f"Public one-on-one {title} challenge.",
             challenge_type=Challenge.TYPE_HEAD_TO_HEAD,
-            difficulty="medium",
+            difficulty=difficulty,
             status=Challenge.STATUS_LIVE,
             entry_fee=0,
             prize_pool=0,
@@ -64,7 +88,6 @@ class SoloHeadToHeadService:
                 "game_type": game_type,
             },
         )
-    
     
     @staticmethod
     def generate_challenge_slug(*, game_type):

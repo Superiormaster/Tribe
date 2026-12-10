@@ -4,7 +4,8 @@ import type {
   Challenge,
   ChallengeDifficulty,
   ChallengeType,
-} from "@/types/challenges";
+  HeadToHeadGameType,
+} from "@/utils/types/challenges";
 
 export type ChallengeListParams = {
   status?: "upcoming" | "live";
@@ -15,6 +16,7 @@ export type ChallengeListParams = {
 export type CreateChallengeData = {
   title: string;
   description: string;
+
   type: ChallengeType;
   difficulty: ChallengeDifficulty;
 
@@ -26,6 +28,7 @@ export type CreateChallengeData = {
 
   starts_at: string;
   ends_at: string;
+
   duration_seconds?: number | null;
 
   scoring_config?: Record<string, unknown>;
@@ -35,15 +38,9 @@ export type CreateChallengeData = {
   external_id?: string | null;
 
   metadata?: Record<string, unknown>;
-  id: number;
-  slug?: string;
-  challenge_type: string;
+
   game_type?: HeadToHeadGameType | null;
-  status?: string | null;
-  entry_fee?: string | number | null;
-  current_entry_fee?: string | number | null;
-  participant_count?: number;
-}
+};
 
 function buildQuery(params?: ChallengeListParams) {
   if (!params) return "";

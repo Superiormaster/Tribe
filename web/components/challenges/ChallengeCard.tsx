@@ -1,7 +1,7 @@
 "use client";
 
 import AppLink from "@/components/AppLink";
-import type { Challenge } from "@/types/challenges";
+import type { Challenge } from "@/utils/types/challenges";
 
 import ChallengeTypeIcon from "./ChallengeTypeIcon";
 import ChallengeStatusBadge from "./ChallengeStatusBadge";

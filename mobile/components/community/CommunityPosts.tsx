@@ -17,6 +17,13 @@ type Props = {
   canDelete: boolean;
   canRepost: boolean;
   canManage: boolean;
+  visiblePostIds: Set<number>;
+  onPostLayout: (
+    postId: number,
+    y: number,
+    height: number
+  ) => void;
+  onContainerLayout: (y: number) => void;
 
   onToggleCommunityPin: (postId: number) => void | Promise<void>;
   handleJoinCommunity: (id: number) => void | Promise<void>;
@@ -53,49 +60,80 @@ export default function CommunityPosts({
   refreshFeed,
   showSuggestions,
   suggestedCommunities,
+  visiblePostIds,
+  onPostLayout,
+  onContainerLayout,
 }: Props) {
   const suggestionsPerBlock = 3;
 
   const orderedPosts = useMemo(() => {
-    return [...posts].sort((a, b) => {
-      // -----------------------------
-      // PINNED FIRST
-      // -----------------------------
-      const aPinned = a.community_pinned || false;
-      const bPinned = b.community_pinned || false;
-
+    const validPosts = (posts ?? []).filter(
+      (post: any) =>
+        post &&
+        post.id != null &&
+        typeof post === "object"
+    );
+  
+    // Remove duplicate records while preserving
+    // the first occurrence of each post.
+    const uniquePosts = Array.from(
+      new Map(
+        validPosts.map((post: any) => [
+          `${post.type || "post"}-${post.id}`,
+          post,
+        ])
+      ).values()
+    );
+  
+    return uniquePosts.sort((a: any, b: any) => {
+      const aPinned = a.community_pinned === true;
+      const bPinned = b.community_pinned === true;
+  
       if (aPinned && !bPinned) return -1;
       if (!aPinned && bPinned) return 1;
-
-      // -----------------------------
-      // PIN ORDER
-      // -----------------------------
+  
       if (aPinned && bPinned) {
-        const aOrder = a.community_pin_order || 0;
-        const bOrder = b.community_pin_order || 0;
-
-        return aOrder - bOrder;
+        return (
+          (a.community_pin_order || 0) -
+          (b.community_pin_order || 0)
+        );
       }
-
-      // -----------------------------
-      // TIMESTAMP
-      // -----------------------------
+  
       const aTime = a.created_at
         ? new Date(a.created_at).getTime()
         : 0;
-
+  
       const bTime = b.created_at
         ? new Date(b.created_at).getTime()
         : 0;
-
+  
       return bTime - aTime;
     });
   }, [posts]);
 
   return (
-    <View>
+    <View
+      onLayout={(event) =>
+        onContainerLayout(event.nativeEvent.layout.y)
+      }
+    >
       {orderedPosts.map((item: any, index: number) => (
-        <View key={item.id}>
+        <View
+          key={`${item.type || "post"}-${item.id}`}
+          onLayout={(event) => {
+            // Only normal posts participate in this tracker.
+            if (
+              item.type !== "post" ||
+              item.content_type === "short_video"
+            ) {
+              return;
+            }
+        
+            const { y, height } = event.nativeEvent.layout;
+        
+            onPostLayout(Number(item.id), y, height);
+          }}
+        >
           {item.type === "repost" ? (
             <RepostCard
               repost={item}
@@ -113,23 +151,24 @@ export default function CommunityPosts({
             />
           ) : item.content_type === "short_video" ? (
             <ReelCard post={item} />
-          ) : (
+          ) : item.user?.id != null ? (
             <PostCard
               post={item}
+              isVisible={visiblePostIds.has(Number(item.id))}
               hideCommunityName
               canPin={canManage}
               onToggleCommunityPin={onToggleCommunityPin}
               showManageButtons={true}
               canDelete={canManage}
               canEdit={
-                canManage || item.user?.id === currentUser?.id
+                canManage || item.user.id === currentUser?.id
               }
               starredUserIds={starredUserIds}
               setStarredUsers={setStarredUsers}
               canRepost={!item.community_pinned}
               handlePostAction={handlePostAction}
             />
-          )}
+          ) : null}
 
           {index % 4 === 3 &&
             showSuggestions &&

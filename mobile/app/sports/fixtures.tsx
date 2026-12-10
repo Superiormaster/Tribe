@@ -1,4 +1,10 @@
-import { useMemo, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   CalendarDays,
   ChevronLeft,
@@ -8,27 +14,25 @@ import {
   RefreshCw,
 } from "lucide-react-native";
 import {
+  Image,
   Pressable,
   ScrollView,
   Text,
   View,
-  Image,
 } from "react-native";
 
 import SportsHeader from "@/components/sports/SportsHeader";
-import SportsSidebar from "@/components/sports/SportsSidebar";
 import UpcomingMatchCard from "@/components/sports/UpcomingMatchCard";
 import SportsAd from "@/components/sports/SportsAd";
 import { useMatches } from "@/hooks/sports/useMatches";
 
-type DateFilter =
-  | "yesterday"
-  | "today"
-  | "tomorrow";
+type DateFilter = "yesterday" | "today" | "tomorrow";
 
 export default function FixturesPage() {
   const [selectedDate, setSelectedDate] =
     useState<DateFilter>("today");
+
+  const loadingMoreRef = useRef(false);
 
   const date = useMemo(() => {
     const value = new Date();
@@ -47,28 +51,125 @@ export default function FixturesPage() {
   const {
     matches,
     loading: isLoading,
+    loadingMore,
     error,
+    hasMore,
+    loadMore,
     refetch,
-  } = useMatches({
-    date,
-  });
+  } = useMatches({ date });
+
+  useEffect(() => {
+    loadingMoreRef.current = loadingMore;
+  }, [loadingMore]);
+
+  useEffect(() => {
+    loadingMoreRef.current = false;
+  }, [date]);
 
   const fixtures = useMemo(() => {
     return (matches ?? []).filter((match) => {
-      const status =
-        match.status?.toLowerCase();
+      const statuses = [
+        match.status,
+        match.status_short,
+        match.status_long,
+      ]
+        .filter(Boolean)
+        .map((value) => value!.toLowerCase().trim());
 
-      return (
-        status !== "finished" &&
-        status !== "ft" &&
-        status !== "cancelled" &&
-        status !== "postponed"
-      );
+      const isLive =
+        match.is_live === true ||
+        statuses.some((status) =>
+          [
+            "live",
+            "1h",
+            "2h",
+            "ht",
+            "et",
+            "bt",
+            "p",
+            "pen",
+            "penalty",
+            "halftime",
+            "extra_time",
+            "first_half",
+            "second_half",
+          ].includes(status)
+        );
+
+      const isFinished =
+        match.is_finished === true ||
+        statuses.some((status) =>
+          [
+            "finished",
+            "ft",
+            "aet",
+            "pens",
+            "full_time",
+            "match finished",
+            "awarded",
+          ].includes(status)
+        );
+
+      const isUnavailable =
+        match.is_postponed === true ||
+        statuses.some((status) =>
+          [
+            "cancelled",
+            "canceled",
+            "postponed",
+            "abandoned",
+            "suspended",
+            "susp",
+            "int",
+          ].includes(status)
+        );
+
+      return !isLive && !isFinished && !isUnavailable;
     });
   }, [matches]);
 
+  const groupedFixtures = useMemo(
+    () => groupFixturesByCompetition(fixtures),
+    [fixtures]
+  );
+
+  const handleLoadMore = () => {
+    if (
+      !hasMore ||
+      isLoading ||
+      loadingMore ||
+      loadingMoreRef.current
+    ) {
+      return;
+    }
+
+    loadingMoreRef.current = true;
+    void loadMore();
+  };
+
+  const handleScroll = (event: any) => {
+    const {
+      layoutMeasurement,
+      contentOffset,
+      contentSize,
+    } = event.nativeEvent;
+
+    const distanceFromBottom =
+      contentSize.height -
+      (layoutMeasurement.height + contentOffset.y);
+
+    if (distanceFromBottom < 400) {
+      handleLoadMore();
+    }
+  };
+
+  const handleRefresh = () => {
+    loadingMoreRef.current = false;
+    void refetch?.();
+  };
+
   return (
-    <View className="min-h-screen flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <SportsHeader
         title="Fixtures"
         subtitle="Upcoming football matches and fixtures"
@@ -78,12 +179,14 @@ export default function FixturesPage() {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingVertical: 20,
+          paddingTop: 20,
+          paddingBottom: 112,
         }}
         showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        scrollEventThrottle={400}
       >
         <View className="w-full">
-
           {/* Page heading */}
           <View className="mb-6">
             <View className="mb-4 flex-row items-center justify-between gap-4">
@@ -108,7 +211,7 @@ export default function FixturesPage() {
               </View>
 
               <Pressable
-                onPress={() => refetch?.()}
+                onPress={handleRefresh}
                 disabled={isLoading}
                 className={`h-10 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 dark:border-gray-800 dark:bg-gray-900 ${
                   isLoading ? "opacity-60" : ""
@@ -116,11 +219,7 @@ export default function FixturesPage() {
               >
                 <RefreshCw
                   size={16}
-                  color={
-                    isLoading
-                      ? "#9ca3af"
-                      : "#6b7280"
-                  }
+                  color="#6b7280"
                 />
 
                 <Text className="text-xs font-bold text-gray-600 dark:text-gray-400">
@@ -134,10 +233,8 @@ export default function FixturesPage() {
           <View className="mb-6 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
             <View className="flex-row items-center">
               <Pressable
-                onPress={() =>
-                  setSelectedDate("yesterday")
-                }
-                className={`flex-1 flex-row items-center justify-center gap-1.5 px-3 py-4 ${
+                onPress={() => setSelectedDate("yesterday")}
+                className={`flex-1 flex-row items-center justify-center gap-1.5 px-2 py-4 ${
                   selectedDate === "yesterday"
                     ? "bg-indigo-600"
                     : ""
@@ -146,8 +243,7 @@ export default function FixturesPage() {
                 <ChevronLeft
                   size={14}
                   color={
-                    selectedDate ===
-                    "yesterday"
+                    selectedDate === "yesterday"
                       ? "#ffffff"
                       : "#6b7280"
                   }
@@ -165,10 +261,8 @@ export default function FixturesPage() {
               </Pressable>
 
               <Pressable
-                onPress={() =>
-                  setSelectedDate("today")
-                }
-                className={`flex-1 flex-row items-center justify-center gap-1.5 border-x border-gray-200 px-3 py-4 dark:border-gray-800 ${
+                onPress={() => setSelectedDate("today")}
+                className={`flex-1 flex-row items-center justify-center gap-1.5 border-x border-gray-200 px-2 py-4 dark:border-gray-800 ${
                   selectedDate === "today"
                     ? "bg-indigo-600"
                     : ""
@@ -195,10 +289,8 @@ export default function FixturesPage() {
               </Pressable>
 
               <Pressable
-                onPress={() =>
-                  setSelectedDate("tomorrow")
-                }
-                className={`flex-1 flex-row items-center justify-center gap-1.5 px-3 py-4 ${
+                onPress={() => setSelectedDate("tomorrow")}
+                className={`flex-1 flex-row items-center justify-center gap-1.5 px-2 py-4 ${
                   selectedDate === "tomorrow"
                     ? "bg-indigo-600"
                     : ""
@@ -217,8 +309,7 @@ export default function FixturesPage() {
                 <ChevronRight
                   size={14}
                   color={
-                    selectedDate ===
-                    "tomorrow"
+                    selectedDate === "tomorrow"
                       ? "#ffffff"
                       : "#6b7280"
                   }
@@ -227,32 +318,86 @@ export default function FixturesPage() {
             </View>
           </View>
 
-          {/* Ad placement */}
+          {/* Top ad */}
           <View className="mb-6">
             <SportsAd />
           </View>
 
-          {/* Results */}
+          {/* Fixtures */}
           {isLoading ? (
             <LoadingState />
-          ) : error ? (
-            <ErrorState
-              onRetry={() => refetch?.()}
-            />
+          ) : error && fixtures.length === 0 ? (
+            <ErrorState onRetry={handleRefresh} />
           ) : fixtures.length === 0 ? (
             <EmptyState />
           ) : (
             <View className="gap-6">
-              {groupFixturesByCompetition(
-                fixtures
-              ).map((group) => (
-                <FixtureGroup
-                  key={group.key}
-                  name={group.name}
-                  logo={group.logo}
-                  matches={group.matches}
-                />
-              ))}
+              {groupedFixtures.map((group, index) => {
+                const isEveryFourthGroup =
+                  (index + 1) % 4 === 0;
+
+                const hasMoreGroups =
+                  index + 1 < groupedFixtures.length;
+
+                return (
+                  <Fragment key={group.key}>
+                    <FixtureGroup
+                      name={group.name}
+                      logo={group.logo}
+                      country={group.country}
+                      matches={group.matches}
+                    />
+
+                    {isEveryFourthGroup && hasMoreGroups && (
+                      <SportsAd />
+                    )}
+                  </Fragment>
+                );
+              })}
+
+              {/* Load more */}
+              {hasMore && (
+                <View className="min-h-16 items-center justify-center py-6">
+                  {loadingMore && (
+                    <View className="flex-row items-center gap-2">
+                      <Loader2
+                        size={20}
+                        color="#6b7280"
+                      />
+
+                      <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">
+                        Loading more fixtures...
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* Pagination error */}
+              {error && fixtures.length > 0 && (
+                <View className="mt-2 items-center">
+                  <Text className="mb-3 text-center text-sm text-red-500">
+                    Unable to load more fixtures.
+                  </Text>
+
+                  <Pressable
+                    onPress={handleLoadMore}
+                    disabled={loadingMore}
+                    className="rounded-xl bg-indigo-600 px-4 py-2"
+                  >
+                    <Text className="text-xs font-bold text-white">
+                      Try again
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {/* End of fixtures */}
+              {!hasMore && fixtures.length > 0 && (
+                <Text className="py-8 text-center text-xs text-gray-400 dark:text-gray-500">
+                  You've reached the end of the fixtures.
+                </Text>
+              )}
             </View>
           )}
         </View>
@@ -264,10 +409,12 @@ export default function FixturesPage() {
 function FixtureGroup({
   name,
   logo,
+  country,
   matches,
 }: {
   name: string;
   logo?: string;
+  country?: string;
   matches: any[];
 }) {
   return (
@@ -299,11 +446,18 @@ function FixtureGroup({
               {name}
             </Text>
 
+            {country ? (
+              <Text
+                numberOfLines={1}
+                className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400"
+              >
+                {country}
+              </Text>
+            ) : null}
+
             <Text className="text-[11px] text-gray-400 dark:text-gray-500">
               {matches.length}{" "}
-              {matches.length === 1
-                ? "fixture"
-                : "fixtures"}
+              {matches.length === 1 ? "fixture" : "fixtures"}
             </Text>
           </View>
         </View>
@@ -325,40 +479,35 @@ function FixtureGroup({
 function LoadingState() {
   return (
     <View className="gap-3">
-      {Array.from({ length: 6 }).map(
-        (_, index) => (
-          <View
-            key={index}
-            className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
-          >
-            <View className="mb-5 flex-row justify-between">
-              <View className="gap-2">
-                <View className="h-3 w-28 rounded bg-gray-200 dark:bg-gray-800" />
-
-                <View className="h-2.5 w-20 rounded bg-gray-100 dark:bg-gray-800" />
-              </View>
-
-              <View className="h-6 w-16 rounded-full bg-gray-100 dark:bg-gray-800" />
+      {Array.from({ length: 6 }).map((_, index) => (
+        <View
+          key={index}
+          className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
+        >
+          <View className="mb-5 flex-row justify-between">
+            <View className="gap-2">
+              <View className="h-3 w-28 rounded bg-gray-200 dark:bg-gray-800" />
+              <View className="h-2.5 w-20 rounded bg-gray-100 dark:bg-gray-800" />
             </View>
 
-            <View className="flex-row items-center justify-between gap-4">
-              <View className="flex-1 flex-row items-center justify-end gap-2">
-                <View className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
+            <View className="h-6 w-16 rounded-full bg-gray-100 dark:bg-gray-800" />
+          </View>
 
-                <View className="h-10 w-10 rounded-full bg-gray-200 dark:bg-gray-800" />
-              </View>
+          <View className="flex-row items-center justify-between gap-4">
+            <View className="flex-1 flex-row items-center justify-end gap-2">
+              <View className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
+              <View className="h-10 w-10 rounded-full bg-gray-200 dark:bg-gray-800" />
+            </View>
 
-              <View className="h-9 w-12 rounded-xl bg-gray-100 dark:bg-gray-800" />
+            <View className="h-9 w-12 rounded-xl bg-gray-100 dark:bg-gray-800" />
 
-              <View className="flex-1 flex-row items-center gap-2">
-                <View className="h-10 w-10 rounded-full bg-gray-200 dark:bg-gray-800" />
-
-                <View className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
-              </View>
+            <View className="flex-1 flex-row items-center gap-2">
+              <View className="h-10 w-10 rounded-full bg-gray-200 dark:bg-gray-800" />
+              <View className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
             </View>
           </View>
-        )
-      )}
+        </View>
+      ))}
     </View>
   );
 }
@@ -382,9 +531,9 @@ function ErrorState({
           Unable to load fixtures
         </Text>
 
-        <Text className="mx-auto mt-2 max-w-md text-center text-sm text-gray-500 dark:text-gray-400">
-          We couldn't retrieve the fixtures
-          right now. Please try again.
+        <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+          We couldn't retrieve the fixtures right now.
+          Please try again.
         </Text>
 
         <Pressable
@@ -420,31 +569,29 @@ function EmptyState() {
           No fixtures found
         </Text>
 
-        <Text className="mx-auto mt-2 max-w-md text-center text-sm text-gray-500 dark:text-gray-400">
-          There are no upcoming matches
-          available for the selected date.
+        <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+          There are no upcoming matches available
+          for the selected date.
         </Text>
       </View>
     </View>
   );
 }
 
-function groupFixturesByCompetition(
-  matches: any[]
-) {
+function groupFixturesByCompetition(matches: any[]) {
   const groups = new Map<
     string,
     {
       key: string;
       name: string;
       logo?: string;
+      country?: string;
       matches: any[];
     }
   >();
 
   matches.forEach((match) => {
-    const competition =
-      match.competition;
+    const competition = match.competition;
 
     const key =
       competition?.id?.toString() ??
@@ -454,10 +601,14 @@ function groupFixturesByCompetition(
     if (!groups.has(key)) {
       groups.set(key, {
         key,
-        name:
-          competition?.name ??
-          "Other Fixtures",
-        logo: competition?.logo,
+        name: competition?.name ?? "Other Fixtures",
+        logo:
+          competition?.logo_url ??
+          competition?.logo,
+        country:
+          typeof competition?.country === "string"
+            ? competition.country
+            : competition?.country?.name,
         matches: [],
       });
     }
@@ -471,13 +622,9 @@ function groupFixturesByCompetition(
 function formatApiDate(date: Date) {
   const year = date.getFullYear();
 
-  const month = String(
-    date.getMonth() + 1
-  ).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
 
-  const day = String(
-    date.getDate()
-  ).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
 
   return `${year}-${month}-${day}`;
 }

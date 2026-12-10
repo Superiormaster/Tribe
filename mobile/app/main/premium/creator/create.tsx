@@ -1,26 +1,25 @@
-import React, { useState } from "react";
+import { useState } from "react";
+
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Text,
   View,
 } from "react-native";
 
 import { useNavigation } from "@/utils/useNavigation";
+
 import PremiumHeader from "@/components/premium/PremiumHeader";
 import CreatorPremiumForm from "@/components/premium/CreatorPremiumForm";
+
 import { apiRequest } from "@/utils/api";
 
 import type { PremiumType } from "@/lib/premium/types";
 
-export default function CreateCreatorPremiumScreen() {
-  const navigation = useNavigation();
+export default function CreateCreatorPremiumPage() {
+  const { push } = useNavigation();
 
   const [submitting, setSubmitting] = useState(false);
-
-  const isDark = false;
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(data: {
     title: string;
@@ -29,42 +28,37 @@ export default function CreateCreatorPremiumScreen() {
     price: string;
     currency: string;
     cover_image?: string;
+    cover_media_id?: number | null;
+    video_media_id?: number | null;
   }) {
     if (submitting) return;
 
     try {
       setSubmitting(true);
+      setError(null);
 
       const premium = await apiRequest(
-        "/api/wallets/creator-premium/mine/",
+        "api/wallets/creator-premium/mine/",
         {
           method: "POST",
-          body: JSON.stringify(data),
+          data,
         }
       );
 
       const premiumId = Number(premium?.id);
 
       if (!premiumId) {
-        throw new Error("Premium content was created, but no ID was returned.");
+        throw new Error(
+          "Premium content was created, but no ID was returned."
+        );
       }
 
-      Alert.alert(
-        "Premium created",
-        "Your premium product has been created as a draft. You can add content and publish it when you're ready.",
-        [
-          {
-            text: "Continue",
-            onPress: () => {
-              navigation.navigate(`/premium/creator/${premiumId}`);
-            },
-          },
-        ]
-      );
-    } catch (error: any) {
-      Alert.alert(
-        "Unable to create premium",
-        error?.message || "Something went wrong. Please try again."
+      push(`/main/premium/creator/${premiumId}`);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while creating your premium content."
       );
     } finally {
       setSubmitting(false);
@@ -72,44 +66,45 @@ export default function CreateCreatorPremiumScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      className={isDark ? "flex-1 bg-gray-950" : "flex-1 bg-white"}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <ScrollView
+      className="mb-12 flex-1 bg-white dark:bg-gray-900"
+      contentContainerStyle={{
+        paddingBottom: 32,
+      }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
-      <PremiumHeader
-        title="Create Premium"
-        subtitle="Create exclusive content for your audience."
-        showBack
-        onBack={() => navigation.navigate("/premium/creator")}
-      />
-
-      <ScrollView
-        className={isDark ? "flex-1 bg-gray-950" : "flex-1 bg-white"}
-        contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View className="mb-5">
-          <Text
-            className={
-              isDark
-                ? "text-sm leading-5 text-gray-400"
-                : "text-sm leading-5 text-gray-600"
-            }
-          >
-            Set up your premium product first. You can add the actual posts or
-            lessons after creating it.
-          </Text>
-        </View>
-
-        <CreatorPremiumForm
-          submitting={submitting}
-          onSubmit={handleSubmit}
-          onCancel={() => navigation.navigate("/premium/creator")}
+      <View className="mx-auto w-full max-w-4xl px-4 py-6">
+        <PremiumHeader
+          title="Create Premium"
+          subtitle="Create exclusive content for your audience."
+          showBack
+          onBack={() => push("/main/premium/creator")}
         />
-      </ScrollView>
-    </KeyboardAvoidingView>
+
+        <View className="mt-6">
+          <View className="mb-5">
+            <Text className="text-sm leading-6 text-gray-600 dark:text-gray-400">
+              Set up your premium product first. You can add the actual posts
+              or lessons after creating it.
+            </Text>
+          </View>
+
+          {error ? (
+            <View className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900/50 dark:bg-red-950/30">
+              <Text className="text-sm text-red-700 dark:text-red-400">
+                {error}
+              </Text>
+            </View>
+          ) : null}
+
+          <CreatorPremiumForm
+            submitting={submitting}
+            onSubmit={handleSubmit}
+            onCancel={() => push("/main/premium/creator")}
+          />
+        </View>
+      </View>
+    </ScrollView>
   );
 }

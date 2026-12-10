@@ -19,6 +19,7 @@ import {
   getActiveAccount,
 } from "@/utils/accounts";
 import { switchAccount } from "@/lib/switchAccount";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 interface AccountSwitcherModalProps {
   open: boolean;
@@ -32,31 +33,71 @@ export default function AccountSwitcherModal({
   onSwitch,
 }: AccountSwitcherModalProps) {
   const [accounts, setAccounts] = useState<SavedAccount[]>([]);
+  const [switchingEmail, setSwitchingEmail] = useState<string | null>(null);
   const [activeAccount, setActiveAccount] =
     useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-
-    setAccounts(getAccounts());
-    setActiveAccount(getActiveAccount());
+  
+    let cancelled = false;
+  
+    const loadAccounts = async () => {
+      try {
+        const [savedAccounts, activeEmail] = await Promise.all([
+          getAccounts(),
+          getActiveAccount(),
+        ]);
+  
+        if (cancelled) return;
+  
+        setAccounts(
+          Array.isArray(savedAccounts) ? savedAccounts : []
+        );
+  
+        setActiveAccount(activeEmail);
+      } catch (error) {
+        console.error(
+          "Failed to load saved accounts:",
+          error
+        );
+  
+        if (!cancelled) {
+          setAccounts([]);
+          setActiveAccount(null);
+        }
+      }
+    };
+  
+    loadAccounts();
+  
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
-  const handleSwitch = async (
-    account: SavedAccount
-  ) => {
-    setActiveAccount(account.email);
-
+  const handleSwitch = async (account: SavedAccount) => {
+    if (switchingEmail) return;
+  
+    if (activeAccount === account.email) {
+      onClose();
+      return;
+    }
+  
+    setSwitchingEmail(account.email);
+  
     try {
       await switchAccount(account.email);
-
+  
+      setActiveAccount(account.email);
+  
       onSwitch?.(account);
+  
       onClose();
     } catch (error) {
-      console.error(
-        "Failed to switch account:",
-        error
-      );
+      console.error("Failed to switch account:", error);
+    } finally {
+      setSwitchingEmail(null);
     }
   };
 
@@ -111,7 +152,7 @@ export default function AccountSwitcherModal({
           </Text>
 
           <View className="gap-3">
-            {accounts.map((account) => {
+            {(Array.isArray(accounts) ? accounts : []).map((account) => {
               const isActive =
                 activeAccount === account.email;
 
@@ -190,13 +231,37 @@ export default function AccountSwitcherModal({
 function AvatarMorph({
   src,
 }: {
-  src?: string;
+  src?: string | unknown;
 }) {
+  const imageUri = normalizeImageUri(src);
+
+  if (imageUri) {
+    return (
+      <Image
+        source={{ uri: imageUri }}
+        className="w-10 h-10 rounded-full"
+        resizeMode="cover"
+      />
+    );
+  }
+
   return (
-    <Image
-      source={src ? { uri: src } : undefined}
-      className="w-10 h-10 rounded-full"
-      resizeMode="cover"
-    />
+    <View className="
+      w-10
+      h-10
+      rounded-full
+      bg-gray-300
+      dark:bg-gray-700
+      items-center
+      justify-center
+    ">
+      <Text className="
+        text-gray-700
+        dark:text-gray-200
+        font-bold
+      ">
+        ??
+      </Text>
+    </View>
   );
 }

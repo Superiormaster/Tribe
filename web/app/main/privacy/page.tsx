@@ -94,14 +94,14 @@ return (
           icon={<Shield />}
           title="Privacy Policy"
           description="Learn how Tribe handles your data."
-          href="/main/privacy-policy/"
+          href="/privacy-policy/"
         />
 
         <SettingsItem
           icon={<FileText />}
           title="Terms & Conditions"
           description="Read Tribe's terms of service."
-          href="/main/terms/"
+          href="/terms/"
         />
 
         {/*

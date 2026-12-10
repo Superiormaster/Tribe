@@ -2,13 +2,18 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
+from decimal import Decimal
 
 from challenges.models import (
     Challenge,
     ChallengeEntry,
+    ChallengeAnswer,
+    ChallengeQuestion,
     ChallengeResult,
     ChallengeReward,
     ChallengeStats,
+    HeadToHeadMatch,
+    FootballPredictionAnswer,
 )
 from challenges.services.reputation import (
     award_challenge_reputation,
@@ -26,6 +31,12 @@ from wallets.tribe_coins.services import (
 
 ZERO = Decimal("0")
 ONE_HUNDRED = Decimal("100")
+FOOTBALL_REPUTATION_SELECTIONS = {
+    "result",
+    "exact_score",
+    "total_goals",
+    "both_teams_score",
+}
 
 @transaction.atomic
 def update_head_to_head_stats(
@@ -155,6 +166,7 @@ def update_challenge_stats(
     *,
     challenge,
     entry,
+    result=None,
 ):
     """
     Update a user's general/all-time challenge statistics.
@@ -197,14 +209,35 @@ def update_challenge_stats(
     stats.total_points += entry.score
     stats.total_trbc_won += entry.prize_amount
 
-    if entry.rank == 1:
+    if challenge.challenge_type in (
+        Challenge.TYPE_FOOTBALL,
+        Challenge.TYPE_TRIVIA,
+        Challenge.TYPE_NEWS,
+        Challenge.TYPE_ENTERTAINMENT,
+        Challenge.TYPE_TECH,
+        Challenge.TYPE_FINANCE,
+        Challenge.TYPE_GENERAL,
+    ):
+    
+        is_winner = (
+            result is not None
+            and result.result == ChallengeResult.RESULT_WIN
+        )
+    
+    else:
+    
+        is_winner = entry.rank == 1
+    
+    if is_winner:
+    
         stats.wins += 1
         stats.current_streak += 1
-
+    
         if stats.current_streak > stats.best_streak:
             stats.best_streak = stats.current_streak
-
+    
     else:
+    
         stats.losses += 1
         stats.current_streak = 0
 
@@ -352,11 +385,73 @@ def settle_completed_challenge(
                 Decimal("0.00000001")
             )
 
-        result_type = (
-            ChallengeResult.RESULT_WIN
-            if prize_amount > ZERO
-            else ChallengeResult.RESULT_LOSS
-        )
+        if challenge.challenge_type == Challenge.TYPE_FOOTBALL:
+
+            answers = list(
+                FootballPredictionAnswer.objects.filter(
+                    entry=entry,
+                    prediction__challenge=challenge,
+                ).values_list("metadata", flat=True)
+            )
+        
+            all_selections_correct = (
+                bool(answers)
+                and all(
+                    (metadata or {})
+                    .get("evaluation", {})
+                    .get("all_correct") is True
+                    for metadata in answers
+                )
+            )
+        
+            result_type = (
+                ChallengeResult.RESULT_WIN
+                if all_selections_correct
+                else ChallengeResult.RESULT_LOSS
+            )
+        
+        elif challenge.challenge_type in (
+            Challenge.TYPE_TRIVIA,
+            Challenge.TYPE_NEWS,
+            Challenge.TYPE_ENTERTAINMENT,
+            Challenge.TYPE_TECH,
+            Challenge.TYPE_FINANCE,
+            Challenge.TYPE_GENERAL,
+        ):
+        
+            total_questions = ChallengeQuestion.objects.filter(
+                challenge=challenge,
+            ).count()
+        
+            answered_questions = ChallengeAnswer.objects.filter(
+                entry=entry,
+            )
+        
+            answered_count = answered_questions.count()
+        
+            incorrect_exists = answered_questions.filter(
+                is_correct=False,
+            ).exists()
+        
+            all_answers_correct = (
+                total_questions > 0
+                and answered_count == total_questions
+                and not incorrect_exists
+            )
+        
+            result_type = (
+                ChallengeResult.RESULT_WIN
+                if all_answers_correct
+                else ChallengeResult.RESULT_LOSS
+            )
+        
+        else:
+        
+            result_type = (
+                ChallengeResult.RESULT_WIN
+                if prize_amount > ZERO
+                else ChallengeResult.RESULT_LOSS
+            )
 
         result = ChallengeResult.objects.create(
             entry=entry,
@@ -413,17 +508,19 @@ def settle_completed_challenge(
         if award_reputation:
             reputation_points = calculate_reputation_points(
                 result=result,
+                challenge=challenge,
+                entry=entry,
             )
-
+        
             result.reputation_points = reputation_points
-
+        
             result.save(
                 update_fields=[
                     "reputation_points",
                     "updated_at",
                 ]
             )
-
+        
             if reputation_points > 0:
                 award_challenge_reputation(
                     user=entry.user,
@@ -437,6 +534,7 @@ def settle_completed_challenge(
         update_challenge_stats(
             challenge=challenge,
             entry=entry,
+            result=result,
         )
 
     challenge.status = Challenge.STATUS_COMPLETED
@@ -477,31 +575,87 @@ def get_prize_percentage(
     return ZERO
 
 
-def calculate_reputation_points(
-    *,
-    result,
-):
-    """
-    Reputation is NOT challenge score.
+def calculate_reputation_points(*, result, challenge, entry):
+    ZERO = Decimal("0.00")
+    POINTS_PER_CORRECT_SELECTION = Decimal("0.25")
 
-    Challenge score:
-        Used for ranking.
-
-    TRBC:
-        Economic reward.
-
-    Reputation:
-        Trust/participation signal used elsewhere in Tribe.
-
-    Only challenges explicitly configured to award reputation
-    should call this function.
-    """
-
+    # Refunds never earn reputation.
     if result.result == ChallengeResult.RESULT_REFUND:
-        return 0
+        return ZERO
 
+    # --------------------------------------------------
+    # GENERATED SOLO QUIZZES
+    # --------------------------------------------------
+
+    challenge_metadata = challenge.metadata or {}
+
+    if (
+        challenge.challenge_type in {
+            Challenge.TYPE_TRIVIA,
+            Challenge.TYPE_NEWS,
+            Challenge.TYPE_ENTERTAINMENT,
+            Challenge.TYPE_TECH,
+            Challenge.TYPE_FINANCE,
+            Challenge.TYPE_GENERAL,
+        }
+        and challenge_metadata.get("solo") is True
+        and challenge_metadata.get("generated") is True
+    ):
+        correct_answers = ChallengeAnswer.objects.filter(
+            entry=entry,
+            is_correct=True,
+        ).count()
+
+        return (
+            Decimal(correct_answers)
+            * POINTS_PER_CORRECT_SELECTION
+        )
+
+    # --------------------------------------------------
+    # FOOTBALL PREDICTIONS
+    # --------------------------------------------------
+
+    if challenge.challenge_type == Challenge.TYPE_FOOTBALL:
+
+        # Only free participation earns football RP.
+        # Missing participation_mode defaults to free,
+        # matching the existing football service.
+        participation_mode = (
+            (entry.metadata or {}).get(
+                "participation_mode",
+                "free",
+            )
+        )
+
+        if participation_mode != "free":
+            return ZERO
+
+        correct_selections = 0
+
+        answers = FootballPredictionAnswer.objects.filter(
+            entry=entry,
+            prediction__challenge=challenge,
+        ).only("metadata")
+
+        for answer in answers:
+            answer_metadata = answer.metadata or {}
+
+            evaluation = (
+                answer_metadata.get("evaluation") or {}
+            )
+
+            correct_selections += sum(
+                evaluation.get(selection_type) is True
+                for selection_type in FOOTBALL_REPUTATION_SELECTIONS
+            )
+
+        return (
+            Decimal(correct_selections)
+            * POINTS_PER_CORRECT_SELECTION
+        )
+
+    # Preserve existing rules for other challenge types.
     if result.result == ChallengeResult.RESULT_WIN:
-
         if result.rank == 1:
             return 10
 
@@ -510,7 +664,6 @@ def calculate_reputation_points(
 
         return 2
 
-    # Completed participant who did not receive a prize.
     return 1
 
 

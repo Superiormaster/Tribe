@@ -8,7 +8,14 @@ import {
 } from "react";
 
 import type { Match } from "@/utils/sports/types/sports";
+
 import { LIVE_MATCH_REFRESH_INTERVAL } from "@/utils/sports/constants/sports";
+
+import {
+  startGlobalLiveMonitor,
+  heartbeatGlobalLiveMonitor,
+  stopGlobalLiveMonitor,
+} from "@/lib/sports/api";
 
 interface UseLiveMatchesOptions {
   enabled?: boolean;
@@ -41,6 +48,7 @@ interface PaginatedMatchesResponse {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 const DEFAULT_PAGE_SIZE = 20;
+const GLOBAL_HEARTBEAT_INTERVAL = 30_000;
 
 export function useLiveMatches({
   enabled = true,
@@ -77,24 +85,28 @@ export function useLiveMatches({
     return [];
   };
 
+  // ============================================================
+  // FETCH LIVE MATCHES
+  // ============================================================
+
   const fetchPage = useCallback(
     async (page: number, append: boolean) => {
       if (!enabled) {
         return;
       }
 
-      const requestId = ++requestIdRef.current;
-
       if (append) {
         if (loadingMoreRef.current || !hasMoreRef.current) {
           return;
         }
-
+  
         loadingMoreRef.current = true;
         setLoadingMore(true);
       } else {
         setLoading(true);
       }
+  
+      const requestId = ++requestIdRef.current;
 
       setError(null);
 
@@ -118,8 +130,8 @@ export function useLiveMatches({
 
         const data: PaginatedMatchesResponse | Match[] =
           await response.json();
+        console.log("live matches", data)
 
-        // Ignore stale responses if a newer request has started.
         if (requestId !== requestIdRef.current) {
           return;
         }
@@ -182,18 +194,89 @@ export function useLiveMatches({
       return;
     }
 
-    // Refresh only the first page.
-    // Existing later pages remain available.
     await fetchPage(1, false);
   }, [enabled, fetchPage]);
 
   const loadMore = useCallback(async () => {
-    if (!enabled || !hasMoreRef.current || loadingMoreRef.current) {
+    if (
+      !enabled ||
+      !hasMoreRef.current ||
+      loadingMoreRef.current
+    ) {
       return;
     }
 
     await fetchPage(pageRef.current + 1, true);
   }, [enabled, fetchPage]);
+
+  // ============================================================
+  // GLOBAL LIVE VIEWER REGISTRATION
+  // ============================================================
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
+    let mounted = true;
+    let registered = false;
+
+    let heartbeatTimer:
+      | ReturnType<typeof setInterval>
+      | null = null;
+
+    const registerViewer = async () => {
+      try {
+        await startGlobalLiveMonitor();
+
+        if (!mounted) {
+          // The component may have unmounted while registration
+          // was in progress.
+          await stopGlobalLiveMonitor().catch(() => undefined);
+          return;
+        }
+
+        registered = true;
+
+        heartbeatTimer = setInterval(() => {
+          void heartbeatGlobalLiveMonitor().catch((error) => {
+            console.warn(
+              "[LIVE MONITOR] Heartbeat failed:",
+              error
+            );
+          });
+        }, GLOBAL_HEARTBEAT_INTERVAL);
+      } catch (error) {
+        console.warn(
+          "[LIVE MONITOR] Registration failed:",
+          error
+        );
+      }
+    };
+
+    void registerViewer();
+
+    return () => {
+      mounted = false;
+
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+      }
+
+      if (registered) {
+        void stopGlobalLiveMonitor().catch((error) => {
+          console.warn(
+            "[LIVE MONITOR] Stop request failed:",
+            error
+          );
+        });
+      }
+    };
+  }, [enabled]);
+
+  // ============================================================
+  // LIVE MATCH LIST REFRESH
+  // ============================================================
 
   useEffect(() => {
     if (!enabled) {

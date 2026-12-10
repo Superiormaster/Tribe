@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { Search } from "lucide-react-native";
 
-import emojiData from "unicode-emoji-json/data-by-group.json";
+import emojiData from "unicode-emoji-json/data-by-emoji.json";
 
 type Props = {
   onEmojiSelect: (emoji: string) => void;
@@ -24,7 +24,52 @@ type EmojiItem = {
 
 type EmojiGroup = Record<string, EmojiItem[]>;
 
-const data = emojiData as EmojiGroup;
+type EmojiSourceItem = {
+  name: string;
+  slug?: string;
+  group?: string;
+  skin_tone_support?: boolean;
+};
+
+type EmojiListRow =
+  | {
+      type: "header";
+      group: string;
+    }
+  | {
+      type: "emojis";
+      group: string;
+      items: EmojiItem[];
+    };
+
+const rawEmojiData = emojiData as Record<
+  string,
+  EmojiSourceItem
+>;
+
+const data: EmojiGroup = Object.entries(
+  rawEmojiData
+).reduce<EmojiGroup>((groups, [emoji, item]) => {
+  const groupName = item.group;
+
+  if (!groupName) {
+    return groups;
+  }
+
+  if (!groups[groupName]) {
+    groups[groupName] = [];
+  }
+
+  groups[groupName].push({
+    emoji,
+    name: item.name,
+    slug: item.slug,
+    group: groupName,
+    skin_tone_support: item.skin_tone_support,
+  });
+
+  return groups;
+}, {});
 
 /**
  * Unicode skin-tone modifiers.
@@ -266,57 +311,115 @@ export default function EmojiSection({
 
   const [showSkinTones, setShowSkinTones] =
     useState(false);
+  
+  const emojiListRef = React.useRef<FlatList<EmojiListRow>>(null);
+
+  const groupOffsets = React.useRef<Record<string, number>>({});
 
   const [recentEmojis, setRecentEmojis] =
     useState<string[]>([]);
 
   const groups = useMemo(() => {
     const availableGroups = Object.keys(data);
-
-    return GROUP_ORDER.filter((group) =>
+  
+    const orderedGroups = GROUP_ORDER.filter((group) =>
       availableGroups.includes(group)
     );
+  
+    const additionalGroups = availableGroups.filter(
+      (group) => !GROUP_ORDER.includes(group)
+    );
+  
+    return [...orderedGroups, ...additionalGroups];
   }, []);
 
   /**
    * All emojis for the currently selected
    * category/search.
    */
-  const emojis = useMemo(() => {
+  const allEmojiRows = useMemo<EmojiListRow[]>(() => {
+    const rows: EmojiListRow[] = [];
+  
+    groups.forEach((group) => {
+      const items = data[group] ?? [];
+  
+      if (!items.length) return;
+  
+      rows.push({
+        type: "header",
+        group,
+      });
+  
+      for (let i = 0; i < items.length; i += 7) {
+        rows.push({
+          type: "emojis",
+          group,
+          items: items.slice(i, i + 7),
+        });
+      }
+    });
+  
+    return rows;
+  }, [groups]);
+  
+  const scrollToGroup = (group: string) => {
+    const index = allEmojiRows.findIndex(
+      (row) =>
+        row.type === "header" &&
+        row.group === group
+    );
+  
+    if (index === -1) return;
+  
+    setActiveGroup(group);
+  
+    emojiListRef.current?.scrollToIndex({
+      index,
+      animated: true,
+      viewPosition: 0,
+    });
+  };
+  
+  const onViewableItemsChanged = React.useRef(
+    ({ viewableItems }: any) => {
+      const visibleRows = viewableItems
+        .filter(
+          (item: any) =>
+            item.isViewable && item.item?.group
+        )
+        .sort(
+          (a: any, b: any) => a.index - b.index
+        );
+  
+      if (visibleRows.length > 0) {
+        setActiveGroup(visibleRows[0].item.group);
+      }
+    }
+  ).current;
+  
+  const viewabilityConfig = React.useRef({
+    itemVisiblePercentThreshold: 20,
+  }).current;
+  
+  const emojis = useMemo<EmojiItem[]>(() => {
     const query = search.trim().toLowerCase();
-
+  
     if (query) {
       return Object.values(data)
         .flat()
-        .filter((item) => {
-          const name =
-            item.name?.toLowerCase() ?? "";
-
-          const slug =
-            item.slug?.toLowerCase() ?? "";
-
-          return (
-            name.includes(query) ||
-            slug.includes(query)
-          );
-        });
+        .filter(
+          (item) =>
+            item.name.toLowerCase().includes(query) ||
+            item.slug?.toLowerCase().includes(query)
+        );
     }
-
+  
     if (activeGroup === "Recent") {
-      return recentEmojis
-        .map((emoji) => ({
-          emoji,
-          name: emoji,
-          group: "Recent",
-        }));
+      return [];
     }
-
+  
     return data[activeGroup] ?? [];
-  }, [
-    activeGroup,
-    recentEmojis,
-    search,
-  ]);
+  }, [search, activeGroup, recentEmojis]);
 
   /**
    * Select an emoji.
@@ -390,9 +493,16 @@ export default function EmojiSection({
     setSelectedTone(modifier);
     setShowSkinTones(false);
   };
+  
+  console.log("[EMOJI DEBUG]", {
+    groups: Object.keys(data),
+    activeGroup,
+    emojiCount: data[activeGroup]?.length,
+    firstEmoji: data[activeGroup]?.[0],
+  });
 
   return (
-    <View className="h-full overflow-hidden rounded-2xl bg-white dark:bg-[#202c33]">
+    <View className="flex-1 overflow-hidden rounded-2xl bg-white dark:bg-[#202c33]">
       {/* Search */}
       <View className="px-3 pb-2 pt-3">
         <View className="flex-row items-center rounded-xl bg-gray-100 px-3 dark:bg-[#111b21]">
@@ -404,6 +514,7 @@ export default function EmojiSection({
           <TextInput
             value={search}
             onChangeText={setSearch}
+            onSubmitEditing={() => {}}
             placeholder="Search emoji"
             placeholderTextColor="#9ca3af"
             autoCorrect={false}
@@ -418,17 +529,12 @@ export default function EmojiSection({
         <View className="relative">
           <Pressable
             onPress={() =>
-              setShowSkinTones(
-                (previous) => !previous
-              )
+              setShowSkinTones((previous) => !previous)
             }
+            accessibilityLabel="Choose emoji skin tone"
             className="absolute right-3 top-1 z-50 h-9 w-9 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800"
           >
-            <Text className="text-xl">
-              {selectedTone
-                ? `👍${selectedTone}`
-                : "👍"}
-            </Text>
+            <Text className="text-xl">🎨</Text>
           </Pressable>
 
           {showSkinTones && (
@@ -473,31 +579,32 @@ export default function EmojiSection({
               ...groups,
             ]}
             keyExtractor={(item) => item}
-            showsHorizontalScrollIndicator={
-              false
-            }
+            showsHorizontalScrollIndicator={false}
             contentContainerStyle={{
               paddingHorizontal: 8,
-              paddingBottom: 8,
+              paddingVertical: 6,
             }}
             renderItem={({ item }) => {
-              const selected =
-                item === activeGroup;
-
+              const selected = item === activeGroup;
+          
               const icon =
                 item === "Recent"
                   ? "🕘"
                   : GROUP_ICONS[item] ?? "•";
-
+          
               return (
                 <Pressable
-                  onPress={() =>
-                    setActiveGroup(item)
-                  }
+                  onPress={() => {
+                    if (item === "Recent") {
+                      setActiveGroup("Recent");
+                    } else {
+                      scrollToGroup(item);
+                    }
+                  }}
                   className={`mr-2 h-10 min-w-10 items-center justify-center rounded-xl px-2 ${
                     selected
                       ? "bg-indigo-600"
-                      : "bg-gray-100 dark:bg-gray-800"
+                      : "bg-gray-200 dark:bg-gray-800"
                   }`}
                   accessibilityLabel={item}
                 >
@@ -512,41 +619,121 @@ export default function EmojiSection({
       )}
 
       {/* Emoji Grid */}
-      <FlatList
-        data={emojis}
-        keyExtractor={(item, index) =>
-          `${item.emoji}-${index}`
-        }
-        numColumns={7}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          paddingHorizontal: 6,
-          paddingVertical: 8,
-        }}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => {
-              if (
-                activeGroup === "Recent" &&
-                !search.trim()
-              ) {
-                handleRecentPress(
-                  item.emoji
-                );
-              } else {
-                handleEmojiPress(item);
-              }
-            }}
-            className="h-12 flex-1 items-center justify-center rounded-lg active:bg-gray-200 dark:active:bg-gray-700"
-            accessibilityLabel={item.name}
-          >
-            <Text className="text-[27px]">
-              {item.emoji}
-            </Text>
-          </Pressable>
-        )}
-      />
+      {activeGroup === "Recent" && !search.trim() ? (
+        <FlatList
+          data={recentEmojis}
+          keyExtractor={(item, index) =>
+            `${item}-${index}`
+          }
+          numColumns={7}
+          keyboardShouldPersistTaps="always"
+          contentContainerStyle={{
+            paddingVertical: 8,
+          }}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => handleRecentPress(item)}
+              style={{
+                width: `${100 / 7}%`,
+                height: 48,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 27 }}>
+                {item}
+              </Text>
+            </Pressable>
+          )}
+        />
+      ) : search.trim() ? (
+        <FlatList
+          data={emojis}
+          keyExtractor={(item, index) =>
+            `${item.emoji}-${index}`
+          }
+          numColumns={7}
+          keyboardShouldPersistTaps="always"
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => handleEmojiPress(item)}
+              style={{
+                width: `${100 / 7}%`,
+                height: 48,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 27 }}>
+                {item.emoji}
+              </Text>
+            </Pressable>
+          )}
+        />
+      ) : (
+        <FlatList
+          ref={emojiListRef}
+          data={allEmojiRows}
+          keyExtractor={(item, index) =>
+            `${item.group}-${item.type}-${index}`
+          }
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="always"
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          onScrollToIndexFailed={(info) => {
+            setTimeout(() => {
+              emojiListRef.current?.scrollToOffset({
+                offset: info.averageItemLength * info.index,
+                animated: true,
+              });
+            }, 100);
+          }}
+          contentContainerStyle={{
+            paddingBottom: 12,
+          }}
+          renderItem={({ item }) => {
+            if (item.type === "header") {
+              return (
+                <View className="bg-white py-2 dark:bg-[#202c33]">
+                  <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
+                    {item.group}
+                  </Text>
+                </View>
+              );
+            }
+      
+            return (
+              <View className="flex-row">
+                {item.items.map((emojiItem) => (
+                  <Pressable
+                    key={emojiItem.emoji}
+                    onPress={() =>
+                      handleEmojiPress(emojiItem)
+                    }
+                    style={{
+                      width: `${100 / 7}%`,
+                      height: 48,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                    accessibilityLabel={emojiItem.name}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 27,
+                        includeFontPadding: false,
+                      }}
+                    >
+                      {emojiItem.emoji}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            );
+          }}
+        />
+      )}
 
       {/* Empty search state */}
       {emojis.length === 0 && (

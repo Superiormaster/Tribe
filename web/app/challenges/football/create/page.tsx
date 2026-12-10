@@ -12,8 +12,11 @@ import {
   previewFootballChallenge,
   type FootballMatchOptions,
   type FootballPreview,
-  type FootballPublicRules,
 } from "@/lib/challenges/football";
+
+import type {
+  FootballPublicRules,
+} from "@/utils/types/challenges";
 
 import { useNavigation } from "@/utils/useNavigation";
 
@@ -361,7 +364,7 @@ export default function CreateFootballChallengePage() {
         if (active) {
           setError(
             err instanceof Error
-              ? err.detail
+              ? err.message
               : "Unable to load prediction options."
           );
         }

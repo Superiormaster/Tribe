@@ -23,13 +23,13 @@ class MemoryPuzzleGenerator:
             "board_size": 6,
             "changes": 1,
             "observe_seconds": 6,
-            "answer_seconds": 15,
+            "answer_seconds": 25,
         },
         "medium": {
             "board_size": 9,
             "changes": 2,
             "observe_seconds": 7,
-            "answer_seconds": 15,
+            "answer_seconds": 20,
         },
         "hard": {
             "board_size": 12,

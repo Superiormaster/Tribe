@@ -19,6 +19,70 @@ interface FeaturedMatchProps {
   className?: string;
 }
 
+type MatchCategory = "live" | "upcoming" | "finished" | "unavailable";
+
+function getMatchCategory(match: FeaturedMatchType["match"]): MatchCategory {
+  const statuses = [
+    match.status,
+    match.status_short,
+    match.status_long,
+  ]
+    .filter(Boolean)
+    .map((status) =>
+      String(status).trim().toLowerCase().replace(/[-\s]+/g, "_")
+    );
+
+  const unavailableStatuses = [
+    "pst", "postp", "postponed",
+    "susp", "suspended",
+    "canc", "cancelled", "canceled",
+    "abd", "abandoned",
+  ];
+
+  const finishedStatuses = [
+    "ft", "aet", "pen",
+    "finished", "full_time",
+    "match_finished", "awarded", "walkover",
+  ];
+
+  const liveStatuses = [
+    "1h", "ht", "2h", "et", "bt", "p",
+    "live", "in_play", "playing",
+    "first_half", "half_time",
+    "second_half", "extra_time",
+    "break", "penalty",
+  ];
+
+  if (
+    match.is_postponed ||
+    statuses.some((status) => unavailableStatuses.includes(status))
+  ) {
+    return "unavailable";
+  }
+
+  if (
+    match.is_finished ||
+    statuses.some((status) => finishedStatuses.includes(status))
+  ) {
+    return "finished";
+  }
+
+  if (
+    match.is_live ||
+    statuses.some((status) => liveStatuses.includes(status))
+  ) {
+    return "live";
+  }
+
+  const kickoff = new Date(match.kickoff_at || "").getTime();
+
+  if (Number.isFinite(kickoff) && kickoff > Date.now()) {
+    return "upcoming";
+  }
+
+  return "unavailable";
+}
+
 function formatDate(kickoffAt?: string, fallbackDate?: string) {
   const value = new Date(kickoffAt || fallbackDate || "");
 
@@ -59,7 +123,17 @@ export default function FeaturedMatch({
     return <LoadingState />;
   }
 
-  if (!featured.length) {
+  const filteredFeatured = featured.filter((item) => {
+    const category = getMatchCategory(item.match);
+  
+    return (
+      category === "live" ||
+      category === "upcoming" ||
+      category === "finished"
+    );
+  });
+  
+  if (!filteredFeatured.length) {
     return null;
   }
 
@@ -78,7 +152,7 @@ export default function FeaturedMatch({
         </div>
 
         <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-          {featured.length} Matches
+          {filteredFeatured.length} Matches
         </span>
       </div>
 
@@ -88,7 +162,7 @@ export default function FeaturedMatch({
           WebkitOverflowScrolling: "touch",
         }}
       >
-        {featured.map((item) => (
+        {filteredFeatured.map((item) => (
           <MatchCard
             key={item.match.id}
             item={item}
@@ -107,15 +181,11 @@ function MatchCard({
 }) {
   const { match } = item;
 
-  const status = match.status?.toLowerCase();
+  const category = getMatchCategory(match);
 
-  const isLive =
-    status === "live" ||
-    status === "halftime";
-
-  const isFinished =
-    status === "finished" ||
-    status === "ft";
+  const isLive = category === "live";
+  const isFinished = category === "finished";
+  const isUpcoming = category === "upcoming";
 
   return (
     <article className="relative flex w-[290px] min-w-[290px] snap-start flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition hover:border-indigo-300 hover:shadow-md dark:border-gray-800 dark:bg-gray-900 sm:w-[330px] sm:min-w-[330px]">
@@ -134,7 +204,7 @@ function MatchCard({
           )}
 
           <span className="truncate text-xs font-bold text-gray-600 dark:text-gray-300">
-            {match.competition.shortName ||
+            {match.competition.short_name ||
               match.competition.name}
           </span>
 
@@ -142,9 +212,7 @@ function MatchCard({
 
         {isLive ? (
           <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase text-red-600 dark:bg-red-950/30 dark:text-red-400">
-
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-500" />
-
             LIVE
           </span>
         ) : isFinished ? (
@@ -166,7 +234,7 @@ function MatchCard({
 
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo_url}
+            logo={match.homeTeam.logo_url ?? undefined}
           />
 
           <div className="flex min-w-[65px] flex-col items-center">
@@ -185,8 +253,8 @@ function MatchCard({
 
             {isLive && (
               <span className="mt-1 text-[10px] font-bold text-red-500">
-                {match.minute != null
-                  ? `${match.minute}'`
+                {(match.live_clock?.minute ?? match.elapsed_minutes) != null
+                  ? `${match.live_clock?.minute ?? match.elapsed_minutes}'`
                   : "LIVE"}
               </span>
             )}
@@ -207,7 +275,7 @@ function MatchCard({
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo_url}
+            logo={match.awayTeam.logo_url ?? undefined}
           />
 
         </div>
@@ -217,17 +285,14 @@ function MatchCard({
 
           <span className="flex items-center gap-1">
             <CalendarDays className="h-3.5 w-3.5 text-indigo-500" />
-            {formatDate(match.kickoff_at, match.date)}
+            {formatDate(match.kickoff_at)}
           </span>
 
           {!isLive && !isFinished && (
             <span className="flex items-center gap-1">
               <Clock className="h-3.5 w-3.5 text-indigo-500" />
 
-              {formatTime(
-                match.kickoff_at,
-                match.date
-              )}
+              {formatTime(match.kickoff_at)}
             </span>
           )}
 

@@ -108,7 +108,7 @@ export default function MySupportRequests() {
   }
 
   return (
-    <View className="gap-3">
+    <View className="gap-3 mt-5">
       <Text className="
         text-lg
         font-semibold

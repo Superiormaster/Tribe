@@ -48,9 +48,11 @@ def enter_challenge(
     if entry_fee is None:
         entry_fee = challenge.entry_fee
 
-    if entry_fee <= 0:
+    # Free challenges are allowed.
+    # Negative entry fees are never allowed.
+    if entry_fee < 0:
         raise ValueError(
-            "Entry fee must be greater than zero."
+            "Entry fee cannot be negative."
         )
 
     existing_entry = (
@@ -118,67 +120,69 @@ def enter_challenge(
             status=ChallengeEntry.STATUS_ACTIVE,
         )
 
-    # Pay for the entry.
-    spend_transactions = TribeCoinService.spend(
-        user=user,
-        amount=entry_fee,
-        source=TribeCoinTransaction.SOURCE_CHALLENGE,
-        source_type="challenge_entry",
-        source_id=entry.id,
-        description=(
-            f"Entry fee for {challenge.title}"
-        ),
-        metadata={
-            "challenge_id": challenge.id,
-            "challenge_type": challenge.challenge_type,
-            "challenge_entry_id": entry.id,
-            "entry_fee": str(entry_fee),
-        },
-    )
+    # Only charge users when the challenge has an entry fee.
+    if entry_fee > 0:
 
-    stats, _ = (
-        ChallengeStats.objects
-        .select_for_update()
-        .get_or_create(
+        spend_transactions = TribeCoinService.spend(
             user=user,
-            game_type=challenge.challenge_type,
+            amount=entry_fee,
+            source=TribeCoinTransaction.SOURCE_CHALLENGE,
+            source_type="challenge_entry",
+            source_id=entry.id,
+            description=(
+                f"Entry fee for {challenge.title}"
+            ),
+            metadata={
+                "challenge_id": challenge.id,
+                "challenge_type": challenge.challenge_type,
+                "challenge_entry_id": entry.id,
+                "entry_fee": str(entry_fee),
+            },
         )
-    )
 
-    stats.total_trbc_spent += entry_fee
+        stats, _ = (
+            ChallengeStats.objects
+            .select_for_update()
+            .get_or_create(
+                user=user,
+                game_type=challenge.challenge_type,
+            )
+        )
 
-    stats.save(
-        update_fields=[
-            "total_trbc_spent",
-            "updated_at",
-        ]
-    )
+        stats.total_trbc_spent += entry_fee
 
-    spend_reference = (
-        spend_transactions[0]
-        .reference.rsplit("_", 1)[0]
-    )
+        stats.save(
+            update_fields=[
+                "total_trbc_spent",
+                "updated_at",
+            ]
+        )
 
-    entry.entry_spend_reference = spend_reference
+        spend_reference = (
+            spend_transactions[0]
+            .reference.rsplit("_", 1)[0]
+        )
 
-    entry.save(
-        update_fields=[
-            "entry_spend_reference",
-            "updated_at",
-        ]
-    )
+        entry.entry_spend_reference = spend_reference
 
-    # Keep the aggregate prize pool updated.
-    challenge.entry_fee = entry_fee
-    challenge.prize_pool += entry_fee
+        entry.save(
+            update_fields=[
+                "entry_spend_reference",
+                "updated_at",
+            ]
+        )
 
-    challenge.save(
-        update_fields=[
-            "prize_pool",
-            "entry_fee",
-            "updated_at",
-        ]
-    )
+        # Update the prize pool only for paid entries.
+        challenge.entry_fee = entry_fee
+        challenge.prize_pool += entry_fee
+
+        challenge.save(
+            update_fields=[
+                "prize_pool",
+                "entry_fee",
+                "updated_at",
+            ]
+        )
 
     return entry
 

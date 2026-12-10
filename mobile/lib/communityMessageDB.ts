@@ -56,6 +56,14 @@ function hydrateMessage(row: any): any {
       row.media_assets,
       []
     ),
+    media_asset_ids: parseJSON(
+      row.media_asset_ids,
+      []
+    ),
+    documents: parseJSON(
+      row.documents,
+      []
+    ),
 
     media_url: parseJSON(
       row.media_url,
@@ -102,12 +110,54 @@ function hydrateMessage(row: any): any {
       []
     ),
 
+    mention_user_ids: normalizeMentionUserIds({
+      mention_user_ids: parseJSON(
+        row.mention_user_ids,
+        []
+      ),
+      mentions: parseJSON(
+        row.mentions,
+        []
+      ),
+    }),
+
+    mention_all: Boolean(row.mention_all),
+
     is_deleted:
       Boolean(row.is_deleted),
 
     retryable:
       Boolean(row.retryable),
   };
+}
+
+function normalizeMentionUserIds(
+  message: any
+): number[] {
+  const explicitIds = Array.isArray(
+    message?.mention_user_ids
+  )
+    ? message.mention_user_ids
+    : [];
+
+  const mentionIds = Array.isArray(
+    message?.mentions
+  )
+    ? message.mentions.map(
+        (mention: any) => mention?.id
+      )
+    : [];
+
+  return [
+    ...new Set(
+      [...explicitIds, ...mentionIds]
+        .map(Number)
+        .filter(
+          (id: number) =>
+            Number.isInteger(id) && id > 0
+        )
+    ),
+  ];
 }
 
 function prepareMessageForDB(
@@ -134,6 +184,16 @@ function prepareMessageForDB(
     media_assets:
       serializeJSON(
         message.media_assets ?? []
+      ),
+
+    media_asset_ids:
+      serializeJSON(
+        message.media_asset_ids ?? []
+      ),
+
+    documents:
+      serializeJSON(
+        message.documents ?? []
       ),
 
     media_url:
@@ -181,6 +241,12 @@ function prepareMessageForDB(
         message.mentions ?? []
       ),
 
+    mention_user_ids: serializeJSON(
+      normalizeMentionUserIds(message)
+    ),
+
+    mention_all: message.mention_all ? 1 : 0,
+
     is_deleted:
       message.is_deleted ? 1 : 0,
 
@@ -193,47 +259,84 @@ function prepareMessageForDB(
 // MESSAGE SQL
 // --------------------------------------------------
 
-const MESSAGE_COLUMNS = `
-  account_message_key,
-  client_id,
-  id,
-  server_id,
-  ownerId,
-  client_sequence,
-  sender,
-  chat,
-  community,
-  communityId,
-  chat_type,
-  encrypted_text,
-  caption,
-  media_type,
-  media_source,
-  media_url,
-  thumbnail,
-  duration,
-  waveform,
-  status,
-  media_status,
-  upload_progress,
-  created_at,
-  updated_at,
-  server_created_at,
-  client_created_at,
-  files,
-  media_assets,
-  reactions,
-  hidden_for,
-  is_deleted,
-  delivered_to,
-  seen_by,
-  read_by,
-  reply_to,
-  reply_to_id,
-  reply_to_client_id,
-  mentions,
-  retryable
-`;
+const MESSAGE_COLUMNS = [
+  "account_message_key",
+  "client_id",
+  "id",
+  "server_id",
+  "ownerId",
+  "client_sequence",
+  "sender",
+  "chat",
+  "community",
+  "communityId",
+  "chat_type",
+  "encrypted_text",
+  "caption",
+  "media_type",
+  "media_source",
+  "media_url",
+  "thumbnail",
+  "duration",
+  "waveform",
+  "status",
+  "media_status",
+  "upload_progress",
+  "created_at",
+  "updated_at",
+  "server_created_at",
+  "client_created_at",
+  "files",
+  "media_assets",
+  "media_asset_ids",
+  "documents",
+  "reactions",
+  "hidden_for",
+  "is_deleted",
+  "delivered_to",
+  "seen_by",
+  "read_by",
+  "reply_to",
+  "reply_to_id",
+  "reply_to_client_id",
+  "mentions",
+  "mention_user_ids",
+  "mention_all",
+  "retryable",
+  "error_type",
+  "error_message",
+  "retry_count",
+  "last_retry_at",
+  "next_retry_at",
+] as const;
+
+async function upsertCommunityMessage(
+  db: any,
+  message: any
+) {
+  const prepared =
+    prepareMessageForDB(message);
+
+  const values = MESSAGE_COLUMNS.map(
+    (column) =>
+      (prepared as any)[column] !== undefined
+        ? (prepared as any)[column]
+        : null
+  );
+
+  const placeholders =
+    MESSAGE_COLUMNS.map(() => "?").join(", ");
+
+  await db.runAsync(
+    `
+      INSERT OR REPLACE INTO messages (
+        ${MESSAGE_COLUMNS.join(", ")}
+      )
+      VALUES (${placeholders})
+    `,
+    ...values
+  );
+}
 
 // --------------------------------------------------
 // MESSAGES
@@ -244,6 +347,8 @@ export async function saveCommunityMessage(
   ownerId?: number
 ) {
   const db = await getDB();
+
+  if (!db) return;
 
   const effectiveOwnerId =
     Number(msg.ownerId ?? ownerId);
@@ -258,146 +363,43 @@ export async function saveCommunityMessage(
   const clean = {
     ...msg,
 
-    client_id:
-      clientId,
+    client_id: clientId,
+    ownerId: effectiveOwnerId,
+    account_message_key: accountMessageKey,
+    chat_type: "community",
 
-    ownerId:
-      effectiveOwnerId,
+    hidden_for: msg.hidden_for || [],
+    is_deleted: msg.is_deleted || false,
+    reactions: msg.reactions || [],
+    documents: msg.documents ?? [],
+    mentions: Array.isArray(msg.mentions)
+      ? msg.mentions
+      : [],
+  
+    mention_user_ids:
+      normalizeMentionUserIds(msg),
+  
+    mention_all:
+      Boolean(msg.mention_all),
 
-    account_message_key:
-      accountMessageKey,
-
-    chat_type:
-      "community",
-
-    hidden_for:
-      msg.hidden_for || [],
-
-    is_deleted:
-      msg.is_deleted || false,
-
-    reactions:
-      msg.reactions || [],
-
-    files:
-      (msg.files || []).map(
-        (file: any) => ({
-          blob:
-            file.blob ?? file,
-
-          name:
-            file.name,
-
-          type:
-            file.type,
-
-          size:
-            file.size,
-
-          media_url:
-            file.media_url,
-
-          thumbnail:
-            file.thumbnail,
-
-          duration:
-            file.duration,
-        })
-      ),
+    files: (msg.files || []).map(
+      (file: any) => ({
+        blob: file.blob ?? file,
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        media_url: file.media_url,
+        thumbnail: file.thumbnail,
+        duration: file.duration,
+        media_id: file.media_id,
+        media_type: file.media_type,
+      })
+    ),
   };
 
-  const record =
-    prepareMessageForDB(clean);
-
-  await db.runAsync(
-    `
-      INSERT OR REPLACE INTO messages (
-        account_message_key,
-        client_id,
-        id,
-        server_id,
-        ownerId,
-        client_sequence,
-        sender,
-        chat,
-        community,
-        communityId,
-        chat_type,
-        encrypted_text,
-        caption,
-        media_type,
-        media_source,
-        media_url,
-        thumbnail,
-        duration,
-        waveform,
-        status,
-        media_status,
-        upload_progress,
-        created_at,
-        updated_at,
-        server_created_at,
-        client_created_at,
-        files,
-        media_assets,
-        reactions,
-        hidden_for,
-        is_deleted,
-        delivered_to,
-        seen_by,
-        read_by,
-        reply_to,
-        reply_to_id,
-        reply_to_client_id,
-        mentions,
-        retryable
-      )
-      VALUES (
-        ?,?,?,?,?,?,?,?,?,?,
-        ?,?,?,?,?,?,?,?,?,?,
-        ?,?,?,?,?,?,?,?,?,?,
-        ?,?,?,?,?,?,?,?,?,?
-      )
-    `,
-    record.account_message_key ?? null,
-    record.client_id ?? null,
-    record.id ?? null,
-    record.server_id ?? null,
-    record.ownerId ?? null,
-    record.client_sequence ?? null,
-    record.sender ?? null,
-    record.chat ?? null,
-    record.community ?? null,
-    record.communityId ?? null,
-    record.chat_type ?? "community",
-    record.encrypted_text ?? null,
-    record.caption ?? null,
-    record.media_type ?? null,
-    record.media_source ?? null,
-    record.media_url ?? "[]",
-    record.thumbnail ?? "[]",
-    record.duration ?? "[]",
-    record.waveform ?? "[]",
-    record.status ?? null,
-    record.media_status ?? null,
-    record.upload_progress ?? null,
-    record.created_at ?? null,
-    record.updated_at ?? null,
-    record.server_created_at ?? null,
-    record.client_created_at ?? null,
-    record.files ?? "[]",
-    record.media_assets ?? "[]",
-    record.reactions ?? "[]",
-    record.hidden_for ?? "[]",
-    record.is_deleted ?? 0,
-    record.delivered_to ?? "[]",
-    record.seen_by ?? "[]",
-    record.read_by ?? "[]",
-    record.reply_to ?? null,
-    record.reply_to_id ?? null,
-    record.reply_to_client_id ?? null,
-    record.mentions ?? "[]",
-    record.retryable ?? 0
+  await upsertCommunityMessage(
+    db,
+    clean
   );
 }
 
@@ -828,6 +830,29 @@ export async function saveCommunityMessages(
         reply_to_client_id:
           replyToClientId,
 
+        mentions:
+          Array.isArray(msg.mentions)
+            ? msg.mentions
+            : existing?.mentions ?? [],
+        
+        mention_user_ids:
+          normalizeMentionUserIds({
+            mention_user_ids:
+              msg.mention_user_ids ??
+              existing?.mention_user_ids ??
+              [],
+        
+            mentions:
+              msg.mentions ??
+              existing?.mentions ??
+              [],
+          }),
+        
+        mention_all:
+          msg.mention_all ??
+          existing?.mention_all ??
+          false,
+  
         created_at:
           authoritativeCreatedAt,
 
@@ -854,26 +879,31 @@ export async function saveCommunityMessages(
           files.map(
             (file: any) => ({
               blob:
-                file?.blob ??
-                file,
-
+                file?.blob ?? null,
+        
               name:
-                file?.name,
-
+                file?.name ?? null,
+        
               type:
-                file?.type,
-
+                file?.type ?? null,
+        
               size:
-                file?.size,
-
+                file?.size ?? null,
+        
               media_url:
-                file?.media_url,
-
+                file?.media_url ?? null,
+        
               thumbnail:
-                file?.thumbnail,
-
+                file?.thumbnail ?? null,
+        
               duration:
-                file?.duration,
+                file?.duration ?? null,
+        
+              media_id:
+                file?.media_id ?? null,
+        
+              media_type:
+                file?.media_type ?? null,
             })
           ),
 
@@ -883,6 +913,13 @@ export async function saveCommunityMessages(
           existing?.media_assets ??
           [],
 
+        documents:
+          Array.isArray((msg as any).documents)
+            ? (msg as any).documents
+            : Array.isArray(existing?.documents)
+              ? existing.documents
+              : [],
+  
         media_url:
           normalizedMediaUrl,
 
@@ -893,100 +930,9 @@ export async function saveCommunityMessages(
           normalizedDuration,
       };
 
-      const prepared =
-        prepareMessageForDB(
-          record
-        );
-
-      await db.runAsync(
-        `
-          INSERT OR REPLACE INTO messages (
-            account_message_key,
-            client_id,
-            id,
-            server_id,
-            ownerId,
-            client_sequence,
-            sender,
-            chat,
-            community,
-            communityId,
-            chat_type,
-            encrypted_text,
-            caption,
-            media_type,
-            media_source,
-            media_url,
-            thumbnail,
-            duration,
-            waveform,
-            status,
-            media_status,
-            upload_progress,
-            created_at,
-            updated_at,
-            server_created_at,
-            client_created_at,
-            files,
-            media_assets,
-            reactions,
-            hidden_for,
-            is_deleted,
-            delivered_to,
-            seen_by,
-            read_by,
-            reply_to,
-            reply_to_id,
-            reply_to_client_id,
-            mentions,
-            retryable
-          )
-          VALUES (
-            ?,?,?,?,?,?,?,?,?,?,
-            ?,?,?,?,?,?,?,?,?,?,
-            ?,?,?,?,?,?,?,?,?,?,
-            ?,?,?,?,?,?,?,?,?,?
-          )
-        `,
-        prepared.account_message_key ?? null,
-        prepared.client_id ?? null,
-        prepared.id ?? null,
-        prepared.server_id ?? null,
-        prepared.ownerId ?? null,
-        prepared.client_sequence ?? null,
-        prepared.sender ?? null,
-        prepared.chat ?? null,
-        prepared.community ?? null,
-        prepared.communityId ?? null,
-        prepared.chat_type ?? "community",
-        prepared.encrypted_text ?? null,
-        prepared.caption ?? null,
-        prepared.media_type ?? null,
-        prepared.media_source ?? null,
-        prepared.media_url ?? "[]",
-        prepared.thumbnail ?? "[]",
-        prepared.duration ?? "[]",
-        prepared.waveform ?? "[]",
-        prepared.status ?? null,
-        prepared.media_status ?? null,
-        prepared.upload_progress ?? null,
-        prepared.created_at ?? null,
-        prepared.updated_at ?? null,
-        prepared.server_created_at ?? null,
-        prepared.client_created_at ?? null,
-        prepared.files ?? "[]",
-        prepared.media_assets ?? "[]",
-        prepared.reactions ?? "[]",
-        prepared.hidden_for ?? "[]",
-        prepared.is_deleted ?? 0,
-        prepared.delivered_to ?? "[]",
-        prepared.seen_by ?? "[]",
-        prepared.read_by ?? "[]",
-        prepared.reply_to ?? null,
-        prepared.reply_to_id ?? null,
-        prepared.reply_to_client_id ?? null,
-        prepared.mentions ?? "[]",
-        prepared.retryable ?? 0
+      await upsertCommunityMessage(
+        db,
+        record
       );
     } catch (error) {
       console.error(
@@ -1399,28 +1345,24 @@ export async function updateCommunityMessage(
       merged
     );
 
-  const fields = Object.keys(
-    prepared
-  ).filter(
-    (key) =>
-      key !==
-      "account_message_key"
+  const fields = MESSAGE_COLUMNS.filter(
+    (column) =>
+      column !== "account_message_key" &&
+      (prepared as any)[column] !== undefined
   );
-
-  const values =
-    fields.map(
+  
+  const values = fields.map(
+    (field) =>
+      (prepared as any)[field]
+  );
+  
+  const assignments = fields
+    .map(
       (field) =>
-        (prepared as any)[field]
-    );
-
-  const assignments =
-    fields
-      .map(
-        (field) =>
-          `"${field}" = ?`
-      )
-      .join(", ");
-
+        `"${field}" = ?`
+    )
+    .join(", ");
+  
   await db.runAsync(
     `
       UPDATE messages
@@ -1555,6 +1497,32 @@ export async function syncCommunityServerMessage(
       server.status ??
       "sent",
 
+    mentions:
+      Array.isArray(server.mentions) &&
+      server.mentions.length > 0
+        ? server.mentions
+        : local.mentions ?? [],
+
+    mention_user_ids:
+      normalizeMentionUserIds({
+        mention_user_ids:
+          Array.isArray(server.mention_user_ids) &&
+          server.mention_user_ids.length > 0
+            ? server.mention_user_ids
+            : local.mention_user_ids ?? [],
+
+        mentions:
+          Array.isArray(server.mentions) &&
+          server.mentions.length > 0
+            ? server.mentions
+            : local.mentions ?? [],
+      }),
+
+    mention_all:
+      server.mention_all ??
+      local.mention_all ??
+      false,
+  
     retryable:
       false,
   };

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   createContext,
   ReactNode,
@@ -29,28 +27,29 @@ export default function GlobalSocketProvider({
 }: {
   children: ReactNode;
 }) {
-  const userContext =
-    useContext(UserContext);
+  const userContext = useContext(UserContext);
 
   if (!userContext) {
     throw new Error(
-      "GlobalSocketProvider must be used inside UserContext"
+      "GlobalSocketProvider must be used inside UserProvider"
     );
   }
 
   const { user } = userContext;
 
-  const globalSocket =
-    useGlobalSocket(user);
+  const globalSocket = useGlobalSocket(user);
+
+  if (!globalSocket?.socketRef) {
+    throw new Error(
+      "GlobalSocketProvider: useGlobalSocket did not return socketRef"
+    );
+  }
 
   return (
     <GlobalSocketContext.Provider
       value={{
-        socketRef:
-          globalSocket.socketRef,
-
-        presence:
-          globalSocket.presence,
+        socketRef: globalSocket.socketRef,
+        presence: globalSocket.presence,
       }}
     >
       {children}
@@ -59,8 +58,7 @@ export default function GlobalSocketProvider({
 }
 
 export function useGlobalSocketContext() {
-  const context =
-    useContext(GlobalSocketContext);
+  const context = useContext(GlobalSocketContext);
 
   if (!context) {
     throw new Error(

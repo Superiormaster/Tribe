@@ -117,7 +117,7 @@ export default function InviteMembers({
 
   if (initialLoading) {
     return (
-      <View className="flex-1 bg-white dark:bg-gray-950">
+      <View className="flex-1 bg-white dark:bg-gray-900">
         <View className="border-b border-gray-200 p-3 dark:border-gray-800">
           <SearchFilter
             value={search}
@@ -132,7 +132,7 @@ export default function InviteMembers({
   }
 
   return (
-    <View className="my-20 flex-1 bg-white dark:bg-gray-950">
+    <View className="my-3 flex-1 bg-white dark:bg-gray-900">
       {/* SEARCH */}
       <View className="border-b border-gray-200 p-3 dark:border-gray-800">
         <SearchFilter

@@ -39,7 +39,7 @@ interface UseTransactionsReturn {
 
   hasNext: boolean;
   hasPrevious: boolean;
-  
+
   availableBalance: string;
   responseCurrency: CurrencyCode;
 
@@ -63,9 +63,10 @@ export function useTransactions(
     useState<Transaction[]>([]);
 
   const [count, setCount] = useState(0);
+
   const [availableBalance, setAvailableBalance] =
     useState<string>("0");
-  
+
   const [responseCurrency, setResponseCurrency] =
     useState<CurrencyCode>(options.currency);
 
@@ -110,22 +111,22 @@ export function useTransactions(
         response.count ?? 0
       );
 
-      setNextUrl(
-        response.next ?? null
-      );
-  
       setAvailableBalance(
         response?.available_balance ?? "0"
       );
-  
+
       setResponseCurrency(
         response?.currency ?? options.currency
+      );
+
+      setNextUrl(
+        response.next ?? null
       );
 
       setPreviousUrl(
         response.previous ?? null
       );
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message

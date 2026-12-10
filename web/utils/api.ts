@@ -247,10 +247,10 @@ apiClient.interceptors.response.use(
 /**
  * Generic request helper
  */
-export async function apiRequest(
+export async function apiRequest<T = any>(
   endpoint: string,
   options: AxiosRequestConfig = {}
-): Promise<any> {
+): Promise<T> {
 
   try {
 
@@ -284,7 +284,7 @@ export async function apiRequest(
       Array.isArray(response.data)
     );
 
-    return response.data;
+    return response.data as T;
 
   } catch (err: any) {
 

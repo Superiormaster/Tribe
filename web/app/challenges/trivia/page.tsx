@@ -39,13 +39,13 @@ const typeGradients: Record<string, string> = {
 export default function TriviaGamesPage() {
   const [types, setTypes] = useState<QuizType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { push } = useNavigation();
 
   const [selectedType, setSelectedType] =
     useState<QuizType | null>(null);
-
-  const [creating, setCreating] = useState(false);
 
   const loadTypes = useCallback(async () => {
     try {
@@ -82,27 +82,32 @@ export default function TriviaGamesPage() {
     if (!selectedType || creating) {
       return;
     }
-
+  
     try {
       setCreating(true);
+      setCreateError(null);
       setError(null);
-
+  
       const quiz = await createQuiz({
         challenge_type: selectedType.type,
         difficulty,
         question_count: questionCount,
         topic: topic.trim(),
       });
-
+  
+      setSelectedType(null);
+  
       push(
         `/challenges/trivia/${quiz.challenge.id}`
       );
+  
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to create your quiz."
+      console.error("Quiz creation failed:", err);
+  
+      setCreateError(
+        "We couldn't generate your quiz right now. Please check your connection and try again shortly."
       );
+  
     } finally {
       setCreating(false);
     }
@@ -290,9 +295,11 @@ export default function TriviaGamesPage() {
         type={selectedType}
         open={selectedType !== null}
         loading={creating}
+        error={createError}
         onClose={() => {
           if (!creating) {
             setSelectedType(null);
+            setCreateError(null);
           }
         }}
         onCreate={handleCreateQuiz}

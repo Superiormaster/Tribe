@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { getMyPremiums } from "@/lib/premium/api";
 
@@ -14,15 +18,11 @@ interface UseMyPremiumsResult {
 }
 
 export function useMyPremiums(): UseMyPremiumsResult {
-  const [premiums, setPremiums] = useState<
-    CreatorPremium[]
-  >([]);
+  const [premiums, setPremiums] = useState<CreatorPremium[]>([]);
 
   const [loading, setLoading] = useState(false);
 
-  const [error, setError] = useState<
-    string | null
-  >(null);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -32,7 +32,7 @@ export function useMyPremiums(): UseMyPremiumsResult {
       const result = await getMyPremiums();
 
       setPremiums(result);
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message
@@ -45,7 +45,7 @@ export function useMyPremiums(): UseMyPremiumsResult {
   }, []);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   return {

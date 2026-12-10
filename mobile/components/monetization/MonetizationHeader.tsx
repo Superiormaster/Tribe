@@ -8,7 +8,13 @@ import {
   Sparkles,
   Wallet,
 } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 interface MonetizationHeaderProps {
   title?: string;
@@ -27,8 +33,8 @@ interface MonetizationHeaderProps {
   onWithdraw?: () => void;
   onWalletClick?: () => void;
   onAnalytics?: () => void;
-  onCoins?: () => void;
   onSettings?: () => void;
+  onCoins?: () => void;
   onHelp?: () => void;
 
   loading?: boolean;
@@ -43,11 +49,32 @@ function formatBalance(
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
       currency,
-      maximumFractionDigits: 0,
+      maximumFractionDigits: 8,
     }).format(amount);
   } catch {
     return `${currency} ${amount.toLocaleString()}`;
   }
+}
+
+function HeaderAction({
+  onPress,
+  children,
+  accessibilityLabel,
+}: {
+  onPress?: () => void;
+  children: React.ReactNode;
+  accessibilityLabel: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      className="h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-white/[0.025]"
+    >
+      {children}
+    </Pressable>
+  );
 }
 
 export default function MonetizationHeader({
@@ -60,121 +87,113 @@ export default function MonetizationHeader({
   showSettings = true,
   showHelp = false,
   isMonetized = false,
-  onCoins,
-  onAnalytics,
   onBack,
   onWithdraw,
   onWalletClick,
   onSettings,
+  onCoins,
+  onAnalytics,
   onHelp,
   loading = false,
   className = "",
 }: MonetizationHeaderProps) {
-  const canWithdraw =
-    availableBalance > 0 && !loading;
-
   return (
     <View
       className={[
         "relative overflow-hidden",
-        "border-b border-white/[0.07]",
-        "bg-gray-200 dark:bg-gray-900",
+        "border-b border-gray-200 dark:border-white/[0.07]",
+        "bg-gray-100 dark:bg-gray-900",
         className,
       ].join(" ")}
     >
       {/* Tribe ambient glow */}
-      <View className="pointer-events-none absolute -right-24 -top-28 h-64 w-64 rounded-full bg-[#FFD84D]/[0.07]" />
+      <View
+        pointerEvents="none"
+        className="absolute -right-24 -top-28 h-64 w-64 rounded-full bg-[#FFD84D]/[0.07]"
+      />
 
-      <View className="pointer-events-none absolute -left-20 -bottom-[100px] h-48 w-48 rounded-full bg-[#FFD84D]/[0.025]" />
+      <View
+        pointerEvents="none"
+        className="absolute -left-20 -bottom-[100px] h-48 w-48 rounded-full bg-[#FFD84D]/[0.025]"
+      />
 
-      <View className="relative w-full px-4 py-5">
-        {/* Main Header */}
-        <View className="gap-5">
+      <View className="w-full px-4 py-5 sm:px-6 lg:px-8">
+        {/* Main header */}
+        <View className="gap-5 lg:flex-row lg:items-center lg:justify-between">
           {/* Left */}
-          <View className="flex-row items-start gap-3">
+          <View className="min-w-0 flex-row items-start gap-3">
             {showBackButton && (
               <Pressable
                 onPress={onBack}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                className="mt-0.5 h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.025] active:bg-white/[0.05]"
+                className="mt-0.5 h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-white/[0.07] dark:bg-white/[0.025]"
               >
                 <ChevronLeft
                   size={16}
-                  color="rgba(255,255,255,0.65)"
+                  color="#9CA3AF"
                 />
               </Pressable>
             )}
 
-            <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+            <View className="h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
               <Coins
                 size={20}
-                color="#FFD84D"
+                color="#CA8A04"
               />
             </View>
 
             <View className="min-w-0 flex-1">
               <View className="flex-row flex-wrap items-center gap-2">
-                <Text className="text-xl font-bold tracking-tight text-gray-800 dark:text-white">
+                <Text className="text-xl font-bold tracking-tight text-gray-800 dark:text-white sm:text-2xl">
                   {title}
                 </Text>
 
-                <View className="flex-row items-center gap-1 rounded-full border border-[#FFD84D]/15 bg-[#FFD84D]/[0.06] px-2 py-1">
+                <View className="flex-row items-center gap-1 rounded-full border border-yellow-200 bg-yellow-50 px-2 py-1 dark:border-[#FFD84D]/15 dark:bg-[#FFD84D]/[0.06]">
                   <Sparkles
                     size={12}
-                    color="#FFD84D"
+                    color="#CA8A04"
                   />
 
-                  <Text className="text-[9px] font-semibold text-[#FFD84D]">
+                  <Text className="text-[9px] font-semibold text-yellow-700 dark:text-[#FFD84D]">
                     Creator
                   </Text>
                 </View>
               </View>
 
-              <Text className="mt-1.5 max-w-xl text-xs leading-5 text-gray-600 dark:text-white/40">
+              <Text className="mt-1.5 max-w-xl text-xs leading-5 text-gray-500 dark:text-white/40 sm:text-sm">
                 {subtitle}
               </Text>
             </View>
           </View>
 
-          {/* Right Actions */}
+          {/* Right actions */}
           <View className="flex-row flex-wrap items-center gap-2">
             {/* Wallet balance */}
             {showWallet && (
               <Pressable
                 onPress={onWalletClick}
                 disabled={!onWalletClick}
-                accessibilityRole={
-                  onWalletClick
-                    ? "button"
-                    : undefined
-                }
-                className={[
-                  "min-h-11 flex-row items-center gap-2.5 rounded-xl",
-                  "border border-indigo-500 dark:border-white/[0.08]",
-                  "bg-white/[0.025]",
-                  "px-3",
-                  onWalletClick
-                    ? "active:bg-white/[0.04]"
-                    : "opacity-90",
-                ].join(" ")}
+                accessibilityRole="button"
+                accessibilityLabel="Available wallet balance"
+                className="min-h-11 flex-row items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-3 dark:border-white/[0.08] dark:bg-white/[0.025]"
               >
-                <View className="h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 dark:bg-[#FFD84D]/10">
+                <View className="h-7 w-7 items-center justify-center rounded-lg bg-yellow-50 dark:bg-[#FFD84D]/10">
                   <Wallet
                     size={14}
-                    color="#FFD84D"
+                    color="#CA8A04"
                   />
                 </View>
 
                 <View>
-                  <Text className="text-[9px] font-medium uppercase tracking-wide text-gray-600 dark:text-white/25">
+                  <Text className="text-[9px] font-medium uppercase tracking-wide text-gray-400 dark:text-white/25">
                     Available
                   </Text>
 
                   {loading ? (
-                    <View className="mt-1 h-3 w-20 rounded bg-white/[0.08]" />
+                    <View className="mt-1 h-3 w-20 rounded bg-gray-200 dark:bg-white/[0.08]" />
                   ) : (
-                    <Text className="mt-0.5 text-xs font-semibold text-gray-500 dark:text-white">
+                    <Text className="mt-0.5 text-xs font-semibold text-gray-800 dark:text-white">
                       {formatBalance(
                         availableBalance,
                         currency
@@ -189,34 +208,33 @@ export default function MonetizationHeader({
             {onWithdraw && (
               <Pressable
                 onPress={onWithdraw}
-                disabled={!canWithdraw}
+                disabled={
+                  loading ||
+                  availableBalance <= 0
+                }
                 accessibilityRole="button"
-                accessibilityLabel="Withdraw"
                 className={[
                   "h-11 flex-row items-center justify-center gap-2 rounded-xl px-4",
-                  canWithdraw
-                    ? "bg-[#FFD84D] active:bg-[#FFE066]"
-                    : "bg-indigo-600/10 dark:bg-white/[0.06]",
-                  !canWithdraw
-                    ? "opacity-60"
-                    : "",
+                  loading || availableBalance <= 0
+                    ? "bg-gray-100 dark:bg-white/[0.06]"
+                    : "bg-[#FFD84D] active:bg-[#FFE066]",
                 ].join(" ")}
               >
                 <ArrowDownToLine
                   size={16}
                   color={
-                    canWithdraw
-                      ? "#000000"
-                      : "rgba(255,255,255,0.25)"
+                    loading || availableBalance <= 0
+                      ? "#9CA3AF"
+                      : "#000000"
                   }
                 />
 
                 <Text
                   className={[
                     "text-xs font-semibold",
-                    canWithdraw
-                      ? "text-black"
-                      : "text-gray-600 dark:text-white/25",
+                    loading || availableBalance <= 0
+                      ? "text-gray-400 dark:text-white/25"
+                      : "text-black",
                   ].join(" ")}
                 >
                   Withdraw
@@ -225,97 +243,111 @@ export default function MonetizationHeader({
             )}
 
             {/* Analytics */}
-            <Pressable
+            <HeaderAction
               onPress={onAnalytics}
-              accessibilityRole="button"
               accessibilityLabel="View earnings analytics"
-              className="h-11 w-11 items-center justify-center rounded-xl border border-indigo-500 bg-white/[0.025] dark:border-white/[0.08] active:bg-white/[0.05]"
             >
               <BarChart3
                 size={16}
-                color="rgba(255,255,255,0.4)"
+                color="#9CA3AF"
               />
-            </Pressable>
+            </HeaderAction>
 
             {/* Help */}
             {showHelp && (
-              <Pressable
+              <HeaderAction
                 onPress={onHelp}
-                accessibilityRole="button"
                 accessibilityLabel="Monetization help"
-                className="h-11 w-11 items-center justify-center rounded-xl border border-indigo-500 bg-white/[0.025] dark:border-white/[0.08] active:bg-white/[0.05]"
               >
                 <CircleHelp
                   size={16}
-                  color="rgba(255,255,255,0.4)"
+                  color="#9CA3AF"
                 />
-              </Pressable>
+              </HeaderAction>
             )}
 
             {/* Settings */}
             {showSettings && isMonetized && (
-              <Pressable
+              <HeaderAction
                 onPress={onSettings}
-                accessibilityRole="button"
                 accessibilityLabel="Monetization settings"
-                className="h-11 w-11 items-center justify-center rounded-xl border border-indigo-600 bg-white/[0.025] dark:border-white/[0.08] active:bg-white/[0.05]"
               >
                 <Settings
                   size={16}
-                  color="rgba(255,255,255,0.4)"
+                  color="#9CA3AF"
                 />
-              </Pressable>
+              </HeaderAction>
             )}
+
+            {/* Coins */}
+            <HeaderAction
+              onPress={onCoins}
+              accessibilityLabel="Tribe coins"
+            >
+              <Coins
+                size={16}
+                color="#CA8A04"
+              />
+            </HeaderAction>
           </View>
         </View>
 
         {/* Mobile quick status */}
-        <View className="mt-5 flex-row items-center gap-2">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="mt-5 lg:hidden"
+          contentContainerStyle={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            paddingBottom: 2,
+          }}
+        >
+          {/* Coin economy */}
           <Pressable
             onPress={onCoins}
-            accessibilityRole="button"
-            accessibilityLabel="Coins Economy" 
-            className="flex-row items-center gap-1.5 rounded-lg bg-indigo-600/10 px-2.5 py-1.5 dark:bg-white/[0.025]">
+            className="shrink-0 flex-row items-center gap-1.5 rounded-lg bg-yellow-50 px-2.5 py-1.5 dark:bg-white/[0.025]"
+          >
             <Coins
               size={12}
-              color="#FFD84D"
+              color="#CA8A04"
             />
 
             <Text className="text-[10px] text-gray-500 dark:text-white/40">
-              Coins Economy
+              Coin Economy
             </Text>
           </Pressable>
 
-          <Pressable onPress={onAnalytics}
-            accessibilityRole="button"
-            accessibilityLabel="Revenue Analytics" className="flex-row items-center gap-1.5 rounded-lg bg-indigo-600/10 px-2.5 py-1.5 dark:bg-white/[0.025]">
+          {/* Analytics */}
+          <Pressable
+            onPress={onAnalytics}
+            className="shrink-0 flex-row items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1.5 dark:bg-white/[0.025]"
+          >
             <BarChart3
               size={12}
-              color="rgba(255,255,255,0.35)"
+              color="#9CA3AF"
             />
 
-            <Text className="text-[10px] text-gray-600 dark:text-white/40">
+            <Text className="text-[10px] text-gray-500 dark:text-white/40">
               Analytics
             </Text>
           </Pressable>
 
+          {/* Monetization status */}
           <View
             className={[
-              "flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5",
+              "shrink-0 flex-row items-center gap-1.5 rounded-lg px-2.5 py-1.5",
               isMonetized
                 ? "bg-yellow-50 dark:bg-[#FFD84D]/[0.06]"
                 : "bg-gray-100 dark:bg-white/[0.025]",
             ].join(" ")}
           >
             <Coins
-              className={[
-                "h-3 w-3",
-                isMonetized
-                  ? "text-yellow-600 dark:text-[#FFD84D]"
-                  : "text-gray-400 dark:text-white/30",
-              ].join(" ")}
+              size={12}
+              color={isMonetized ? "#CA8A04" : "#9CA3AF"}
             />
-          
+
             <Text
               className={[
                 "text-[10px] font-medium",
@@ -327,7 +359,7 @@ export default function MonetizationHeader({
               {isMonetized ? "Monetized" : "Not monetized"}
             </Text>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </View>
   );

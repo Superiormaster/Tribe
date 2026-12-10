@@ -256,7 +256,7 @@ export default function ReplyPreview({
   return (
     <Pressable
       onPress={handlePress}
-      className={`mb-2 overflow-hidden rounded-lg border-l-4 ${
+      className={`mb-2 overflow-hidden rounded-lg w-full border-l-4 ${
         isCurrentUser
           ? "border-indigo-300 bg-gray-300 dark:border-indigo-300 dark:bg-[#037561]"
           : "border-indigo-500 bg-gray-100 dark:border-indigo-500 dark:bg-[#182229]"

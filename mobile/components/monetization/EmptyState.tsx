@@ -1,11 +1,19 @@
 import type { ReactNode } from "react";
+
 import {
   BarChart3,
   Inbox,
   Plus,
   Wallet,
 } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+
+import AppLink from "@/components/AppLink";
 
 type EmptyStateVariant =
   | "default"
@@ -102,29 +110,15 @@ export default function EmptyState({
   const finalActionLabel =
     actionLabel ?? config.actionLabel;
 
-  const handleAction = () => {
-    if (onAction) {
-      onAction();
-      return;
-    }
-
-    /*
-     * actionHref is kept for API compatibility.
-     * Navigation should be handled by the parent through
-     * onAction in React Native.
-     */
-    if (actionHref) {
-      // Intentionally no web navigation here.
-      // Pass navigation logic through onAction.
-    }
-  };
+  const iconSize = compact ? 20 : 24;
 
   return (
     <View
       className={[
-        "w-full items-center justify-center rounded-2xl",
-        "border border-white/[0.07]",
-        "bg-[#121212]",
+        "w-full flex-col items-center justify-center",
+        "rounded-2xl border border-gray-200 dark:border-white/[0.07]",
+        "bg-white dark:bg-[#121212]",
+        "text-center",
         compact ? "px-5 py-8" : "px-6 py-12",
         className,
       ].join(" ")}
@@ -133,14 +127,14 @@ export default function EmptyState({
       <View
         className={[
           "items-center justify-center rounded-2xl",
-          "bg-[#FFD84D]/10",
+          "bg-yellow-50 dark:bg-[#FFD84D]/10",
           compact ? "h-12 w-12" : "h-14 w-14",
         ].join(" ")}
       >
         {icon ?? (
           <Icon
-            size={compact ? 20 : 24}
-            color="#FFD84D"
+            size={iconSize}
+            color="#CA8A04"
           />
         )}
       </View>
@@ -148,7 +142,7 @@ export default function EmptyState({
       {/* Title */}
       <Text
         className={[
-          "font-semibold text-center text-white",
+          "text-center font-semibold text-gray-800 dark:text-white",
           compact
             ? "mt-4 text-sm"
             : "mt-5 text-base",
@@ -160,7 +154,7 @@ export default function EmptyState({
       {/* Description */}
       <Text
         className={[
-          "max-w-md text-center leading-6 text-white/40",
+          "max-w-md text-center leading-6 text-gray-500 dark:text-white/40",
           compact
             ? "mt-1.5 text-xs"
             : "mt-2 text-sm",
@@ -170,22 +164,41 @@ export default function EmptyState({
       </Text>
 
       {/* Action */}
-      {finalActionLabel &&
-        (onAction || actionHref) && (
-          <Pressable
-            onPress={handleAction}
-            className="mt-5 h-10 flex-row items-center justify-center gap-2 rounded-xl bg-[#FFD84D] px-4 active:bg-[#FFE066]"
-          >
-            <Plus
-              size={16}
-              color="#000000"
-            />
+      {finalActionLabel && (
+        <>
+          {actionHref ? (
+            <AppLink
+              href={actionHref}
+              className="mt-5"
+            >
+              <View className="h-10 flex-row items-center justify-center gap-2 rounded-xl bg-yellow-500 px-4 dark:bg-[#FFD84D]">
+                <Plus
+                  size={16}
+                  color="#000000"
+                />
 
-            <Text className="text-sm font-semibold text-black">
-              {finalActionLabel}
-            </Text>
-          </Pressable>
-        )}
+                <Text className="text-sm font-semibold text-black">
+                  {finalActionLabel}
+                </Text>
+              </View>
+            </AppLink>
+          ) : onAction ? (
+            <Pressable
+              onPress={onAction}
+              className="mt-5 h-10 flex-row items-center justify-center gap-2 rounded-xl bg-yellow-500 px-4 active:bg-yellow-400 dark:bg-[#FFD84D] dark:active:bg-[#FFE066]"
+            >
+              <Plus
+                size={16}
+                color="#000000"
+              />
+
+              <Text className="text-sm font-semibold text-black">
+                {finalActionLabel}
+              </Text>
+            </Pressable>
+          ) : null}
+        </>
+      )}
     </View>
   );
 }

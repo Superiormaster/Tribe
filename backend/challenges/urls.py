@@ -32,6 +32,10 @@ from .views import (
     JoinHeadToHeadView,
     HeadToHeadRoomListView,
     HeadToHeadChallengeDetailView,
+  
+    CreatePracticeMatchView,
+    PracticeMatchDetailView,
+    SubmitPracticeActionView,
 
     # Seasons
     HeadToHeadSeasonListCreateView,
@@ -46,10 +50,11 @@ from .views import (
     HeadToHeadSeasonFixtureEnterView,
     HeadToHeadSeasonFixtureReadyView,
     HeadToHeadSeasonFixtureMatchView,
+    HeadToHeadSeasonListView,
     HeadToHeadSeasonLeaderboardView,
-    HeadToHeadSeasonMyLeaderboardView,
     HeadToHeadSeasonRewardsView,
     HeadToHeadSeasonMyRewardView,
+    HeadToHeadSeasonFixtureDetailView,
 
     # Season admin
     HeadToHeadSeasonOpenView,
@@ -57,6 +62,7 @@ from .views import (
     HeadToHeadSeasonStartView,
     HeadToHeadSeasonCompleteView,
     HeadToHeadSeasonCancelView,
+    HeadToHeadSeasonHistoryListView,
 
     # Quiz
     QuizTypesView,
@@ -65,6 +71,17 @@ from .views import (
     QuizAnswerView,
     QuizResultView,
     QuizCreateView,
+
+    # Cron Job
+    challenges_h2h_waiting_expiration_cron,
+    challenges_h2h_expiration_cron,
+    challenges_h2h_season_fixture_expiration_cron,
+    challenges_h2h_season_rewards_cron,
+    challenges_h2h_season_timeout_cron,
+    challenges_quiz_expiration_cron,
+    challenges_h2h_timeout_cron,
+    challenges_h2h_season_fixture_timeout_cron,
+    challenges_football_sync_cron,
 )
 
 
@@ -188,6 +205,12 @@ urlpatterns = [
         name="football-challenge-prediction",
     ),
 
+    path(
+        "cron/h2h-season-rewards/",
+        challenges_h2h_season_rewards_cron,
+        name="challenges_h2h_season_rewards_cron",
+    ),
+
     # ============================================================
     # Statistics / settlement
     # ============================================================
@@ -261,6 +284,24 @@ urlpatterns = [
         name="head-to-head-heartbeat",
     ),
 
+    path(
+        "head-to-head/practice/create/",
+        CreatePracticeMatchView.as_view(),
+        name="create-practice-match",
+    ),
+
+    path(
+        "head-to-head/practice/<int:match_id>/",
+        PracticeMatchDetailView.as_view(),
+        name="practice-match-detail",
+    ),
+
+    path(
+        "head-to-head/practice/<int:match_id>/rounds/<int:round_id>/action/",
+        SubmitPracticeActionView.as_view(),
+        name="submit-practice-action",
+    ),
+
     # ============================================================
     # Head-to-Head Seasons
     # ============================================================
@@ -275,6 +316,12 @@ urlpatterns = [
         "seasons/<int:season_id>/",
         HeadToHeadSeasonDetailView.as_view(),
         name="head-to-head-season-detail",
+    ),
+
+    path(
+        "seasons/history/",
+        HeadToHeadSeasonHistoryListView.as_view(),
+        name="head-to-head-season-history",
     ),
 
     path(
@@ -338,17 +385,23 @@ urlpatterns = [
         name="head-to-head-season-fixture-match",
     ),
 
+    path(
+        "season-fixtures/<int:fixture_id>/",
+        HeadToHeadSeasonFixtureDetailView.as_view(),
+        name="head-to-head-season-fixture-detail",
+    ),
+
     # Leaderboard
     path(
-        "seasons/<int:season_id>/leaderboard/",
-        HeadToHeadSeasonLeaderboardView.as_view(),
-        name="head-to-head-season-leaderboard",
+        "seasons/leaderboard/",
+        HeadToHeadSeasonListView.as_view(),
+        name="season-leaderboard-list",
     ),
 
     path(
-        "seasons/<int:season_id>/leaderboard/me/",
-        HeadToHeadSeasonMyLeaderboardView.as_view(),
-        name="head-to-head-season-my-leaderboard",
+        "seasons/<int:season_id>/leaderboard/",
+        HeadToHeadSeasonLeaderboardView.as_view(),
+        name="season-leaderboard",
     ),
 
     # Rewards

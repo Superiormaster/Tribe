@@ -389,7 +389,7 @@ export default function DiscoverPage() {
     users.length === 0
   ) {
     return (
-      <View className="flex-1 bg-white dark:bg-gray-950">
+      <View className="flex-1 bg-white dark:bg-gray-900">
         <ScrollView
           contentContainerStyle={{
             flexGrow: 1,
@@ -435,13 +435,13 @@ export default function DiscoverPage() {
   }
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
-          paddingBottom: 40,
+          paddingTop: 30,
+          paddingBottom: 60,
         }}
         showsVerticalScrollIndicator={
           false

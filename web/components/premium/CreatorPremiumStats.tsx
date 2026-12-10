@@ -1,12 +1,13 @@
 "use client";
 
 interface CreatorPremiumStatsProps {
-totalPremiums: number;
-publishedPremiums: number;
-totalSales: number;
-totalRevenue: string | number;
-currency?: string;
-loading?: boolean;
+  totalPremiums: number;
+  publishedPremiums: number;
+  totalSales: number;
+  totalRevenue: string | number;
+  totalTRBCRevenue?: string | number;
+  currency?: string;
+  loading?: boolean;
 }
 
 interface StatItemProps {
@@ -30,12 +31,13 @@ return (
 }
 
 export default function CreatorPremiumStats({
-totalPremiums,
-publishedPremiums,
-totalSales,
-totalRevenue,
-currency = "",
-loading = false,
+  totalPremiums,
+  publishedPremiums,
+  totalSales,
+  totalRevenue,
+  totalTRBCRevenue = "0",
+  currency = "",
+  loading = false,
 }: CreatorPremiumStatsProps) {
 if (loading) {
 return (
@@ -54,6 +56,14 @@ const formattedRevenue =
 typeof totalRevenue === "number"
 ? totalRevenue.toLocaleString()
 : Number(totalRevenue || 0).toLocaleString();
+
+const formattedTRBCRevenue =
+  Number(totalTRBCRevenue || 0).toLocaleString(
+    undefined,
+    {
+      maximumFractionDigits: 8,
+    }
+  );
 
 return (
 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -75,6 +85,11 @@ value={totalPremiums}
   <StatItem
     label="Revenue"
     value={`${currency ? `${currency} ` : ""}${formattedRevenue}`}
+  />
+  
+  <StatItem
+    label="TRBC Earned"
+    value={`${formattedTRBCRevenue} TRBC`}
   />
 </div>
 

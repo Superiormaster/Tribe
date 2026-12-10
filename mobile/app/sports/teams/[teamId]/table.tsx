@@ -1,10 +1,14 @@
+// TeamTablePage.tsx
+
+import React, { useMemo } from "react";
 import AppLink from "@/components/AppLink";
-import { useMemo } from "react";
+
 import {
   ArrowLeft,
   RefreshCw,
   Trophy,
 } from "lucide-react-native";
+
 import {
   Pressable,
   ScrollView,
@@ -12,76 +16,55 @@ import {
   View,
 } from "react-native";
 
+import { useLocalSearchParams } from "expo-router";
+
 import SportsHeader from "@/components/sports/SportsHeader";
 import SportsAd from "@/components/sports/SportsAd";
 
 import TeamHeader from "@/components/sports/TeamHeader";
-import LeagueTable from "@/components/sports/LeagueTable";
+import TeamLeagueTable from "@/components/sports/TeamLeagueTable";
 
 import { useTeam } from "@/hooks/sports/useTeam";
-import { useStandings } from "@/hooks/sports/useStandings";
+import { useTeamMatches } from "@/hooks/sports/useTeamMatches";
+import { useTeamStandings } from "@/hooks/sports/useTeamStandings";
 
-interface TeamTablePageProps {
-  params: {
-    teamId: string;
-  };
-}
+export default function TeamTablePage() {
+  const params = useLocalSearchParams<{
+    teamId: string | string[];
+  }>();
 
-export default function TeamTablePage({
-  params,
-}: TeamTablePageProps) {
+  const teamIdParam = Array.isArray(params.teamId)
+    ? params.teamId[0]
+    : params.teamId;
+
+  const teamId = teamIdParam ?? "";
+
   const {
     team,
     loading: teamLoading,
     error: teamError,
     refetch: refetchTeam,
   } = useTeam({
-    teamId: params.teamId,
+    teamId,
   });
 
-  const competitionId =
-    team?.competition?.id;
-
   const {
-    standings,
-    competition: standingsCompetition,
+    standing: teamStanding,
+    competitionName,
+    season,
     loading: standingsLoading,
     error: standingsError,
     refetch: refetchStandings,
-  } = useStandings({
-    competitionId: competitionId
-      ? String(competitionId)
-      : undefined,
-    enabled: Boolean(competitionId),
+  } = useTeamStandings({
+    teamId,
+    enabled: Boolean(team),
   });
 
-  const teamStanding = useMemo(() => {
-    if (!standings.length || !team) {
-      return null;
-    }
-
-    return standings.find((standing: any) => {
-      const standingTeam =
-        standing.team ??
-        standing.teams ??
-        standing;
-
-      return (
-        String(
-          standingTeam?.id ??
-            standingTeam?.team_id
-        ) === String(team.id)
-      );
-    });
-  }, [standings, team]);
-
-  const competition = useMemo(() => {
-    return (
-      standingsCompetition ??
-      team?.competition ??
-      null
-    );
-  }, [standingsCompetition, team]);
+  const {
+    matches = [],
+  } = useTeamMatches({
+    teamId,
+  });
 
   const loading =
     teamLoading || standingsLoading;
@@ -93,6 +76,37 @@ export default function TeamTablePage({
     void refetchTeam();
     void refetchStandings();
   };
+
+  const matchCountry = useMemo(() => {
+    for (const match of matches) {
+      const country =
+        match.competition?.country ??
+        match.competition_country ??
+        match.competition?.country_data;
+
+      if (country?.name || country?.flag_url) {
+        return country;
+      }
+    }
+
+    return null;
+  }, [matches]);
+
+  const teamCountry = useMemo(() => {
+    const country = team?.country;
+
+    return {
+      name:
+        country?.name ??
+        matchCountry?.name ??
+        null,
+
+      flag_url:
+        country?.flag_url ??
+        matchCountry?.flag_url ??
+        null,
+    };
+  }, [team, matchCountry]);
 
   if (loading) {
     return <LoadingState />;
@@ -111,23 +125,22 @@ export default function TeamTablePage({
   }
 
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title={`${team.name ?? "Team"} Table`}
-        subtitle="League position and standings"
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="pb-10"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title={`${team.name ?? "Team"} Table`}
+          subtitle="League position and standings"
+        />
 
-      <View className="px-4 py-5">
-
-        <View className="mt-5 min-w-0">
+        <View className="mx-auto w-full max-w-7xl px-4 py-5">
           {/* Back + refresh */}
           <View className="mb-5 flex-row items-center justify-between">
             <AppLink
-              href={`/sports/teams/${params.teamId}`}
+              href={`/sports/teams/${teamId}`}
               className="flex-row items-center gap-2"
             >
               <ArrowLeft
@@ -164,9 +177,13 @@ export default function TeamTablePage({
           </View>
 
           {/* Team header */}
-          <TeamHeader team={team} />
+          <TeamHeader
+            team={team}
+            teamId={teamId}
+            country={teamCountry}
+          />
 
-          {/* Ad */}
+          {/* Advertisement */}
           <View className="my-6">
             <SportsAd />
           </View>
@@ -187,32 +204,64 @@ export default function TeamTablePage({
                 </Text>
 
                 <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {competition?.name ??
-                    team.competition?.name ??
-                    "Current standings"}
+                  {competitionName ?? "Current standings"}
+                  {season ? ` · Season ${season}` : ""}
                 </Text>
               </View>
             </View>
           </View>
 
           {/* Team position summary */}
-          {teamStanding && (
-            <TeamPositionCard
-              standing={teamStanding}
-            />
+          {standingsLoading ? (
+            <View className="mt-6 h-32 rounded-2xl bg-gray-200 dark:bg-gray-800" />
+          ) : standingsError ? (
+            <View className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-950/30">
+              <Text className="text-sm text-red-700 dark:text-red-400">
+                {String(standingsError)}
+              </Text>
+
+              <Pressable
+                onPress={() => void refetchStandings()}
+                className="mt-3 self-start rounded-lg bg-red-600 px-4 py-2"
+              >
+                <Text className="text-sm font-medium text-white">
+                  Try again
+                </Text>
+              </Pressable>
+            </View>
+          ) : teamStanding ? (
+            <View className="mt-6">
+              <TeamPositionCard
+                standing={teamStanding}
+              />
+            </View>
+          ) : (
+            <View className="mt-6 rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+              <Text className="text-center font-semibold text-gray-900 dark:text-white">
+                Standing unavailable
+              </Text>
+
+              <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+                This team does not currently have a standing in an active competition.
+              </Text>
+            </View>
           )}
 
-          {/* League table */}
+          {/* Team-specific league table */}
           <View className="mt-6">
-            <LeagueTable
-              standings={standings}
+            <TeamLeagueTable
+              standing={teamStanding}
               loading={standingsLoading}
-              showViewAll={false}
             />
           </View>
+
+          {/* Bottom advertisement */}
+          <View className="mt-8">
+            <SportsAd />
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -373,42 +422,39 @@ function formatGoalDifference(
 
 function LoadingState() {
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title="League Table"
-        subtitle="Loading standings..."
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="pb-10"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title="League Table"
+          subtitle="Loading standings..."
+        />
 
-      <SportsMobileNav />
+        <View className="mx-auto w-full max-w-7xl gap-5 px-4 py-8">
+          {/* Team header skeleton */}
+          <View className="rounded-3xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+            <View className="flex-row items-center gap-4">
+              <View className="h-16 w-16 rounded-2xl bg-gray-200 dark:bg-gray-800" />
 
-      <View className="px-4 py-8">
-        <SportsSidebar />
+              <View className="flex-1 gap-3">
+                <View className="h-4 w-48 rounded bg-gray-200 dark:bg-gray-800" />
 
-        <View className="mt-5">
-          <View className="space-y-5">
-            <View className="rounded-3xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-              <View className="flex-row items-center gap-4">
-                <View className="h-16 w-16 rounded-2xl bg-gray-200 dark:bg-gray-800" />
-
-                <View className="flex-1 gap-3">
-                  <View className="h-4 w-48 rounded bg-gray-200 dark:bg-gray-800" />
-
-                  <View className="h-3 w-28 rounded bg-gray-100 dark:bg-gray-800" />
-                </View>
+                <View className="h-3 w-28 rounded bg-gray-100 dark:bg-gray-800" />
               </View>
             </View>
-
-            <View className="h-32 rounded-2xl bg-gray-200 dark:bg-gray-800" />
-
-            <View className="h-96 rounded-2xl bg-gray-200 dark:bg-gray-800" />
           </View>
+
+          {/* Position skeleton */}
+          <View className="h-32 rounded-2xl bg-gray-200 dark:bg-gray-800" />
+
+          {/* League table skeleton */}
+          <View className="h-96 rounded-2xl bg-gray-200 dark:bg-gray-800" />
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -418,96 +464,95 @@ function ErrorState({
   onRetry: () => void;
 }) {
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title="League Table"
-        subtitle="Standings"
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="pb-10"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title="League Table"
+          subtitle="Standings"
+        />
 
-      <SportsMobileNav />
-
-      <View className="px-4 py-16">
-        <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
-          <View className="items-center">
-            <Trophy
-              size={36}
-              color="#9ca3af"
-            />
-
-            <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
-              Unable to load standings
-            </Text>
-
-            <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
-              We couldn't retrieve the league
-              table right now.
-            </Text>
-
-            <Pressable
-              onPress={onRetry}
-              className="mt-5 flex-row items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 active:bg-indigo-700"
-            >
-              <RefreshCw
-                size={14}
-                color="#ffffff"
+        <View className="px-4 py-16">
+          <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
+            <View className="items-center">
+              <Trophy
+                size={36}
+                color="#9ca3af"
               />
 
-              <Text className="text-xs font-bold text-white">
-                Try again
+              <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
+                Unable to load standings
               </Text>
-            </Pressable>
+
+              <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+                We couldn't retrieve the league table right now.
+              </Text>
+
+              <Pressable
+                onPress={onRetry}
+                className="mt-5 flex-row items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5"
+              >
+                <RefreshCw
+                  size={14}
+                  color="#ffffff"
+                />
+
+                <Text className="text-xs font-bold text-white">
+                  Try again
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 function NotFoundState() {
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      contentContainerClassName="pb-10"
-      showsVerticalScrollIndicator={false}
-    >
-      <SportsHeader
-        title="League Table"
-        subtitle="Team standings"
-      />
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="pb-10"
+        showsVerticalScrollIndicator={false}
+      >
+        <SportsHeader
+          title="League Table"
+          subtitle="Team standings"
+        />
 
-      <SportsMobileNav />
+        <View className="px-4 py-16">
+          <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
+            <View className="items-center">
+              <Trophy
+                size={40}
+                color="#9ca3af"
+              />
 
-      <View className="px-4 py-16">
-        <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
-          <View className="items-center">
-            <Trophy
-              size={40}
-              color="#9ca3af"
-            />
-
-            <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
-              Team not found
-            </Text>
-
-            <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
-              We couldn't find this team.
-            </Text>
-
-            <AppLink
-              href="/sports"
-              className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5"
-            >
-              <Text className="text-xs font-bold text-white">
-                Back to sports
+              <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
+                Team not found
               </Text>
-            </AppLink>
+
+              <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+                We couldn't find this team.
+              </Text>
+
+              <AppLink
+                href="/sports"
+                className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5"
+              >
+                <Text className="text-xs font-bold text-white">
+                  Back to sports
+                </Text>
+              </AppLink>
+            </View>
           </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }

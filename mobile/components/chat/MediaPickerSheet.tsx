@@ -19,11 +19,14 @@ type MediaTab =
   | "videos"
   | "files";
 
-type MediaItem = {
+export type MediaItem = {
   path?: string;
   uri: string;
   format: "image" | "video";
   name: string;
+  type: string;
+  mimeType?: string;
+  size?: number;
   width?: number;
   height?: number;
   duration?: number;
@@ -32,27 +35,24 @@ type MediaItem = {
 type FileItem = {
   name: string;
   uri: string;
-  type: "image" | "video";
-  width?: number;
-  height?: number;
-  duration?: number;
+  type: string;
+  size?: number;
+  format: "file";
 };
 
 type Props = {
   mediaTab: MediaTab;
   setMediaTab: (v: MediaTab) => void;
 
-  setShowMediaPicker: (
-    v: boolean
-  ) => void;
+  setShowMediaPicker: (v: boolean) => void;
+
+  selectedFiles: any[];
 
   setSelectedFiles: React.Dispatch<
     React.SetStateAction<any[]>
   >;
 
-  setShowCaptionBar: (
-    v: boolean
-  ) => void;
+  setShowCaptionBar: (v: boolean) => void;
 };
 
 const SHEET_HEIGHT = 650;
@@ -62,6 +62,7 @@ export default function MediaPickerSheet({
   mediaTab,
   setMediaTab,
   setShowMediaPicker,
+  selectedFiles,
   setSelectedFiles,
   setShowCaptionBar,
 }: Props) {
@@ -73,24 +74,41 @@ export default function MediaPickerSheet({
   const [dragY, setDragY] =
     useState(0);
 
-  /**
-   * Select media/file.
-   *
-   * The native MediaGrid and FileList
-   * already return native asset objects,
-   * so there is no browser File conversion.
-   */
-  const handleSelect = (
-    file: MediaItem | FileItem
-  ) => {
-    setSelectedFiles(
-      (previous) => [
-        ...previous,
-        file,
-      ]
-    );
-
-    setShowCaptionBar(true);
+  const handleSelect = (file: MediaItem | FileItem) => {
+    if (!file?.uri) return;
+  
+    setSelectedFiles((prev) => {
+      const alreadySelected = prev.some(
+        (item) => item.uri === file.uri
+      );
+  
+      // Allow users to deselect an item.
+      if (alreadySelected) {
+        return prev.filter(
+          (item) => item.uri !== file.uri
+        );
+      }
+  
+      return [
+        ...prev,
+        {
+          ...file,
+          preview: file.uri,
+          type:
+            ("mimeType" in file
+              ? file.mimeType
+              : undefined) ||
+            file.type ||
+            "application/octet-stream",
+        },
+      ];
+    });
+  };
+  
+  const handleDone = () => {
+    setShowCaptionBar(selectedFiles.length > 0);
+  
+    closeSheet();
   };
 
   /**
@@ -212,7 +230,7 @@ export default function MediaPickerSheet({
               },
             ],
           }}
-          className="overflow-hidden rounded-t-2xl bg-[#111b21]"
+          className="overflow-hidden rounded-t-2xl bg-gray-100 dark:bg-[#111b21]"
         >
           {/* HANDLE */}
           <View
@@ -224,7 +242,7 @@ export default function MediaPickerSheet({
 
           {/* HEADER */}
           <View className="flex-row items-center justify-between px-4">
-            <Text className="text-base font-semibold text-white">
+            <Text className="text-base font-semibold text-gray-800 dark:text-white">
               Select media
             </Text>
 
@@ -235,7 +253,7 @@ export default function MediaPickerSheet({
               hitSlop={10}
               className="rounded-full px-2 py-1 active:bg-gray-800"
             >
-              <Text className="text-xl text-gray-400">
+              <Text className="text-xl text-gray-800 dark:text-gray-400">
                 ×
               </Text>
             </Pressable>
@@ -284,34 +302,42 @@ export default function MediaPickerSheet({
 
           {/* CONTENT */}
           <View className="flex-1 p-3">
-            {mediaTab ===
-              "photos" && (
+            {mediaTab === "photos" && (
               <MediaGrid
                 type="image"
-                onSelect={
-                  handleSelect
-                }
+                onSelect={handleSelect}
+                selectedFiles={selectedFiles}
               />
             )}
-
-            {mediaTab ===
-              "videos" && (
+  
+            {mediaTab === "videos" && (
               <MediaGrid
                 type="video"
-                onSelect={
-                  handleSelect
-                }
+                onSelect={handleSelect}
+                selectedFiles={selectedFiles}
               />
             )}
-
-            {mediaTab ===
-              "files" && (
+  
+            {mediaTab === "files" && (
               <FileList
-                onSelect={
-                  handleSelect
-                }
+                onSelect={handleSelect}
               />
             )}
+          </View>
+  
+          {/* DONE BUTTON */}
+          <View className="border-t border-gray-300 px-4 py-3 dark:border-gray-700">
+            <Pressable
+              onPress={handleDone}
+              className="flex-row items-center justify-center rounded-xl bg-indigo-600 py-3.5 active:opacity-80"
+            >
+              <Text className="text-sm font-semibold text-white">
+                Done
+                {selectedFiles.length > 0
+                  ? ` (${selectedFiles.length})`
+                  : ""}
+              </Text>
+            </Pressable>
           </View>
         </View>
       </View>

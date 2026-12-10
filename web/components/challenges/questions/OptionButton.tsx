@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChallengeOption } from "@/types/challenges";
+import type { ChallengeOption } from "@/utils/types/challenges";
 
 interface OptionButtonProps {
   option: ChallengeOption;

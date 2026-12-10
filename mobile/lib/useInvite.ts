@@ -1,86 +1,74 @@
-import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import { useCallback } from "react";
+import { Share } from "react-native";
+
+import { apiRequest } from "@/utils/api";
+import { buildReferralUrl } from "@/lib/referrals";
+
+type ReferralCodeResponse = {
+  code: string;
+};
 
 export function useInvite() {
-async function inviteFriends() {
-const url = 'https://tribe-app.app';
+  const getInviteUrl = useCallback(async (): Promise<string> => {
+    const response = (await apiRequest(
+      "api/referrals/code/",
+      {
+        method: "GET",
+      }
+    )) as ReferralCodeResponse;
 
-const text = `🚀 Tribe Is Finally Here!
+    if (!response?.code) {
+      throw new Error(
+        "Your invitation code could not be retrieved."
+      );
+    }
+
+    return buildReferralUrl(response.code);
+  }, []);
+
+  const inviteFriends = useCallback(
+    async (inviteUrl?: string): Promise<boolean> => {
+      try {
+        const url = inviteUrl || await getInviteUrl();
+
+        if (!url) {
+          throw new Error(
+            "Your invitation link is unavailable."
+          );
+        }
+
+        const text = `🚀 Tribe Is Finally Here!
 
 Find your tribe, join communities, chat, watch reels and make new friends.
 
-Download now:
+Join Tribe using my invitation link:
 ${url}`;
 
-let imageUri: string | null = null;
+        const result = await Share.share(
+          {
+            title: "Invite Friends to Tribe",
+            message: text,
+          },
+          {
+            dialogTitle: "Invite Friends to Tribe",
+          }
+        );
 
-try {
-  const imageUrl =
-    'https://tribe-app.app/advert_PWAFacebook.png';
+        return result.action === Share.sharedAction;
+      } catch (error) {
+        console.error(
+          "Unable to share invitation:",
+          error
+        );
 
-  const fileUri =
-    `${FileSystem.cacheDirectory}advert_PWAFacebook.png`;
-
-  const downloadResult =
-    await FileSystem.downloadAsync(
-      imageUrl,
-      fileUri
-    );
-
-  if (downloadResult.status === 200) {
-    imageUri = downloadResult.uri;
-  }
-} catch {
-  console.log(
-    "Couldn't load image. Sharing without it."
-  );
-}
-
-try {
-  const canShare =
-    await Sharing.isAvailableAsync();
-
-  if (!canShare) {
-    console.log(
-      'Native sharing is not available on this device.'
-    );
-    return false;
-  }
-
-  if (imageUri) {
-    await Sharing.shareAsync(imageUri, {
-      mimeType: 'image/png',
-      dialogTitle: 'Share Tribe',
-      UTI: 'public.png',
-    });
-
-    return true;
-  }
-
-  const textFileUri =
-    `${FileSystem.cacheDirectory}tribe-invite.txt`;
-
-  await FileSystem.writeAsStringAsync(
-    textFileUri,
-    `${text}\n`,
+        return false;
+      }
+    },
+    [getInviteUrl]
   );
 
-  await Sharing.shareAsync(textFileUri, {
-    mimeType: 'text/plain',
-    dialogTitle: 'Share Tribe',
-    UTI: 'public.plain-text',
-  });
-
-  return true;
-
-} catch (err) {
-  console.log(err);
-  return false;
-}
-
-}
-
-return {
-inviteFriends,
-};
+  return {
+    inviteFriends,
+    getInviteUrl,
+  };
 }

@@ -140,6 +140,7 @@ export default function NotificationsPage() {
 
       const results =
         data.results ?? [];
+      console.log("notification", results)
 
       setNotifications((prev) =>
         append
@@ -382,12 +383,12 @@ export default function NotificationsPage() {
   };
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 60,
           paddingBottom: 40,
         }}
         showsVerticalScrollIndicator={false}
@@ -485,7 +486,7 @@ export default function NotificationsPage() {
                       )
                     }
                     disabled={isLoading}
-                    className={`mb-0 flex-row items-center gap-3 rounded-xl p-4 active:opacity-90 ${
+                    className={`mb-0 flex-row items-center gap-3 rounded-xl px-2 py-4 active:opacity-90 ${
                       !n.read
                         ? "bg-indigo-300 dark:bg-indigo-600"
                         : "bg-white dark:bg-gray-900"

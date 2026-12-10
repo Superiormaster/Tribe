@@ -1,11 +1,16 @@
 import React from "react";
+
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   View,
+  Text,
 } from "react-native";
-import { Download } from "lucide-react-native";
-import * as FileSystem from "expo-file-system";
+
+import { Download, RefreshCw } from "lucide-react-native";
+
+import * as FileSystem from "expo-file-system/legacy";
 
 type Props = {
   children: React.ReactNode;
@@ -31,21 +36,30 @@ export default function MediaContainer({
     if (!msg?.media_url) return;
 
     try {
-      const filename =
-        msg.media_url.split("/").pop()?.split("?")[0] || "media";
+      const mediaUrl = Array.isArray(msg.media_url)
+        ? msg.media_url[0]
+        : msg.media_url;
 
-      const directory = FileSystem.documentDirectory;
+      if (!mediaUrl) return;
+
+      const filename =
+        mediaUrl.split("/").pop()?.split("?")[0] ||
+        "media";
+
+      const directory =
+        FileSystem.documentDirectory;
 
       if (!directory) {
-        Alert.alert("Download failed", "Storage is unavailable.");
+        Alert.alert(
+          "Download failed",
+          "Storage is unavailable."
+        );
         return;
       }
 
-      const destination = `${directory}${filename}`;
-
       await FileSystem.downloadAsync(
-        msg.media_url,
-        destination
+        mediaUrl,
+        `${directory}${filename}`
       );
 
       Alert.alert(
@@ -53,7 +67,10 @@ export default function MediaContainer({
         "Media has been downloaded successfully."
       );
     } catch (error) {
-      console.error("Media download failed:", error);
+      console.error(
+        "Media download failed:",
+        error
+      );
 
       Alert.alert(
         "Download failed",
@@ -61,6 +78,35 @@ export default function MediaContainer({
       );
     }
   };
+
+  const isUploading =
+    status === "uploading" ||
+    status === "sending";
+
+  const isFailed =
+    status === "failed" ||
+    status === "pending";
+
+  // Supports either 0–1 or 0–100 progress values.
+  const rawProgress = Number(progress);
+
+  const hasProgress =
+    Number.isFinite(rawProgress) &&
+    rawProgress >= 0;
+
+  const percentage = hasProgress
+    ? Math.round(
+        Math.min(
+          100,
+          Math.max(
+            0,
+            rawProgress <= 1
+              ? rawProgress * 100
+              : rawProgress
+          )
+        )
+      )
+    : null;
 
   return (
     <View
@@ -81,19 +127,61 @@ export default function MediaContainer({
       >
         {children}
 
-        {/* Uploading / Sending overlay */}
-        {(status === "uploading" || status === "sending") && (
-          <View className="absolute inset-0 items-center justify-center bg-black/40">
-            <View className="h-8 w-8 rounded-full border-4 border-white border-t-transparent" />
+        {/* UPLOAD OVERLAY */}
+        {isUploading && (
+          <View
+            pointerEvents="none"
+            className="
+              absolute
+              inset-0
+              items-center
+              justify-center
+              bg-black/40
+            "
+          >
+            {/* CENTER LOADER */}
+            <View className="h-14 w-14 items-center justify-center rounded-full bg-black/60">
+              <ActivityIndicator
+                size="large"
+                color="#ffffff"
+              />
+            </View>
+
+            <Text className="mt-2 text-xs font-medium text-white">
+              {status === "uploading"
+                ? "Uploading..."
+                : "Sending..."}
+            </Text>
+
+            {/* EDGE PERCENTAGE */}
+            {percentage !== null && (
+              <View
+                className="
+                  absolute
+                  bottom-3
+                  right-3
+                  rounded-full
+                  border
+                  border-white/20
+                  bg-black/80
+                  px-3
+                  py-1.5
+                "
+              >
+                <Text className="text-xs font-bold text-white">
+                  {percentage}%
+                </Text>
+              </View>
+            )}
           </View>
         )}
 
-        {/* Download */}
+        {/* DOWNLOAD */}
         {status === "download" && (
           <View className="absolute inset-0 items-center justify-center bg-black/45">
             <Pressable
               onPress={handleDownload}
-              className="rounded-full bg-black/40 p-3"
+              className="rounded-full bg-black/60 p-3"
             >
               <Download
                 size={22}
@@ -103,33 +191,31 @@ export default function MediaContainer({
           </View>
         )}
 
-        {/* Upload progress */}
-        {(status === "uploading" || status === "sending") && (
-          <View className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
-            <View
-              className="h-full bg-indigo-400"
-              style={{
-                width: `${Math.min(
-                  100,
-                  Math.max(0, progress ?? 0)
-                )}%`,
-              }}
-            />
-          </View>
-        )}
-
-        {/* Failed / Pending */}
-        {(status === "failed" || status === "pending") && (
+        {/* FAILED / PENDING */}
+        {isFailed && (
           <View className="absolute inset-0 items-center justify-center bg-black/50">
             <Pressable
               onPress={onRetry}
-              className="rounded-full bg-black/60 px-3 py-1"
+              disabled={!onRetry}
+              className="
+                flex-row
+                items-center
+                gap-2
+                rounded-full
+                bg-black/75
+                px-4
+                py-2.5
+                active:opacity-70
+              "
             >
-              <View>
-                <Text className="text-white">
-                  Retry
-                </Text>
-              </View>
+              <RefreshCw
+                size={16}
+                color="#ffffff"
+              />
+
+              <Text className="font-medium text-white">
+                Retry
+              </Text>
             </Pressable>
           </View>
         )}

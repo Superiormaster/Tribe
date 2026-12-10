@@ -106,7 +106,7 @@ function DetailRow({
   value: string;
 }) {
   return (
-    <View className="flex-row items-start justify-between gap-4 border-b border-white/[0.06] py-3 last:border-b-0">
+    <View className="flex-row items-start justify-between gap-4 border-b border-white/[0.06] py-3">
       <Text className="flex-1 text-sm text-white/45">
         {label}
       </Text>
@@ -131,6 +131,7 @@ function SectionCard({
     <View className="mb-5 rounded-2xl border border-white/[0.08] bg-[#121212] p-4">
       <View className="mb-2 flex-row items-center gap-2">
         {icon}
+
         <Text className="text-sm font-semibold text-white">
           {title}
         </Text>
@@ -158,6 +159,7 @@ export default function PayoutDetailScreen() {
 
   const refresh = useCallback(async () => {
     if (!payoutId) {
+      setPayout(null);
       setError("Payout ID is missing.");
       setLoading(false);
       return;
@@ -169,8 +171,9 @@ export default function PayoutDetailScreen() {
     try {
       const result = await getPayoutById(payoutId);
       setPayout(result);
-    } catch (err) {
+    } catch (err: unknown) {
       setPayout(null);
+
       setError(
         err instanceof Error
           ? err.message
@@ -203,6 +206,15 @@ export default function PayoutDetailScreen() {
         : payout?.status === "processing"
           ? RefreshCw
           : Clock3;
+
+  const statusIconColor =
+    payout?.status === "completed"
+      ? "#34D399"
+      : payout?.status === "failed"
+        ? "#F87171"
+        : payout?.status === "processing"
+          ? "#60A5FA"
+          : "#FBBF24";
 
   return (
     <View className="flex-1 bg-gray-200 dark:bg-[#0D0D0D]">
@@ -246,7 +258,10 @@ export default function PayoutDetailScreen() {
             className="h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] active:bg-white/[0.10] disabled:opacity-40"
           >
             {loading ? (
-              <ActivityIndicator size="small" color="#FFD84D" />
+              <ActivityIndicator
+                size="small"
+                color="#FFD84D"
+              />
             ) : (
               <RefreshCw size={16} color="#A1A1AA" />
             )}
@@ -256,7 +271,10 @@ export default function PayoutDetailScreen() {
         {/* Loading */}
         {loading && (
           <View className="items-center rounded-2xl border border-white/[0.08] bg-[#121212] p-8">
-            <ActivityIndicator size="large" color="#FFD84D" />
+            <ActivityIndicator
+              size="large"
+              color="#FFD84D"
+            />
 
             <Text className="mt-3 text-sm text-white/55">
               Loading payout details...
@@ -273,6 +291,7 @@ export default function PayoutDetailScreen() {
 
             <Pressable
               onPress={() => void refresh()}
+              accessibilityRole="button"
               className="mt-4 self-start rounded-lg bg-white/[0.08] px-4 py-3 active:bg-white/[0.12]"
             >
               <Text className="text-sm font-medium text-white">
@@ -294,7 +313,10 @@ export default function PayoutDetailScreen() {
                   </Text>
 
                   <Text className="mt-2 text-3xl font-bold tracking-tight text-white">
-                    {formatMoney(payout.amount, payout.currency)}
+                    {formatMoney(
+                      payout.amount,
+                      payout.currency
+                    )}
                   </Text>
 
                   <Text className="mt-2 text-xs text-white/35">
@@ -307,18 +329,12 @@ export default function PayoutDetailScreen() {
                 >
                   <StatusIcon
                     size={14}
-                    color={
-                      payout.status === "completed"
-                        ? "#34D399"
-                        : payout.status === "failed"
-                          ? "#F87171"
-                          : payout.status === "processing"
-                            ? "#60A5FA"
-                            : "#FBBF24"
-                    }
+                    color={statusIconColor}
                   />
 
-                  <Text className={`text-xs font-semibold ${status.color}`}>
+                  <Text
+                    className={`text-xs font-semibold ${status.color}`}
+                  >
                     {status.label}
                   </Text>
                 </View>
@@ -340,7 +356,9 @@ export default function PayoutDetailScreen() {
             {/* Transaction information */}
             <SectionCard
               title="Transaction information"
-              icon={<Wallet size={17} color="#FFD84D" />}
+              icon={
+                <Wallet size={17} color="#FFD84D" />
+              }
             >
               <DetailRow
                 label="Payout reference"
@@ -354,7 +372,10 @@ export default function PayoutDetailScreen() {
 
               <DetailRow
                 label="Payout amount"
-                value={formatMoney(payout.amount, payout.currency)}
+                value={formatMoney(
+                  payout.amount,
+                  payout.currency
+                )}
               />
 
               {payout.sourceAmount != null && (
@@ -379,7 +400,10 @@ export default function PayoutDetailScreen() {
               {payout.fee != null && (
                 <DetailRow
                   label="Payout fee"
-                  value={formatMoney(payout.fee, payout.currency)}
+                  value={formatMoney(
+                    payout.fee,
+                    payout.currency
+                  )}
                 />
               )}
 
@@ -426,29 +450,33 @@ export default function PayoutDetailScreen() {
             {/* Destination bank account */}
             <SectionCard
               title="Destination bank account"
-              icon={<Building2 size={17} color="#FFD84D" />}
+              icon={
+                <Building2 size={17} color="#FFD84D" />
+              }
             >
               {bankAccount ? (
                 <>
                   <DetailRow
                     label="Bank"
-                    value={bankAccount.bankName}
+                    value={bankAccount.bank_name}
                   />
 
                   <DetailRow
                     label="Account name"
-                    value={bankAccount.accountName}
+                    value={bankAccount.account_name}
                   />
 
                   <DetailRow
                     label="Account number"
-                    value={bankAccount.accountNumber || "Hidden"}
+                    value={
+                      bankAccount.account_number || "Hidden"
+                    }
                   />
 
                   <DetailRow
                     label="Account verification"
                     value={
-                      bankAccount.verified
+                      bankAccount.is_verified
                         ? "Verified"
                         : "Not verified"
                     }
@@ -466,7 +494,10 @@ export default function PayoutDetailScreen() {
               payout.failureReason && (
                 <View className="mb-5 rounded-2xl border border-red-500/20 bg-red-500/[0.05] p-4">
                   <View className="mb-2 flex-row items-center gap-2">
-                    <XCircle size={17} color="#F87171" />
+                    <XCircle
+                      size={17}
+                      color="#F87171"
+                    />
 
                     <Text className="text-sm font-semibold text-red-300">
                       Failure reason
@@ -482,12 +513,20 @@ export default function PayoutDetailScreen() {
             {/* Timeline */}
             <SectionCard
               title="Payout timeline"
-              icon={<CalendarDays size={17} color="#FFD84D" />}
+              icon={
+                <CalendarDays
+                  size={17}
+                  color="#FFD84D"
+                />
+              }
             >
               <View className="gap-5">
                 <View className="flex-row gap-3">
                   <View className="mt-0.5 h-7 w-7 items-center justify-center rounded-full bg-white/[0.06]">
-                    <CalendarDays size={14} color="#A1A1AA" />
+                    <CalendarDays
+                      size={14}
+                      color="#A1A1AA"
+                    />
                   </View>
 
                   <View className="flex-1">
@@ -507,7 +546,10 @@ export default function PayoutDetailScreen() {
                 {payout.processedAt && (
                   <View className="flex-row gap-3">
                     <View className="mt-0.5 h-7 w-7 items-center justify-center rounded-full bg-blue-500/10">
-                      <Clock3 size={14} color="#60A5FA" />
+                      <Clock3
+                        size={14}
+                        color="#60A5FA"
+                      />
                     </View>
 
                     <View className="flex-1">
@@ -525,7 +567,10 @@ export default function PayoutDetailScreen() {
                 {payout.completedAt && (
                   <View className="flex-row gap-3">
                     <View className="mt-0.5 h-7 w-7 items-center justify-center rounded-full bg-emerald-500/10">
-                      <CheckCircle2 size={14} color="#34D399" />
+                      <CheckCircle2
+                        size={14}
+                        color="#34D399"
+                      />
                     </View>
 
                     <View className="flex-1">
@@ -544,7 +589,10 @@ export default function PayoutDetailScreen() {
 
             {/* Back to payouts */}
             <Pressable
-              onPress={() => push("/main/monetization/payouts")}
+              onPress={() =>
+                push("/main/monetization/withdraw")
+              }
+              accessibilityRole="button"
               className="w-full items-center rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-4 active:bg-white/[0.08]"
             >
               <Text className="text-sm font-medium text-white/70">

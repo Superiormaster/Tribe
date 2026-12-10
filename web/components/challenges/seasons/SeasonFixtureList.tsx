@@ -47,6 +47,7 @@ export default function SeasonFixtureList({
 
   const sortedFixtures = [...visibleFixtures].sort(
     (a, b) =>
+      a.season_day - b.season_day ||
       a.fixture_number - b.fixture_number ||
       new Date(a.scheduled_at).getTime() -
         new Date(b.scheduled_at).getTime(),

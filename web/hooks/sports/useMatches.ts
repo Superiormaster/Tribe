@@ -137,6 +137,7 @@ export function useMatches({
           data.results ??
           data.matches ??
           [];
+        console.log("matches return", result)
 
         // Ignore an older request if a newer
         // filter request has already started.

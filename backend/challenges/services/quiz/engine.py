@@ -16,7 +16,8 @@ from .generation import generate_and_save_quiz
 from .validators import (
     validate_quiz_challenge,
     is_quiz_type,
-    QUIZ_TIME_LIMITS,
+    get_quiz_duration,
+    get_question_time_limit,
 )
 from decimal import Decimal
 
@@ -82,20 +83,24 @@ class QuizEngine:
                 "The quiz deadline has passed."
             )
     
+        question_count = ChallengeQuestion.objects.filter(
+            challenge=challenge
+        ).count()
+  
         time_limit = (
             question.time_limit_seconds
-            or QUIZ_TIME_LIMITS.get(
-                challenge.difficulty,
-                30,
+            or get_question_time_limit(
+                challenge,
+                question_count=question_count,
             )
         )
-    
+  
         proposed_deadline = (
             now + timedelta(seconds=time_limit)
         )
-    
+  
         deadline = proposed_deadline
-    
+  
         if (
             challenge.ends_at
             and challenge.ends_at < deadline
@@ -176,12 +181,8 @@ class QuizEngine:
             "Quiz",
         )
   
-        question_time_limit = QUIZ_TIME_LIMITS[
+        duration_seconds = get_quiz_duration(
             difficulty
-        ]
-  
-        duration_seconds = (
-            question_count * question_time_limit
         )
   
         ends_at = now + timedelta(
@@ -227,6 +228,7 @@ class QuizEngine:
                 "solo": True,
                 "generated": True,
             },
+            awards_reputation=True,
         )
     
         generation = generate_and_save_quiz(
@@ -278,9 +280,16 @@ class QuizEngine:
             challenge.ends_at
             and now >= challenge.ends_at
         ):
-            raise ValueError(
-                "This quiz has ended."
+            QuizEngine.expire_quiz(
+                challenge_id=challenge.id,
             )
+        
+            entry = ChallengeEntry.objects.get(
+                challenge=challenge,
+                user=user,
+            )
+        
+            return entry, None
 
         entry = (
             ChallengeEntry.objects
@@ -323,6 +332,109 @@ class QuizEngine:
         )
   
         return entry, attempt
+
+    @staticmethod
+    @transaction.atomic
+    def expire_quiz(*, challenge_id):
+        challenge = (
+            Challenge.objects
+            .select_for_update()
+            .get(id=challenge_id)
+        )
+    
+        if not is_quiz_type(challenge.challenge_type):
+            raise ValueError(
+                "This challenge is not handled by the quiz engine."
+            )
+    
+        if challenge.status == Challenge.STATUS_COMPLETED:
+            return challenge
+    
+        if challenge.status == Challenge.STATUS_CANCELLED:
+            raise ValueError(
+                "Cancelled quizzes cannot be expired."
+            )
+    
+        now = timezone.now()
+    
+        if not challenge.ends_at or now < challenge.ends_at:
+            raise ValueError(
+                "This quiz has not reached its deadline."
+            )
+    
+        entries = list(
+            ChallengeEntry.objects
+            .select_for_update()
+            .filter(
+                challenge=challenge,
+                status=ChallengeEntry.STATUS_ACTIVE,
+            )
+        )
+    
+        questions = list(
+            ChallengeQuestion.objects
+            .filter(challenge=challenge)
+            .order_by("order")
+        )
+    
+        for entry in entries:
+    
+            answered_ids = set(
+                ChallengeAnswer.objects
+                .filter(entry=entry)
+                .values_list("question_id", flat=True)
+            )
+    
+            unanswered = [
+                question
+                for question in questions
+                if question.id not in answered_ids
+            ]
+    
+            for question in unanswered:
+    
+                ChallengeAnswer.objects.create(
+                    entry=entry,
+                    question=question,
+                    selected_option=None,
+                    answer_text="",
+                    is_correct=False,
+                    points_awarded=Decimal("0"),
+                    response_time_ms=None,
+                    answered_at=now,
+                    metadata={
+                        "timed_out": True,
+                        "reason": "quiz_deadline_expired",
+                    },
+                )
+    
+                QuizQuestionAttempt.objects.filter(
+                    entry=entry,
+                    question=question,
+                    answered_at__isnull=True,
+                ).update(
+                    answered_at=now
+                )
+    
+            entry.total_answers = (
+                ChallengeAnswer.objects
+                .filter(entry=entry)
+                .count()
+            )
+    
+            entry.save(
+                update_fields=[
+                    "total_answers",
+                    "updated_at",
+                ]
+            )
+    
+        settle_quiz_challenge(
+            challenge_id=challenge.id,
+            completed=True,
+        )
+    
+        return challenge
 
     @staticmethod
     @transaction.atomic
@@ -434,25 +546,19 @@ class QuizEngine:
                 "You have already answered this question."
             )
     
-        if response_time_ms is not None:
-            try:
-                response_time_ms = int(
-                    response_time_ms
-                )
-            except (TypeError, ValueError):
-                raise ValueError(
-                    "response_time_ms must be an integer."
-                )
-    
-            if response_time_ms < 0:
-                raise ValueError(
-                    "response_time_ms cannot be negative."
-                )
+        server_response_time_ms = max(
+            0,
+            int(
+                (
+                    now - attempt.started_at
+                ).total_seconds() * 1000
+            ),
+        )
     
         points = calculate_question_score(
             question=question,
             option=option,
-            response_time_ms=response_time_ms,
+            response_time_ms=server_response_time_ms,
         )
     
         answer = ChallengeAnswer.objects.create(
@@ -461,7 +567,7 @@ class QuizEngine:
             selected_option=option,
             is_correct=option.is_correct,
             points_awarded=points,
-            response_time_ms=response_time_ms,
+            response_time_ms=server_response_time_ms,
             answered_at=now,
         )
     
@@ -485,20 +591,21 @@ class QuizEngine:
             ]
         )
     
-        total_questions = (
-            ChallengeQuestion.objects
-            .filter(
-                challenge=challenge,
-            )
-            .count()
-        )
-    
+        total_questions = ChallengeQuestion.objects.filter(
+            challenge=challenge,
+        ).count()
+  
+        answered_count = ChallengeAnswer.objects.filter(
+            entry=entry,
+        ).count()
+  
         completed = (
-            entry.total_answers >= total_questions
+            total_questions > 0
+            and answered_count >= total_questions
         )
-    
+  
         if completed:
-            challenge = settle_quiz_challenge(
+            settle_quiz_challenge(
                 challenge_id=challenge.id,
                 completed=True,
             )
@@ -619,20 +726,21 @@ class QuizEngine:
             update_fields=["total_answers"]
         )
     
-        total_questions = (
-            ChallengeQuestion.objects
-            .filter(challenge=challenge)
-            .count()
+        total_questions = ChallengeQuestion.objects.filter(
+            challenge=challenge,
+        ).count()
+  
+        answered_count = ChallengeAnswer.objects.filter(
+            entry=entry,
+        ).count()
+  
+        completed = (
+            total_questions > 0
+            and answered_count >= total_questions
         )
-    
-        answered_count = (
-            ChallengeAnswer.objects
-            .filter(entry=entry)
-            .count()
-        )
-    
-        if answered_count >= total_questions:
-            QuizEngine.settle_quiz_challenge(
+  
+        if completed:
+            settle_quiz_challenge(
                 challenge_id=challenge.id,
                 completed=True,
             )

@@ -1,22 +1,20 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Image,
   Pressable,
   ScrollView,
-  Share,
   Text,
   View,
+  Share as NativeShare,
 } from "react-native";
+import { Share2 } from "lucide-react-native";
 import { useLocalSearchParams } from "expo-router";
 import AppLink from "@/components/AppLink";
 import {
   ArrowLeft,
   CalendarDays,
-  Clock3,
-  MapPin,
   RefreshCw,
-  Share2,
   Trophy,
 } from "lucide-react-native";
 
@@ -31,20 +29,20 @@ import MatchStats from "@/components/sports/MatchStats";
 import MatchLineups from "@/components/sports/MatchLineups";
 
 import { useMatch } from "@/hooks/sports/useMatch";
+import { useMatchDetailMonitor } from "@/hooks/sports/useMatchDetailMonitor";
 
-type Tab =
-  | "overview"
-  | "events"
-  | "stats"
-  | "lineups";
+type Tab = "overview" | "events" | "stats" | "lineups";
 
 export default function MatchPage() {
-  const { matchId } = useLocalSearchParams<{
-    matchId: string;
+  const { matchId: routeMatchId } = useLocalSearchParams<{
+    matchId: string | string[];
   }>();
 
-  const [activeTab, setActiveTab] =
-    useState<Tab>("overview");
+  const matchId = Array.isArray(routeMatchId)
+    ? routeMatchId[0] ?? ""
+    : routeMatchId ?? "";
+
+  const [activeTab, setActiveTab] = useState<Tab>("overview");
 
   const {
     match,
@@ -53,33 +51,49 @@ export default function MatchPage() {
     refetch,
   } = useMatch(matchId);
 
+  const status = normalizeStatus(match?.status);
+
+  const isLive =
+    status === "live" || status === "halftime";
+
+  const isUpcoming =
+    status === "scheduled" || status === "unknown";
+
+  const activeCategory =
+    activeTab === "events"
+      ? "events"
+      : activeTab === "stats"
+        ? "statistics"
+        : activeTab === "lineups"
+          ? "lineups"
+          : null;
+
+  // Load detailed match data only when a detail tab is selected.
+  const {
+    data: detailData,
+    loading: detailLoading,
+    error: detailError,
+  } = useMatchDetailMonitor({
+    matchId,
+    category: activeCategory,
+    enabled: Boolean(match),
+  });
+
+  const handleRefresh = () => {
+    refetch?.();
+  };
+
   if (isLoading) {
     return <LoadingPage />;
   }
 
   if (error) {
-    return (
-      <ErrorPage
-        onRetry={() => refetch?.()}
-      />
-    );
+    return <ErrorPage onRetry={handleRefresh} />;
   }
 
   if (!match) {
     return <NotFoundPage />;
   }
-
-  const status = normalizeStatus(
-    match.status
-  );
-
-  const isUpcoming =
-    status === "scheduled" ||
-    status === "unknown";
-
-  const isLive =
-    status === "live" ||
-    status === "halftime";
 
   return (
     <View className="min-h-screen flex-1 bg-gray-50 dark:bg-gray-950">
@@ -92,301 +106,261 @@ export default function MatchPage() {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingVertical: 20,
+          paddingTop: 20,
+          paddingBottom: 112,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="w-full">
+        {/* Back + actions */}
+        <View className="mb-5 flex-row items-center justify-between gap-3">
+          <AppLink
+            href="/sports/matches"
+            className="flex-row items-center gap-2"
+          >
+            <ArrowLeft size={16} color="#6b7280" />
 
-          {/* Back + actions */}
-          <View className="mb-5 flex-row items-center justify-between gap-3">
-            <AppLink
-              href="/sports/matches"
-              className="flex-row items-center gap-2"
+            <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
+              Back to matches
+            </Text>
+          </AppLink>
+
+          <View className="flex-row items-center gap-2">
+            <Pressable
+              onPress={handleRefresh}
+              disabled={isLoading}
+              accessibilityLabel="Refresh match"
+              className={`h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${
+                isLoading ? "opacity-60" : ""
+              }`}
             >
-              <ArrowLeft
-                size={16}
-                color="#6b7280"
-              />
+              <RefreshCw size={16} color="#6b7280" />
+            </Pressable>
 
-              <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
-                Back to matches
+            <Pressable
+              onPress={() => void handleShare(match)}
+              accessibilityLabel="Share match"
+              className="h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+            >
+              <Share2 size={16} color="#6b7280" />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Competition */}
+        {match.competition && (
+          <View className="mb-4 flex-row items-center justify-center gap-2">
+            {match.competition.logo_url ? (
+              <Image
+                source={{ uri: match.competition.logo_url }}
+                resizeMode="contain"
+                className="h-6 w-6"
+              />
+            ) : (
+              <Trophy size={20} color="#4f46e5" />
+            )}
+
+            <AppLink
+              href={`/sports/competitions/${match.competition.id}`}
+            >
+              <Text className="text-sm font-bold text-gray-600 dark:text-gray-400">
+                {match.competition.name}
               </Text>
             </AppLink>
-
-            <View className="flex-row items-center gap-2">
-              <Pressable
-                onPress={() => refetch?.()}
-                disabled={isLoading}
-                accessibilityLabel="Refresh match"
-                className="h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
-              >
-                <RefreshCw
-                  size={16}
-                  color={
-                    isLoading
-                      ? "#9ca3af"
-                      : "#6b7280"
-                  }
-                />
-              </Pressable>
-
-              <Pressable
-                onPress={() =>
-                  handleShare(match)
-                }
-                accessibilityLabel="Share match"
-                className="h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
-              >
-                <Share2
-                  size={16}
-                  color="#6b7280"
-                />
-              </Pressable>
-            </View>
           </View>
+        )}
 
-          {/* Competition */}
-          {match.competition && (
-            <View className="mb-4 flex-row items-center justify-center gap-2">
-              {match.competition.logo ? (
-                <Image
-                  source={{
-                    uri: match.competition.logo,
-                  }}
-                  resizeMode="contain"
-                  className="h-6 w-6"
-                />
-              ) : (
-                <Trophy
-                  size={20}
-                  color="#4f46e5"
-                />
-              )}
+        {/* Match score */}
+        <MatchScore
+          homeTeam={match.homeTeam}
+          awayTeam={match.awayTeam}
+          homeScore={match.score?.home}
+          awayScore={match.score?.away}
+          homeHalfTimeScore={match.score?.halftimeHome}
+          awayHalfTimeScore={match.score?.halftimeAway}
+          status={match.status}
+          minute={getMinute(match)}
+          extraMinute={getExtraMinute(match)}
+          competitionName={match.competition?.name}
+          competitionLogo={match.competition?.logo_url}
+          matchDate={match.kickoff_at}
+          venue_name={match.venue_name}
+          venue_city={match.venue_city}
+          showCompetition={false}
+          showVenue={true}
+          clickable={false}
+        />
 
-              <AppLink
-                href={`/sports/competitions/${match.competition.id}`}
-              >
-                <Text className="text-sm font-bold text-gray-600 dark:text-gray-400">
-                  {match.competition.name}
+        {/* Match information */}
+        <View className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
+          <View className="flex-row flex-wrap items-center justify-center gap-x-6 gap-y-3">
+            {match.kickoff_at && (
+              <View className="flex-row items-center gap-1.5">
+                <CalendarDays size={16} color="#4f46e5" />
+
+                <Text className="text-xs text-gray-500 dark:text-gray-400">
+                  {formatDate(match.kickoff_at)}
                 </Text>
-              </AppLink>
-            </View>
-          )}
-
-          {/* Match score */}
-          <MatchScore
-            homeTeam={match.homeTeam}
-            awayTeam={match.awayTeam}
-            homeScore={match.score?.home}
-            awayScore={match.score?.away}
-            homeHalfTimeScore={
-              match.score?.halftimeHome
-            }
-            awayHalfTimeScore={
-              match.score?.halftimeAway
-            }
-            status={match.status}
-            minute={getMinute(match)}
-            extraMinute={getExtraMinute(match)}
-            competitionName={
-              match.competition?.name
-            }
-            competitionLogo={
-              match.competition?.logo
-            }
-            matchDate={match.date}
-            venue={match.venue}
-            showCompetition={false}
-            showVenue={false}
-            clickable={false}
-          />
-
-          {/* Match information */}
-          <View className="mt-4 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
-            <View className="flex-row flex-wrap items-center justify-center gap-x-6 gap-y-3">
-              {match.date && (
-                <View className="flex-row items-center gap-1.5">
-                  <CalendarDays
-                    size={16}
-                    color="#4f46e5"
-                  />
-
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatDate(match.date)}
-                  </Text>
-                </View>
-              )}
-
-              {match.date && (
-                <View className="flex-row items-center gap-1.5">
-                  <Clock3
-                    size={16}
-                    color="#4f46e5"
-                  />
-
-                  <Text className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatTime(match.date)}
-                  </Text>
-                </View>
-              )}
-
-              {match.venue && (
-                <View className="max-w-full flex-row items-center gap-1.5">
-                  <MapPin
-                    size={16}
-                    color="#4f46e5"
-                  />
-
-                  <Text
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    className="max-w-[240px] text-xs text-gray-500 dark:text-gray-400"
-                  >
-                    {match.venue}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Upcoming countdown */}
-          {isUpcoming && match.date && (
-            <View className="mt-4">
-              <MatchCountdown
-                matchDate={match.date}
-                homeTeamName={
-                  match.homeTeam?.name
-                }
-                awayTeamName={
-                  match.awayTeam?.name
-                }
-                homeTeamLogo={
-                  match.homeTeam?.logo
-                }
-                awayTeamLogo={
-                  match.awayTeam?.logo
-                }
-                competitionName={
-                  match.competition?.name
-                }
-                status={match.status}
-              />
-            </View>
-          )}
-
-          {/* Live status */}
-          {isLive && (
-            <View className="mt-4">
-              <MatchStatus
-                status={match.status}
-                minute={getMinute(match)}
-              />
-            </View>
-          )}
-
-          {/* Ad */}
-          <View className="my-6">
-            <SportsAd />
-          </View>
-
-          {/* Tabs */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="border-b border-gray-200 dark:border-gray-800"
-          >
-            <View className="flex-row">
-              <TabButton
-                label="Overview"
-                active={
-                  activeTab === "overview"
-                }
-                onClick={() =>
-                  setActiveTab("overview")
-                }
-              />
-
-              <TabButton
-                label="Events"
-                active={
-                  activeTab === "events"
-                }
-                onClick={() =>
-                  setActiveTab("events")
-                }
-              />
-
-              <TabButton
-                label="Stats"
-                active={
-                  activeTab === "stats"
-                }
-                onClick={() =>
-                  setActiveTab("stats")
-                }
-              />
-
-              <TabButton
-                label="Lineups"
-                active={
-                  activeTab === "lineups"
-                }
-                onClick={() =>
-                  setActiveTab("lineups")
-                }
-              />
-            </View>
-          </ScrollView>
-
-          {/* Tab content */}
-          <View className="mt-5">
-            {activeTab === "overview" && (
-              <Overview match={match} />
+              </View>
             )}
 
-            {activeTab === "events" && (
+            {match.round_name && (
+              <View className="flex-row items-center gap-1.5">
+                <CalendarDays size={16} color="#4f46e5" />
+
+                <Text className="text-xs text-gray-500 dark:text-gray-400">
+                  {match.round_name}
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Upcoming countdown */}
+        {isUpcoming && match.kickoff_at && (
+          <View className="mt-4">
+            <MatchCountdown
+              matchDate={match.kickoff_at}
+              homeTeamName={match.homeTeam?.name}
+              awayTeamName={match.awayTeam?.name}
+              homeTeamLogo={match.homeTeam?.logo_url ?? undefined}
+              awayTeamLogo={match.awayTeam?.logo_url ?? undefined}
+              competitionName={match.competition?.name}
+              status={match.status}
+            />
+          </View>
+        )}
+
+        {/* Live status */}
+        {isLive && (
+          <View className="mt-4">
+            <MatchStatus
+              status={match.status}
+              minute={getMinute(match)}
+            />
+          </View>
+        )}
+
+        {/* Ad */}
+        <View className="my-6">
+          <SportsAd />
+        </View>
+
+        {/* Tabs */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="border-b border-gray-200 dark:border-gray-800"
+        >
+          <View className="flex-row">
+            <TabButton
+              label="Overview"
+              active={activeTab === "overview"}
+              onClick={() => setActiveTab("overview")}
+            />
+
+            <TabButton
+              label="Events"
+              active={activeTab === "events"}
+              onClick={() => setActiveTab("events")}
+            />
+
+            <TabButton
+              label="Stats"
+              active={activeTab === "stats"}
+              onClick={() => setActiveTab("stats")}
+            />
+
+            <TabButton
+              label="Lineups"
+              active={activeTab === "lineups"}
+              onClick={() => setActiveTab("lineups")}
+            />
+          </View>
+        </ScrollView>
+
+        {/* Tab content */}
+        <View className="mt-5">
+          {activeTab === "overview" && (
+            <Overview match={match} />
+          )}
+
+          {activeTab === "events" && (
+            detailLoading ? (
+              <DetailLoading message="Loading match events..." />
+            ) : detailError ? (
+              <DetailUnavailable message="Match events are temporarily unavailable. Please try again shortly." />
+            ) : (
               <MatchEvents
-                events={match.events ?? []}
-                homeTeamId={
-                  match.homeTeam?.id
-                }
-                awayTeamId={
-                  match.awayTeam?.id
-                }
-                homeTeamName={
-                  match.homeTeam?.name ??
-                  "Home"
-                }
-                awayTeamName={
-                  match.awayTeam?.name ??
-                  "Away"
-                }
+                events={detailData}
+                homeTeamId={match.homeTeam?.id}
+                awayTeamId={match.awayTeam?.id}
+                homeTeamName={match.homeTeam?.name ?? "Home"}
+                awayTeamName={match.awayTeam?.name ?? "Away"}
               />
-            )}
+            )
+          )}
 
-            {activeTab === "stats" && (
-              <MatchStats match={match} />
-            )}
+          {activeTab === "stats" && (
+            detailLoading ? (
+              <DetailLoading message="Loading match statistics..." />
+            ) : detailError ? (
+              <DetailUnavailable message="Match statistics are temporarily unavailable. Please try again shortly." />
+            ) : (
+              <MatchStats
+                match={{
+                  ...match,
+                  statistics: detailData,
+                }}
+              />
+            )
+          )}
 
-            {activeTab === "lineups" && (
-              <MatchLineups match={match} />
-            )}
-          </View>
+          {activeTab === "lineups" && (
+            detailLoading ? (
+              <DetailLoading message="Loading team lineups..." />
+            ) : detailError ? (
+              <DetailUnavailable message="Team lineups are temporarily unavailable. Please try again shortly." />
+            ) : (
+              <MatchLineups
+                lineups={detailData}
+                homeTeam={match.homeTeam}
+                awayTeam={match.awayTeam}
+                events={match.events}
+              />
+            )
+          )}
+        </View>
+
+        <View className="mt-8">
+          <SportsAd />
         </View>
       </ScrollView>
     </View>
   );
 }
 
-function Overview({
-  match,
-}: {
-  match: any;
-}) {
-  const hasScore =
-    match.score?.home !== undefined &&
-    match.score?.away !== undefined;
+function Overview({ match }: { match: any }) {
+  const homeScore = getValidScore(
+    match.score?.home ?? match.home_score
+  );
+
+  const awayScore = getValidScore(
+    match.score?.away ?? match.away_score
+  );
+
+  const homeHalfScore = getValidScore(
+    match.score?.halftimeHome ?? match.home_half_score
+  );
+
+  const awayHalfScore = getValidScore(
+    match.score?.halftimeAway ?? match.away_half_score
+  );
+
+  const hasFullTimeScore =
+    homeScore !== undefined && awayScore !== undefined;
+
+  const hasHalfTimeScore =
+    homeHalfScore !== undefined && awayHalfScore !== undefined;
 
   return (
     <View className="gap-5">
@@ -417,28 +391,21 @@ function Overview({
             value={match.awayTeam?.name ?? "Away"}
           />
 
-          {hasScore && (
-            <>
-              <InfoBox
-                label="Half time"
-                value={
-                  match.score
-                    ?.halftimeHome !==
-                    undefined &&
-                  match.score
-                    ?.halftimeAway !==
-                    undefined
-                    ? `${match.score.halftimeHome} - ${match.score.halftimeAway}`
-                    : "—"
-                }
-              />
-
-              <InfoBox
-                label="Full time"
-                value={`${match.score.home} - ${match.score.away}`}
-              />
-            </>
+          {hasHalfTimeScore && (
+            <InfoBox
+              label="Half time"
+              value={`${homeHalfScore} - ${awayHalfScore}`}
+            />
           )}
+
+          <InfoBox
+            label="Score"
+            value={
+              hasFullTimeScore
+                ? `${homeScore} - ${awayScore}`
+                : "—"
+            }
+          />
         </View>
       </View>
 
@@ -449,9 +416,8 @@ function Overview({
         </Text>
 
         <Text className="mt-2 text-sm leading-6 text-gray-500 dark:text-gray-400">
-          Follow the match centre for live
-          scores, match events, statistics and
-          lineups.
+          Follow the match centre for live scores, match events,
+          statistics and lineups.
         </Text>
       </View>
     </View>
@@ -494,11 +460,7 @@ function TabButton({
   return (
     <Pressable
       onPress={onClick}
-      className={`relative px-4 py-3 ${
-        active
-          ? ""
-          : ""
-      }`}
+      className="relative px-4 py-3"
     >
       <Text
         className={`text-xs font-bold ${
@@ -525,19 +487,16 @@ function LoadingPage() {
         subtitle="Loading match information..."
       />
 
-      <SportsMobileNav />
-
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingVertical: 24,
+          paddingBottom: 112,
         }}
       >
-        <SportsSidebar />
-
         <View className="rounded-3xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
-          <View className="mx-auto h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
+          <View className="h-4 w-32 self-center rounded bg-gray-200 dark:bg-gray-800" />
 
           <View className="mt-8 flex-row items-center justify-between gap-5">
             <View className="h-16 w-16 rounded-full bg-gray-200 dark:bg-gray-800" />
@@ -547,7 +506,7 @@ function LoadingPage() {
             <View className="h-16 w-16 rounded-full bg-gray-200 dark:bg-gray-800" />
           </View>
 
-          <View className="mx-auto mt-8 h-10 w-full max-w-md rounded-xl bg-gray-100 dark:bg-gray-800" />
+          <View className="mt-8 h-10 w-full rounded-xl bg-gray-100 dark:bg-gray-800" />
         </View>
       </ScrollView>
     </View>
@@ -566,29 +525,24 @@ function ErrorPage({
         subtitle="Match information"
       />
 
-      <SportsMobileNav />
-
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingVertical: 64,
+          paddingBottom: 112,
         }}
       >
         <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
           <View className="items-center">
-            <RefreshCw
-              size={32}
-              color="#9ca3af"
-            />
+            <RefreshCw size={32} color="#9ca3af" />
 
             <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
               Unable to load match
             </Text>
 
             <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
-              Something went wrong while
-              loading this match.
+              Something went wrong while loading this match.
             </Text>
 
             <Pressable
@@ -614,29 +568,24 @@ function NotFoundPage() {
         subtitle="Match information"
       />
 
-      <SportsMobileNav />
-
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingVertical: 64,
+          paddingBottom: 112,
         }}
       >
         <View className="rounded-2xl border border-gray-200 bg-white p-8 dark:border-gray-800 dark:bg-gray-900">
           <View className="items-center">
-            <Trophy
-              size={40}
-              color="#9ca3af"
-            />
+            <Trophy size={40} color="#9ca3af" />
 
             <Text className="mt-4 text-center text-lg font-extrabold text-gray-900 dark:text-white">
               Match not found
             </Text>
 
             <Text className="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
-              The match you're looking for
-              could not be found.
+              The match you're looking for could not be found.
             </Text>
 
             <AppLink
@@ -654,9 +603,43 @@ function NotFoundPage() {
   );
 }
 
-function normalizeStatus(
-  status?: string
-) {
+function DetailLoading({ message }: { message: string }) {
+  return (
+    <View className="rounded-xl border border-gray-200 bg-white px-4 py-10 dark:border-gray-800 dark:bg-gray-900">
+      <RefreshCw
+        size={20}
+        color="#4f46e5"
+        style={{ alignSelf: "center" }}
+      />
+
+      <Text className="mt-3 text-center text-sm text-gray-500 dark:text-gray-400">
+        {message}
+      </Text>
+    </View>
+  );
+}
+
+function DetailUnavailable({ message }: { message: string }) {
+  return (
+    <View className="rounded-xl border border-gray-200 bg-white px-4 py-10 dark:border-gray-800 dark:bg-gray-900">
+      <RefreshCw
+        size={24}
+        color="#9ca3af"
+        style={{ alignSelf: "center" }}
+      />
+
+      <Text className="mt-3 text-center text-sm font-bold text-gray-800 dark:text-gray-200">
+        Temporarily unavailable
+      </Text>
+
+      <Text className="mx-auto mt-2 max-w-sm text-center text-sm leading-6 text-gray-500 dark:text-gray-400">
+        {message}
+      </Text>
+    </View>
+  );
+}
+
+function normalizeStatus(status?: string) {
   if (!status) return "unknown";
 
   const value = status
@@ -676,11 +659,7 @@ function normalizeStatus(
     return "live";
   }
 
-  if (
-    ["halftime", "half_time", "ht"].includes(
-      value
-    )
-  ) {
+  if (["halftime", "half_time", "ht"].includes(value)) {
     return "halftime";
   }
 
@@ -708,14 +687,9 @@ function normalizeStatus(
     return "scheduled";
   }
 
-  if (value === "postponed") {
-    return "postponed";
-  }
+  if (value === "postponed") return "postponed";
 
-  if (
-    value === "cancelled" ||
-    value === "canceled"
-  ) {
+  if (value === "cancelled" || value === "canceled") {
     return "cancelled";
   }
 
@@ -723,18 +697,21 @@ function normalizeStatus(
 }
 
 function getMinute(match: any) {
-  return (
-    match.minute ??
-    match.elapsed ??
-    undefined
-  );
+  return match.minute ?? match.elapsed ?? undefined;
 }
 
 function getExtraMinute(match: any) {
-  return (
-    match.extraMinute ??
-    undefined
-  );
+  return match.extraMinute ?? undefined;
+}
+
+function getValidScore(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "") {
+    return undefined;
+  }
+
+  const score = Number(value);
+
+  return Number.isFinite(score) ? score : undefined;
 }
 
 function formatDate(date?: string) {
@@ -746,33 +723,12 @@ function formatDate(date?: string) {
     return "";
   }
 
-  return value.toLocaleDateString(
-    "en-NG",
-    {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    }
-  );
-}
-
-function formatTime(date?: string) {
-  if (!date) return "";
-
-  const value = new Date(date);
-
-  if (Number.isNaN(value.getTime())) {
-    return "";
-  }
-
-  return value.toLocaleTimeString(
-    "en-NG",
-    {
-      hour: "2-digit",
-      minute: "2-digit",
-    }
-  );
+  return value.toLocaleDateString("en-NG", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function formatStatus(status?: string) {
@@ -780,9 +736,7 @@ function formatStatus(status?: string) {
 
   return status
     .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (char) =>
-      char.toUpperCase()
-    );
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 async function handleShare(match: any) {
@@ -791,22 +745,15 @@ async function handleShare(match: any) {
   }`;
 
   try {
-    await Share.share({
+    await NativeShare.share({
       title,
       message: `Follow ${title} on Tribe Sports`,
     });
-  } catch (error) {
+  } catch (err: unknown) {
     const message =
-      error instanceof Error
-        ? error.message
-        : "";
+      err instanceof Error ? err.message : "";
 
-    if (
-      message &&
-      !message
-        .toLowerCase()
-        .includes("cancel")
-    ) {
+    if (message && !message.toLowerCase().includes("cancel")) {
       Alert.alert(
         "Share unavailable",
         "We couldn't open the share dialog."

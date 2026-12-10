@@ -450,26 +450,18 @@ communityData,
 
 * "Save Draft" operation.
   */
-  const prepareForManualDraft =
-  () => {
-  
+const prepareForManualDraft = () => {
+  manualDraftSaving.current = true;
+
   saveVersionRef.current++;
-  
-  skipNextAutoSave.current =
-  true;
-  
-  if (
-  autoSaveTimerRef.current
-  ) {
-  
-  clearTimeout(
-  autoSaveTimerRef.current
-  );
-  
-  autoSaveTimerRef.current =
-  null;
+
+  skipNextAutoSave.current = true;
+
+  if (autoSaveTimerRef.current) {
+    clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = null;
   }
-  };
+};
 
 const finishManualDraftSave =
 () => {
@@ -537,14 +529,6 @@ const loadDraft =
           draft.video
         );
 
-        /*
-         * React Native does not have
-         * URL.createObjectURL().
-         *
-         * A native media object already
-         * contains its local URI, so use
-         * that URI directly.
-         */
         if (
           isNativeMediaFile(
             draft.video
@@ -632,7 +616,7 @@ setSelectedCommunity,
   await saveManualPostDraft({
   title:
   selectedCommunity
-  ? "${communityData?.tribe?.name} • ${communityData?.name}"
+  ? `${communityData?.tribe?.name} • ${communityData?.name}`
   : "Global Post",
   
    communityName:
@@ -701,12 +685,12 @@ setSelectedCommunity,
   await saveAutoPostDraft({
   draftId:
   selectedCommunity
-  ? "auto-community-${selectedCommunity}"
+  ? `auto-community-${selectedCommunity}`
   : "auto-global",
   
   title:
   selectedCommunity
-  ? "${communityData?.tribe?.name} • ${communityData?.name}"
+  ? `${communityData?.tribe?.name} • ${communityData?.name}`
   : "Global Post",
   
   content,

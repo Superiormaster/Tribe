@@ -303,6 +303,7 @@ module.exports = function privateChatSocket(
           caption,
           waveform,
           media_asset_ids,
+          document_ids,
           media_type,
           reply_to,
         } = data;
@@ -319,6 +320,7 @@ module.exports = function privateChatSocket(
           media_type,
           waveform,
           media_asset_ids,
+          document_ids,
           reply_to,
         });
   
@@ -397,6 +399,9 @@ module.exports = function privateChatSocket(
               : "text",
           media_source: mediaSource,
           media_asset_ids: mediaAssetIds,
+          document_ids: Array.isArray(data.document_ids)
+            ? data.document_ids
+            : [],
           media_url: mediaUrls,
   
           thumbnail:
@@ -446,6 +451,31 @@ module.exports = function privateChatSocket(
             `chats/chats/${chatId}/messages/`,
             payload
           );
+  
+        console.log(
+          "🔍 [MEDIA VALIDATION DEBUG]",
+          {
+            chatId,
+        
+            mediaSource:
+              payload.media_source,
+        
+            mediaType:
+              payload.media_type,
+        
+            mediaAssetIds:
+              payload.media_asset_ids,
+        
+            mediaAssetIdsCount:
+              payload.media_asset_ids.length,
+        
+            mediaUrls:
+              payload.media_url,
+        
+            documentIds:
+              payload.document_ids,
+          }
+        );
   
         console.log(
           "✅ [NODE] DJANGO RESPONSE RECEIVED"

@@ -37,6 +37,22 @@ SPORTS_CRON_SECRET = os.environ.get(
     "",
 )
 
+CHALLENGES_CRON_SECRET = os.environ.get(
+    "CHALLENGES_CRON_SECRET",
+    "",
+)
+
+WALLETS_CRON_SECRET = os.environ.get(
+    "WALLETS_CRON_SECRET",
+    "",
+)
+
+CALLS_CRON_SECRET = os.getenv(
+    "CALLS_CRON_SECRET",
+    "",
+).strip()
+CALL_RING_TIMEOUT_SECONDS = 60
+
 FLW_SECRET_KEY = os.environ.get("FLW_SECRET_KEY", "")
 
 SUPERIOR_API_SERVICE_TOKEN = os.getenv(
@@ -54,14 +70,28 @@ TRIBE_PAYMENT_REDIRECT_URL = os.environ.get(
     "https://tribe-app.app/payment/callback",
 )
 
+FLW_SECRET_HASH = os.environ.get(
+    "FLW_SECRET_HASH",
+    "",
+)
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 BREVO_API_KEY = os.getenv("BREVO_API_KEY")
-NODE_URL = os.getenv("NODE_URL")
+NODE_URL = os.getenv("NODE_URL", "").strip()
 
-FRONTEND_URLS = os.getenv(
-    "FRONTEND_URL",
-    "http://localhost:3000"
-).split(",")
+NODE_INTERNAL_SECRET = os.getenv(
+    "NODE_INTERNAL_SECRET",
+    "",
+).strip()
+
+FRONTEND_URLS = [
+    url.strip().rstrip("/")
+    for url in os.getenv(
+        "FRONTEND_URL",
+        "http://localhost:3000"
+    ).split(",")
+    if url.strip()
+]
 
 # Primary frontend URL (used for emails)
 FRONTEND_URL = FRONTEND_URLS[0]
@@ -77,26 +107,35 @@ IS_DEV = DEBUG
 # -----------------------------
 # Hosts & CORS
 # -----------------------------
-ALLOWED_HOSTS = os.getenv(
-    "ALLOWED_HOSTS",
-    "127.0.0.1,localhost,192.168.1.10",
-).split(",")
 
-ALLOWED_HOSTS = [host.strip() for host in ALLOWED_HOSTS if host.strip()]
-CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOWED_ORIGINS = FRONTEND_URLS + [
-    "http://127.0.0.1:3000",
-    "http://localhost:3000",
-    "http://192.168.1.10:3000",
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv(
+        "ALLOWED_HOSTS",
+        "localhost,127.0.0.1",
+    ).split(",")
+    if host.strip()
 ]
+
+from corsheaders.defaults import default_headers, default_methods
+
+CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOWED_ORIGINS = list(
+    dict.fromkeys([
+        *FRONTEND_URLS,
+        "https://www.tribe-app.app",
+    ])
+)
+
 CORS_ALLOW_HEADERS = [
-    "accept",
-    "authorization",
-    "content-type",
-    "user-agent",
-    "x-csrftoken",
-    "x-requested-with",
+    *default_headers,
+    "x-viewer-id",
     "x-device-fingerprint",
+]
+
+CORS_ALLOW_METHODS = [
+    *default_methods,
 ]
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
@@ -233,6 +272,50 @@ SUPERIOR_ADS_BASE_URL = os.getenv(
 SUPERIOR_ADS_TIMEOUT = 3
 TRIBE_ADVERTISING_ENABLED = True
 
+
+AWS_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID")
+AWS_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY")
+
+AWS_STORAGE_BUCKET_NAME = os.getenv("R2_DOCUMENT_BUCKET")
+
+AWS_S3_ENDPOINT_URL = (
+    f"https://{os.getenv('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com"
+)
+
+AWS_S3_REGION_NAME = "auto"
+AWS_S3_SIGNATURE_VERSION = "s3v4"
+
+AWS_DEFAULT_ACL = None
+AWS_QUERYSTRING_AUTH = False
+
+AWS_S3_FILE_OVERWRITE = False
+AWS_S3_OBJECT_PARAMETERS = {
+    "CacheControl": "max-age=86400",
+}
+
+R2_DOCUMENT_PUBLIC_URL = os.getenv("R2_DOCUMENT_PUBLIC_URL")
+
+STORAGES = {
+    "default": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": AWS_STORAGE_BUCKET_NAME,
+            "endpoint_url": AWS_S3_ENDPOINT_URL,
+            "region_name": AWS_S3_REGION_NAME,
+            "access_key": AWS_ACCESS_KEY_ID,
+            "secret_key": AWS_SECRET_ACCESS_KEY,
+            "default_acl": None,
+            "querystring_auth": False,
+            "file_overwrite": False,
+            "location": "documents",
+        },
+    },
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+
+
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=365),
@@ -280,6 +363,8 @@ INSTALLED_APPS = [
     'ai',
     'challenges',
     'referrals',
+    'ads',
+    'storages',
 ]
 
 # -----------------------------
@@ -367,9 +452,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # -----------------------------
 STATIC_URL = 'static/'
 
-LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY"),
-LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET"),
-LIVEKIT_URL = "wss://your-project.livekit.cloud"
+LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "").strip()
+LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "").strip()
+LIVEKIT_URL = os.getenv("LIVEKIT_URL", "").strip()
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

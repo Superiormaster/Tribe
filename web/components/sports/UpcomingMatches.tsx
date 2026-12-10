@@ -17,8 +17,8 @@ interface UpcomingMatchesProps {
   loading?: boolean;
 }
 
-function formatMatchDate(kickoffAt?: string, fallbackDate?: string) {
-  const value = new Date(kickoffAt || fallbackDate || "");
+function formatMatchDate(kickoffAt: string) {
+  const value = new Date(kickoffAt);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -33,8 +33,8 @@ function formatMatchDate(kickoffAt?: string, fallbackDate?: string) {
   });
 }
 
-function formatKickoff(kickoffAt?: string, fallbackDate?: string) {
-  const value = new Date(kickoffAt || fallbackDate || "");
+function formatKickoff(kickoffAt: string) {
+  const value = new Date(kickoffAt);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -137,27 +137,25 @@ function MatchRow({ match }: { match: Match }) {
     >
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <div className="mb-3 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+          <div className="mb-3 flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-gray-400">
             <span className="truncate">
               {match.competition.name}
             </span>
 
-            <span>•</span>
-
             <span className="shrink-0">
-              {formatMatchDate(match.kickoff_at, match.date)}
+              {formatMatchDate(match.kickoff_at)}
             </span>
           </div>
 
           <div className="space-y-3">
             <TeamRow
               name={match.homeTeam.name}
-              logo={match.homeTeam.logo_url}
+              logo={match.homeTeam.logo_url ?? undefined}
             />
-
+  
             <TeamRow
               name={match.awayTeam.name}
-              logo={match.awayTeam.logo_url}
+              logo={match.awayTeam.logo_url ?? undefined}
             />
           </div>
         </div>
@@ -165,7 +163,7 @@ function MatchRow({ match }: { match: Match }) {
         <div className="flex shrink-0 flex-col items-end gap-2">
           <div className="flex items-center gap-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">
             <Clock className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            {formatKickoff(match.kickoff_at, match.date)}
+            {formatKickoff(match.kickoff_at)}
           </div>
 
           <span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">

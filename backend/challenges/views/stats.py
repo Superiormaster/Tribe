@@ -1,24 +1,25 @@
-from rest_framework import generics
+from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
 from challenges.models import ChallengeStats
 from challenges.serializers import ChallengeStatsSerializer
 
 
-class MyChallengeStatsView(
-    generics.ListAPIView
-):
-    permission_classes = [
-        IsAuthenticated
-    ]
+class MyChallengeStatsView(APIView):
+    permission_classes = [IsAuthenticated]
 
-    serializer_class = ChallengeStatsSerializer
+    def get(self, request):
+        user = request.user
 
-    def get_queryset(self):
-        return (
-            ChallengeStats.objects
-            .filter(
-                user=self.request.user
-            )
-            .order_by("game_type")
-        )
+        stats = ChallengeStats.objects.filter(
+            user=user
+        ).order_by("game_type")
+
+        return Response({
+            "reputation_points": user.reputation_score,
+            "game_stats": ChallengeStatsSerializer(
+                stats,
+                many=True,
+            ).data,
+        })

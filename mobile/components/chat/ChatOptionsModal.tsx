@@ -44,7 +44,7 @@ export default function ChatOptionsModal({
         />
 
         {/* MENU */}
-        <View className="absolute right-2 top-12 z-[100] w-36 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#111b21]">
+        <View className="absolute right-2 top-40 z-[100] w-36 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#111b21]">
           {/* USER INFO */}
           <Pressable
             onPress={onProfile}

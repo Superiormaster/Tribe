@@ -82,6 +82,32 @@ export async function getSocket() {
     }
   );
   
+  socketInstance.on("connect_error", (err) => {
+    console.error(
+      "🔴 SOCKET CONNECT ERROR:",
+      err.message
+    );
+  
+    console.error(
+      "SOCKET URL:",
+      process.env.NEXT_PUBLIC_SOCKET_URL
+    );
+  });
+  
+  socketInstance.on("disconnect", (reason) => {
+    console.warn(
+      "🟠 SOCKET DISCONNECTED:",
+      reason
+    );
+  });
+  
+  socketInstance.io.on("reconnect_attempt", (attempt) => {
+    console.log(
+      "🔄 SOCKET RECONNECT ATTEMPT:",
+      attempt
+    );
+  });
+  
   socketInstance.onAnyOutgoing((event, ...args) => {
       console.log("OUTGOING:", event, args);
   });

@@ -1,22 +1,21 @@
 "use client";
 
 import {
-  createContext,
-  useState,
-  useMemo,
-  useContext,
-  useEffect,
-  ReactNode,
+createContext,
+useState,
+useMemo,
+useContext,
+useEffect,
+useCallback,
+useRef,
+ReactNode,
 } from "react";
 
 import { apiRequest } from "@/utils/api";
 import { UserContext } from "@/components/UserContext";
 import { connectNotificationSocket } from "@/lib/notifications-socket";
 
-import {
-  usePushNotifications,
-} from "@/utils/notifications/usePushNotifications";
-
+import { usePushNotifications } from "@/utils/notifications/usePushNotifications";
 import { useNetwork } from "@/components/networkConnection/NetworkContext";
 
 interface NotificationContextType {
@@ -38,7 +37,7 @@ export const NotificationContext =
     toast: null,
     dismissToast: () => {},
     refreshNotificationCount: async () => {},
-  });
+});
 
 export const NotificationProvider = ({
   children,
@@ -48,127 +47,160 @@ export const NotificationProvider = ({
   const [notifications, setNotifications] = useState<any[]>([]);
   const [toast, setToast] = useState<any | null>(null);
   const [count, setCount] = useState(0);
-
+  
   const { user } = useContext(UserContext) || {};
   const { isOnline } = useNetwork();
-
+  
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  
   usePushNotifications(user?.id);
-
-  const refreshNotificationCount = async () => {
+  
+  const dismissToast = useCallback(() => {
+    setToast(null);
+    
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+      toastTimeoutRef.current = null;
+    }
+  
+  }, []);
+  
+  const refreshNotificationCount = useCallback(async () => {
+    if (!user?.id || !isOnline) return;
+    
     try {
-      const data = await apiRequest(
-        "api/notifications/?page=1"
-      );
-
-      if (
-        typeof data?.unread_count === "number"
-      ) {
+      const data = await apiRequest("api/notifications/?page=1");
+    
+      if (typeof data?.unread_count === "number") {
         setCount(data.unread_count);
       }
-
+    
       if (Array.isArray(data?.results)) {
         setNotifications(data.results);
       }
     } catch (error) {
       console.error(
-        "[Notifications] Failed to refresh count:",
+        "[Notifications] Failed to refresh:",
         error
       );
     }
-  };
-
-  const addNotification = (notification: any) => {
+  
+  }, [user?.id, isOnline]);
+  
+  const addNotification = useCallback((notification: any) => {
+    if (!notification?.id && !notification?.group_key) {
+      console.warn(
+      "[Notifications] Invalid notification:",
+        notification
+      );
+      return;
+    }
+    
     setNotifications((prev) => {
-      const existingIndex = prev.findIndex(
-        (item) =>
-          item.group_key &&
+      const existingIndex = prev.findIndex((item) => {
+        if (
           notification.group_key &&
           item.group_key === notification.group_key
-      );
-
-      if (existingIndex !== -1) {
-        const existing = prev[existingIndex];
-
-        if (!existing.read) {
-          return prev.map((item, index) =>
-            index === existingIndex
-              ? {
-                  ...item,
-                  ...notification,
-                  read: false,
-                }
-              : item
-          );
+        ) {
+          return true;
         }
-
-        setCount((current) => current + 1);
-
-        return prev.map((item, index) =>
-          index === existingIndex
-            ? {
-                ...item,
-                ...notification,
-                read: false,
-              }
-            : item
+    
+        return (
+          item.id === notification.id &&
+          notification.id != null
         );
-      }
-
-      /*
-       * Completely new notification.
-       */
-      if (!notification.read) {
+      });
+    
+      const isExisting = existingIndex !== -1;
+    
+      const existing = isExisting
+        ? prev[existingIndex]
+        : null;
+    
+      const wasRead = existing?.read ?? true;
+    
+      const updatedNotification = {
+        ...existing,
+        ...notification,
+        read: false,
+      };
+    
+      if (!isExisting) {
         setCount((current) => current + 1);
-
-        setToast(notification);
-
-        setTimeout(() => {
-          setToast(null);
-        }, 4000);
+      } else if (wasRead) {
+        setCount((current) => current + 1);
       }
-
-      return [
-        {
-          ...notification,
-          read: false,
-        },
-        ...prev,
-      ];
+    
+      /*
+       * Show a toast for incoming notifications,
+       * including grouped notifications.
+       */
+      setToast(updatedNotification);
+    
+      if (toastTimeoutRef.current) {
+        clearTimeout(toastTimeoutRef.current);
+      }
+    
+      toastTimeoutRef.current = setTimeout(() => {
+        setToast(null);
+        toastTimeoutRef.current = null;
+      }, 5000);
+    
+      if (!isExisting) {
+        return [
+          updatedNotification,
+          ...prev,
+        ];
+      }
+    
+      return prev.map((item, index) =>
+        index === existingIndex
+          ? updatedNotification
+          : item
+      );
     });
-  };
-
-  const dismissToast = () => {
-    setToast(null);
-  };
-
+  
+  }, []);
+  
+  /*
+  
+  * Initial notification loading.
+  */
   useEffect(() => {
-    if (!user || !isOnline) return;
-
+    if (!user?.id || !isOnline) return;
+  
     refreshNotificationCount();
-  }, [user?.id, isOnline]);
-
+  
+  }, [user?.id, isOnline, refreshNotificationCount]);
+  
+  /*
+  
+  * WebSocket connection.
+  */
   useEffect(() => {
-    if (!user) return;
-
+    if (!user?.id) return;
+  
     let ws: WebSocket | null = null;
     let cancelled = false;
-
+    
     const connect = async () => {
       try {
         ws = await connectNotificationSocket();
-
-        if (!ws || cancelled) return;
-
+    
+        if (!ws || cancelled) {
+          ws?.close();
+          return;
+        }
+    
         ws.onmessage = (event) => {
           try {
-            const notification =
-              JSON.parse(event.data);
-
+            const notification = JSON.parse(event.data);
+    
             console.log(
-              "[NotificationProvider] LIVE:",
+              "[Notifications] LIVE:",
               notification
             );
-
+    
             addNotification(notification);
           } catch (error) {
             console.error(
@@ -177,6 +209,13 @@ export const NotificationProvider = ({
             );
           }
         };
+    
+        ws.onerror = (error) => {
+          console.error(
+            "[Notifications] WebSocket error:",
+            error
+          );
+        };
       } catch (error) {
         console.error(
           "[Notifications] Socket connection failed:",
@@ -184,15 +223,22 @@ export const NotificationProvider = ({
         );
       }
     };
-
+    
     connect();
-
+    
     return () => {
       cancelled = true;
+    
       ws?.close();
+    
+      if (toastTimeoutRef.current) {
+        clearTimeout(toastTimeoutRef.current);
+        toastTimeoutRef.current = null;
+      }
     };
-  }, [user?.id]);
-
+  
+  }, [user?.id, addNotification]);
+  
   const value = useMemo(
     () => ({
       notifications,
@@ -206,10 +252,13 @@ export const NotificationProvider = ({
     [
       notifications,
       count,
+      addNotification,
       toast,
+      dismissToast,
+      refreshNotificationCount,
     ]
   );
-
+  
   return (
     <NotificationContext.Provider value={value}>
       {children}

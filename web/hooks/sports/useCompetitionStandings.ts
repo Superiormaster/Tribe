@@ -1,46 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import type { StandingRow } from "@/utils/sports/types/sports";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || ""
 ).replace(/\/$/, "");
 
-export interface CompetitionStanding {
-  id: number;
-  rank: number;
-
-  team: {
-    id: number;
-    provider_id: number;
-    name: string;
-    short_name?: string | null;
-    code?: string | null;
-    logo_url?: string | null;
-
-    country?: {
-      id: number;
-      name: string;
-      code?: string | null;
-      flag_url?: string | null;
-    } | null;
-
-    [key: string]: any;
-  };
-
-  played: number;
-  wins: number;
-  draws: number;
-  losses: number;
-
-  goals_for: number;
-  goals_against: number;
-  goal_difference: number;
-
-  points: number;
-
-  form?: string | null;
-  status?: string | null;
-  group_name?: string | null;
-}
+export type CompetitionStanding = StandingRow;
 
 export interface CompetitionStandingsResponse {
   competition: number;

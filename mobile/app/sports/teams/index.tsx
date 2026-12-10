@@ -1,16 +1,22 @@
 import React, {
+  useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
 import {
+  ActivityIndicator,
+  Image,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
   TextInput,
   View,
-  Image,
 } from "react-native";
 
 import {
@@ -31,60 +37,34 @@ import SportsAd from "@/components/sports/SportsAd";
 
 import { useTeams } from "@/hooks/sports/useTeams";
 
-type Team = {
-  id: string | number;
-  provider_id?: string | number;
-  name?: string;
-  short_name?: string;
-  shortName?: string;
-  logo_url?: string;
-  image?: string;
-  crest?: string;
-  competition?: {
-    id?: string | number;
-    name?: string;
-  };
-  league?: {
-    id?: string | number;
-    name?: string;
-  };
-};
+import type { Team } from "@/utils/sports/types/sports";
 
 export default function TeamsPage() {
+  const [search, setSearch] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
   const {
     teams,
     loading,
+    loadingMore,
+    hasMore,
     error,
+    loadMore,
     refetch,
-  } = useTeams();
+  } = useTeams({
+    search,
+  });
 
-  const [search, setSearch] =
-    useState("");
+  const loadingMoreRef = useRef(false);
 
-  const [refreshing, setRefreshing] =
-    useState(false);
+  const teamList = teams ?? [];
 
-  const teamList = useMemo<Team[]>(() => {
-    if (!teams) return [];
-
-    if (Array.isArray(teams)) {
-      return teams;
-    }
-
-    if (Array.isArray((teams as any).results)) {
-      return (teams as any).results;
-    }
-
-    if (Array.isArray((teams as any).teams)) {
-      return (teams as any).teams;
-    }
-
-    return [];
-  }, [teams]);
+  // --------------------------------------------------
+  // FILTER TEAMS
+  // --------------------------------------------------
 
   const filteredTeams = useMemo(() => {
-    const query =
-      search.trim().toLowerCase();
+    const query = search.trim().toLowerCase();
 
     if (!query) {
       return teamList;
@@ -94,7 +74,6 @@ export default function TeamsPage() {
       const name =
         team.name ??
         team.short_name ??
-        team.shortName ??
         "";
 
       const competition =
@@ -103,45 +82,147 @@ export default function TeamsPage() {
         "";
 
       return (
-        name
-          .toLowerCase()
-          .includes(query) ||
-        competition
-          .toLowerCase()
-          .includes(query)
+        name.toLowerCase().includes(query) ||
+        competition.toLowerCase().includes(query)
       );
     });
   }, [teamList, search]);
 
-  const handleRefresh = async () => {
+  // --------------------------------------------------
+  // TRACK PAGINATION STATE
+  // --------------------------------------------------
+
+  useEffect(() => {
+    loadingMoreRef.current = loadingMore;
+  }, [loadingMore]);
+
+  // --------------------------------------------------
+  // LOAD MORE TEAMS
+  // --------------------------------------------------
+
+  const handleLoadMore = useCallback(() => {
+    if (
+      !hasMore ||
+      loading ||
+      loadingMore ||
+      loadingMoreRef.current ||
+      filteredTeams.length === 0
+    ) {
+      return;
+    }
+
+    loadingMoreRef.current = true;
+
+    void loadMore();
+  }, [
+    hasMore,
+    loading,
+    loadingMore,
+    loadMore,
+    filteredTeams.length,
+  ]);
+
+  // --------------------------------------------------
+  // INFINITE SCROLL
+  // --------------------------------------------------
+
+  const handleScroll = useCallback(
+    (
+      event: NativeSyntheticEvent<NativeScrollEvent>
+    ) => {
+      const {
+        layoutMeasurement,
+        contentOffset,
+        contentSize,
+      } = event.nativeEvent;
+
+      const distanceFromBottom =
+        contentSize.height -
+        (layoutMeasurement.height + contentOffset.y);
+
+      if (distanceFromBottom < 400) {
+        handleLoadMore();
+      }
+    },
+    [handleLoadMore]
+  );
+
+  // --------------------------------------------------
+  // REFRESH
+  // --------------------------------------------------
+
+  const handleRefresh = useCallback(async () => {
+    if (refreshing) return;
+
     setRefreshing(true);
 
     try {
+      loadingMoreRef.current = false;
       await refetch?.();
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [refetch, refreshing]);
+
+  // --------------------------------------------------
+  // TEAM LIST WITH ADS
+  // --------------------------------------------------
+
+  const teamsWithAds = useMemo(() => {
+    const items: React.ReactNode[] = [];
+
+    filteredTeams.forEach((team, index) => {
+      items.push(
+        <TeamCard
+          key={`team-${team.id}`}
+          team={team}
+        />
+      );
+
+      const isEveryFourthTeam =
+        (index + 1) % 4 === 0;
+
+      const hasMoreTeams =
+        index + 1 < filteredTeams.length;
+
+      if (isEveryFourthTeam && hasMoreTeams) {
+        items.push(
+          <View
+            key={`team-ad-${index + 1}`}
+            className="w-full"
+          >
+            <SportsAd />
+          </View>
+        );
+      }
+    });
+
+    return items;
+  }, [filteredTeams]);
 
   return (
-    <ScrollView
-      className="flex-1 bg-gray-50 dark:bg-gray-950"
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={handleRefresh}
-        />
-      }
-      contentContainerClassName="pb-8"
-    >
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <SportsHeader
         title="Teams"
         subtitle="Explore teams, fixtures, results and standings"
       />
 
-      <View className="px-4 py-5">
-        {/* Back */}
+      <ScrollView
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#4f46e5"
+          />
+        }
+        onScroll={handleScroll}
+        scrollEventThrottle={400}
+        contentContainerClassName="px-4 pt-5 pb-8"
+      >
+        {/* TOP NAVIGATION */}
+
         <View className="mb-5 flex-row items-center justify-between">
           <AppLink
             href="/sports"
@@ -177,7 +258,8 @@ export default function TeamsPage() {
           </Pressable>
         </View>
 
-        {/* Heading */}
+        {/* PAGE HEADING */}
+
         <View className="rounded-3xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
           <View className="flex-row items-center justify-between gap-4">
             <View className="flex-1">
@@ -194,7 +276,7 @@ export default function TeamsPage() {
 
               <Text className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Browse teams and explore their matches,
-                results, players and league standings.
+                recent results, players and league standings.
               </Text>
             </View>
 
@@ -204,18 +286,20 @@ export default function TeamsPage() {
               </Text>
 
               <Text className="text-xs font-semibold text-gray-400">
-                Teams
+                Teams available
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Ad */}
+        {/* TOP AD */}
+
         <View className="my-6">
           <SportsAd />
         </View>
 
-        {/* Search */}
+        {/* SEARCH */}
+
         <View className="mb-6">
           <View className="relative">
             <Search
@@ -234,73 +318,130 @@ export default function TeamsPage() {
               onChangeText={setSearch}
               placeholder="Search teams..."
               placeholderTextColor="#9ca3af"
+              autoCapitalize="none"
+              autoCorrect={false}
               className="h-12 rounded-2xl border border-gray-200 bg-white pl-11 pr-4 text-sm font-medium text-gray-900 dark:border-gray-800 dark:bg-gray-900 dark:text-white"
             />
           </View>
         </View>
 
-        {/* Loading */}
-        {loading && (
+        {/* LOADING */}
+
+        {loading && teamList.length === 0 && (
           <TeamsLoading />
         )}
 
-        {/* Error */}
-        {!loading && error && (
+        {/* ERROR */}
+
+        {!loading && error && teamList.length === 0 && (
           <TeamsError
             onRetry={handleRefresh}
           />
         )}
 
-        {/* Empty */}
+        {/* EMPTY */}
+
         {!loading &&
           !error &&
           filteredTeams.length === 0 && (
             <TeamsEmpty
-              searched={Boolean(
-                search.trim()
-              )}
+              searched={Boolean(search.trim())}
             />
           )}
 
-        {/* Teams */}
+        {/* TEAMS */}
+
         {!loading &&
-          !error &&
           filteredTeams.length > 0 && (
             <View className="gap-4">
-              {filteredTeams.map(
-                (team) => (
-                  <TeamCard
-                    key={String(team.id)}
-                    team={team}
-                  />
-                )
-              )}
+              {teamsWithAds}
             </View>
           )}
 
-        {/* Bottom ad */}
+        {/* PAGINATION */}
+
+        {filteredTeams.length > 0 && hasMore && (
+          <View className="min-h-16 items-center justify-center py-6">
+            {loadingMore && (
+              <View className="flex-row items-center gap-2">
+                <ActivityIndicator
+                  size="small"
+                  color="#4f46e5"
+                />
+
+                <Text className="text-sm font-medium text-gray-500 dark:text-gray-400">
+                  Loading more teams...
+                </Text>
+              </View>
+            )}
+
+            {!loadingMore && (
+              <Pressable
+                onPress={handleLoadMore}
+                className="rounded-xl bg-indigo-600 px-5 py-3"
+              >
+                <Text className="text-xs font-bold text-white">
+                  Load more teams
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {/* PAGINATION ERROR */}
+
+        {error && teamList.length > 0 && (
+          <View className="mt-5 items-center rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-950/30">
+            <Text className="mb-3 text-center text-sm text-red-600 dark:text-red-400">
+              Unable to load more teams.
+            </Text>
+
+            <Pressable
+              onPress={handleLoadMore}
+              disabled={loadingMore}
+              className="rounded-xl bg-indigo-600 px-4 py-2.5"
+            >
+              <Text className="text-xs font-bold text-white">
+                Try again
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* END OF LIST */}
+
+        {!hasMore &&
+          !loading &&
+          filteredTeams.length > 0 && (
+            <Text className="py-8 text-center text-xs text-gray-400 dark:text-gray-500">
+              You've reached the end of the teams.
+            </Text>
+          )}
+
+        {/* BOTTOM AD */}
+
         <View className="mt-8">
           <SportsAd />
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
+
+// --------------------------------------------------
+// TEAM CARD
+// --------------------------------------------------
 
 function TeamCard({
   team,
 }: {
   team: Team;
 }) {
-  const logo =
-    team.logo_url ??
-    team.image ??
-    team.crest;
+  const logo = team.logo_url;
 
   const name =
     team.name ??
     team.short_name ??
-    team.shortName ??
     "Team";
 
   const competition =
@@ -372,20 +513,26 @@ function TeamCard({
   );
 }
 
+// --------------------------------------------------
+// LOADING
+// --------------------------------------------------
+
 function TeamsLoading() {
   return (
     <View className="gap-4">
-      {Array.from({ length: 6 }).map(
-        (_, index) => (
-          <View
-            key={index}
-            className="h-36 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
-          />
-        )
-      )}
+      {Array.from({ length: 9 }).map((_, index) => (
+        <View
+          key={index}
+          className="h-36 rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+        />
+      ))}
     </View>
   );
 }
+
+// --------------------------------------------------
+// ERROR
+// --------------------------------------------------
 
 function TeamsError({
   onRetry,
@@ -423,6 +570,10 @@ function TeamsError({
     </View>
   );
 }
+
+// --------------------------------------------------
+// EMPTY
+// --------------------------------------------------
 
 function TeamsEmpty({
   searched,

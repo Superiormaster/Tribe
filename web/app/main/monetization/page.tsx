@@ -46,6 +46,7 @@ export default function MonetizationPage() {
 
   const {
     dashboard,
+    monetization,
     revenueSources,
     topContent,
     audienceRewards,
@@ -60,7 +61,8 @@ export default function MonetizationPage() {
   } = useMonetization();
   
   const currentCurrency = currency;
-  const isMonetized = dashboard?.monetization?.isMonetized === true;
+  const isMonetized =
+    monetization?.isMonetized === true;
 
   const {
     wallet,

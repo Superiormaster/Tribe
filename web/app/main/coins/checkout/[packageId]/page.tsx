@@ -20,7 +20,7 @@ import type {
   MonetizationCurrency,
   TribeCoinPurchasePackage,
 } from "@/utils/monetization/types/monetization";
-import { getTribeCoinPackages, createTribeCoinPurchase } from "@/utils/monetization/services/monetization";
+import { getTribeCoinPackages, createTribeCoinPurchase, createTribeCoinTransfer } from "@/utils/monetization/services/monetization";
 
 type PaymentMethod = "card" | "transfer";
 
@@ -115,6 +115,14 @@ export default function TribeCoinCheckoutPage() {
       return `${currency} ${amount.toLocaleString()}`;
     }
   }, [amount, currency]);
+  
+  useEffect(() => {
+    if (paymentCurrency !== "NGN") {
+      setPaymentMethod("card");
+      setTransfer(null);
+      setError(null);
+    }
+  }, [paymentCurrency]);
 
   async function handleCardPayment() {
     if (!selectedPackage || processing) return;
@@ -147,13 +155,50 @@ export default function TribeCoinCheckoutPage() {
     }
   }
 
-  async function handleBankTransfer() {
-    if (!selectedPackage || processing) return;
+  const handleBankTransfer = async () => {
+    if (paymentCurrency !== "NGN") {
+      setError("Bank transfer is only available for NGN payments.");
+      return;
+    }
   
-    setError(
-      "Bank transfer is not available yet. Please use card payment."
-    );
-  }
+    if (!selectedPackage) {
+      setError("Please select a Tribe Coin package.");
+      return;
+    }
+  
+    try {
+      setProcessing(true);
+      setError("");
+      setTransfer(null);
+  
+      const result = await createTribeCoinTransfer(
+        selectedPackage.id
+      );
+  
+      if (!result.success || !result.virtual_account) {
+        throw new Error(
+          "Unable to generate bank transfer details."
+        );
+      }
+  
+      setTransfer({
+        bank_name: result.virtual_account.bank_name,
+        account_name: result.virtual_account.account_name,
+        account_number: result.virtual_account.account_number,
+        amount: result.payment_amount,
+        currency: result.payment_currency,
+        transfer_reference: result.reference,
+        expires_at: result.virtual_account.expires_at,
+      });
+    } catch (err: any) {
+      setError(
+        err?.message ||
+          "Unable to generate bank transfer details. Please try again."
+      );
+    } finally {
+      setProcessing(false);
+    }
+  };
 
   async function copyText(value: string) {
     try {
@@ -333,51 +378,53 @@ export default function TribeCoinCheckoutPage() {
             </button>
 
             {/* Bank transfer */}
-            <button
-              type="button"
-              disabled={processing}
-              onClick={() => {
-                setPaymentMethod("transfer");
-                setError(null);
-              }}
-              className={[
-                "w-full rounded-2xl border p-4 text-left transition",
-                paymentMethod === "transfer"
-                  ? "border-indigo-600 bg-indigo-50 dark:border-indigo-500 dark:bg-indigo-500/10"
-                  : "border-gray-200 bg-white hover:border-gray-300 dark:border-gray-800 dark:bg-[#111111] dark:hover:border-gray-700",
-                processing
-                  ? "cursor-not-allowed opacity-70"
-                  : "",
-              ].join(" ")}
-            >
-              <div className="flex items-center gap-4">
-                <div
-                  className={[
-                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
-                    paymentMethod === "transfer"
-                      ? "bg-indigo-600 text-white"
-                      : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
-                  ].join(" ")}
-                >
-                  <Building2 size={21} />
+            {paymentCurrency === "NGN" && (
+              <button
+                type="button"
+                disabled={processing}
+                onClick={() => {
+                  setPaymentMethod("transfer");
+                  setError(null);
+                }}
+                className={[
+                  "w-full rounded-2xl border p-4 text-left transition",
+                  paymentMethod === "transfer"
+                    ? "border-indigo-600 bg-indigo-50 dark:border-indigo-500 dark:bg-indigo-500/10"
+                    : "border-gray-200 bg-white hover:border-gray-300 dark:border-gray-800 dark:bg-[#111111] dark:hover:border-gray-700",
+                  processing
+                    ? "cursor-not-allowed opacity-70"
+                    : "",
+                ].join(" ")}
+              >
+                <div className="flex items-center gap-4">
+                  <div
+                    className={[
+                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
+                      paymentMethod === "transfer"
+                        ? "bg-indigo-600 text-white"
+                        : "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+                    ].join(" ")}
+                  >
+                    <Building2 size={21} />
+                  </div>
+  
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      Bank Transfer
+                    </p>
+  
+                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                      Transfer directly from your bank
+                    </p>
+                  </div>
+  
+                  <ChevronRight
+                    size={19}
+                    className="shrink-0 text-gray-400"
+                  />
                 </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
-                    Bank Transfer
-                  </p>
-
-                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    Transfer directly from your bank
-                  </p>
-                </div>
-
-                <ChevronRight
-                  size={19}
-                  className="shrink-0 text-gray-400"
-                />
-              </div>
-            </button>
+              </button>
+            )}
           </div>
         </section>
 

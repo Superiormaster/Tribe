@@ -20,6 +20,9 @@ from .views import (
     RevenueSourcesView,
     TopContentView,
     MonetizationSettingsView,
+    wallets_reward_pool_distribution_cron,
+    wallets_monetization_activation_cron,
+    wallets_payout_processing_cron,
     distribute_reward_pools,
     BankAccountListCreateView,
     BankListView,
@@ -30,6 +33,8 @@ from .views import (
     TribeCoinPackagesView,
     TribeCoinPurchaseCreateView,
     TribeCoinPurchaseVerifyView,
+    TribeCoinTransferCreateView,
+    flutterwave_webhook,
     tribe_coin_send_gift,
     tribe_coin_withdraw,
     ApplyForMonetizationView,
@@ -123,6 +128,18 @@ urlpatterns = [
         "tribe-coins/purchase/verify/",
         TribeCoinPurchaseVerifyView.as_view(),
         name="tribe-coin-purchase-verify",
+    ),
+
+    path(
+        "tribe-coins/purchases/transfer/",
+        TribeCoinTransferCreateView.as_view(),
+        name="tribe-coin-transfer-create",
+    ),
+
+    path(
+        "flutterwave/webhook/",
+        flutterwave_webhook,
+        name="flutterwave-webhook",
     ),
 
     # Existing wallet
@@ -226,6 +243,28 @@ urlpatterns = [
         "settings/",
         MonetizationSettingsView.as_view(),
         name="monetization-settings",
+    ),
+
+    # ============================================================
+    # WALLETS INTERNAL CRON JOBS
+    # ============================================================
+
+    path(
+        "internal/cron/wallets/reward-pools/",
+        wallets_reward_pool_distribution_cron,
+        name="wallets-reward-pool-distribution-cron",
+    ),
+
+    path(
+        "internal/cron/wallets/monetization-activation/",
+        wallets_monetization_activation_cron,
+        name="wallets-monetization-activation-cron",
+    ),
+
+    path(
+        "internal/cron/wallets/payout-processing/",
+        wallets_payout_processing_cron,
+        name="wallets-payout-processing-cron",
     ),
 
     path(

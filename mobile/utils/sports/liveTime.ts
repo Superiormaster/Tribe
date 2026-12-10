@@ -1,28 +1,29 @@
+export interface LiveClock {
+  running?: boolean;
+  minute?: number | null;
+  extra?: number | null;
+  synced_at?: string | null;
+}
+
 export interface LiveTimeInput {
+  live_clock?: LiveClock;
+
+  // Fallback fields
   status?: string | null;
   elapsed_minutes?: number | null;
   elapsed_extra?: number | null;
-
-  /**
-   * When the provider snapshot was synchronized.
-   *
-   * This should be an ISO timestamp such as:
-   * 2026-10-01T00:40:00+01:00
-   */
   last_provider_sync?: string | null;
 }
 
-const RUNNING_STATUSES = new Set([
-  "live",
-  "1h",
-  "2h",
-  "first_half",
-  "second_half",
-  "extra_time",
-  "overtime",
-]);
+export interface LiveElapsedResult {
+  minutes: number | null;
+  seconds: number;
+  extra: number | null;
+  label: string;
+}
 
 const STOPPED_STATUSES = new Set([
+  "half_time",
   "halftime",
   "ht",
   "break",
@@ -30,25 +31,36 @@ const STOPPED_STATUSES = new Set([
   "ft",
   "postponed",
   "cancelled",
+  "suspended",
+  "abandoned",
 ]);
 
 export function getLiveElapsed(
   match: LiveTimeInput,
-  now = Date.now()
-): {
-  minutes: number | null;
-  extra: number | null;
-  label: string;
-} {
-  const baseMinutes = match.elapsed_minutes;
+  now: number = Date.now()
+): LiveElapsedResult {
+  const clock = match.live_clock;
 
-  if (
-    baseMinutes === undefined ||
-    baseMinutes === null
-  ) {
+  const minute =
+    clock?.minute ??
+    match.elapsed_minutes ??
+    null;
+
+  const extra =
+    clock?.extra ??
+    match.elapsed_extra ??
+    null;
+
+  const syncedAt =
+    clock?.synced_at ??
+    match.last_provider_sync ??
+    null;
+
+  if (minute === null || minute === undefined) {
     return {
       minutes: null,
-      extra: null,
+      seconds: 0,
+      extra,
       label: "LIVE",
     };
   }
@@ -57,72 +69,89 @@ export function getLiveElapsed(
     match.status ?? ""
   ).toLowerCase();
 
-  // Halftime/break/finished matches must NOT keep
-  // increasing locally.
-  if (STOPPED_STATUSES.has(status)) {
+  // Backend remains the authority.
+  const running =
+    clock?.running !== undefined
+      ? clock.running
+      : !STOPPED_STATUSES.has(status);
+
+  // Match is stopped.
+  if (!running) {
+    if (
+      status === "half_time" ||
+      status === "halftime" ||
+      status === "ht" ||
+      status === "break"
+    ) {
+      return {
+        minutes: minute,
+        seconds: 0,
+        extra,
+        label: "HT",
+      };
+    }
+
     return {
-      minutes: baseMinutes,
-      extra: match.elapsed_extra ?? null,
-      label:
-        status === "halftime" ||
-        status === "ht" ||
-        status === "break"
-          ? "HT"
-          : `${baseMinutes}${match.elapsed_extra ? `+${match.elapsed_extra}` : ""}'`,
+      minutes: minute,
+      seconds: 0,
+      extra,
+      label: formatNormalTime(minute, 0),
     };
   }
 
-  // If the backend has not supplied a sync timestamp,
-  // safely use the provider's last known value.
-  if (!match.last_provider_sync) {
+  // No valid backend synchronization timestamp.
+  if (!syncedAt) {
     return {
-      minutes: baseMinutes,
-      extra: match.elapsed_extra ?? null,
-      label: `${baseMinutes}${match.elapsed_extra ? `+${match.elapsed_extra}` : ""}'`,
+      minutes: minute,
+      seconds: 0,
+      extra,
+      label: formatNormalTime(minute, 0),
     };
   }
 
-  // Only advance the clock when the match is actually
-  // in a running state.
-  if (
-    status &&
-    !RUNNING_STATUSES.has(status)
-  ) {
+  const syncedTimestamp =
+    new Date(syncedAt).getTime();
+
+  if (Number.isNaN(syncedTimestamp)) {
     return {
-      minutes: baseMinutes,
-      extra: match.elapsed_extra ?? null,
-      label: `${baseMinutes}${match.elapsed_extra ? `+${match.elapsed_extra}` : ""}'`,
+      minutes: minute,
+      seconds: 0,
+      extra,
+      label: formatNormalTime(minute, 0),
     };
   }
 
-  const syncedAt = new Date(
-    match.last_provider_sync
-  ).getTime();
-
-  if (Number.isNaN(syncedAt)) {
-    return {
-      minutes: baseMinutes,
-      extra: match.elapsed_extra ?? null,
-      label: `${baseMinutes}${match.elapsed_extra ? `+${match.elapsed_extra}` : ""}'`,
-    };
-  }
-
-  const elapsedSeconds = Math.max(
+  // Seconds elapsed since backend synchronization.
+  const secondsSinceSync = Math.max(
     0,
-    Math.floor(
-      (now - syncedAt) / 1000
-    )
+    Math.floor((now - syncedTimestamp) / 1000)
   );
 
-  const additionalMinutes =
-    Math.floor(elapsedSeconds / 60);
+  // Provider minute is already the match minute.
+  // Extra time is displayed separately.
+  const totalSeconds =
+    minute * 60 + secondsSinceSync;
 
-  const minutes =
-    baseMinutes + additionalMinutes;
+  const currentMinute =
+    Math.floor(totalSeconds / 60);
+
+  const currentSeconds =
+    totalSeconds % 60;
 
   return {
-    minutes,
-    extra: match.elapsed_extra ?? null,
-    label: `${minutes}'`,
+    minutes: currentMinute,
+    seconds: currentSeconds,
+    extra,
+    label: formatNormalTime(
+      currentMinute,
+      currentSeconds
+    ),
   };
+}
+
+function formatNormalTime(
+  minutes: number,
+  seconds: number
+): string {
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }

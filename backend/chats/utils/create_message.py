@@ -90,6 +90,35 @@ def build_message_kwargs(
             status="ready",
         )
 
+        print(
+            "=== MEDIA ASSET VALIDATION ===",
+            {
+                "request_user_id": request.user.id,
+                "requested_media_ids": media_asset_ids,
+                "media_source": media_source,
+            },
+            flush=True,
+        )
+
+        assets = MediaAsset.objects.filter(
+            media_id__in=media_asset_ids,
+        )
+  
+        for asset in assets:
+            print(
+                "=== FOUND MEDIA ASSET ===",
+                {
+                    "media_id": asset.media_id,
+                    "asset_id": asset.id,
+                    "user_id": asset.user_id,
+                    "status": asset.status,
+                    "media_type": asset.media_type,
+                    "size": asset.size,
+                    "object_key": asset.object_key,
+                },
+                flush=True,
+            )
+
         requested_ids = set(
             media_asset_ids
         )

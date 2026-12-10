@@ -1,4 +1,11 @@
-import { Video } from "react-native-compressor";
+import {
+  Video,
+} from "react-native-compressor";
+
+import {
+  normalizeNativeMediaFile,
+  type NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
 
 import type {
   NetworkStatus,
@@ -9,28 +16,36 @@ export type VideoCompressionQuality =
   | "720p"
   | "1080p";
 
-export interface NativeVideoFile {
-  uri: string;
-  name: string;
-  type: string;
-  size: number;
+interface CompressVideoOptions {
+  file: NativeMediaFile;
+
+  networkStatus: NetworkStatus;
+
+  connectionType: ConnectionType;
+
+  onProgress?: (
+    percent: number
+  ) => void;
+
+  signal?: AbortSignal;
 }
 
-interface CompressVideoOptions {
-  file: NativeVideoFile;
-  networkStatus: NetworkStatus;
-  connectionType: ConnectionType;
-  onProgress?: (percent: number) => void;
-  signal?: AbortSignal;
+function createAbortError(): Error {
+  const error =
+    new Error(
+      "Video compression cancelled."
+    );
+
+  error.name = "AbortError";
+
+  return error;
 }
 
 function throwIfAborted(
   signal?: AbortSignal
 ) {
   if (signal?.aborted) {
-    throw new Error(
-      "Video compression cancelled."
-    );
+    throw createAbortError();
   }
 }
 
@@ -38,7 +53,6 @@ export function getVideoQuality(
   networkStatus: NetworkStatus,
   connectionType: ConnectionType
 ): VideoCompressionQuality {
-
   if (
     networkStatus === "poor" ||
     networkStatus === "slow"
@@ -47,15 +61,10 @@ export function getVideoQuality(
   }
 
   if (
-    networkStatus === "good"
+    networkStatus === "good" &&
+    connectionType === "wifi"
   ) {
     return "1080p";
-  }
-
-  if (
-    connectionType === "cellular"
-  ) {
-    return "720p";
   }
 
   return "720p";
@@ -67,21 +76,12 @@ export async function compressVideo({
   connectionType,
   onProgress,
   signal,
-}: CompressVideoOptions): Promise<NativeVideoFile> {
+}: CompressVideoOptions): Promise<NativeMediaFile> {
+  const original =
+    await normalizeNativeMediaFile(file);
 
   if (
-    !file ||
-    typeof file.uri !== "string" ||
-    !file.uri
-  ) {
-    throw new Error(
-      "Invalid video file."
-    );
-  }
-
-  if (
-    !file.type ||
-    !file.type.startsWith("video/")
+    !original.type.startsWith("video/")
   ) {
     throw new Error(
       "The selected file is not a video."
@@ -105,47 +105,44 @@ export async function compressVideo({
     string | null = null;
 
   try {
+    console.log(
+      "🎥 [VIDEO COMPRESSION] START",
+      {
+        name: original.name,
+        size: original.size,
+        quality,
+      }
+    );
 
     const compressedUri =
       await Video.compress(
-        file.uri,
+        original.uri,
         {
           compressionMethod:
             "manual",
 
-          /*
-           * Maximum video dimension.
-           *
-           * 720p  -> 1280
-           * 1080p -> 1920
-           */
           maxSize:
             is720p
               ? 1280
               : 1920,
 
-          /*
-           * Approximate bitrate equivalent
-           * to the old FFmpeg configuration.
-           */
           bitrate:
             is720p
               ? 2_500_000
               : 5_000_000,
 
-          /*
-           * Compress even small videos.
-           */
-          minimumFileSizeForCompress:
-            0,
+          minimumFileSizeForCompress: 0,
 
           getCancellationId:
             (id: string) => {
               cancellationId = id;
+
+              if (signal?.aborted) {
+                Video.cancelCompression(id);
+              }
             },
         },
         (progress: number) => {
-
           if (signal?.aborted) {
             if (cancellationId) {
               try {
@@ -158,7 +155,7 @@ export async function compressVideo({
             return;
           }
 
-          const percent =
+          onProgress?.(
             Math.min(
               99,
               Math.max(
@@ -167,65 +164,82 @@ export async function compressVideo({
                   progress * 100
                 )
               )
-            );
-
-          onProgress?.(
-            percent
+            )
           );
         }
       );
 
     throwIfAborted(signal);
 
-    if (
-      !compressedUri
-    ) {
+    if (!compressedUri) {
       throw new Error(
-        "Video compression failed."
+        "Video compression returned an empty URI."
       );
     }
 
-    /*
-     * Native compressor returns a file URI.
-     *
-     * We keep the same file-object shape
-     * expected by the rest of the app.
-     */
-    const compressedFile: NativeVideoFile = {
-      uri:
-        compressedUri,
+    const compressed =
+      await normalizeNativeMediaFile({
+        uri: compressedUri,
 
-      name:
-        `${removeExtension(
-          file.name
-        )}-${quality}.mp4`,
+        name:
+          `${original.name.replace(
+            /\.[^/.]+$/,
+            ""
+          )}-${quality}.mp4`,
 
-      type:
-        "video/mp4",
+        type: "video/mp4",
 
-      /*
-       * Native compression returns the URI,
-       * so the exact size is not available here
-       * without reading the filesystem metadata.
-       *
-       * Keep the original size as a safe fallback.
-       */
-      size:
-        file.size,
-    };
+        size: 0,
+
+        lastModified: Date.now(),
+      });
+
+    if (compressed.size <= 0) {
+      throw new Error(
+        "Video compression produced an empty file."
+      );
+    }
+
+    console.log(
+      "🎥 [VIDEO COMPRESSION] COMPLETE",
+      {
+        originalName:
+          original.name,
+
+        originalSize:
+          original.size,
+
+        compressedName:
+          compressed.name,
+
+        compressedSize:
+          compressed.size,
+
+        quality,
+      }
+    );
 
     onProgress?.(100);
 
-    return compressedFile;
+    return compressed;
 
   } catch (error) {
-
     if (
-      signal?.aborted
+      signal?.aborted ||
+      (
+        error instanceof Error &&
+        error.name === "AbortError"
+      )
     ) {
-      throw new Error(
-        "Video compression cancelled."
-      );
+      if (cancellationId) {
+        try {
+          Video.cancelCompression(
+            cancellationId
+          );
+        } catch {}
+      }
+
+      throw createAbortError();
     }
 
     console.error(
@@ -235,14 +249,4 @@ export async function compressVideo({
 
     throw error;
   }
-}
-
-function removeExtension(
-  filename: string
-): string {
-
-  return filename.replace(
-    /\.[^/.]+$/,
-    ""
-  );
 }

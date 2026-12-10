@@ -46,6 +46,17 @@ export default function SeasonPlayers({
       </div>
     );
   }
+  
+  const rankedPlayers = [...players].sort((a: any, b: any) => {
+    const rankA = Number(a.rank) || Number.MAX_SAFE_INTEGER;
+    const rankB = Number(b.rank) || Number.MAX_SAFE_INTEGER;
+  
+    if (rankA !== rankB) {
+      return rankA - rankB;
+    }
+  
+    return Number(b.points || 0) - Number(a.points || 0);
+  });
 
   return (
     <section className="overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
@@ -67,7 +78,7 @@ export default function SeasonPlayers({
       </div>
 
       <div className="divide-y divide-gray-200 dark:divide-gray-800">
-        {players.map((player, index) => {
+        {rankedPlayers.map((player, index) => {
           const isCurrentUser = player.user === currentUserId;
 
           return (

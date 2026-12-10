@@ -276,6 +276,10 @@ export const QUICK_ACTIONS = [
     label: "Withdraw",
   },
   {
+    key: "withdrawals",
+    label: "Withdrawal History",
+  },
+  {
     key: "analytics",
     label: "View Analytics",
   },
@@ -290,6 +294,10 @@ export const QUICK_ACTIONS = [
   {
     key: "boost",
     label: "Boost Content",
+  },
+  {
+    key: "progress",
+    label: "Monetization Progress",
   },
   {
     key: "settings",
@@ -370,6 +378,7 @@ export const TRIBE_COIN_ENDPOINTS = {
   packages: "/api/wallets/tribe-coins/packages/",
   purchase: "/api/wallets/tribe-coins/purchase/",
   verifyPurchase: "/api/wallets/tribe-coins/purchase/verify/",
+  transfer: "/api/wallets/tribe-coins/purchases/transfer/",
 } as const;
 
 export const MONETIZATION_ENDPOINTS = {

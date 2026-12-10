@@ -7,6 +7,8 @@ export default function NetworkBannerWrapper() {
   const pathname = usePathname();
 
   const hideNetworkBanner =
+    /^\/main\/reels\/\d+/.test(pathname) ||
+    /^\/main\/reels/.test(pathname) ||
     /^\/main\/home/.test(pathname);
 
   if (hideNetworkBanner) {

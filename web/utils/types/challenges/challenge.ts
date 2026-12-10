@@ -1,4 +1,5 @@
 import type { FootballPrediction } from "./football";
+import type { ChallengeQuestion } from "./question";
 
 export type ChallengeType =
   | "football"
@@ -29,21 +30,6 @@ export type ChallengePrizeRule = {
   percentage: string;
 };
 
-export type ChallengeOption = {
-  id: number;
-  text: string;
-  order: number;
-};
-
-export type ChallengeQuestion = {
-  id: number;
-  question: string;
-  order: number;
-  points: number;
-  time_limit_seconds: number | null;
-  options: ChallengeOption[];
-};
-
 export type HeadToHeadGameType =
   | "signal"
   | "memory"
@@ -54,9 +40,18 @@ export type Challenge = {
   title: string;
   slug: string;
   description: string;
-  type: ChallengeType;
+
+  // Backend API fields
+  challenge_type: ChallengeType;
+  participant_count: number;
+
+  // Retain optional legacy compatibility
+  type?: ChallengeType;
+  active_participants?: number;
+
   difficulty: ChallengeDifficulty;
   status: ChallengeStatus;
+
   game_type?: HeadToHeadGameType | null;
 
   entry_fee: string;
@@ -75,7 +70,8 @@ export type Challenge = {
   external_provider: string | null;
   external_id: string | null;
 
-  active_participants: number;
+  current_entry_fee?: string | null;
+
   prize_rules: ChallengePrizeRule[];
 
   questions?: ChallengeQuestion[];

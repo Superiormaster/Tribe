@@ -164,7 +164,7 @@ export default function CommunityPinnedBar({
   };
 
   return (
-    <View className="w-full border-b border-gray-200 bg-gray-200 dark:border-gray-800 dark:bg-[#0f1720]">
+    <View className="w-full mt-20 border-b border-gray-200 bg-gray-200 dark:border-gray-800 dark:bg-[#0f1720]">
       {/* =========================
           HEADER
       ========================== */}

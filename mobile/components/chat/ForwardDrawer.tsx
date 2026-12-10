@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { X } from "lucide-react-native";
 import type { ForwardDestination } from "@/hooks/useForwardMessages";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 type Props = {
   open: boolean;
@@ -82,14 +83,31 @@ export default function ForwardDrawer({
       selectedMessages[0]?.media_type === "gallery"
     );
 
+  const getImageUri = (value: any): string | undefined => {
+    const uri = Array.isArray(value) ? value[0] : value;
+  
+    if (typeof uri !== "string" || !uri.trim()) {
+      return undefined;
+    }
+  
+    return normalizeImageUri(uri) ?? undefined;
+  };
+  
   const getPreview = (msg: any) => {
-    const media = Array.isArray(msg.media_url)
+    const rawMedia = Array.isArray(msg.media_url)
       ? msg.media_url
       : typeof msg.media_url === "string"
       ? [msg.media_url]
       : [];
 
-    const first = media[0];
+    const media = rawMedia
+      .flat(Infinity)
+      .filter(
+        (url: any): url is string =>
+          typeof url === "string" && !!url.trim()
+      );
+
+    const first = getImageUri(media[0]);
 
     if (
       msg.text?.trim() ||
@@ -111,9 +129,7 @@ export default function ForwardDrawer({
       case "video":
         return {
           type: "video",
-          thumb: Array.isArray(msg.thumbnail)
-            ? msg.thumbnail[0]
-            : msg.thumbnail || first,
+          thumb: getImageUri(msg.thumbnail) || first,
         };
 
       case "gallery": {
@@ -174,6 +190,10 @@ export default function ForwardDrawer({
         };
     }
   };
+  
+  const currentAvatarUri = getImageUri(
+    currentDestination?.avatar
+  );
 
   return (
     <Modal
@@ -192,7 +212,7 @@ export default function ForwardDrawer({
         {/* Drawer */}
         <View className="h-full w-[88%] max-w-[420px] bg-white dark:bg-gray-900">
           {/* HEADER */}
-          <View className="flex-row items-center justify-between border-b border-gray-200 p-4 dark:border-gray-700">
+          <View className="flex-row items-center justify-between border-b mt-8 border-gray-200 p-4 dark:border-gray-700">
             <Text className="text-base font-semibold text-gray-900 dark:text-white">
               Forward To
             </Text>
@@ -241,10 +261,10 @@ export default function ForwardDrawer({
                         : "active:bg-gray-100 dark:active:bg-gray-800"
                     }`}
                   >
-                    {currentDestination.avatar ? (
+                    {currentAvatarUri ? (
                       <Image
                         source={{
-                          uri: currentDestination.avatar,
+                          uri: currentAvatarUri,
                         }}
                         className="h-10 w-10 rounded-full"
                       />
@@ -284,6 +304,8 @@ export default function ForwardDrawer({
             {/* USERS / COMMUNITIES */}
             <View className="p-3">
               {destinations.map((destination) => {
+                const avatarUri = getImageUri(destination.avatar);
+  
                 const selected =
                   selectedDestinations.some(
                     (d) =>
@@ -303,10 +325,10 @@ export default function ForwardDrawer({
                         : "active:bg-gray-100 dark:active:bg-gray-800"
                     }`}
                   >
-                    {destination.avatar ? (
+                    {avatarUri ? (
                       <Image
                         source={{
-                          uri: destination.avatar,
+                          uri: avatarUri,
                         }}
                         className="h-10 w-10 rounded-full"
                       />
@@ -377,7 +399,7 @@ export default function ForwardDrawer({
                         {showThumb && (
                           <Image
                             source={{
-                              uri: preview.thumb,
+                              uri: getImageUri(preview.thumb)!,
                             }}
                             className="h-9 w-9 rounded-lg"
                           />

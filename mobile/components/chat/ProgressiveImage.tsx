@@ -2,11 +2,16 @@ import React, {
   useEffect,
   useState,
 } from "react";
+
 import {
   Image,
   Pressable,
   View,
 } from "react-native";
+
+import {
+  normalizeImageUri,
+} from "@/utils/normalizeImageUri";
 
 type Props = {
   src?: string;
@@ -23,14 +28,16 @@ export default function ProgressiveImage({
   onClick,
   priority = false,
 }: Props) {
-  const [loaded, setLoaded] =
-    useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  const imageUri = normalizeImageUri(src);
+  const thumbnailUri = normalizeImageUri(thumb);
 
   useEffect(() => {
     setLoaded(false);
-  }, [src]);
+  }, [imageUri, thumbnailUri]);
 
-  if (!src && !thumb) {
+  if (!imageUri && !thumbnailUri) {
     return null;
   }
 
@@ -39,9 +46,9 @@ export default function ProgressiveImage({
       className={`relative overflow-hidden ${className}`}
     >
       {/* Thumbnail */}
-      {thumb && !loaded && (
+      {thumbnailUri && !loaded && (
         <Image
-          source={{ uri: thumb }}
+          source={{ uri: thumbnailUri }}
           resizeMode="cover"
           className="
             absolute
@@ -54,22 +61,24 @@ export default function ProgressiveImage({
       )}
 
       {/* Full media */}
-      <Image
-        source={{
-          uri: src || thumb,
-        }}
-        resizeMode="cover"
-        onLoad={() => setLoaded(true)}
-        className={`
-          h-full
-          w-full
-          ${
-            loaded
-              ? "opacity-100"
-              : "opacity-0"
-          }
-        `}
-      />
+      {(imageUri || thumbnailUri) && (
+        <Image
+          source={{
+            uri: imageUri || thumbnailUri!,
+          }}
+          resizeMode="cover"
+          onLoad={() => setLoaded(true)}
+          className={`
+            h-full
+            w-full
+            ${
+              loaded
+                ? "opacity-100"
+                : "opacity-0"
+            }
+          `}
+        />
+      )}
     </View>
   );
 

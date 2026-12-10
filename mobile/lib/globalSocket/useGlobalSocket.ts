@@ -8,6 +8,7 @@ import {
 useEffect,
 useRef,
 useCallback,
+useState,
 } from "react";
 
 import { apiRequest } from "@/utils/api";
@@ -24,16 +25,26 @@ import {
 rejoinAllCommunities,
 } from "@/lib/communitySocket";
 
+type UserPresence = {
+  status: "online" | "offline";
+  last_seen: string | null;
+};
+
 export function useGlobalSocket(
 currentUser: any
 ) {
 const socketRef = useRef<any>(null);
+
+const [presence, setPresence] = useState<
+  Map<number, UserPresence>
+>(new Map());
 
 const handlersRef = useRef<{
 onConnect?: () => void;
 
 onDelivered?: (data: any) => void;
 onSeen?: (data: any) => void;
+onUserStatus?: (data: any) => void;
 
 onCommunityDelivered?: (
   data: any
@@ -70,6 +81,10 @@ const {
 isOnline,
 finishReconnect,
 } = useNetwork();
+
+const isOnlineRef = useRef(isOnline);
+
+isOnlineRef.current = isOnline;
 
 const reconnectPromiseRef =
 useRef<Promise<any> | null>(null);
@@ -227,8 +242,7 @@ useRef<Promise<any> | null>(null);
    communitySocket:
      socket,
 
-   isOnline:
-     true,
+   isOnline: isOnlineRef.current,
  });
   
   } catch (error) {
@@ -348,8 +362,7 @@ const recoverConnection =
           communitySocket:
             socket,
 
-          isOnline:
-            true,
+          isOnline: isOnlineRef.current,
         });
       }
 
@@ -436,8 +449,7 @@ const startup =
           communitySocket:
             socket,
 
-          isOnline:
-            isOnline,
+          isOnline: isOnlineRef.current,
         });
       }
 
@@ -560,8 +572,7 @@ const interval =
           communitySocket:
             socket,
 
-          isOnline:
-            true,
+          isOnline: isOnlineRef.current,
         });
 
       } catch (error) {
@@ -584,6 +595,9 @@ return () => {
 currentUser?.id,
 isOnline,
 ]);
+
+let appStateSubscription:
+  ReturnType<typeof AppState.addEventListener> | null = null;
 
   useEffect(() => {
   if (!currentUser?.id) {
@@ -652,7 +666,7 @@ const init =
           );
         };
 
-      const appStateSubscription =
+      appStateSubscription =
         AppState.addEventListener(
           "change",
           handleAppStateChange
@@ -785,8 +799,7 @@ const init =
               communitySocket:
                 socket,
 
-              isOnline:
-                true,
+              isOnline: isOnlineRef.current,
             });
 
           } catch (err) {
@@ -856,6 +869,45 @@ const init =
             data
           );
         };
+  
+      const onUserStatus = ({
+        userId,
+        status,
+        last_seen,
+      }: {
+        userId: number;
+        status: "online" | "offline";
+        last_seen?: string | null;
+      }) => {
+        const id = Number(userId);
+      
+        if (
+          !id ||
+          id === Number(currentUser.id)
+        ) {
+          return;
+        }
+      
+        setPresence((prev) => {
+          const next = new Map(prev);
+      
+          next.set(id, {
+            status,
+            last_seen:
+              last_seen ??
+              next.get(id)?.last_seen ??
+              null,
+          });
+      
+          return next;
+        });
+      
+        console.log("🌍 GLOBAL USER STATUS:", {
+          userId: id,
+          status,
+          last_seen,
+        });
+      };
 
       handlersRef.current = {
         onSendState:
@@ -882,6 +934,7 @@ const init =
         onReconnect,
 
         onConnectError,
+        onUserStatus,
       };
 
       socket.on(
@@ -938,19 +991,17 @@ const init =
         "message_delivered_ack",
         onMessageDeliveredAck
       );
+  
+      socket.on(
+        "user_status",
+        onUserStatus
+      );
 
       if (
         !socket.connected
       ) {
         socket.connect();
       }
-
-      const originalCleanup =
-        () => {
-          appStateSubscription.remove();
-        };
-
-      void originalCleanup;
 
     } catch (err) {
       console.error(
@@ -964,6 +1015,10 @@ void init();
 
 return () => {
   mounted = false;
+
+  // Remove the AppState listener
+  appStateSubscription?.remove();
+  appStateSubscription = null;
 
   const socket =
     socketRef.current;
@@ -1015,6 +1070,11 @@ return () => {
     "community_seen",
     h.onCommunitySeen
   );
+  
+  socket?.off(
+    "user_status",
+    h.onUserStatus
+  );
 
   socket?.off(
     "connect_error",
@@ -1039,5 +1099,8 @@ return () => {
 currentUser?.id,
 ]);
 
-return socketRef;
+return {
+  socketRef,
+  presence,
+};
 }

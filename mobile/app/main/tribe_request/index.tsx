@@ -126,7 +126,7 @@ export default function RequestTribePage() {
   };
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 my-16 bg-white dark:bg-gray-950">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{

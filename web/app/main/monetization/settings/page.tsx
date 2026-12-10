@@ -17,11 +17,13 @@ import {
 import { useNavigation } from "@/utils/useNavigation";
 import { useMonetization } from "@/hooks/monetization/useMonetization";
 
+import type {
+  MonetizationSettings,
+  MonetizationCurrency,
+} from "@/utils/monetization/types/monetization";
 import {
   getMonetizationSettings,
   updateMonetizationSettings,
-  type MonetizationSettings,
-  type MonetizationCurrency,
 } from "@/utils/monetization/services/monetization";
 
 export default function MonetizationSettingsPage() {
@@ -37,10 +39,11 @@ export default function MonetizationSettingsPage() {
     useState(true);
   
   const {
-    dashboard,
+    monetization,
   } = useMonetization();
-
-  const isMonetized = dashboard?.monetization?.isMonetized === true;
+  
+  const isMonetized =
+    monetization?.isMonetized === true;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);

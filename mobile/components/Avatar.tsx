@@ -4,6 +4,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 type AvatarProps = {
   username?: string;
@@ -23,11 +24,13 @@ export default function Avatar({
     : email
     ? email.slice(0, 2).toUpperCase()
     : "??";
+  
+  const imageUri = normalizeImageUri(avatarUrl);
 
-  if (avatarUrl) {
+  if (imageUri) {
     return (
       <Image
-        source={{ uri: avatarUrl }}
+        source={{ uri: imageUri }}
         accessibilityLabel={
           username || email || "avatar"
         }

@@ -499,7 +499,8 @@ def save_generated_quiz(*, challenge, data):
     )
 
     time_limit_seconds = get_question_time_limit(
-        challenge
+        challenge,
+        question_count=len(data["questions"]),
     )
 
     points_per_question = get_points_per_question(

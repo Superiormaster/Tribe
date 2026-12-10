@@ -1,208 +1,104 @@
-import React from "react";
-import {
-Pressable,
-StyleSheet,
-Text,
-View,
-} from "react-native";
-
-import type { PurchaseState } from "@/hooks/premium/usePremiumPurchase";
+import type { PurchaseState } from "@/lib/premium/types";
+import { Pressable, Text, View } from "react-native";
 
 interface PurchaseStatusProps {
-state: PurchaseState;
-error?: string | null;
-onRetry?: () => void;
+  state: PurchaseState;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 export default function PurchaseStatus({
-state,
-error,
-onRetry,
+  state,
+  error,
+  onRetry,
 }: PurchaseStatusProps) {
-if (state === "idle") {
-return null;
-}
+  if (state === "idle") {
+    return null;
+  }
 
-if (state === "creating") {
-return (
-<View style={[styles.container, styles.neutral]}>
-<Text style={styles.title}>
-Preparing your purchase...
-</Text>
-
-    <Text style={styles.message}>
-      Please wait while we prepare your payment.
-    </Text>
-  </View>
-);
-
-}
-
-if (state === "checkout") {
-return (
-<View style={[styles.container, styles.info]}>
-<Text style={[styles.title, styles.infoTitle]}>
-Payment ready
-</Text>
-
-    <Text style={[styles.message, styles.infoMessage]}>
-      Continue with the secure payment checkout.
-    </Text>
-  </View>
-);
-
-}
-
-if (state === "verifying") {
-return (
-<View style={[styles.container, styles.warning]}>
-<Text style={[styles.title, styles.warningTitle]}>
-Verifying payment...
-</Text>
-
-    <Text style={[styles.message, styles.warningMessage]}>
-      Your payment is being confirmed. Please don't close the page.
-    </Text>
-  </View>
-);
-
-}
-
-if (state === "success") {
-return (
-<View style={[styles.container, styles.success]}>
-<Text style={[styles.title, styles.successTitle]}>
-Payment successful
-</Text>
-
-    <Text style={[styles.message, styles.successMessage]}>
-      Your premium access has been confirmed.
-    </Text>
-  </View>
-);
-
-}
-
-if (state === "failed") {
-return (
-<View style={[styles.container, styles.error]}>
-<Text style={[styles.title, styles.errorTitle]}>
-Payment could not be completed
-</Text>
-
-    {error ? (
-      <Text style={[styles.message, styles.errorMessage]}>
-        {error}
-      </Text>
-    ) : null}
-
-    {onRetry ? (
-      <Pressable
-        onPress={onRetry}
-        style={styles.retryButton}
-      >
-        <Text style={styles.retryText}>
-          Try again
+  if (state === "creating") {
+    return (
+      <View className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+        <Text className="text-sm font-medium text-gray-900">
+          Preparing your purchase...
         </Text>
-      </Pressable>
-    ) : null}
-  </View>
-);
 
+        <Text className="mt-1 text-xs text-gray-500">
+          Please wait while we prepare your payment.
+        </Text>
+      </View>
+    );
+  }
+
+  if (state === "checkout") {
+    return (
+      <View className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+        <Text className="text-sm font-medium text-blue-900">
+          Payment ready
+        </Text>
+
+        <Text className="mt-1 text-xs text-blue-700">
+          Continue with the secure payment checkout.
+        </Text>
+      </View>
+    );
+  }
+
+  if (state === "verifying") {
+    return (
+      <View className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <Text className="text-sm font-medium text-amber-900">
+          Verifying payment...
+        </Text>
+
+        <Text className="mt-1 text-xs text-amber-700">
+          Your payment is being confirmed. Please don't close the page.
+        </Text>
+      </View>
+    );
+  }
+
+  if (state === "success") {
+    return (
+      <View className="rounded-xl border border-green-200 bg-green-50 p-4">
+        <Text className="text-sm font-semibold text-green-900">
+          Payment successful
+        </Text>
+
+        <Text className="mt-1 text-xs text-green-700">
+          Your premium access has been confirmed.
+        </Text>
+      </View>
+    );
+  }
+
+  if (state === "failed") {
+    return (
+      <View className="rounded-xl border border-red-200 bg-red-50 p-4">
+        <Text className="text-sm font-semibold text-red-900">
+          Payment could not be completed
+        </Text>
+
+        {error ? (
+          <Text className="mt-1 text-xs text-red-700">
+            {error}
+          </Text>
+        ) : null}
+
+        {onRetry ? (
+          <Pressable
+            onPress={onRetry}
+            accessibilityRole="button"
+            className="mt-3 self-start rounded-lg bg-red-600 px-4 py-2 active:bg-red-700"
+          >
+            <Text className="text-sm font-medium text-white">
+              Try again
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
+  return null;
 }
-
-return null;
-}
-
-const styles = StyleSheet.create({
-container: {
-borderRadius: 12,
-borderWidth: 1,
-padding: 16,
-},
-
-neutral: {
-backgroundColor: "#f9fafb",
-borderColor: "#e5e7eb",
-},
-
-info: {
-backgroundColor: "#eff6ff",
-borderColor: "#bfdbfe",
-},
-
-warning: {
-backgroundColor: "#fffbeb",
-borderColor: "#fde68a",
-},
-
-success: {
-backgroundColor: "#f0fdf4",
-borderColor: "#bbf7d0",
-},
-
-error: {
-backgroundColor: "#fef2f2",
-borderColor: "#fecaca",
-},
-
-title: {
-fontSize: 14,
-fontWeight: "600",
-color: "#111827",
-},
-
-message: {
-marginTop: 4,
-fontSize: 12,
-lineHeight: 18,
-color: "#6b7280",
-},
-
-infoTitle: {
-color: "#1e3a8a",
-},
-
-infoMessage: {
-color: "#1d4ed8",
-},
-
-warningTitle: {
-color: "#78350f",
-},
-
-warningMessage: {
-color: "#b45309",
-},
-
-successTitle: {
-color: "#14532d",
-},
-
-successMessage: {
-color: "#15803d",
-},
-
-errorTitle: {
-color: "#7f1d1d",
-},
-
-errorMessage: {
-color: "#b91c1c",
-},
-
-retryButton: {
-alignSelf: "flex-start",
-marginTop: 12,
-borderRadius: 8,
-backgroundColor: "#dc2626",
-paddingHorizontal: 16,
-paddingVertical: 9,
-},
-
-retryText: {
-color: "#ffffff",
-fontSize: 13,
-fontWeight: "600",
-},
-});

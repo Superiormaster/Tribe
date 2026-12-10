@@ -40,7 +40,7 @@ export default function AudioWaveform({
               ${
                 isPlayed
                   ? "bg-indigo-600"
-                  : "bg-gray-300 dark:bg-gray-500"
+                  : "bg-gray-500"
               }
             `}
             style={{

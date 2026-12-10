@@ -122,7 +122,7 @@ export default function AudienceSection({
         rounded-3xl
         border
         border-indigo-300
-        bg-gray-200
+        bg-white
         p-6
         dark:border-white/10
         dark:bg-gray-900/70
@@ -181,7 +181,7 @@ export default function AudienceSection({
               rounded-2xl
               border
               border-gray-700/15
-              bg-gray-300
+              bg-gray-50
               p-5
               dark:border-white/10
               dark:bg-white/[0.03]

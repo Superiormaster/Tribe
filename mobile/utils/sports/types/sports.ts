@@ -1,13 +1,152 @@
 // src/types/sports.ts
 
 export type MatchStatus =
-  | "scheduled"
-  | "live"
-  | "halftime"
+  | "tbd"
+  | "not_started"
+  | "first_half"
+  | "half_time"
+  | "second_half"
+  | "extra_time"
+  | "break"
+  | "penalty"
   | "finished"
   | "postponed"
+  | "suspended"
   | "cancelled"
-  | "suspended";
+  | "abandoned";
+
+export type MatchPeriod =
+  | "first_half"
+  | "second_half"
+  | "extra_time_first_half"
+  | "extra_time_second_half"
+  | "penalties";
+
+export interface Country {
+  id: number;
+  name: string;
+  code: string | null;
+  flag_url: string | null;
+}
+
+export interface Competition {
+  id: number;
+  provider_id: number;
+
+  name: string;
+  short_name: string | null;
+  type: string | null;
+  logo_url: string | null;
+
+  country: Country | null;
+
+  is_popular: boolean;
+  is_active: boolean;
+
+  season?: CompetitionSeason | null;
+}
+
+export interface CompetitionSeason {
+  id: number;
+  provider_id: number;
+  season: number;
+  name: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_current: boolean;
+}
+
+export interface Team {
+  id: number;
+  provider_id: number;
+
+  name: string;
+  short_name?: string | null;
+  code: string | null;
+
+  country: Country | null;
+  logo_url: string | null;
+
+  competition?: Competition | null;
+  league?: Competition | null;
+}
+
+export interface PlayerStatistic {
+  id: number;
+
+  competition_id: number;
+  competition_name: string;
+  competition: Competition;
+
+  season: number;
+
+  team_id: number | null;
+  team_name: string | null;
+
+  appearances: number | null;
+  minutes: number | null;
+  goals: number | null;
+  assists: number | null;
+  shots: number | null;
+  passes: number | null;
+  tackles: number | null;
+  duels: number | null;
+  dribbles: number | null;
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+  penalties: number | null;
+
+  rating: number | string | null;
+}
+
+
+export interface Player {
+  id: number;
+  provider_id: number;
+
+  name: string;
+
+  firstname: string | null;
+  lastname: string | null;
+  commonname: string | null;
+
+  photo_url: string | null;
+
+  position: string | null;
+  number: number | null;
+
+  nationality: string | null;
+  age: number | null;
+
+  height?: string | null;
+  weight?: string | null;
+
+  birth_date?: string | null;
+  birth_place?: string | null;
+  birth_country?: string | null;
+
+  injured: boolean;
+
+  // Returned by PlayerListSerializer
+  competition?: Competition | null;
+
+  statistics: PlayerStatistic[];
+}
+
+export interface MatchScore {
+  home: number | null;
+  away: number | null;
+
+  halftimeHome?: number | null;
+  halftimeAway?: number | null;
+
+  extraTimeHome?: number | null;
+  extraTimeAway?: number | null;
+
+  penaltiesHome?: number | null;
+  penaltiesAway?: number | null;
+}
 
 export type MatchEventType =
   | "goal"
@@ -21,67 +160,81 @@ export type MatchEventType =
   | "var"
   | "kickoff"
   | "halftime"
-  | "fulltime";
+  | "fulltime"
+  | "unknown";
 
-export type MatchPeriod =
-  | "first_half"
-  | "second_half"
-  | "extra_time_first_half"
-  | "extra_time_second_half"
-  | "penalties";
+export type DjangoMatchEventType =
+  | "goal"
+  | "card"
+  | "substitution"
+  | "var"
+  | "penalty"
+  | "miss"
+  | "other";
 
-export interface Competition {
-  id: string;
-  name: string;
-  shortName?: string;
-  country?: string;
-  countryCode?: string;
-  logo?: string;
-  season?: string;
+export interface MatchEventPerson {
+  id?: string | number | null;
+  name?: string | null;
 }
 
-export interface Team {
-  id: string;
-  name: string;
-  shortName?: string;
-  code?: string;
-  logo?: string;
-  country?: string;
-  countryCode?: string;
-}
-
-export interface Player {
-  id: string;
-  name: string;
-  firstName?: string;
-  lastName?: string;
-  photo?: string;
-  position?: string;
-  number?: number;
-  nationality?: string;
-  nationalityCode?: string;
-}
-
-export interface MatchScore {
-  home: number;
-  away: number;
-  halftimeHome?: number;
-  halftimeAway?: number;
-  extraTimeHome?: number;
-  extraTimeAway?: number;
-  penaltiesHome?: number;
-  penaltiesAway?: number;
+export interface MatchEventTeam {
+  id?: string | number | null;
+  name?: string | null;
+  logo_url?: string | null;
+  provider_id?: string | number | null;
 }
 
 export interface MatchEvent {
-  id: string;
-  type: MatchEventType;
-  minute: number;
-  extraMinute?: number;
+  id: string | number;
 
-  teamId?: string;
-  player?: Player;
-  assistPlayer?: Player;
+  // Frontend-compatible fields
+  type?: MatchEventType | string;
+  teamId?: string | number;
+  assistPlayer?: MatchEventPerson | null;
+  extraMinute?: number | null;
+
+  // Django serializer fields
+  event_type?: string;
+  minute: number | null;
+  extra_minute?: number | null;
+  display_minute?: string | null;
+
+  team?: MatchEventTeam | null;
+  player?: MatchEventPerson | null;
+  assist_player?: MatchEventPerson | null;
+
+  player_in?: MatchEventPerson | string | number | null;
+  player_out?: MatchEventPerson | string | number | null;
+
+  detail?: string | null;
+  comments?: string | null;
+
+  goal_type?: string | null;
+  is_goal?: boolean;
+  is_own_goal?: boolean;
+  is_penalty_goal?: boolean;
+
+  card_type?: string | null;
+  is_card?: boolean;
+
+  is_substitution?: boolean;
+
+  var_type?: string | null;
+  is_var?: boolean;
+
+  provider_data?: {
+    type?: string;
+    detail?: string | null;
+    comments?: string | null;
+    player?: MatchEventPerson | null;
+    assist?: MatchEventPerson | null;
+    team?: MatchEventTeam | null;
+    time?: {
+      elapsed?: number | null;
+      extra?: number | null;
+    };
+    [key: string]: any;
+  } | null;
 
   description?: string;
   period?: MatchPeriod;
@@ -131,8 +284,7 @@ export interface MatchStats {
 
 export interface LineupPlayer extends Player {
   starter: boolean;
-  position?: string;
-  rating?: number;
+  rating?: number | null;
 }
 
 export interface TeamLineup {
@@ -152,35 +304,178 @@ export interface MatchLineups {
   away: TeamLineup;
 }
 
+export interface MatchLiveClock {
+  running: boolean;
+  minute: number | null;
+  extra: number | null;
+  synced_at: string | null;
+}
+
+export interface MatchTeamStatistics {
+  id: number;
+  provider_id: number | null;
+  team: Team;
+
+  shots_total: number | null;
+  shots_on_target: number | null;
+  shots_off_target: number | null;
+  shots_blocked: number | null;
+  shots_inside_box: number | null;
+  shots_outside_box: number | null;
+
+  big_chances: number | null;
+  big_chances_missed: number | null;
+
+  possession: string | null;
+
+  passes_total: number | null;
+  passes_accurate: number | null;
+  pass_accuracy: string | null;
+
+  key_passes: number | null;
+  crosses: number | null;
+  crosses_accurate: number | null;
+
+  tackles: number | null;
+  interceptions: number | null;
+  clearances: number | null;
+  blocked_shots: number | null;
+
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+
+  offsides: number | null;
+  corners: number | null;
+  free_kicks: number | null;
+
+  penalties: number | null;
+  penalties_scored: number | null;
+
+  goalkeeper_saves: number | null;
+  goals_conceded: number | null;
+
+  expected_goals: string | null;
+  last_provider_sync: string | null;
+  provider_data: Record<string, unknown>;
+}
+
+export interface MatchLineupPlayer {
+  id: number;
+  player: Player;
+  player_provider_id: number | null;
+
+  number: number | null;
+  position: "G" | "D" | "M" | "F" | "S" | "U";
+  position_detail: string | null;
+  grid_position: string | null;
+
+  starter: boolean;
+  substitute: boolean;
+  captain: boolean;
+
+  minutes_played: number | null;
+  rating: string | null;
+
+  substituted_in_minute: number | null;
+  substituted_out_minute: number | null;
+
+  injured: boolean;
+  offsides: number | null;
+
+  shots_total: number | null;
+  shots_on_target: number | null;
+
+  goals: number;
+  assists: number;
+
+  passes: number | null;
+  key_passes: number | null;
+
+  tackles: number | null;
+  grid: number | null;
+  interceptions: number | null;
+  clearances: number | null;
+
+  fouls_committed: number | null;
+  fouls_drawn: number | null;
+
+  yellow_cards: number;
+  red_cards: number;
+
+  provider_data: Record<string, unknown>;
+}
+
+export interface MatchLineup {
+  id: number;
+  provider_id: number | null;
+  team: Team;
+  formation: string | null;
+  coach_name: string | null;
+  coach_provider_id: number | null;
+  confirmed: boolean;
+  players: MatchLineupPlayer[];
+  provider_data: Record<string, unknown>;
+}
+
 export interface Match {
-  id: string;
+  id: number;
+  provider_id: number;
 
   competition: Competition;
 
   homeTeam: Team;
   awayTeam: Team;
 
+  kickoff_at: string;
+  timezone: string;
+
   status: MatchStatus;
+  status_short: string | null;
+  status_long: string | null;
 
-  date: string;
-  kickoffTime: string;
+  elapsed_minutes: number | null;
+  elapsed_extra: number | null;
 
-  venue?: string;
-  referee?: string;
+  last_provider_sync: string | null;
 
-  score?: MatchScore;
+  live_clock: MatchLiveClock;
 
-  minute?: number;
+  home_score: number | null;
+  away_score: number | null;
+
+  home_half_score: number | null;
+  away_half_score: number | null;
+
+  home_extra_score: number | null;
+  away_extra_score: number | null;
+
+  home_penalty_score: number | null;
+  away_penalty_score: number | null;
+
+  score: MatchScore;
+
+  is_live: boolean;
+  is_finished: boolean;
+  is_postponed: boolean;
+
+  match_type?: string;
+  round_name?: string | null;
+  group_name?: string | null;
+
+  venue_name?: string | null;
+  venue_city?: string | null;
+  referee?: string | null;
 
   events?: MatchEvent[];
 
-  statistics?: MatchStats;
-
-  lineups?: MatchLineups;
+  statistics?: MatchTeamStatistics[];
+  lineups?: MatchLineup[];
 }
 
 export interface StandingRow {
-  position: number;
+  id: number;
+  rank: number;
   team: Team;
 
   played: number;
@@ -188,26 +483,32 @@ export interface StandingRow {
   draws: number;
   losses: number;
 
-  goalsFor: number;
-  goalsAgainst: number;
-  goalDifference: number;
+  goals_for: number;
+  goals_against: number;
+  goal_difference: number;
 
   points: number;
-
-  form?: MatchResult[];
+  form: string | null;
+  status: string | null;
+  group_name: string | null;
 }
 
 export type MatchResult = "W" | "D" | "L";
 
 export interface CompetitionTable {
   competition: Competition;
-  season: string;
+  season: number | null;
   standings: StandingRow[];
 }
 
 export interface TeamForm {
   matchId: string;
-  opponent: Team;
+  opponent: {
+    id?: number;
+    provider_id?: number;
+    name: string;
+    logo_url?: string | null;
+  };
   isHome: boolean;
   result: MatchResult;
   score: MatchScore;
@@ -215,7 +516,7 @@ export interface TeamForm {
 }
 
 export interface TeamDetails extends Team {
-  founded?: number;
+  founded_year?: number;
   stadium?: string;
   stadiumCapacity?: number;
   coach?: {
@@ -227,25 +528,40 @@ export interface TeamDetails extends Team {
   players?: PlayerStats[];
   squad?: Player[];
   roster?: Player[];
+  team_standing?: StandingRow | null;
 }
 
+// Player card/list data — matches the API response you shared.
+export interface PlayerCardStats {
+  id: number;
+  provider_id: number;
+
+  name: string;
+  photo_url: string | null;
+  position: string | null;
+  nationality?: string | null;
+
+  statistics: PlayerStatistic[];
+}
+
+// Player performance data — used by team/competition stats views.
 export interface PlayerStats {
   player: Player;
 
-  appearances?: number;
-  starts?: number;
-  minutes?: number;
+  appearances?: number | null;
+  starts?: number | null;
+  minutes?: number | null;
 
-  goals?: number;
-  assists?: number;
+  goals?: number | null;
+  assists?: number | null;
 
-  shots?: number;
-  shotsOnTarget?: number;
+  shots?: number | null;
+  shotsOnTarget?: number | null;
 
-  yellowCards?: number;
-  redCards?: number;
+  yellowCards?: number | null;
+  redCards?: number | null;
 
-  rating?: number;
+  rating?: number | string | null;
 }
 
 export interface SportsNews {
@@ -273,6 +589,11 @@ export interface FeaturedMatch {
   title?: string;
   description?: string;
   image?: string;
+  is_finished?: boolean;
+  is_live?: boolean;
+  is_postponed?: boolean;
+  status_long?: string;
+  status_short?: string;
 }
 
 export interface SportsPageData {
@@ -297,6 +618,9 @@ export interface TeamPageData {
   form: TeamForm[];
   news: SportsNews[];
   players?: PlayerStats[];
+  competition?: Competition | null;
+  standings?: StandingRow[];
+  team_standing?: StandingRow | null;
 }
 
 export interface CompetitionPageData {
@@ -306,4 +630,91 @@ export interface CompetitionPageData {
   standings: StandingRow[];
   topPlayers?: PlayerStats[];
   news: SportsNews[];
+}
+
+export interface LeaderboardPlayer {
+  id: number;
+  provider_id: number;
+  name: string;
+  firstname: string | null;
+  lastname: string | null;
+  photo_url: string | null;
+  nationality: string | null;
+  age: number | null;
+  position: string | null;
+  statistics: PlayerStatistic[];
+}
+
+export interface LeaderboardTeam {
+  id: number;
+  provider_id: number;
+  name: string;
+  logo_url: string | null;
+}
+
+export interface LeaderboardSeason {
+  id: number;
+  season: number;
+  name: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  is_current: boolean;
+}
+
+export interface LeaderboardCompetition {
+  id: number;
+  provider_id: number;
+  name: string;
+  logo_url: string | null;
+}
+
+export interface TopScorer {
+  id: number;
+  rank: number;
+  player: LeaderboardPlayer;
+  team: LeaderboardTeam;
+  competition_id: number;
+  competition_name: string;
+  season: number;
+  goals: number;
+  assists: number;
+  appearances: number | null;
+  minutes: number | null;
+  penalty_goals: number | null;
+  rating: string | null;
+}
+
+export interface TopAssist {
+  id: number;
+  player: LeaderboardPlayer;
+  team: LeaderboardTeam;
+  competition_id: number;
+  competition_name: string;
+  season: number;
+  appearances: number | null;
+  minutes: number | null;
+  goals: number;
+  assists: number;
+  shots: number | null;
+  passes: number | null;
+  tackles: number | null;
+  duels: number | null;
+  dribbles: number | null;
+  fouls: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+  penalties: number | null;
+  rating: string | null;
+}
+
+export interface CompetitionLeaderboards {
+  competition: LeaderboardCompetition;
+  selected_season: LeaderboardSeason | null;
+  available_seasons: LeaderboardSeason[];
+  top_scorers: TopScorer[];
+  top_assists: TopAssist[];
+  counts?: {
+    top_scorers: number;
+    top_assists: number;
+  };
 }

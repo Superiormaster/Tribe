@@ -504,7 +504,7 @@ export default function ProfileSetup() {
     gender.trim();
 
   return (
-    <div className="flex justify-center items-center text-gray-700 dark:text-gray-200 rounded-2xl bg-gray-50 dark:bg-gray-950">
+    <div className="flex justify-center items-center text-gray-700 dark:text-gray-200 rounded-2xl bg-gray-50 dark:bg-gray-900">
 
       <form
         onSubmit={handleSubmit}

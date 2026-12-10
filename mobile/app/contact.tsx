@@ -1,17 +1,15 @@
-// ContactPage.tsx
-
-import React from "react";
+import React, { useRef } from "react";
 import ContactForm from "@/components/contact/ContactForm";
 import ContactFAQ from "@/components/contact/ContactFAQ";
 import ContactCTA from "@/components/contact/ContactCTA";
-import AppLink from "@/components/AppLink";
 import ContactHero from "@/components/contact/ContactHero";
+
 import {
-  MessageCircle,
   Shield,
   Users,
   HelpCircle,
 } from "lucide-react-native";
+
 import {
   ScrollView,
   Text,
@@ -19,17 +17,25 @@ import {
 } from "react-native";
 
 export default function ContactPage() {
-  void AppLink;
-  void MessageCircle;
+  const scrollViewRef = useRef<ScrollView>(null);
+  const formPosition = useRef(0);
+
+  const scrollToForm = () => {
+    scrollViewRef.current?.scrollTo({
+      y: formPosition.current,
+      animated: true,
+    });
+  };
 
   return (
     <ScrollView
+      ref={scrollViewRef}
       className="flex-1 bg-white dark:bg-gray-950"
       showsVerticalScrollIndicator={false}
       contentContainerClassName="pb-16"
     >
       <View className="text-gray-700 dark:text-gray-300">
-        <ContactHero />
+        <ContactHero onScrollToForm={scrollToForm} />
 
         {/* Cards */}
         <View className="mx-auto -mt-10 w-full max-w-6xl px-6">
@@ -55,9 +61,13 @@ export default function ContactPage() {
         </View>
 
         {/* Contact Form */}
-        <View className="mx-auto w-full max-w-6xl px-6 py-16">
+        <View
+          onLayout={(event) => {
+            formPosition.current = event.nativeEvent.layout.y;
+          }}
+          className="mx-auto w-full max-w-6xl px-6 py-16"
+        >
           <View className="gap-10">
-            {/* Form */}
             <View>
               <Text className="text-3xl font-bold text-gray-900 dark:text-white">
                 Send Us a Message
@@ -69,19 +79,16 @@ export default function ContactPage() {
               </Text>
 
               <View
-                nativeID="contact-form"
                 className="mt-8 rounded-3xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900"
               >
                 <ContactForm />
               </View>
             </View>
 
-            {/* FAQ */}
             <View>
               <ContactFAQ />
             </View>
 
-            {/* CTA */}
             <View>
               <ContactCTA />
             </View>

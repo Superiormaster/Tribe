@@ -54,6 +54,7 @@ type ShiftGameState = {
   environment: ShiftEnvironment;
   history?: ShiftHistoryEntry[];
   winner_id?: string | number | null;
+  winner_username?: string | null;
 };
 
 type ShiftGameProps = {
@@ -67,7 +68,7 @@ type ShiftGameProps = {
    * Despite the old name, this callback now receives
    * a strategic choice: A, B or C.
    */
-  onMove?: (choice: ShiftChoice) => void | Promise<void>;
+  onMove?: (choice: ShiftChoice) => void | Promise<unknown>;
 
   /**
    * Optional preferred callback name for new callers.
@@ -422,7 +423,7 @@ export default function ShiftGame({
 
             {state?.winner_id != null && (
               <p className="mt-1 text-sm text-indigo-700 dark:text-indigo-400">
-                Winner ID: {state.winner_id}
+                Winner : {state.winner_username}
               </p>
             )}
 

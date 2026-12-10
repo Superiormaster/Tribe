@@ -38,11 +38,38 @@ const GAME_TYPES: {
   },
 ];
 
+type Difficulty = "easy" | "medium" | "hard";
+
+const DIFFICULTIES: {
+  value: Difficulty;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: "easy",
+    label: "Easy",
+    description: "A more accessible competition.",
+  },
+  {
+    value: "medium",
+    label: "Medium",
+    description: "A balanced competitive experience.",
+  },
+  {
+    value: "hard",
+    label: "Hard",
+    description: "A tougher test of skill.",
+  },
+];
+
 export default function CreateSeasonPage() {
   const { back, replace } = useNavigation();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  
+  const [difficulty, setDifficulty] =
+    useState<Difficulty>("medium");
 
   const [format, setFormat] =
     useState<SeasonFormat>("round_robin");
@@ -159,6 +186,7 @@ export default function CreateSeasonPage() {
         max_players: max,
         starts_at: new Date(startsAt).toISOString(),
         ends_at: new Date(endsAt).toISOString(),
+        difficulty,
         entry_fee: entryFee || "0",
         reward_pool: rewardPool || "0",
         matches_per_day: dailyMatches,
@@ -326,6 +354,56 @@ export default function CreateSeasonPage() {
 
                     <p className="mt-2 text-xs text-gray-500 dark:text-white/35">
                       {game.description}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Difficulty */}
+          <section className="rounded-3xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-6">
+            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+              Competition difficulty
+            </h2>
+          
+            <p className="mt-1 text-sm text-gray-500 dark:text-white/35">
+              Choose the difficulty level for matches in this season.
+            </p>
+          
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {DIFFICULTIES.map((item) => {
+                const selected = difficulty === item.value;
+          
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    onClick={() => setDifficulty(item.value)}
+                    className={`rounded-2xl border p-4 text-left transition ${
+                      selected
+                        ? "border-indigo-200 bg-indigo-50 dark:border-indigo-400/40 dark:bg-indigo-500/[0.09]"
+                        : "border-gray-200 bg-gray-50 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-gray-900 dark:text-white">
+                        {item.label}
+                      </span>
+          
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+                          selected
+                            ? "border-indigo-400 bg-indigo-500 text-white"
+                            : "border-gray-300 text-transparent dark:border-white/15"
+                        }`}
+                      >
+                        <Check className="h-3 w-3" />
+                      </span>
+                    </div>
+          
+                    <p className="mt-2 text-xs leading-5 text-gray-500 dark:text-white/35">
+                      {item.description}
                     </p>
                   </button>
                 );

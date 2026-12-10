@@ -68,7 +68,7 @@ export function usePayouts(
         setCount(
           response.count ?? 0
         );
-      } catch (err) {
+      } catch (err: unknown) {
         const message =
           err instanceof Error
             ? err.message

@@ -8,3 +8,9 @@ from .match import (
     HeadToHeadRoomListView,
     HeadToHeadChallengeDetailView,
 )
+
+from .practice_views import (
+    CreatePracticeMatchView,
+    PracticeMatchDetailView,
+    SubmitPracticeActionView,
+)

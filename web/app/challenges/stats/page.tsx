@@ -5,11 +5,14 @@ import ChallengeStatsCard from "@/components/challenges/stats/ChallengeStatsCard
 import WinRateCard from "@/components/challenges/stats/WinRateCard";
 import PredictionAccuracy from "@/components/challenges/stats/PredictionAccuracy";
 import StreakCard from "@/components/challenges/stats/StreakCard";
+import GameStatsSection from "@/components/challenges/stats/GameStatsSection";
 import ReputationCard from "@/components/challenges/stats/ReputationCard";
 
 export default function ChallengeStatsPage() {
   const {
     stats,
+    gameStats,
+    reputationPoints,
     loading,
     error,
     refetch,
@@ -102,11 +105,42 @@ export default function ChallengeStatsPage() {
           <PredictionAccuracy stats={stats} />
           <StreakCard stats={stats} />
         </section>
+  
+        {/* Game-specific statistics */}
+        <section className="mt-8">
+          <div className="mb-5">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+              Statistics by game
+            </h2>
+        
+            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              See how you perform in each challenge category.
+            </p>
+          </div>
+        
+          <div className="grid gap-6 lg:grid-cols-3">
+            <GameStatsSection
+              title="Football"
+              stats={gameStats.football}
+            />
+        
+            <GameStatsSection
+              title="Quiz"
+              stats={gameStats.quiz}
+            />
+        
+            <GameStatsSection
+              title="Head-to-Head"
+              stats={gameStats.head_to_head}
+            />
+          </div>
+        </section>
 
         {/* Detailed sections */}
         <section className="mt-6 grid gap-6 lg:grid-cols-2">
+        
           <ReputationCard
-            reputationPoints={stats.total_points}
+            reputationPoints={reputationPoints}
             totalChallenges={stats.total_challenges}
             wins={stats.total_wins}
           />
@@ -122,7 +156,7 @@ export default function ChallengeStatsPage() {
                   Challenges completed
                 </span>
                 <span className="font-semibold text-gray-900 dark:text-white">
-                  {stats.total_challenges}
+                  {stats.completed_challenges}
                 </span>
               </div>
         
@@ -156,11 +190,11 @@ export default function ChallengeStatsPage() {
               <div className="border-t border-gray-100 pt-4 dark:border-gray-800">
                 <div className="flex items-center justify-between">
                   <span className="text-sm text-gray-500 dark:text-gray-400">
-                    Total points
+                    Total game points
                   </span>
         
                   <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                    {Number(stats.total_points ?? 0).toLocaleString()}
+                    {Number(stats.total_points).toLocaleString()}
                   </span>
                 </div>
               </div>

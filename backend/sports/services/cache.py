@@ -44,6 +44,20 @@ class SportsCache:
     LIVE_STATS_REFRESH_LOCK_TTL = 30
     LIVE_LINEUPS_REFRESH_LOCK_TTL = 30
     TTL_CHALLENGE_FIXTURES = 10 * 60
+    TTL_GLOBAL_LIVE_MONITOR = 90
+    GLOBAL_LIVE_VIEWER_TTL = 90
+    GLOBAL_LIVE_REFRESH_LOCK_TTL = 120
+    HIGH_INTEREST_REFRESH = 2 * 60
+    NORMAL_REFRESH = 5 * 60
+    LOW_INTEREST_REFRESH = 10 * 60
+    DETAIL_VIEWER_TTL = 90
+    DETAIL_ENQUEUE_LOCK_TTL = 30
+    
+    DETAIL_REFRESH_INTERVALS = {
+        "events": 60,
+        "statistics": 120,
+        "lineups": 300,
+    }
   
     CATALOG_SYNC_PAGE_KEY = "sports:catalog:sync:page"
     CATALOG_SYNC_LOCK_KEY = "sports:catalog:sync:lock"
@@ -1623,3 +1637,358 @@ class SportsCache:
             fixtures,
             cls.TTL_CHALLENGE_FIXTURES,
         )
+
+    # ============================================================
+    # GLOBAL LIVE MATCH MONITORING
+    # ============================================================
+
+    @classmethod
+    def global_live_monitor_key(cls):
+        return cls.key(
+            "live",
+            "global",
+            "monitor",
+        )
+  
+    @classmethod
+    def global_live_viewer_key(
+        cls,
+        viewer_id: str,
+    ):
+        return cls.key(
+            "live",
+            "global",
+            "viewer",
+            viewer_id,
+        )
+  
+    @classmethod
+    def mark_global_live_monitor(cls):
+        cls.set(
+            cls.global_live_monitor_key(),
+            True,
+            cls.TTL_GLOBAL_LIVE_MONITOR,
+        )
+  
+    @classmethod
+    def is_global_live_monitor_active(cls):
+        return bool(
+            cls.get(
+                cls.global_live_monitor_key()
+            )
+        )
+  
+    @classmethod
+    def mark_global_live_viewer(
+        cls,
+        viewer_id: str,
+    ):
+        if not viewer_id:
+            return
+    
+        cls.set(
+            cls.global_live_viewer_key(viewer_id),
+            "1",
+            cls.GLOBAL_LIVE_VIEWER_TTL,
+        )
+    
+        cls.mark_global_live_monitor()
+  
+    @classmethod
+    def remove_global_live_viewer(
+        cls,
+        viewer_id: str,
+    ):
+        if not viewer_id:
+            return
+    
+        cls.delete(
+            cls.global_live_viewer_key(viewer_id)
+        )
+  
+    @classmethod
+    def get_global_live_viewer_count(cls) -> int:
+        """
+        Count viewers currently watching the global live-match page.
+    
+        Each viewer key expires automatically after the heartbeat
+        timeout.
+        """
+    
+        pattern = cls.global_live_viewer_key("*")
+    
+        try:
+            client = cache.client.get_client()
+    
+            count = 0
+    
+            for _ in client.scan_iter(
+                match=pattern,
+                count=100,
+            ):
+                count += 1
+    
+            return count
+    
+        except Exception:
+            # Fail closed: do not trigger provider requests
+            # if viewer presence cannot be established.
+            return 0
+
+    # ============================================================
+    # GLOBAL LIVE REFRESH LOCK
+    # ============================================================
+    
+    @classmethod
+    def global_live_refresh_lock_key(cls):
+        return cls.key(
+            "live",
+            "global",
+            "refresh-lock",
+        )
+  
+    @classmethod
+    def acquire_global_live_refresh_lock(cls):
+        token = uuid.uuid4().hex
+    
+        acquired = cache.add(
+            cls.global_live_refresh_lock_key(),
+            token,
+            timeout=cls.GLOBAL_LIVE_REFRESH_LOCK_TTL,
+        )
+    
+        return token if acquired else None
+  
+    @classmethod
+    def release_global_live_refresh_lock(
+        cls,
+        token: str | None,
+    ):
+        if not token:
+            return
+    
+        key = cls.global_live_refresh_lock_key()
+    
+        current_token = cache.get(key)
+    
+        if current_token == token:
+            cache.delete(key)
+  
+    # ============================================================
+    # GLOBAL LIVE REFRESH TIMESTAMP
+    # ============================================================
+    
+    @classmethod
+    def global_live_last_refresh_key(cls):
+        return cls.key(
+            "live",
+            "global",
+            "last-refresh",
+        )
+  
+    @classmethod
+    def get_global_live_last_refresh(cls):
+        return cls.get(
+            cls.global_live_last_refresh_key()
+        )
+  
+    @classmethod
+    def set_global_live_last_refresh(cls):
+        cls.set(
+            cls.global_live_last_refresh_key(),
+            timezone.now().timestamp(),
+            timeout=24 * 60 * 60,
+        )
+  
+    @classmethod
+    def get_global_live_refresh_interval(cls):
+        viewers = cls.get_global_live_viewer_count()
+    
+        if viewers >= 5:
+            return cls.HIGH_INTEREST_REFRESH
+    
+        if viewers >= 2:
+            return cls.NORMAL_REFRESH
+    
+        if viewers == 1:
+            return cls.LOW_INTEREST_REFRESH
+    
+        return None
+  
+    @classmethod
+    def is_global_live_refresh_due(cls):
+        if not cls.is_global_live_monitor_active():
+            return False
+    
+        interval = cls.get_global_live_refresh_interval()
+    
+        if interval is None:
+            return False
+    
+        last_refresh = cls.get_global_live_last_refresh()
+    
+        if last_refresh is None:
+            return True
+    
+        try:
+            elapsed = (
+                timezone.now().timestamp()
+                - float(last_refresh)
+            )
+        except (TypeError, ValueError):
+            return True
+    
+        return elapsed >= interval
+  
+    @classmethod
+    def has_global_live_viewers(cls) -> bool:
+        if not cls.is_global_live_monitor_active():
+            return False
+    
+        return cls.get_global_live_viewer_count() > 0
+
+    # ============================================================
+    # MATCH DETAIL VIEWERS
+    # ============================================================
+    
+    @classmethod
+    def detail_viewer_key(
+        cls,
+        match_id: int,
+        category: str,
+        viewer_id: str,
+    ) -> str:
+        return cls.key(
+            "match",
+            match_id,
+            "details",
+            category,
+            "viewer",
+            viewer_id,
+        )
+
+    @classmethod
+    def mark_detail_viewer(
+        cls,
+        match_id: int,
+        category: str,
+        viewer_id: str,
+    ) -> bool:
+        if (
+            not viewer_id
+            or category not in cls.DETAIL_REFRESH_INTERVALS
+        ):
+            return False
+    
+        cls.set(
+            cls.detail_viewer_key(
+                match_id,
+                category,
+                viewer_id,
+            ),
+            "1",
+            cls.DETAIL_VIEWER_TTL,
+        )
+    
+        return True
+  
+    @classmethod
+    def remove_detail_viewer(
+        cls,
+        match_id: int,
+        category: str,
+        viewer_id: str,
+    ) -> None:
+        if not viewer_id:
+            return
+    
+        cls.delete(
+            cls.detail_viewer_key(
+                match_id,
+                category,
+                viewer_id,
+            )
+        )
+    
+    
+    @classmethod
+    def get_detail_viewer_count(
+        cls,
+        match_id: int,
+        category: str,
+    ) -> int:
+        if category not in cls.DETAIL_REFRESH_INTERVALS:
+            return 0
+    
+        pattern = cls.detail_viewer_key(
+            match_id,
+            category,
+            "*",
+        )
+    
+        try:
+            client = cache.client.get_client()
+    
+            return sum(
+                1
+                for _ in client.scan_iter(
+                    match=pattern,
+                    count=100,
+                )
+            )
+    
+        except Exception:
+            return 0
+  
+    @classmethod
+    def has_detail_viewers(
+        cls,
+        match_id: int,
+        category: str,
+    ) -> bool:
+        return (
+            cls.get_detail_viewer_count(
+                match_id,
+                category,
+            ) > 0
+        )
+  
+    # ============================================================
+    # DETAIL TASK ENQUEUE DEDUPLICATION
+    # ============================================================
+    
+    @classmethod
+    def acquire_detail_enqueue_lock(
+        cls,
+        match_id: int,
+        category: str,
+    ) -> bool:
+        key = cls.key(
+            "match",
+            match_id,
+            "details",
+            category,
+            "enqueue-lock",
+        )
+    
+        return cache.add(
+            key,
+            "1",
+            timeout=cls.DETAIL_ENQUEUE_LOCK_TTL,
+        )
+  
+    @classmethod
+    def release_detail_enqueue_lock(
+        cls,
+        match_id: int,
+        category: str,
+    ) -> None:
+        key = cls.key(
+            "match",
+            match_id,
+            "details",
+            category,
+            "enqueue-lock",
+        )
+    
+        cls.delete(key)

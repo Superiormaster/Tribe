@@ -1,171 +1,170 @@
 import { useMemo } from "react";
 import {
-useQuery,
-useQueryClient,
+  useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 
-import analytics, {
-AnalyticsQuery,
+import analytics from "./analytics";
+
+import type {
+  AnalyticsQuery,
 } from "./analytics";
 
-import {
-AnalyticsRange,
+import type {
+  AnalyticsRange,
 } from "./types";
 
 interface UseAnalyticsOptions extends AnalyticsQuery {
-enabled?: boolean;
-staleTime?: number;
-gcTime?: number;
+  enabled?: boolean;
+  staleTime?: number;
+  gcTime?: number;
 }
 
 const DEFAULT_STALE_TIME = 1000 * 60 * 5;
 const DEFAULT_GC_TIME = 1000 * 60 * 30;
 
 export default function useAnalytics({
-range = "7D",
-tab = "overview",
-metric = "impressions",
-chartType = "line",
-interval = "daily",
-enabled = true,
-staleTime = DEFAULT_STALE_TIME,
-gcTime = DEFAULT_GC_TIME,
+  range = "7D",
+  tab = "overview",
+  metric = "impressions",
+  chartType = "line",
+  interval = "daily",
+  enabled = true,
+  staleTime = DEFAULT_STALE_TIME,
+  gcTime = DEFAULT_GC_TIME,
 }: UseAnalyticsOptions = {}) {
+  const queryClient = useQueryClient();
 
-const queryClient = useQueryClient();
-
-const queryKey = useMemo(
-() => [
-"analytics",
-tab,
-range,
-metric,
-chartType,
-interval,
-],
-[
-tab,
-range,
-metric,
-chartType,
-interval,
-]
-);
-
-const fetchAnalytics = async (
-selectedRange: AnalyticsRange
-) => {
-
-console.log("🔥 ANALYTICS REQUEST START");
-
-const params = {
-  range: selectedRange,
-  metric,
-  chartType,
-  interval,
-};
-
-console.log("🔥 ANALYTICS PARAMS:", params);
-
-try {
-
-  const response =
-    await analytics.overview(params);
-
-  console.log(
-    "🔥 ANALYTICS API RESPONSE:",
-    response
+  const queryKey = useMemo(
+    () => [
+      "analytics",
+      tab,
+      range,
+      metric,
+      chartType,
+      interval,
+    ],
+    [
+      tab,
+      range,
+      metric,
+      chartType,
+      interval,
+    ]
   );
 
-  return response;
+  const fetchAnalytics = async (
+    selectedRange: AnalyticsRange
+  ) => {
+    console.log("🔥 ANALYTICS REQUEST START");
 
-} catch (error) {
+    const params = {
+      range: selectedRange,
+      metric,
+      chartType,
+      interval,
+    };
 
-  console.error(
-    "❌ ANALYTICS API ERROR:",
-    error
-  );
+    console.log("🔥 ANALYTICS PARAMS:", params);
 
-  throw error;
-}
+    try {
+      const response =
+        await analytics.overview(params);
 
-};
+      console.log(
+        "🔥 ANALYTICS API RESPONSE:",
+        response
+      );
 
-const query = useQuery({
-queryKey,
+      return response;
+    } catch (error: unknown) {
+      console.error(
+        "❌ ANALYTICS API ERROR:",
+        error
+      );
 
-queryFn: () =>
-  fetchAnalytics(range),
+      throw error;
+    }
+  };
 
-enabled,
+  const query = useQuery({
+    queryKey,
 
-staleTime,
-gcTime,
+    queryFn: () => fetchAnalytics(range),
 
-retry: 2,
+    enabled,
 
-// React Native does not have browser window focus.
-refetchOnWindowFocus: false,
+    staleTime,
+    gcTime,
 
-// React Query can still refetch when its RN online
-// manager reports that the device has reconnected.
-refetchOnReconnect: true,
+    retry: 2,
 
-refetchOnMount: true,
+    networkMode: "always",
 
-});
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: true,
+    refetchOnMount: true,
+  });
 
-console.log("🔥 REACT QUERY ANALYTICS:", {
-data: query.data,
-isLoading: query.isLoading,
-isFetching: query.isFetching,
-isRefetching: query.isRefetching,
-isError: query.isError,
-error: query.error,
-status: query.status,
-fetchStatus: query.fetchStatus,
-});
+  console.log("🔥 REACT QUERY ANALYTICS:", {
+    data: query.data,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    isRefetching: query.isRefetching,
+    isError: query.isError,
+    error: query.error,
+    status: query.status,
+    fetchStatus: query.fetchStatus,
+  });
 
-const prefetchRange = async (
-nextRange: AnalyticsRange
-) => {
+  const prefetchRange = async (
+    nextRange: AnalyticsRange
+  ) => {
+    await queryClient.prefetchQuery({
+      queryKey: [
+        "analytics",
+        tab,
+        nextRange,
+        metric,
+        chartType,
+        interval,
+      ],
 
-await queryClient.prefetchQuery({
-  queryKey: [
-    "analytics",
-    tab,
-    nextRange,
-    metric,
-    chartType,
-    interval,
-  ],
+      queryFn: () =>
+        fetchAnalytics(nextRange),
+    });
+  };
 
-  queryFn: () =>
-    fetchAnalytics(nextRange),
+  const refresh = async () => {
+    const result = await query.refetch();
 
-  staleTime,
-  gcTime,
-});
+    if (result.isError) {
+      console.error(
+        "❌ Analytics retry failed:",
+        result.error
+      );
+    } else {
+      console.log(
+        "✅ Analytics retry succeeded:",
+        result.data
+      );
+    }
 
-};
+    return result;
+  };
 
-const refresh = async () => {
-await query.refetch();
-};
+  return {
+    ...query,
 
-return {
-...query,
+    analytics: query.data,
 
-analytics: query.data,
+    isLoading: query.isLoading,
+    isFetching: query.isFetching,
+    isRefetching: query.isRefetching,
+    isError: query.isError,
+    error: query.error,
 
-isLoading: query.isLoading,
-isFetching: query.isFetching,
-isRefetching: query.isRefetching,
-isError: query.isError,
-error: query.error,
-
-refresh,
-prefetchRange,
-
-};
+    refresh,
+    prefetchRange,
+  };
 }

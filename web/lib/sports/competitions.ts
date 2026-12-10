@@ -109,7 +109,7 @@ export async function findCompetition(
   return (
     competitions.find(
       (competition) =>
-        competition.id === competitionId
+        String(competition.id) === competitionId
     ) ?? null
   );
 }
@@ -132,7 +132,7 @@ export async function getCompetitionsByCountry(
 
   return competitions.filter(
     (competition) =>
-      competition.countryCode?.toUpperCase() ===
+      competition.country?.code?.toUpperCase() ===
       normalizedCode
   );
 }
@@ -155,8 +155,9 @@ export async function searchCompetitions(
 
   return competitions.filter((competition) => {
     const name = competition.name.toLowerCase();
+
     const shortName =
-      competition.shortName?.toLowerCase() ?? "";
+      competition.short_name?.toLowerCase() ?? "";
 
     return (
       name.includes(normalizedQuery) ||

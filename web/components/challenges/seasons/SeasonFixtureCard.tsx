@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarClock,
   CheckCircle2,
+  CircleDot,
   Clock3,
   Gamepad2,
   Swords,
@@ -65,39 +66,38 @@ export default function SeasonFixtureCard({
   const scheduledAt = new Date(fixture.scheduled_at);
   const expiresAt = new Date(fixture.expires_at);
   
-  const scheduledDateLabel = scheduledAt.toLocaleDateString(
-    undefined,
-    {
+  const formatFixtureDateTime = (date: Date) => {
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: "short",
       day: "numeric",
       month: "short",
       year: "numeric",
-    },
-  );
-  
-  const scheduledLabel = scheduledAt.toLocaleTimeString(
-    undefined,
-    {
-      hour: "numeric",
+      hour: "2-digit",
       minute: "2-digit",
-    },
-  );
+      hourCycle: "h23",
+      timeZoneName: "short",
+    }).format(date);
+  };
   
-  const expiresLabel = expiresAt.toLocaleTimeString(
-    undefined,
-    {
-      hour: "numeric",
-      minute: "2-digit",
-    },
+  const scheduledLabel = formatFixtureDateTime(scheduledAt);
+  const expiresLabel = formatFixtureDateTime(expiresAt);
+  
+  const durationHours = Math.round(
+    (expiresAt.getTime() - scheduledAt.getTime()) /
+      (1000 * 60 * 60),
   );
 
   const handleAction = () => {
+    // Only the two assigned players can enter this fixture.
+    if (!isParticipant) return;
+  
     if (fixture.match) {
       push(
         `/challenges/seasons/${fixture.season}/play/${fixture.id}`,
       );
       return;
     }
-
+  
     onEnter?.(fixture);
   };
 
@@ -244,24 +244,91 @@ export default function SeasonFixtureCard({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {fixture.status === "completed" && fixture.winner_username && (
+          <div
+            className="
+              mt-3 flex items-center gap-2
+              rounded-xl border
+              border-emerald-200 bg-emerald-50
+              px-3 py-2.5
+        
+              dark:border-emerald-400/15
+              dark:bg-emerald-400/10
+            "
+          >
+            <CheckCircle2
+              className="
+                h-4 w-4 shrink-0
+                text-emerald-600
+        
+                dark:text-emerald-300
+              "
+            />
+        
+            <p
+              className="
+                text-xs font-medium
+                text-emerald-700
+        
+                dark:text-emerald-300
+              "
+            >
+              Winner: {fixture.winner_username}
+            </p>
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-1 gap-2">
+
           <Info
             icon={<CalendarClock className="h-3.5 w-3.5" />}
-            label="Fixture date"
-            value={scheduledDateLabel}
-          />
-        
-          <Info
-            icon={<Clock3 className="h-3.5 w-3.5" />}
-            label="Available"
+            label="Opens"
             value={scheduledLabel}
           />
         
           <Info
             icon={<Clock3 className="h-3.5 w-3.5" />}
-            label="Expires"
+            label="Closes"
             value={expiresLabel}
           />
+        
+          <div
+            className="
+              flex items-center justify-between
+              rounded-xl border
+              border-indigo-200 bg-indigo-50
+              px-3 py-2.5
+        
+              dark:border-indigo-400/15
+              dark:bg-indigo-500/10
+            "
+          >
+            <div
+              className="
+                flex items-center gap-1.5
+                text-[10px] font-semibold uppercase tracking-wider
+                text-indigo-600
+        
+                dark:text-indigo-300
+              "
+            >
+              <Clock3 className="h-3.5 w-3.5" />
+        
+              Fixture window
+            </div>
+        
+            <span
+              className="
+                text-xs font-bold
+                text-indigo-700
+        
+                dark:text-indigo-300
+              "
+            >
+              {durationHours} hours
+            </span>
+          </div>
+        
         </div>
 
         <div
@@ -296,6 +363,7 @@ export default function SeasonFixtureCard({
             fixture,
             status: status.type,
             entering,
+            isParticipant,
             onClick: handleAction,
           })}
         </div>
@@ -308,13 +376,39 @@ function renderAction({
   fixture,
   status,
   entering,
+  isParticipant,
   onClick,
 }: {
   fixture: HeadToHeadSeasonFixture;
   status: FixtureDisplayStatus;
   entering: boolean;
+  isParticipant: boolean;
   onClick: () => void;
 }) {
+  // Users who are not assigned to this fixture cannot enter it.
+  if (!isParticipant) {
+    return (
+      <button
+        type="button"
+        disabled
+        className="
+          inline-flex cursor-not-allowed items-center gap-2
+          rounded-xl border
+          border-gray-200 bg-gray-100
+          px-3.5 py-2
+          text-xs font-semibold
+          text-gray-400 opacity-60
+
+          dark:border-gray-700
+          dark:bg-gray-800
+          dark:text-white/30
+        "
+      >
+        Not a participant
+      </button>
+    );
+  }
+  
   if (status === "completed") {
     return (
       <button
@@ -522,7 +616,7 @@ function StatusBadge({
         dark:bg-emerald-400/10
         dark:text-emerald-300
       `,
-      icon: CirclePulse,
+      icon: CircleDot,
     },
 
     scheduled: {
@@ -582,15 +676,6 @@ function StatusBadge({
     >
       <Icon className="h-3 w-3" />
       {item.label}
-    </span>
-  );
-}
-
-function CirclePulse() {
-  return (
-    <span className="relative flex h-3 w-3 items-center justify-center">
-      <span className="absolute h-3 w-3 animate-ping rounded-full bg-current opacity-30" />
-      <span className="relative h-1.5 w-1.5 rounded-full bg-current" />
     </span>
   );
 }

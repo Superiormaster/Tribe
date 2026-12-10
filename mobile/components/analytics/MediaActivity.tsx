@@ -71,7 +71,7 @@ export default function MediaActivity({
   ];
 
   return (
-    <View className="rounded-3xl border border-indigo-300 bg-gray-200 p-6 dark:border-white/10 dark:bg-gray-900/70">
+    <View className="rounded-3xl border border-indigo-300 bg-white p-6 dark:border-white/10 dark:bg-gray-900/70">
       {/* Header */}
       <View className="mb-6 flex-row items-center justify-between">
         <View className="flex-1">
@@ -92,7 +92,7 @@ export default function MediaActivity({
         {activities.map((item) => (
           <View
             key={item.title}
-            className="w-[47%] rounded-2xl border border-gray-700/15 bg-gray-300 p-5 dark:border-white/10 dark:bg-white/[0.03]"
+            className="w-[47%] rounded-2xl border border-gray-700/15 bg-gray-50 p-5 dark:border-white/10 dark:bg-white/[0.03]"
           >
             <View className="mb-4">
               {item.icon}

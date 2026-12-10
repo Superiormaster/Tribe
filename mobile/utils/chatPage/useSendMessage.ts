@@ -1,17 +1,22 @@
-'use client';
-
 import { useCallback } from "react";
 
+type UploadFile = {
+  uri: string;
+  name?: string;
+  type: string;
+  size?: number;
+  preview?: string;
+  thumbnail?: string;
+  duration?: number;
+  mimeType?: string;
+  format?: string;
+};
 
 interface UseSendMessageProps {
   chatIdNum: number | null;
-
   input: string;
-
-  files: File[];
-
+  files: UploadFile[];
   caption: string;
-
   replyingTo: any;
 
   sendMessage: (payload: {
@@ -21,11 +26,10 @@ interface UseSendMessageProps {
   }) => Promise<void>;
 
   handleSendMedia: (payload: any) => Promise<void>;
-
   handleSendExternalMedia: (payload: any) => Promise<void>;
 
   setSelectedFiles: React.Dispatch<
-    React.SetStateAction<File[]>
+    React.SetStateAction<UploadFile[]>
   >;
 
   setReplyingTo: React.Dispatch<
@@ -45,57 +49,31 @@ export function useSendMessage({
   setSelectedFiles,
   setReplyingTo,
 }: UseSendMessageProps) {
-
   const handleSendMessage = useCallback(
     async (payload?: any) => {
-  
-      console.log("");
-      console.log("========================================");
-      console.log("🚀 [COMMUNITY SEND]");
-      console.log("========================================");
-  
-      console.log("[COMMUNITY SEND RAW PAYLOAD]", payload);
-  
-      if (!chatIdNum) {
-        console.error(
-          "❌ [PRIVATE SEND] NO  ID"
-        );
-        return;
-      }
-  
+      if (!chatIdNum) return;
+
       const text =
         payload?.encrypted_text ?? input;
-  
+
       const mediaCaption =
         payload?.caption ?? caption;
-  
-      const mediaFiles =
-        payload?.files ?? files;
-  
+
+      // Use the exact files selected in ChatInput.
+      const mediaFiles: UploadFile[] =
+        Array.isArray(payload?.files)
+          ? payload.files
+          : files;
+
       const mentionUserIds =
         Array.isArray(payload?.mention_user_ids)
           ? payload.mention_user_ids
           : [];
-  
+
       const mentionAll =
         payload?.mention_all === true;
-  
-      console.log("[COMMUNITY SEND MENTIONS]", {
-        text,
-        mention_user_ids: mentionUserIds,
-        mention_all: mentionAll,
-      });
-  
-      const hasMedia =
-        mediaFiles.length > 0;
-  
-      const hasText =
-        text.trim().length > 0;
-  
-      // ----------------------------------------
+
       // GIF / STICKER
-      // ----------------------------------------
-  
       if (
         payload?.media_type === "gif" ||
         payload?.media_type === "sticker"
@@ -105,16 +83,12 @@ export function useSendMessage({
           mention_user_ids: mentionUserIds,
           mention_all: mentionAll,
         });
-  
+
         return;
       }
-  
-      // ----------------------------------------
-      // MEDIA
-      // ----------------------------------------
-  
-      if (hasMedia) {
-  
+
+      // LOCAL MEDIA
+      if (mediaFiles.length > 0) {
         await handleSendMedia({
           message: {
             chat: chatIdNum,
@@ -123,49 +97,27 @@ export function useSendMessage({
             encrypted_text: mediaCaption,
             media_source: "upload",
             reply_to: replyingTo,
-  
-            // IMPORTANT
             mention_user_ids: mentionUserIds,
             mention_all: mentionAll,
           },
         });
-  
+
         setSelectedFiles([]);
         setReplyingTo(null);
-  
+
         return;
       }
-  
-      // ----------------------------------------
+
       // TEXT
-      // ----------------------------------------
-  
-      if (hasText) {
-  
-        console.log(
-          "[COMMUNITY SEND → sendMessage]",
-          {
-            encrypted_text: text,
-            mention_user_ids: mentionUserIds,
-            mention_all: mentionAll,
-          }
-        );
-  
+      if (text.trim().length > 0) {
         await sendMessage({
           encrypted_text: text,
-  
-          // IMPORTANT
           mention_user_ids: mentionUserIds,
           mention_all: mentionAll,
         });
-  
-        return;
+
+        setReplyingTo(null);
       }
-  
-      console.warn(
-        "⚠️ [COMMUNITY SEND] Nothing to send"
-      );
-  
     },
     [
       chatIdNum,

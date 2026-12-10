@@ -1,19 +1,28 @@
+// src/components/sports/LiveMatches.tsx
+
 import AppLink from "@/components/AppLink";
+
 import {
   ChevronRight,
   CircleDot,
   Radio,
 } from "lucide-react-native";
+
 import {
   Image,
   Text,
   View,
 } from "react-native";
 
+import {
+  getLiveElapsed,
+} from "@/utils/sports/liveTime";
+
 import type { Match } from "@/utils/sports/types/sports";
 
 interface LiveMatchesProps {
   matches?: Match[];
+  now?: number;
   title?: string;
   limit?: number;
   loading?: boolean;
@@ -24,6 +33,7 @@ interface LiveMatchesProps {
 export default function LiveMatches({
   matches = [],
   title = "Live Matches",
+  now = Date.now(),
   limit = 10,
   loading = false,
   showViewAll = true,
@@ -36,7 +46,7 @@ export default function LiveMatches({
       {/* Header */}
       <View className="mb-4 flex-row items-center justify-between">
         <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-2">
+          <View className="flex-row flex-wrap items-center gap-2">
             <View className="h-7 w-7 items-center justify-center rounded-full bg-red-50 dark:bg-red-950/30">
               <Radio
                 size={16}
@@ -44,7 +54,7 @@ export default function LiveMatches({
               />
             </View>
 
-            <Text className="text-lg font-bold text-gray-900 dark:text-white">
+            <Text className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
               {title}
             </Text>
 
@@ -65,7 +75,7 @@ export default function LiveMatches({
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="ml-3 flex-row items-center gap-1"
+            className="flex-row items-center gap-1"
           >
             <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
               View all
@@ -73,7 +83,7 @@ export default function LiveMatches({
 
             <ChevronRight
               size={16}
-              color="#4f46e5"
+              color="#6366f1"
             />
           </AppLink>
         )}
@@ -87,25 +97,26 @@ export default function LiveMatches({
           <EmptyState />
         ) : (
           <View>
-            {visibleMatches.map(
-              (match, index) => (
-                <View
-                  key={match.id}
-                  className={
-                    index < visibleMatches.length - 1
-                      ? "border-b border-gray-200 dark:border-gray-800"
-                      : ""
-                  }
-                >
-                  <LiveMatchRow match={match} />
-                </View>
-              )
-            )}
+            {visibleMatches.map((match, index) => (
+              <View
+                key={match.id}
+                className={
+                  index !== visibleMatches.length - 1
+                    ? "border-b border-gray-200 dark:border-gray-800"
+                    : ""
+                }
+              >
+                <LiveMatchRow
+                  match={match}
+                  now={now}
+                />
+              </View>
+            ))}
           </View>
         )}
       </View>
 
-      {/* Mobile View All */}
+      {/* View all */}
       {showViewAll && (
         <AppLink
           href={viewAllHref}
@@ -117,7 +128,7 @@ export default function LiveMatches({
 
           <ChevronRight
             size={16}
-            color="#4f46e5"
+            color="#6366f1"
           />
         </AppLink>
       )}
@@ -127,15 +138,14 @@ export default function LiveMatches({
 
 function LiveMatchRow({
   match,
+  now,
 }: {
   match: Match;
+  now?: number;
 }) {
-  const minute =
-    match.minute !== undefined
-      ? `${match.minute}'`
-      : match.status === "halftime"
-        ? "HT"
-        : "LIVE";
+  const liveTime = getLiveElapsed(match, now);
+
+  const minute = liveTime.label;
 
   const homeScore = match.score?.home ?? 0;
   const awayScore = match.score?.away ?? 0;
@@ -143,10 +153,10 @@ function LiveMatchRow({
   return (
     <AppLink
       href={`/sports/matches/${match.id}`}
-      className="w-full p-4"
+      className="p-4"
     >
       <View className="flex-row items-center gap-4">
-        {/* Minute */}
+        {/* Match time and competition */}
         <View className="w-16 shrink-0 items-center justify-center">
           <View className="flex-row items-center gap-1.5">
             <CircleDot
@@ -160,32 +170,32 @@ function LiveMatchRow({
           </View>
 
           <Text
-            numberOfLines={1}
-            className="mt-1 max-w-16 text-center text-[11px] text-gray-400 dark:text-gray-500"
+            numberOfLines={2}
+            className="mt-1 text-center text-[11px] text-gray-400 dark:text-gray-500"
           >
-            {match.competition.shortName ||
+            {match.competition.short_name ||
               match.competition.name}
           </Text>
         </View>
 
-        {/* Teams */}
+        {/* Teams and scores */}
         <View className="min-w-0 flex-1">
           <TeamRow
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            logo={match.homeTeam.logo_url ?? undefined}
             score={homeScore}
           />
 
-          <View className="my-2 h-px bg-gray-100 dark:bg-gray-800" />
+          <View className="my-2 border-t border-gray-100 dark:border-gray-800" />
 
           <TeamRow
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            logo={match.awayTeam.logo_url ?? undefined}
             score={awayScore}
           />
         </View>
 
-        {/* Status / Arrow */}
+        {/* Live badge and arrow */}
         <View className="shrink-0 flex-row items-center gap-2">
           <View className="rounded-full bg-red-50 px-2.5 py-1 dark:bg-red-950/30">
             <Text className="text-[10px] font-bold uppercase text-red-600 dark:text-red-400">
@@ -231,7 +241,6 @@ function TeamRow({
 
       <Text
         numberOfLines={1}
-        ellipsizeMode="tail"
         className="min-w-0 flex-1 text-sm font-semibold text-gray-900 dark:text-gray-100"
       >
         {name}
@@ -247,40 +256,37 @@ function TeamRow({
 function LoadingState() {
   return (
     <View>
-      {Array.from({ length: 4 }).map(
-        (_, index) => (
-          <View
-            key={index}
-            className={[
-              "p-4",
-              index < 3
-                ? "border-b border-gray-200 dark:border-gray-800"
-                : "",
-            ].join(" ")}
-          >
-            <View className="flex-row items-center gap-4">
-              <View className="h-8 w-12 rounded bg-gray-200 dark:bg-gray-800" />
+      {Array.from({ length: 4 }).map((_, index) => (
+        <View
+          key={index}
+          className={`p-4 ${
+            index !== 3
+              ? "border-b border-gray-200 dark:border-gray-800"
+              : ""
+          }`}
+        >
+          <View className="flex-row items-center gap-4">
+            <View className="h-8 w-12 rounded bg-gray-200 dark:bg-gray-800" />
 
-              <View className="flex-1 gap-3">
-                <View className="h-4 w-3/4 rounded bg-gray-200 dark:bg-gray-800" />
+            <View className="min-w-0 flex-1">
+              <View className="h-4 w-3/4 rounded bg-gray-200 dark:bg-gray-800" />
 
-                <View className="h-px w-full bg-gray-200 dark:bg-gray-800" />
+              <View className="my-3 h-px w-full bg-gray-200 dark:bg-gray-800" />
 
-                <View className="h-4 w-2/3 rounded bg-gray-200 dark:bg-gray-800" />
-              </View>
-
-              <View className="h-5 w-5 rounded bg-gray-200 dark:bg-gray-800" />
+              <View className="h-4 w-2/3 rounded bg-gray-200 dark:bg-gray-800" />
             </View>
+
+            <View className="h-5 w-5 rounded bg-gray-200 dark:bg-gray-800" />
           </View>
-        )
-      )}
+        </View>
+      ))}
     </View>
   );
 }
 
 function EmptyState() {
   return (
-    <View className="items-center justify-center px-6 py-12">
+    <View className="flex-col items-center justify-center px-6 py-12">
       <View className="h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
         <Radio
           size={24}

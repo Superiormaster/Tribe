@@ -67,7 +67,7 @@ export default function MonetizationWalletPage() {
     0;
 
   const totalEarnings =
-    wallet?.totalEarnings ??
+    wallet?.lifetimeEarnings ??
     dashboard?.totalEarnings ??
     0;
 

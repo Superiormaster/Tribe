@@ -49,25 +49,10 @@ type MemoryGameProps = {
   submitting?: boolean;
   gameState?: MemoryGameState | null;
 
-  /**
-   * Submit the complete selection to the backend.
-   *
-   * Example:
-   * onSubmit([1, 4])
-   *
-   * The parent must send:
-   * action = "select"
-   * value = { positions: [1, 4] }
-   */
   onSubmit?: (
-    positions: number[],
-  ) => void | Promise<void>;
+    positions: number[]
+  ) => unknown | Promise<unknown>;
 
-  /**
-   * Optional controlled selection.
-   * Normally leave undefined so this component
-   * manages its own selected positions.
-   */
   selectedIndexes?: number[];
 };
 

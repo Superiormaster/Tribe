@@ -11,7 +11,9 @@ import {
   Trophy,
 } from "lucide-react";
 
-import type { Match } from "@/utils/sports/types/sports";
+import type {
+  Match,
+} from "@/utils/sports/types/sports";
 
 interface MatchCardProps {
   match: Match;
@@ -91,9 +93,9 @@ export default function MatchCard({
             {showCompetition &&
               match.competition && (
                 <div className="flex min-w-0 items-center gap-1.5">
-                  {match.competition.logo ? (
+                  {match.competition.logo_url ? (
                     <img
-                      src={match.competition.logo}
+                      src={match.competition.logo_url}
                       alt=""
                       className="h-4 w-4 shrink-0 object-contain"
                     />
@@ -102,22 +104,22 @@ export default function MatchCard({
                   )}
 
                   <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">
-                    {match.competition.shortName ||
+                    {match.competition.short_name ||
                       match.competition.name}
                   </span>
                 </div>
               )}
 
-            {match.date && !isLive && (
+            {match.kickoff_at && !isLive && (
               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-gray-400 dark:text-gray-500">
                 <span className="flex items-center gap-1">
                   <CalendarDays className="h-3 w-3" />
-                  {formatDate(match.date)}
+                  {formatDate(match.kickoff_at)}
                 </span>
 
                 <span className="flex items-center gap-1">
                   <Clock3 className="h-3 w-3" />
-                  {formatTime(match.date)}
+                  {formatTime(match.kickoff_at)}
                 </span>
               </div>
             )}
@@ -133,7 +135,7 @@ export default function MatchCard({
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            logo={match.homeTeam.logo_url ?? undefined}
             score={homeScore}
             winner={homeWon}
             align="right"
@@ -149,9 +151,9 @@ export default function MatchCard({
                   </span>
                 </div>
 
-                {match.date && (
+                {match.kickoff_at && (
                   <span className="mt-2 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
-                    {getCountdownText(match.date)}
+                    {getCountdownText(match.kickoff_at)}
                   </span>
                 )}
               </>
@@ -180,7 +182,7 @@ export default function MatchCard({
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            logo={match.awayTeam.logo_url ?? undefined}
             score={awayScore}
             winner={awayWon}
             align="left"
@@ -189,9 +191,9 @@ export default function MatchCard({
         </div>
 
         {/* Venue */}
-        {showVenue && match.venue && (
+        {showVenue && match.venue_city && (
           <div className="mt-4 border-t border-gray-100 pt-3 text-center text-[11px] text-gray-400 dark:border-gray-800 dark:text-gray-500">
-            {match.venue}
+            {match.venue_city}
           </div>
         )}
 
@@ -327,7 +329,7 @@ function StatusBadge({
   status,
   minute,
 }: {
-  status: MatchStatus;
+  status: NormalizedStatus;
   minute?: string;
 }) {
   if (status === "live") {
@@ -381,19 +383,21 @@ function StatusBadge({
   );
 }
 
-type MatchStatus =
+type NormalizedStatus =
   | "scheduled"
   | "live"
   | "halftime"
   | "finished"
   | "postponed"
   | "cancelled"
+  | "suspended"
+  | "abandoned"
   | "delayed"
   | "unknown";
 
 function normalizeStatus(
   status?: string
-): MatchStatus {
+): NormalizedStatus {
   if (!status) return "unknown";
 
   const value = status
@@ -404,6 +408,7 @@ function normalizeStatus(
   switch (value) {
     case "scheduled":
     case "upcoming":
+    case "tbd":
     case "not_started":
     case "notstarted":
     case "fixture":
@@ -415,11 +420,14 @@ function normalizeStatus(
     case "playing":
     case "first_half":
     case "second_half":
+    case "extra_time":
+    case "penalty":
       return "live";
 
     case "halftime":
     case "half_time":
     case "ht":
+    case "break":
       return "halftime";
 
     case "finished":
@@ -435,6 +443,12 @@ function normalizeStatus(
     case "cancelled":
     case "canceled":
       return "cancelled";
+
+    case "suspended":
+      return "suspended";
+
+    case "abandoned":
+      return "abandoned";
 
     case "delayed":
       return "delayed";
@@ -465,10 +479,10 @@ function getMinute(match: Match) {
   }'`;
 }
 
-function formatDate(date?: string) {
-  if (!date) return "";
+function formatDate(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const value = new Date(date);
+  const value = new Date(kickoff_at);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -481,10 +495,10 @@ function formatDate(date?: string) {
   });
 }
 
-function formatTime(date?: string) {
-  if (!date) return "";
+function formatTime(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const value = new Date(date);
+  const value = new Date(kickoff_at);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -496,10 +510,10 @@ function formatTime(date?: string) {
   });
 }
 
-function getCountdownText(date?: string) {
-  if (!date) return "";
+function getCountdownText(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const target = new Date(date).getTime();
+  const target = new Date(kickoff_at).getTime();
 
   if (!Number.isFinite(target)) {
     return "";

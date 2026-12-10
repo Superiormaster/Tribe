@@ -1,5 +1,3 @@
-"use client";
-
 import React, {
   memo,
   useCallback,
@@ -8,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 import {
   Alert,
@@ -68,19 +67,18 @@ type MediaFile = {
   media_type: "image" | "video";
 };
 
-type Post = {
+export type PostCardData = {
   id: number;
 
   user: {
     id: number;
     username: string;
-    avatar?: string;
+    avatar?: string | null;
+    has_creator_premium?: boolean;
   };
 
   community_name?: string;
-  community_id?: number;
-
-  caption?: string;
+  caption?: string | null;
 
   media_files: MediaFile[];
 
@@ -92,12 +90,9 @@ type Post = {
   shares_count?: number;
 
   is_liked?: boolean;
-  liked_by_user: boolean;
+  liked_by_user?: boolean;
 
-  is_starred_by_user: boolean;
-
-  is_bookmarked?: boolean;
-
+  community_id?: number;
   community_joined?: boolean;
   community_requested?: boolean;
   community_invited?: boolean;
@@ -106,28 +101,28 @@ type Post = {
   community_pinned?: boolean;
 
   has_reposted?: boolean;
-
   is_edited?: boolean;
   updated_at?: string;
 
   created_at: string;
+
+  is_starred_by_user?: boolean;
+  is_bookmarked?: boolean;
+
+  [key: string]: any;
 };
 
 type PostCardProps = {
-  post: Post;
+  post: PostCardData;
 
-  setPosts?: React.Dispatch<
-    React.SetStateAction<any[]>
-  >;
+  setPosts?: React.Dispatch<React.SetStateAction<any[]>>;
 
   updateFeedPost?: (
     postId: number,
     updates: Partial<any>
   ) => Promise<void>;
 
-  removeFeedPost?: (
-    postId: number
-  ) => Promise<void>;
+  removeFeedPost?: (postId: number) => Promise<void>;
 
   starredUserIds?: Set<number>;
 
@@ -137,16 +132,14 @@ type PostCardProps = {
 
   user?: any;
   community?: any;
-
-  onViewed?: () => void;
+  onViewed?: (views: number) => void;
+  isVisible?: boolean;
 
   hideCommunityName?: boolean;
   hideStarButton?: boolean;
-
   showJoinButton?: boolean;
 
   isMyProfile?: boolean;
-
   context?: CardContext;
 
   canEdit?: boolean;
@@ -159,12 +152,10 @@ type PostCardProps = {
 
   isRepostContext?: boolean;
   isShareContext?: boolean;
-
   isPending?: boolean;
 
   repostId?: number;
   shareId?: number;
-
   repostOwnerId?: number;
   shareOwnerId?: number;
 
@@ -173,12 +164,8 @@ type PostCardProps = {
   canBulkSelect?: boolean;
   isSelected?: boolean;
 
-  setSelectMode?: (
-    value: boolean
-  ) => void;
-
+  setSelectMode?: (value: boolean) => void;
   onLongPress?: () => void;
-
   onSelect?: (id: number) => void;
 
   handlePostAction?: (
@@ -187,22 +174,15 @@ type PostCardProps = {
   ) => void;
 
   onDelete?: (id: number) => void;
-
-  onBookmarkRemoved?: (
-    postId: number
-  ) => void;
+  onBookmarkRemoved?: (postId: number) => void;
 
   currentUser?: any;
+  videoRef?: any;
 
   isPinnedDraggable?: boolean;
 
-  onToggleProfilePin?: (
-    postId: number
-  ) => void;
-
-  onToggleCommunityPin?: (
-    postId: number
-  ) => void;
+  onToggleProfilePin?: (postId: number) => void;
+  onToggleCommunityPin?: (postId: number) => void;
 
   mutedUserIds?: Set<number>;
   blockedUserIds?: Set<number>;
@@ -216,17 +196,15 @@ type PostCardProps = {
   >;
 
   showManageButtons?: boolean;
-
   canPin?: boolean;
-
   isEmbedded?: boolean;
-
   showPinnedLabel?: boolean;
 };
 
 function PostCard({
   post,
   onViewed,
+  isVisible = false,
 
   setPosts,
   updateFeedPost,
@@ -442,16 +420,8 @@ function PostCard({
     post.shares_count,
   ]);
 
-  useSmartPostView({
-    post,
-    ref: postRef,
-    onViewed,
-  });
-
   const updatePostState = useCallback(
-    (
-      updates: Partial<Post>
-    ) => {
+    (updates: Partial<PostCardData>) => {
       setPosts?.((prev) =>
         prev.map((p) =>
           p.id === post.id
@@ -465,6 +435,26 @@ function PostCard({
     },
     [post.id, setPosts]
   );
+  
+  const handlePostViewed = useCallback(
+    (views: number) => {
+      setViewsCount(views);
+  
+      updatePostState({
+        views_count: views,
+      });
+  
+      onViewed?.(views);
+    },
+    [updatePostState, onViewed]
+  );
+  
+  useSmartPostView({
+    post,
+    ref: postRef,
+    isVisible,
+    onViewed: handlePostViewed,
+  });
 
   const handleJoin = async () => {
     if (
@@ -1337,51 +1327,41 @@ function PostCard({
     },
   ];
 
-  const renderAvatar =
-    () => {
-      if (
-        post.user.avatar
-      ) {
-        return (
-          <Image
-            source={{
-              uri:
-                post.user.avatar,
-            }}
-            accessibilityLabel={
-              post.user.username
-            }
-            style={[
-              styles.avatar,
-              {
-                borderColor:
-                  isDark
-                    ? "#ffffff"
-                    : "#9ca3af",
-              },
-            ]}
-          />
-        );
-      }
-
+  const renderAvatar = () => {
+    const avatarUri = normalizeImageUri(
+      post?.user?.avatar
+    );
+  
+    if (avatarUri) {
       return (
-        <View
-          style={
-            styles.avatarFallback
+        <Image
+          source={{ uri: avatarUri }}
+          accessibilityLabel={
+            post?.user?.username || "User avatar"
           }
-        >
-          <Text
-            style={
-              styles.avatarFallbackText
-            }
-          >
-            {post.user.username
-              .slice(0, 2)
-              .toUpperCase()}
-          </Text>
-        </View>
+          style={[
+            styles.avatar,
+            {
+              borderColor: isDark
+                ? "#ffffff"
+                : "#9ca3af",
+            },
+          ]}
+          resizeMode="cover"
+        />
       );
-    };
+    }
+  
+    return (
+      <View style={styles.avatarFallback}>
+        <Text style={styles.avatarFallbackText}>
+          {post?.user?.username
+            ? post.user.username.slice(0, 2).toUpperCase()
+            : "??"}
+        </Text>
+      </View>
+    );
+  };
 
   const renderHeader =
     () => (
@@ -1634,27 +1614,22 @@ function PostCard({
           </View>
 
           {showManageButtons && (
-            <Pressable
-              onPress={() =>
-                setMenuOpen(
-                  (value) =>
-                    !value
-                )
-              }
-              hitSlop={10}
-              style={
-                styles.moreButton
-              }
-            >
-              <MoreHorizontal
-                size={21}
-                color={
-                  isDark
-                    ? "#d1d5db"
-                    : "#374151"
+            <View style={styles.menuAnchor}>
+              <Pressable
+                onPress={() =>
+                  setMenuOpen((value) => !value)
                 }
-              />
-            </Pressable>
+                hitSlop={10}
+                style={styles.moreButton}
+              >
+                <MoreHorizontal
+                  size={21}
+                  color={isDark ? "#d1d5db" : "#374151"}
+                />
+              </Pressable>
+          
+              {renderManageMenu()}
+            </View>
           )}
         </View>
       </View>
@@ -1713,116 +1688,79 @@ function PostCard({
       );
     };
 
-  const renderMedia =
-    () => {
-      if (
-        !post.media_files ||
-        post.media_files.length ===
-          0
-      ) {
-        return null;
-      }
-
-      const media =
-        post.media_files.slice(
-          0,
-          4
-        );
-
-      const remaining =
-        Math.max(
-          0,
-          post.media_files.length -
-            4
-        );
-
-      const columns =
-        media.length === 1
-          ? 1
-          : 2;
-
-      return (
-        <View
-          style={[
-            styles.mediaGrid,
-            {
-              flexDirection:
-                "row",
-              flexWrap:
-                "wrap",
-            },
-          ]}
-        >
-          {media.map(
-            (
-              item,
-              index
-            ) => {
-              const showOverlay =
-                index === 3 &&
-                remaining >
-                  0;
-
-              return (
-                <View
-                  key={`${post.id}-${index}`}
-                  style={[
-                    styles.mediaCell,
-                    {
-                      width:
-                        columns ===
-                        1
-                          ? "100%"
-                          : "50%",
-                    },
-                  ]}
+  const renderMedia = () => {
+    if (
+      !Array.isArray(post?.media_files) ||
+      post.media_files.length === 0
+    ) {
+      return null;
+    }
+  
+    const media = post.media_files
+      .filter(
+        (item) =>
+          item &&
+          typeof item === "object"
+      )
+      .slice(0, 4);
+  
+    if (media.length === 0) {
+      return null;
+    }
+  
+    const remaining = Math.max(
+      0,
+      post.media_files.length - 4
+    );
+  
+    return (
+      <View style={styles.mediaGrid}>
+        {media.map((item, index) => {
+          const showOverlay =
+            index === 3 && remaining > 0;
+  
+          return (
+            <View
+              key={`${post.id}-${index}`}
+              style={[
+                styles.mediaCell,
+                {
+                  width:
+                    media.length === 1
+                      ? "100%"
+                      : "49%",
+                },
+                media.length === 1 && {
+                  aspectRatio:
+                    item.media_type === "video"
+                      ? 16 / 9
+                      : 1,
+                },
+              ]}
+            >
+              <MediaItem
+                media={item}
+                index={index}
+                videoRefs={videoRefs}
+                onOpen={openViewer}
+              />
+  
+              {showOverlay && (
+                <Pressable
+                  onPress={() => openViewer(index)}
+                  style={styles.remainingOverlay}
                 >
-                  <MediaItem
-                    media={
-                      item
-                    }
-                    index={
-                      index
-                    }
-                    videoRefs={
-                      videoRefs
-                    }
-                    onOpen={
-                      openViewer
-                    }
-                  />
-
-                  {showOverlay && (
-                    <Pressable
-                      onPress={(
-                        e
-                      ) => {
-                        e.stopPropagation();
-
-                        openViewer(
-                          index
-                        );
-                      }}
-                      style={
-                        styles.remainingOverlay
-                      }
-                    >
-                      <Text
-                        style={
-                          styles.remainingText
-                        }
-                      >
-                        +{remaining}
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            }
-          )}
-        </View>
-      );
-    };
+                  <Text style={styles.remainingText}>
+                    +{remaining}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
+      </View>
+    );
+  };
 
   const renderActions =
     () => (
@@ -1958,272 +1896,167 @@ function PostCard({
       </View>
     );
 
-  const renderManageMenu =
-    () => {
-      if (!menuOpen) {
-        return null;
-      }
-
-      return (
-        <Modal
-          transparent
-          animationType="fade"
-          visible={
-            menuOpen
-          }
-          onRequestClose={() =>
-            setMenuOpen(
-              false
-            )
-          }
-        >
-          <Pressable
-            style={
-              styles.menuBackdrop
-            }
-            onPress={() =>
-              setMenuOpen(
-                false
-              )
-            }
-          >
-            <Pressable
-              onPress={(e) =>
-                e.stopPropagation()
+  const renderManageMenu = () => {
+    if (!menuOpen) return null;
+  
+    return (
+      <View
+        style={[
+          styles.menu,
+          styles.menuPopover,
+          {
+            backgroundColor: isDark
+              ? "#1f2937"
+              : "#ffffff",
+          },
+        ]}
+        className="px-3"
+      >
+        {canReport && !isPostOwner && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="Report"
+              onPress={() => {
+                setMenuOpen(false);
+                setReportOpen(true);
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {!isPostOwner && !isBlocked && !isMuted && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="Mute User"
+              onPress={handleMute}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {!isPostOwner && !isBlocked && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="Block User"
+              onPress={handleBlock}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {onToggleCommunityPin && canPin && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label={
+                post.community_pinned
+                  ? "Unpin Post"
+                  : "Pin To Community"
               }
-              style={[
-                styles.menu,
-                {
-                  backgroundColor:
-                    isDark
-                      ? "#1f2937"
-                      : "#ffffff",
-                },
-              ]}
-            >
-              {canReport &&
-                !isPostOwner && (
-                  <MenuItem
-                    label="Report"
-                    onPress={() => {
-                      setMenuOpen(
-                        false
-                      );
-                      setReportOpen(
-                        true
-                      );
-                    }}
-                    dark={
-                      isDark
-                    }
-                  />
-                )}
-
-              {!isPostOwner &&
-                !isBlocked &&
-                !isMuted && (
-                  <MenuItem
-                    label="Mute User"
-                    onPress={
-                      handleMute
-                    }
-                    dark={
-                      isDark
-                    }
-                  />
-                )}
-
-              {!isPostOwner &&
-                !isBlocked && (
-                  <MenuItem
-                    label="Block User"
-                    onPress={
-                      handleBlock
-                    }
-                    dark={
-                      isDark
-                    }
-                  />
-                )}
-
-              {onToggleCommunityPin &&
-                canPin && (
-                  <MenuItem
-                    label={
-                      post.community_pinned
-                        ? "Unpin Post"
-                        : "Pin To Community"
-                    }
-                    onPress={() => {
-                      setMenuOpen(
-                        false
-                      );
-
-                      onToggleCommunityPin?.(
-                        post.id
-                      );
-                    }}
-                    dark={
-                      isDark
-                    }
-                  />
-                )}
-
-              {onToggleProfilePin && (
-                <MenuItem
-                  label={
-                    post.profile_pinned
-                      ? "Unpin Post"
-                      : "Pin Post"
-                  }
-                  onPress={() => {
-                    setMenuOpen(
-                      false
-                    );
-
-                    onToggleProfilePin?.(
-                      post.id
-                    );
-                  }}
-                  dark={
-                    isDark
-                  }
-                />
-              )}
-
-              {canEdit && (
-                <MenuItem
-                  label="Edit"
-                  icon={
-                    <Edit
-                      size={18}
-                      color="#6b7280"
-                    />
-                  }
-                  onPress={() => {
-                    setMenuOpen(
-                      false
-                    );
-
-                    handlePostAction?.(
-                      "edit",
-                      post.id
-                    );
-                  }}
-                  dark={
-                    isDark
-                  }
-                />
-              )}
-
-              {onApprove && (
-                <MenuItem
-                  label="👍 Approve"
-                  onPress={() => {
-                    onApprove(
-                      post.id
-                    );
-
-                    setMenuOpen(
-                      false
-                    );
-                  }}
-                  dark={
-                    isDark
-                  }
-                />
-              )}
-
-              {onReject && (
-                <MenuItem
-                  label="👎 Reject"
-                  onPress={() => {
-                    onReject(
-                      post.id
-                    );
-
-                    setMenuOpen(
-                      false
-                    );
-                  }}
-                  dark={
-                    isDark
-                  }
-                />
-              )}
-
-              {canDelete && (
-                <MenuItem
-                  label="Delete"
-                  icon={
-                    <Trash2
-                      size={18}
-                      color="#ef4444"
-                    />
-                  }
-                  onPress={() => {
-                    setMenuOpen(
-                      false
-                    );
-
-                    if (
-                      isRepostContext &&
-                      repostId
-                    ) {
-                      handlePostAction?.(
-                        "delete_repost",
-                        repostId
-                      );
-                    } else {
-                      handlePostAction?.(
-                        "delete",
-                        post.id
-                      );
-                    }
-                  }}
-                  dark={
-                    isDark
-                  }
-                />
-              )}
-
-              {canRepost &&
-                !post.community_pinned &&
-                !post.has_reposted && (
-                  <View
-                    style={
-                      styles.repostContainer
-                    }
-                  >
-                    <RepostActions
-                      onNormal={() => {
-                        setMenuOpen(
-                          false
-                        );
-
-                        handlePostAction?.(
-                          "repost_normal",
-                          post.id
-                        );
-                      }}
-                      onQuote={() => {
-                        setMenuOpen(
-                          false
-                        );
-
-                        handlePostAction?.(
-                          "repost_quote",
-                          post.id
-                        );
-                      }}
-                    />
-                  </View>
-                )}
-            </Pressable>
-          </Pressable>
-        </Modal>
-      );
-    };
+              onPress={() => {
+                setMenuOpen(false);
+                onToggleCommunityPin(post.id);
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {onToggleProfilePin && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label={
+                post.profile_pinned
+                  ? "Unpin Post"
+                  : "Pin Post"
+              }
+              onPress={() => {
+                setMenuOpen(false);
+                onToggleProfilePin(post.id);
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {canEdit && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="Edit"
+              icon={<Edit size={18} color="#6b7280" />}
+              onPress={() => {
+                setMenuOpen(false);
+                handlePostAction?.("edit", post.id);
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {onApprove && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="👍 Approve"
+              onPress={() => {
+                onApprove(post.id);
+                setMenuOpen(false);
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {onReject && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="👎 Reject"
+              onPress={() => {
+                onReject(post.id);
+                setMenuOpen(false);
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {canDelete && (
+          <View style={styles.repostContainer}>
+            <MenuItem
+              label="Delete"
+              icon={<Trash2 size={18} color="#ef4444" />}
+              onPress={() => {
+                setMenuOpen(false);
+    
+                if (isRepostContext && repostId) {
+                  handlePostAction?.("delete_repost", repostId);
+                } else {
+                  handlePostAction?.("delete", post.id);
+                }
+              }}
+              dark={isDark}
+            />
+          </View>
+        )}
+  
+        {canRepost &&
+          !post.community_pinned &&
+          !post.has_reposted && (
+            <View style={styles.repostContainer}>
+              <RepostActions
+                onNormal={() => {
+                  setMenuOpen(false);
+                  handlePostAction?.("repost_normal", post.id);
+                }}
+                onQuote={() => {
+                  setMenuOpen(false);
+                  handlePostAction?.("repost_quote", post.id);
+                }}
+              />
+            </View>
+          )}
+      </View>
+    );
+  };
 
   const renderReportModal =
     () => (
@@ -2492,65 +2325,28 @@ function PostCard({
         {renderActions()}
       </Pressable>
 
-      {renderManageMenu()}
-
       {renderReportModal()}
 
       <MediaViewer
-        open={
-          viewerOpen
-        }
+        open={viewerOpen}
         post={post}
-        startIndex={
-          startIndex
-        }
-        liked={
-          liked
-        }
-        likes={
-          likes
-        }
-        onClose={() =>
-          setViewerOpen(
-            false
-          )
-        }
-        onLike={
-          handleLike
-        }
-        more={
-          handleMediaClick
-        }
+        startIndex={startIndex}
+        liked={liked}
+        likes={likes}
+        onClose={() => setViewerOpen(false)}
+        onLike={handleLike}
         onComment={() => {
           /*
-           * If your native MediaViewer exposes
-           * a comment callback, connect it here.
+           * Connect this when MediaViewer
+           * exposes a comment callback.
            */
         }}
-        onShare={() =>
-          showShare(post)
-        }
+        onShare={() => showShare(post)}
         onRepost={() =>
-          handlePostAction?.(
-            "repost_normal",
-            post.id
-          )
+          handlePostAction?.("repost_normal", post.id)
         }
-        onMore={() =>
-          setMenuOpen(
-            true
-          )
-        }
+        more={() => setMenuOpen(true)}
       />
-
-      {/*
-       * Keep this only if your mobile CommentsModal
-       * accepts the same props as the web version.
-       *
-       * The web implementation uses openCommentsPostId.
-       * Native navigation can alternatively push
-       * a dedicated comments screen.
-       */}
     </>
   );
 }
@@ -2576,6 +2372,7 @@ function MenuItem({
         pressed &&
           styles.menuItemPressed,
       ]}
+      className="flex-row gap-1"
     >
       {icon}
 
@@ -2609,98 +2406,31 @@ interface MediaItemProps {
   ) => void;
 }
 
-const MediaItem = (
-  {
-    media,
-    index,
-    videoRefs,
-    onOpen,
-  }: MediaItemProps) => {
-    const colorScheme = useColorScheme();
-    const isDark = colorScheme === "dark";
+const MediaItem = ({
+  media,
+  index,
+  videoRefs,
+  onOpen,
+}: MediaItemProps) => {
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === "dark";
 
-    const fileUrl =
-      Array.isArray(media.file_url)
-        ? media.file_url[0]?.trim() ?? ""
-        : typeof media.file_url === "string"
-        ? media.file_url.trim()
-        : "";
+  const fileUrl = normalizeImageUri(
+    media?.file_url
+  );
 
-    const thumbnailUrl =
-      Array.isArray(media.thumbnail_url)
-        ? media.thumbnail_url[0]?.trim() ?? ""
-        : typeof media.thumbnail_url === "string"
-        ? media.thumbnail_url.trim()
-        : "";
+  const thumbnailUrl = normalizeImageUri(
+    media?.thumbnail_url
+  );
 
-    if (media.media_type === "image") {
-      const imageUrl = fileUrl || thumbnailUrl;
-
-      return (
-        <Pressable
-          onPress={() => onOpen(index)}
-          style={[
-            styles.imageContainer,
-            {
-              backgroundColor: isDark
-                ? "#374151"
-                : "#d1d5db",
-            },
-          ]}
-        >
-          {imageUrl ? (
-            <Image
-              source={{ uri: imageUrl }}
-              resizeMode="cover"
-              style={styles.image}
-            />
-          ) : null}
-        </Pressable>
-      );
-    }
-
-    return (
-      <VideoMediaItem
-        fileUrl={fileUrl}
-        thumbnailUrl={thumbnailUrl}
-        index={index}
-        videoRefs={videoRefs}
-        onOpen={onOpen}
-        isDark={isDark}
-      />
-    );
-  };
-
-const VideoMediaItem =
-  ({
-    fileUrl,
-    thumbnailUrl,
-    index,
-    videoRefs,
-    onOpen,
-    isDark,
-  }: {
-    fileUrl: string;
-    thumbnailUrl: string;
-    index: number;
-    videoRefs: React.MutableRefObject<
-      Array<any | null>
-    >;
-    onOpen: (index: number) => void;
-    isDark: boolean;
-  }) => {
-    const player = useVideoPlayer(
-      fileUrl || null,
-      (player) => {
-        player.loop = false;
-      }
-    );
+  if (media?.media_type === "image") {
+    const imageUrl = fileUrl || thumbnailUrl;
 
     return (
       <Pressable
         onPress={() => onOpen(index)}
         style={[
-          styles.videoContainer,
+          styles.imageContainer,
           {
             backgroundColor: isDark
               ? "#374151"
@@ -2708,39 +2438,102 @@ const VideoMediaItem =
           },
         ]}
       >
-        {thumbnailUrl ? (
+        {imageUrl ? (
           <Image
-            source={{ uri: thumbnailUrl }}
+            source={{ uri: imageUrl }}
             resizeMode="cover"
-            style={styles.videoThumbnail}
-          />
-        ) : fileUrl ? (
-          <VideoView
-            player={player}
-            nativeControls
-            contentFit="contain"
-            ref={(ref) => {
-              videoRefs.current[index] = ref;
-            }}
-            style={styles.videoThumbnail}
+            style={styles.image}
           />
         ) : null}
-
-        <View
-          pointerEvents="none"
-          style={styles.playOverlay}
-        >
-          <View style={styles.playButton}>
-            <Play
-              size={25}
-              color="#ffffff"
-              fill="#ffffff"
-            />
-          </View>
-        </View>
       </Pressable>
     );
-  };
+  }
+
+  if (media?.media_type === "video") {
+    return (
+      <VideoMediaItem
+        fileUrl={fileUrl || ""}
+        thumbnailUrl={thumbnailUrl || ""}
+        index={index}
+        videoRefs={videoRefs}
+        onOpen={onOpen}
+        isDark={isDark}
+      />
+    );
+  }
+
+  return null;
+};
+
+const VideoMediaItem = ({
+  fileUrl,
+  thumbnailUrl,
+  index,
+  videoRefs,
+  onOpen,
+  isDark,
+}: {
+  fileUrl: string;
+  thumbnailUrl: string;
+  index: number;
+  videoRefs: React.MutableRefObject<
+    Array<any | null>
+  >;
+  onOpen: (index: number) => void;
+  isDark: boolean;
+}) => {
+  const player = useVideoPlayer(
+    fileUrl || null,
+    (player) => {
+      player.loop = false;
+    }
+  );
+
+  return (
+    <Pressable
+      onPress={() => onOpen(index)}
+      style={[
+        styles.videoContainer,
+        {
+          backgroundColor: isDark
+            ? "#374151"
+            : "#d1d5db",
+        },
+      ]}
+    >
+      {thumbnailUrl ? (
+        <Image
+          source={{ uri: thumbnailUrl }}
+          resizeMode="cover"
+          style={styles.videoThumbnail}
+        />
+      ) : fileUrl ? (
+        <VideoView
+          player={player}
+          nativeControls
+          contentFit="contain"
+          ref={(ref) => {
+            videoRefs.current[index] = ref;
+          }}
+          style={styles.videoThumbnail}
+        />
+      ) : null}
+
+      <View
+        pointerEvents="none"
+        style={styles.playOverlay}
+      >
+        <View style={styles.playButton}>
+          <Play
+            size={25}
+            color="#ffffff"
+            fill="#ffffff"
+          />
+        </View>
+      </View>
+    </Pressable>
+  );
+};
 
 const styles =
   StyleSheet.create({
@@ -2949,19 +2742,22 @@ const styles =
 
     mediaGrid: {
       width: "100%",
-      gap: 4,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      justifyContent: "space-between",
+      rowGap: 4,
       marginTop: 5,
     },
 
     mediaCell: {
       position: "relative",
-      padding: 2,
+      aspectRatio: 1,
+      overflow: "hidden",
     },
 
     imageContainer: {
       width: "100%",
-      aspectRatio: 1,
-      maxHeight: 380,
+      height: "100%",
       borderRadius: 12,
       overflow: "hidden",
     },
@@ -2973,8 +2769,7 @@ const styles =
 
     videoContainer: {
       width: "100%",
-      aspectRatio: 16 / 9,
-      maxHeight: 380,
+      height: "100%",
       borderRadius: 12,
       overflow: "hidden",
       position: "relative",
@@ -2983,6 +2778,18 @@ const styles =
     videoThumbnail: {
       width: "100%",
       height: "100%",
+    },
+
+    remainingOverlay: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+      borderRadius: 12,
+      backgroundColor: "rgba(0,0,0,0.55)",
+      justifyContent: "center",
+      alignItems: "center",
     },
 
     playOverlay: {
@@ -3003,21 +2810,6 @@ const styles =
       borderRadius: 27,
       backgroundColor:
         "rgba(0,0,0,0.55)",
-      justifyContent:
-        "center",
-      alignItems:
-        "center",
-    },
-
-    remainingOverlay: {
-      position: "absolute",
-      left: 2,
-      right: 2,
-      top: 2,
-      bottom: 2,
-      borderRadius: 12,
-      backgroundColor:
-        "rgba(0,0,0,0.5)",
       justifyContent:
         "center",
       alignItems:
@@ -3177,6 +2969,20 @@ const styles =
         "#dc2626",
       borderColor:
         "#dc2626",
+    },
+
+    menuAnchor: {
+      position: "relative",
+      alignItems: "flex-end",
+      zIndex: 1000,
+    },
+
+    menuPopover: {
+      position: "absolute",
+      top: 35,
+      right: 0,
+      zIndex: 10000,
+      elevation: 15,
     },
 
     reasonText: {

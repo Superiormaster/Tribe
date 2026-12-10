@@ -8,11 +8,20 @@ import {
   TrendingUp,
 } from "lucide-react-native";
 
+import {
+  Image,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+
+import type { ReactNode } from "react";
+
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
-import type { MonetizedContent } from "@/utils/monetization/types/monetization";
-
-import { Image, Pressable, Text, View } from "react-native";
+import type {
+  MonetizedContent,
+} from "@/utils/monetization/types/monetization";
 
 interface TopContentCardProps {
   content: MonetizedContent;
@@ -57,9 +66,7 @@ function formatDate(date?: string | null) {
   }).format(parsed);
 }
 
-function getContentTypeLabel(
-  type?: string | null
-) {
+function getContentTypeLabel(type?: string | null) {
   switch (type) {
     case "reel":
       return "Reel";
@@ -84,12 +91,9 @@ export default function TopContentCard({
   onClick,
   className = "",
 }: TopContentCardProps) {
-  const thumbnail =
-    content.thumbnailUrl ?? null;
+  const thumbnail = content.thumbnailUrl ?? null;
 
-  const contentType = getContentTypeLabel(
-    content.type
-  );
+  const contentType = getContentTypeLabel(content.type);
 
   const isVideo =
     content.type === "reel" ||
@@ -106,49 +110,44 @@ export default function TopContentCard({
 
   return (
     <Pressable
-      onPress={
-        onClick
-          ? handleClick
-          : undefined
-      }
+      onPress={onClick ? handleClick : undefined}
       disabled={!onClick}
+      accessibilityRole={onClick ? "button" : undefined}
       className={[
-        "relative overflow-hidden",
-        "rounded-2xl border border-white/[0.08]",
-        "bg-[#121212]",
-        onClick ? "active:bg-[#161616]" : "",
+        "relative overflow-hidden rounded-2xl border",
+        "border-gray-200 bg-white",
+        "dark:border-white/[0.08] dark:bg-[#121212]",
         className,
       ].join(" ")}
-      accessibilityRole={
-        onClick ? "button" : undefined
-      }
     >
       {/* Thumbnail */}
-      <View className="relative aspect-[16/9] overflow-hidden bg-[#0D0D0D]">
+      <View
+        className="relative w-full overflow-hidden bg-gray-100 dark:bg-[#0D0D0D]"
+        style={{ aspectRatio: 16 / 9 }}
+      >
         {thumbnail ? (
           <Image
             source={{ uri: thumbnail }}
             accessibilityLabel={
-              content.title ??
-              "Monetized content"
+              content.title ?? "Monetized content"
             }
-            className="h-full w-full"
             resizeMode="cover"
+            className="h-full w-full"
           />
         ) : (
-          <View className="h-full w-full items-center justify-center bg-white/[0.03]">
+          <View className="h-full w-full items-center justify-center bg-gray-100 dark:bg-white/[0.03]">
             <TrendingUp
               size={32}
-              color="rgba(255,255,255,0.15)"
+              color="#9CA3AF"
             />
           </View>
         )}
 
         {/* Dark overlay */}
-        <View className="absolute inset-0 bg-black/30" />
-
-        {/* Bottom dark gradient approximation */}
-        <View className="absolute inset-x-0 bottom-0 h-1/2 bg-black/30" />
+        <View
+          pointerEvents="none"
+          className="absolute inset-0 bg-black/30"
+        />
 
         {/* Rank */}
         {rank !== undefined && (
@@ -168,20 +167,17 @@ export default function TopContentCard({
 
         {/* Video indicator */}
         {isVideo && (
-          <View className="absolute bottom-3 left-3 h-8 w-8 items-center justify-center rounded-full bg-[#FFD84D] shadow-lg">
+          <View className="absolute bottom-3 left-3 h-8 w-8 items-center justify-center rounded-full bg-[#FFD84D]">
             <Play
               size={14}
               color="#000000"
               fill="#000000"
-              style={{
-                marginLeft: 1,
-              }}
             />
           </View>
         )}
 
         {/* Revenue on thumbnail */}
-        <View className="absolute bottom-3 right-3 rounded-lg bg-black/70 px-2.5 py-1.5">
+        <View className="absolute bottom-3 right-3 rounded-lg bg-black/65 px-2.5 py-1.5">
           <Text className="text-xs font-bold text-[#FFD84D]">
             {formatCurrency(
               content.revenue,
@@ -198,55 +194,35 @@ export default function TopContentCard({
           <View className="min-w-0 flex-1">
             <Text
               numberOfLines={2}
-              className="text-sm font-semibold leading-5 text-white"
+              className="text-sm font-semibold leading-5 text-gray-800 dark:text-white"
             >
-              {content.title ||
-                "Untitled content"}
+              {content.title || "Untitled content"}
             </Text>
 
             {content.createdAt && (
-              <Text className="mt-1 text-xs text-white/30">
-                {formatDate(
-                  content.createdAt
-                )}
+              <Text className="mt-1 text-xs text-gray-500 dark:text-white/30">
+                {formatDate(content.createdAt)}
               </Text>
             )}
           </View>
 
           <ArrowUpRight
             size={16}
-            color="rgba(255,255,255,0.2)"
-            style={{
-              marginTop: 2,
-            }}
+            color="#9CA3AF"
           />
         </View>
 
         {/* Stats */}
-        <View className="mt-4 flex-row gap-2">
+        <View className="mt-4 flex-row justify-between gap-2">
           <Stat
-            icon={
-              <Eye
-                size={14}
-                color="rgba(255,255,255,0.3)"
-              />
-            }
-            value={formatNumber(
-              content.views
-            )}
+            icon={<Eye size={14} color="#9CA3AF" />}
+            value={formatNumber(content.views)}
             label="Views"
           />
 
           <Stat
-            icon={
-              <Heart
-                size={14}
-                color="rgba(255,255,255,0.3)"
-              />
-            }
-            value={formatNumber(
-              content.likes
-            )}
+            icon={<Heart size={14} color="#9CA3AF" />}
+            value={formatNumber(content.likes)}
             label="Likes"
           />
 
@@ -254,47 +230,38 @@ export default function TopContentCard({
             icon={
               <MessageCircle
                 size={14}
-                color="rgba(255,255,255,0.3)"
+                color="#9CA3AF"
               />
             }
-            value={formatNumber(
-              content.comments
-            )}
+            value={formatNumber(content.comments)}
             label="Comments"
           />
 
           <Stat
-            icon={
-              <Share2
-                size={14}
-                color="rgba(255,255,255,0.3)"
-              />
-            }
-            value={formatNumber(
-              content.shares
-            )}
+            icon={<Share2 size={14} color="#9CA3AF" />}
+            value={formatNumber(content.shares)}
             label="Shares"
           />
         </View>
 
         {/* Footer */}
-        <View className="mt-4 flex-row items-center justify-between border-t border-white/[0.06] pt-3">
+        <View className="mt-4 flex-row items-center justify-between border-t border-gray-200 pt-3 dark:border-white/[0.06]">
           <View>
-            <Text className="text-[10px] uppercase tracking-wide text-white/25">
+            <Text className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/25">
               Engagement
             </Text>
 
-            <Text className="mt-0.5 text-xs font-semibold text-white/70">
+            <Text className="mt-0.5 text-xs font-semibold text-gray-700 dark:text-white/70">
               {formatNumber(engagement)}
             </Text>
           </View>
 
           <View className="items-end">
-            <Text className="text-[10px] uppercase tracking-wide text-white/25">
+            <Text className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/25">
               Earned
             </Text>
 
-            <Text className="mt-0.5 text-xs font-semibold text-[#FFD84D]">
+            <Text className="mt-0.5 text-xs font-semibold text-yellow-600 dark:text-[#FFD84D]">
               {formatCurrency(
                 content.revenue,
                 content.currency
@@ -308,7 +275,7 @@ export default function TopContentCard({
 }
 
 interface StatProps {
-  icon: React.ReactNode;
+  icon: ReactNode;
   value: string;
   label: string;
 }
@@ -325,7 +292,7 @@ function Stat({
 
         <Text
           numberOfLines={1}
-          className="flex-1 text-[10px] text-white/30"
+          className="flex-shrink text-[10px] text-gray-400 dark:text-white/30"
         >
           {label}
         </Text>
@@ -333,7 +300,7 @@ function Stat({
 
       <Text
         numberOfLines={1}
-        className="mt-1 text-xs font-semibold text-white/75"
+        className="mt-1 text-xs font-semibold text-gray-700 dark:text-white/75"
       >
         {value}
       </Text>

@@ -1,111 +1,113 @@
-import { useCallback, useState } from "react";
+import {
+  useCallback,
+  useState,
+} from "react";
 
 import { withdraw } from "@/utils/monetization/services/monetization";
 
 import type {
-WithdrawalRequest,
-WithdrawalResponse,
+  WithdrawalRequest,
+  WithdrawalResponse,
 } from "@/utils/monetization/types/monetization";
 
 interface UseWithdrawReturn {
-withdrawing: boolean;
-success: boolean;
+  withdrawing: boolean;
+  success: boolean;
+  error: string | null;
+  response: WithdrawalResponse | null;
 
-error: string | null;
-response: WithdrawalResponse | null;
+  submitWithdrawal: (
+    payload: WithdrawalRequest
+  ) => Promise<WithdrawalResponse | null>;
 
-submitWithdrawal: (
-payload: WithdrawalRequest
-) => Promise<WithdrawalResponse | null>;
-
-reset: () => void;
-clearError: () => void;
+  reset: () => void;
+  clearError: () => void;
 }
 
 export function useWithdraw(): UseWithdrawReturn {
-const [withdrawing, setWithdrawing] = useState(false);
-const [success, setSuccess] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-const [error, setError] = useState<string | null>(null);
-const [response, setResponse] =
-useState<WithdrawalResponse | null>(null);
+  const [response, setResponse] =
+    useState<WithdrawalResponse | null>(null);
 
-const submitWithdrawal = useCallback(
-async (
-payload: WithdrawalRequest
-): Promise<WithdrawalResponse | null> => {
-setWithdrawing(true);
-setSuccess(false);
-setError(null);
-setResponse(null);
+  const submitWithdrawal = useCallback(
+    async (
+      payload: WithdrawalRequest
+    ): Promise<WithdrawalResponse | null> => {
+      if (withdrawing) return null;
 
-  try {
-    if (!payload.amount || payload.amount <= 0) {
-      throw new Error(
-        "Enter a valid withdrawal amount."
-      );
-    }
+      setWithdrawing(true);
+      setSuccess(false);
+      setError(null);
+      setResponse(null);
 
-    if (!payload.bankAccountId) {
-      throw new Error(
-        "Please select a bank account."
-      );
-    }
+      try {
+        if (
+          !Number.isFinite(payload.amount) ||
+          payload.amount <= 0
+        ) {
+          throw new Error(
+            "Enter a valid withdrawal amount."
+          );
+        }
 
-    const result = await withdraw(payload);
+        if (!payload.bankAccountId) {
+          throw new Error(
+            "Please select a bank account."
+          );
+        }
 
-    if (!result.success) {
-      throw new Error(
-        result.message ||
-          "Withdrawal could not be completed."
-      );
-    }
+        const result = await withdraw(payload);
 
-    setResponse(result);
-    setSuccess(true);
+        if (!result.success) {
+          throw new Error(
+            result.message ||
+              "Withdrawal could not be completed."
+          );
+        }
 
-    return result;
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Unable to process your withdrawal.";
+        setResponse(result);
+        setSuccess(true);
 
-    setError(message);
+        return result;
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Unable to process your withdrawal.";
 
-    return null;
-  } finally {
+        setError(message);
+
+        return null;
+      } finally {
+        setWithdrawing(false);
+      }
+    },
+    [withdrawing]
+  );
+
+  const reset = useCallback(() => {
     setWithdrawing(false);
-  }
-},
-[]
+    setSuccess(false);
+    setError(null);
+    setResponse(null);
+  }, []);
 
-);
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
 
-const reset = useCallback(() => {
-setWithdrawing(false);
-setSuccess(false);
-setError(null);
-setResponse(null);
-}, []);
-
-const clearError = useCallback(() => {
-setError(null);
-}, []);
-
-return {
-withdrawing,
-success,
-
-error,
-response,
-
-submitWithdrawal,
-
-reset,
-clearError,
-
-};
+  return {
+    withdrawing,
+    success,
+    error,
+    response,
+    submitWithdrawal,
+    reset,
+    clearError,
+  };
 }
 
 export default useWithdraw;

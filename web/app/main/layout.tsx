@@ -5,8 +5,6 @@ import Navbar from "@/components/Navbar";
 import TopNavWrapper from "@/components/TopNavWrapper";
 import BottomWrapper from "@/components/BottomWrapper";
 import ProtectedRoute from "@/components/ProtectedRoute";
-import { NotificationProvider } from "@/components/NotificationContext";
-import NotificationToast from "@/components/NotificationToast";
 import { AccountSwitcherProvider } from "@/components/AccountSwitcherContext";
 import { ShareProvider } from "@/components/share/ShareContext";
 import {
@@ -30,7 +28,6 @@ function MainLayoutContent({
   }
 
   return (
-    <NotificationProvider>
       <PostUploadProvider ownerId={user.id}>
         <ShareProvider>
           <InviteProvider>
@@ -49,7 +46,6 @@ function MainLayoutContent({
 
                         <main className="max-w-2xl">
                           {children}
-                          <NotificationToast />
                         </main>
 
                       </div>
@@ -69,7 +65,6 @@ function MainLayoutContent({
         <UploadCenter />
 
       </PostUploadProvider>
-    </NotificationProvider>
   );
 }
 

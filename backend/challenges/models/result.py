@@ -47,8 +47,10 @@ class ChallengeResult(TimeStampedModel):
         default=ZERO,
     )
 
-    reputation_points = models.IntegerField(
-        default=0,
+    reputation_points = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=ZERO,
     )
 
     settled_at = models.DateTimeField(

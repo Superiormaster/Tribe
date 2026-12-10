@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChallengeReward } from "@/types/challenges";
+import type { ChallengeReward } from "@/utils/types/challenges";
 
 interface RewardCardProps {
   reward: ChallengeReward;

@@ -420,7 +420,7 @@ export default function CommentList({
               item.user?.avatar
             }
             size={
-              depth > 0 ? 6 : 8
+              depth > 0 ? 16 : 18
             }
           />
 
@@ -733,150 +733,95 @@ export default function CommentList({
               data.type
             ) {
               case "new_comment":
-                if (
-                  !data.comment
-                    .parent
-                ) {
-                  setComments(
-                    (prev) => {
-                      const existingById =
-                        prev.find(
-                          (c) =>
-                            c.id ===
-                            data
-                              .comment
-                              .id
-                        );
-
-                      if (
-                        existingById
-                      ) {
-                        return prev;
-                      }
-
-                      const optimistic =
-                        prev.findIndex(
-                          (c) =>
-                            c.client_id ===
-                            data
-                              .comment
-                              .client_id
-                        );
-
-                      if (
-                        optimistic !==
-                        -1
-                      ) {
-                        const copy =
-                          [
-                            ...prev,
-                          ];
-
-                        copy[
-                          optimistic
-                        ] =
-                          data.comment;
-
-                        return copy;
-                      }
-
-                      return [
-                        data.comment,
-                        ...prev,
-                      ];
+                if (!data.comment.parent) {
+                  setComments((prev) => {
+                    const incoming = data.comment;
+                
+                    const existingIndex = prev.findIndex(
+                      (c) =>
+                        String(c.id) === String(incoming.id) ||
+                        (
+                          incoming.client_id &&
+                          c.client_id === incoming.client_id
+                        )
+                    );
+                
+                    if (existingIndex !== -1) {
+                      const updated = [...prev];
+                
+                      updated[existingIndex] = {
+                        ...updated[existingIndex],
+                        ...incoming,
+                        pending: false,
+                      };
+                
+                      return updated;
                     }
-                  );
+                
+                    return [
+                      {
+                        ...incoming,
+                        pending: false,
+                      },
+                      ...prev,
+                    ];
+                  });
                 } else {
                   const addReply = (
                     list: Comment[]
                   ): Comment[] =>
-                    list.map(
-                      (c) => {
-                        if (
-                          c.id ===
-                          data
-                            .comment
-                            .root_parent_id
-                        ) {
-                          const index =
+                    list.map((c) => {
+                      if (
+                        String(c.id) ===
+                        String(data.comment.root_parent_id)
+                      ) {
+                        const replies = c.replies ?? [];
+                  
+                        const existingIndex = replies.findIndex(
+                          (r) =>
+                            String(r.id) === String(data.comment.id) ||
                             (
-                              c.replies ??
-                              []
-                            ).findIndex(
-                              (r) =>
-                                r.client_id ===
-                                data
-                                  .comment
-                                  .client_id
-                            );
-
-                          if (
-                            index !==
-                            -1
-                          ) {
-                            const replies =
-                              [
-                                ...(c.replies ??
-                                  []),
-                              ];
-
-                            replies[
-                              index
-                            ] =
-                              data.comment;
-
-                            return {
-                              ...c,
-                              replies,
-                            };
-                          }
-
-                          const exists =
-                            (
-                              c.replies ??
-                              []
-                            ).some(
-                              (r) =>
-                                r.id ===
-                                data
-                                  .comment
-                                  .id
-                            );
-
-                          if (
-                            exists
-                          ) {
-                            return c;
-                          }
-
+                              data.comment.client_id &&
+                              r.client_id === data.comment.client_id
+                            )
+                        );
+                  
+                        if (existingIndex !== -1) {
+                          const updatedReplies = [...replies];
+                  
+                          updatedReplies[existingIndex] = {
+                            ...updatedReplies[existingIndex],
+                            ...data.comment,
+                            pending: false,
+                          };
+                  
                           return {
                             ...c,
-                            replies: [
-                              ...(c.replies ??
-                                []),
-                              data.comment,
-                            ],
+                            replies: updatedReplies,
                           };
                         }
-
+                  
                         return {
                           ...c,
-                          replies:
-                            c.replies
-                              ? addReply(
-                                  c.replies
-                                )
-                              : [],
+                          replies: [
+                            ...replies,
+                            {
+                              ...data.comment,
+                              pending: false,
+                            },
+                          ],
                         };
                       }
-                    );
-
-                  setComments(
-                    (prev) =>
-                      addReply(
-                        prev
-                      )
-                  );
+                  
+                      return {
+                        ...c,
+                        replies: c.replies
+                          ? addReply(c.replies)
+                          : [],
+                      };
+                    });
+  
+                  setComments((prev) => addReply(prev));
                 }
 
                 onCommentsCountChange?.(
@@ -1047,7 +992,7 @@ export default function CommentList({
                     comment.user
                       ?.avatar
                   }
-                  size={8}
+                  size={20}
                 />
 
                 <View className="flex-1">

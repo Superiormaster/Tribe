@@ -2,17 +2,18 @@ import { apiRequest } from "@/utils/api";
 
 import type {
   CreatorPremium,
-  CreatorPremiumPurchase,
   PremiumAccess,
-  PremiumCheckoutResponse,
   PremiumContentResponse,
-  PremiumPaymentVerification,
+  TribePremiumTRBCQuote,
   StartPremiumPurchaseResponse,
   PremiumPlan,
-  TribePremiumTRBCQuote,
+  CreatorPremiumTRBCQuote,
+  CreatorPremiumTRBCPurchaseResponse,
+  CreatorPremiumPurchasesResponse,
   MyPremiumSubscriptionResponse,
   CancelPremiumSubscriptionResponse,
 } from "@/lib/premium/types";
+import type { PostCardData } from "@/components/PostCard";
 
 /**
  * GET
@@ -33,6 +34,36 @@ export async function getPremiums(): Promise<
     : response?.results ?? [];
 }
 
+/**
+ * GET
+ * /api/wallets/creator-premium/:id/
+ */
+export async function getPremium(
+  premiumId: number
+): Promise<CreatorPremium> {
+  return apiRequest(
+    `api/wallets/creator-premium/${premiumId}/`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+/**
+ * GET
+ * /api/wallets/creator-premium/:id/access/
+ */
+export async function getPremiumAccess(
+  premiumId: number
+): Promise<PremiumAccess> {
+  return apiRequest(
+    `api/wallets/creator-premium/${premiumId}/access/`,
+    {
+      method: "GET",
+    }
+  );
+}
+
 export async function addPremiumContent(
   premiumId: number,
   postId: number
@@ -42,7 +73,7 @@ export async function addPremiumContent(
     {
       method: "POST",
       data: {
-        post: postId,
+        post_id: postId,
       },
     }
   );
@@ -81,57 +112,9 @@ export async function removePremiumContent(
   );
 }
 
-/**
- * GET
- * /api/wallets/creator-premium/:id/
- */
-export async function getPremium(
-  premiumId: number
-): Promise<CreatorPremium> {
-  return apiRequest(
-    `api/wallets/creator-premium/${premiumId}/`,
-    {
-      method: "GET",
-    }
-  );
-}
+export async function getCreatorPremiumPurchases():
+  Promise<CreatorPremiumPurchasesResponse> {
 
-/**
- * GET
- * /api/wallets/creator-premium/:id/access/
- */
-export async function getPremiumAccess(
-  premiumId: number
-): Promise<PremiumAccess> {
-  return apiRequest(
-    `api/wallets/creator-premium/${premiumId}/access/`,
-    {
-      method: "GET",
-    }
-  );
-}
-
-/**
- * POST
- * /api/wallets/creator-premium/purchase/
- *
- * Creates the pending purchase record.
- */
-export async function startPremiumPurchase(
-  premiumId: number
-): Promise<StartPremiumPurchaseResponse> {
-  return apiRequest(
-    "api/wallets/creator-premium/purchase/",
-    {
-      method: "POST",
-      data: {
-        premium_id: premiumId,
-      },
-    }
-  );
-}
-
-export async function getCreatorPremiumPurchases() {
   return apiRequest(
     "api/wallets/creator-premium/purchases/",
     {
@@ -141,49 +124,47 @@ export async function getCreatorPremiumPurchases() {
 }
 
 /**
- * POST
- * /api/wallets/creator-premium/checkout/
- *
- * Initializes the Flutterwave checkout.
- */
-export async function startPremiumCheckout(
-  premiumId: number,
-  paymentReference: string
-): Promise<PremiumCheckoutResponse> {
+
+* POST
+* /api/wallets/creator-premium/trbc-quote/
+* 
+* Returns the authoritative TRBC price and buyer balances.
+  */
+export async function getCreatorPremiumTRBCQuote(
+  premiumId: number
+): Promise<CreatorPremiumTRBCQuote> {
   return apiRequest(
-    "api/wallets/creator-premium/checkout/",
+    "api/wallets/creator-premium/trbc-quote/",
     {
       method: "POST",
       data: {
         premium_id: premiumId,
-        payment_reference: paymentReference,
       },
     }
   );
 }
 
 /**
- * POST
- * /api/wallets/payments/verify/
- *
- * Verifies the Flutterwave transaction
- * and fulfils the purchase on the backend.
- */
-export async function verifyPremiumPayment(
-  reference: string,
-  transactionId: string
-): Promise<PremiumPaymentVerification> {
+
+* POST
+* /api/wallets/creator-premium/purchase-trbc/
+* 
+* Completes the purchase and transfers TRBC to the creator.
+  */
+export async function purchaseCreatorPremiumWithTRBC(
+  premiumId: number
+): Promise<CreatorPremiumTRBCPurchaseResponse> {
   return apiRequest(
-    "api/wallets/payments/verify/",
+    "api/wallets/creator-premium/purchase-trbc/",
     {
       method: "POST",
       data: {
-        reference,
-        transaction_id: transactionId,
+        premium_id: premiumId,
       },
     }
   );
 }
+
 
 /**
  * GET
@@ -217,10 +198,10 @@ export async function updateCreatorPremium(
   data: Partial<CreatorPremium>
 ): Promise<CreatorPremium> {
   return apiRequest(
-    `/api/wallets/creator-premium/${premiumId}/edit/`,
+    `api/wallets/creator-premium/${premiumId}/edit/`,
     {
       method: "PATCH",
-      data: {data},
+      data: data,
     }
   );
 }
@@ -254,6 +235,17 @@ export async function getPremiumContent(
 ): Promise<PremiumContentResponse> {
   return apiRequest(
     `api/wallets/creator-premium/${premiumId}/content/`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+export async function getAccessiblePremiumContent(
+  premiumId: number
+): Promise<PremiumContentResponse> {
+  return apiRequest(
+    `api/wallets/creator-premium/${premiumId}/view-content/`,
     {
       method: "GET",
     }
@@ -297,13 +289,25 @@ export async function cancelPremiumSubscription(): Promise<
 
 export async function startTribePremiumCheckout(
   planId: number
-): Promise<any> {
+): Promise<{
+  success: boolean;
+  payment_method: "trbc";
+  reference: string;
+  trbc_amount: string;
+  subscription: {
+    id: number;
+    status: string;
+    current_period_start: string;
+    current_period_end: string;
+  };
+}> {
   return apiRequest(
     "api/wallets/premium/checkout/",
     {
-      method: "POST",
+    method: "POST",
       data: {
         plan_id: planId,
+        payment_method: "trbc",
       },
     }
   );
@@ -320,5 +324,71 @@ export async function getTribePremiumTRBCQuote(
         plan_id: planId,
       },
     }
+  );
+}
+
+export interface BoostCampaignDelivery {
+  id: number;
+  status: string;
+  budget: string;
+  spent: string;
+  currency: string;
+  superior_campaign_id: string | null;
+  reference: string;
+  started_at: string | null;
+  ends_at: string | null;
+  completed_at: string | null;
+  remaining_budget: string;
+}
+
+export interface BoostCampaign {
+  id: number;
+  post_id: number;
+  post: PostCardData | null;
+
+  objective: string;
+  budget: string;
+  spent: string;
+  currency: string;
+  status: string;
+
+  audience: {
+    type: string;
+    countries: string[];
+    tribes: Array<string | number>;
+    age_min: number;
+    age_max: number;
+    gender: string;
+  };
+
+  start_date: string;
+  end_date: string;
+
+  payment_transaction_id: string | null;
+  paid_at: string | null;
+  activated_at: string | null;
+  completed_at: string | null;
+
+  created_at: string;
+  updated_at: string;
+
+  delivery: BoostCampaignDelivery | null;
+}
+
+export interface MyBoostCampaignsResponse {
+  results: BoostCampaign[];
+  count: number;
+  next_page: number | null;
+  previous_page: number | null;
+}
+
+export async function getMyBoostCampaigns(
+  page = 1,
+): Promise<MyBoostCampaignsResponse> {
+  return apiRequest(
+    `api/advertising/boosts/mine/?page=${page}`,
+    {
+      method: "GET",
+    },
   );
 }

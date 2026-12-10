@@ -3,30 +3,16 @@ import { create } from "zustand";
 import type {
   CreatorPremium,
   PremiumAccess,
-  PremiumPaymentVerification,
-  PremiumCheckoutResponse,
+  PurchaseState,
 } from "@/lib/premium/types";
-
-type PurchaseState =
-  | "idle"
-  | "creating"
-  | "checkout"
-  | "verifying"
-  | "success"
-  | "failed";
 
 interface PremiumStore {
   premiums: CreatorPremium[];
-
   selectedPremium: CreatorPremium | null;
 
   access: Record<number, PremiumAccess>;
 
   purchaseState: PurchaseState;
-
-  checkout: PremiumCheckoutResponse | null;
-
-  verification: PremiumPaymentVerification | null;
 
   error: string | null;
 
@@ -45,14 +31,6 @@ interface PremiumStore {
     state: PurchaseState
   ) => void;
 
-  setCheckout: (
-    checkout: PremiumCheckoutResponse | null
-  ) => void;
-
-  setVerification: (
-    verification: PremiumPaymentVerification | null
-  ) => void;
-
   setError: (
     error: string | null
   ) => void;
@@ -62,75 +40,47 @@ interface PremiumStore {
   reset: () => void;
 }
 
-export const usePremiumStore = create<PremiumStore>((set) => ({
-  premiums: [],
+export const usePremiumStore = create<PremiumStore>(
+  (set) => ({
+    premiums: [],
+    selectedPremium: null,
+    access: {},
+    purchaseState: "idle",
+    error: null,
 
-  selectedPremium: null,
+    setPremiums: (premiums) =>
+      set({ premiums }),
 
-  access: {},
+    setSelectedPremium: (selectedPremium) =>
+      set({ selectedPremium }),
 
-  purchaseState: "idle",
+    setAccess: (premiumId, access) =>
+      set((state) => ({
+        access: {
+          ...state.access,
+          [premiumId]: access,
+        },
+      })),
 
-  checkout: null,
+    setPurchaseState: (purchaseState) =>
+      set({ purchaseState }),
 
-  verification: null,
+    setError: (error) =>
+      set({ error }),
 
-  error: null,
+    clearPurchase: () =>
+      set({
+        purchaseState: "idle",
+        error: null,
+      }),
 
-  setPremiums: (premiums) =>
-    set({
-      premiums,
-    }),
-
-  setSelectedPremium: (selectedPremium) =>
-    set({
-      selectedPremium,
-    }),
-
-  setAccess: (premiumId, access) =>
-    set((state) => ({
-      access: {
-        ...state.access,
-        [premiumId]: access,
-      },
-    })),
-
-  setPurchaseState: (purchaseState) =>
-    set({
-      purchaseState,
-    }),
-
-  setCheckout: (checkout) =>
-    set({
-      checkout,
-    }),
-
-  setVerification: (verification) =>
-    set({
-      verification,
-    }),
-
-  setError: (error) =>
-    set({
-      error,
-    }),
-
-  clearPurchase: () =>
-    set({
-      purchaseState: "idle",
-      checkout: null,
-      verification: null,
-      error: null,
-    }),
-
-  reset: () =>
-    set({
-      premiums: [],
-      selectedPremium: null,
-      access: {},
-      purchaseState: "idle",
-      checkout: null,
-      verification: null,
-      error: null,
-    }),
-}));
+    reset: () =>
+      set({
+        premiums: [],
+        selectedPremium: null,
+        access: {},
+        purchaseState: "idle",
+        error: null,
+      }),
+  })
+);

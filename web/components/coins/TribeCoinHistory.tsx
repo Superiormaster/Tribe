@@ -18,15 +18,27 @@ import type { TribeCoinTransaction } from "@/utils/monetization/types/monetizati
 
 interface TribeCoinHistoryProps {
   transactions: TribeCoinTransaction[];
+
   loading?: boolean;
   refreshing?: boolean;
+
   onRefresh?: () => void;
   onBack?: () => void;
+
+  currentPage: number;
+  totalPages: number;
+  totalTransactions: number;
+
+  hasNextPage: boolean;
+  hasPreviousPage: boolean;
+
+  onPageChange: (page: number) => void;
 }
 
 type Filter =
   | "all"
   | "reward"
+  | "earnings"
   | "purchase"
   | "spend"
   | "refund"
@@ -38,7 +50,8 @@ const filters: {
   label: string;
 }[] = [
   { id: "all", label: "All" },
-  { id: "reward", label: "Earned" },
+  { id: "reward", label: "Rewards" },
+  { id: "earnings", label: "Earned" },
   { id: "purchase", label: "Purchased" },
   { id: "spend", label: "Spent" },
   { id: "refund", label: "Refunds" },
@@ -77,6 +90,9 @@ function formatDate(date: string) {
 function getIcon(transaction: TribeCoinTransaction) {
   switch (transaction.transaction_type) {
     case "reward":
+      return <Gift size={17} />;
+  
+    case "earnings":
       return <Gift size={17} />;
 
     case "purchase":
@@ -146,6 +162,15 @@ export default function TribeCoinHistory({
   refreshing = false,
   onRefresh,
   onBack,
+
+  currentPage,
+  totalPages,
+  totalTransactions,
+
+  hasNextPage,
+  hasPreviousPage,
+
+  onPageChange,
 }: TribeCoinHistoryProps) {
   const [filter, setFilter] =
     React.useState<Filter>("all");
@@ -360,6 +385,55 @@ export default function TribeCoinHistory({
           </div>
         )}
       </div>
+  
+      {/* PAGINATION */}
+
+      {!loading && totalTransactions > 0 && (
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-white/[0.07] dark:bg-[#111111] sm:flex-row sm:items-center sm:justify-between">
+      
+          <p className="text-[11px] text-gray-600 dark:text-white/40">
+            Showing{" "}
+            <span className="font-semibold text-gray-800 dark:text-white/80">
+              {(currentPage - 1) * 10 + 1}
+            </span>
+            {" – "}
+            <span className="font-semibold text-gray-800 dark:text-white/80">
+              {Math.min(currentPage * 10, totalTransactions)}
+            </span>
+            {" of "}
+            <span className="font-semibold text-gray-800 dark:text-white/80">
+              {totalTransactions}
+            </span>
+            {" transactions"}
+          </p>
+      
+          <div className="flex items-center gap-2">
+      
+            <button
+              type="button"
+              disabled={!hasPreviousPage || loading}
+              onClick={() => onPageChange(currentPage - 1)}
+              className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-white/60 dark:hover:bg-white/[0.07]"
+            >
+              Previous
+            </button>
+      
+            <span className="min-w-[75px] text-center text-[11px] font-medium text-gray-700 dark:text-white/60">
+              {currentPage} / {Math.max(totalPages, 1)}
+            </span>
+      
+            <button
+              type="button"
+              disabled={!hasNextPage || loading}
+              onClick={() => onPageChange(currentPage + 1)}
+              className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-[11px] font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.07] dark:bg-white/[0.03] dark:text-white/60 dark:hover:bg-white/[0.07]"
+            >
+              Next
+            </button>
+      
+          </div>
+        </div>
+      )}
 
       {selectedTransaction && (
         <TransactionDetailModal

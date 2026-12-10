@@ -105,8 +105,8 @@ export async function getNextTeamMatch(
 
   return [...matches].sort(
     (a, b) =>
-      new Date(a.date).getTime() -
-      new Date(b.date).getTime()
+      new Date(a.kickoff_at).getTime() -
+      new Date(b.kickoff_at).getTime()
   )[0];
 }
 
@@ -122,10 +122,10 @@ export async function getRecentTeamMatches(
   return [...matches]
     .sort(
       (a, b) =>
-        new Date(b.date).getTime() -
-        new Date(a.date).getTime()
+        new Date(b.kickoff_at).getTime() -
+        new Date(a.kickoff_at).getTime()
     )
-    .slice(0, limit);
+    .slice(0, Math.max(0, limit));
 }
 
 /**

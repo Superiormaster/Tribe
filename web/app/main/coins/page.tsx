@@ -149,9 +149,6 @@ export default function CoinsPage() {
           >
             <TribeCoinSpendCard
               balance={balance}
-              spending={spending}
-              spendError={spendError}
-              onSpend={spend}
               onClose={closeSpend}
             />
           </div>

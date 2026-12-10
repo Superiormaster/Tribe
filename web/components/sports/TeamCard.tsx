@@ -64,22 +64,22 @@ export default function TeamCard({
             {team.name}
           </h3>
 
-          {team.shortName &&
-            team.shortName !== team.name && (
+          {team.short_name &&
+            team.short_name !== team.name && (
               <p className="mt-1 truncate text-xs font-medium text-gray-500 dark:text-gray-400">
-                {team.shortName}
+                {team.short_name}
               </p>
             )}
         </div>
 
         {/* Team metadata */}
         <div className="mt-4 space-y-2">
-          {team.country && (
+          {team.country?.name && (
             <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <Globe2 className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
 
               <span className="truncate">
-                {team.country}
+                {team.country.name}
               </span>
             </div>
           )}

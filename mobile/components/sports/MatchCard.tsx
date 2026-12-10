@@ -1,6 +1,7 @@
 // src/components/sports/MatchCard.tsx
 
 import AppLink from "@/components/AppLink";
+
 import {
   CalendarDays,
   ChevronRight,
@@ -8,13 +9,16 @@ import {
   Clock3,
   Trophy,
 } from "lucide-react-native";
+
 import {
   Image,
   Text,
   View,
 } from "react-native";
 
-import type { Match } from "@/utils/sports/types/sports";
+import type {
+  Match,
+} from "@/utils/sports/types/sports";
 
 interface MatchCardProps {
   match: Match;
@@ -70,13 +74,12 @@ export default function MatchCard({
   return (
     <AppLink
       href={matchHref}
-      className={`w-full ${className}`}
+      className={`block ${className}`}
     >
       <View
-        className={[
-          "relative w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
-          compact ? "p-4" : "p-4",
-        ].join(" ")}
+        className={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${
+          compact ? "p-4" : "p-4 sm:p-5"
+        }`}
       >
         {/* Live top indicator */}
         {isLive && (
@@ -86,36 +89,34 @@ export default function MatchCard({
         {/* Header */}
         <View className="mb-4 flex-row items-start justify-between gap-3">
           <View className="min-w-0 flex-1">
-            {showCompetition &&
-              match.competition && (
-                <View className="flex-row items-center gap-1.5">
-                  {match.competition.logo ? (
-                    <Image
-                      source={{
-                        uri: match.competition.logo,
-                      }}
-                      resizeMode="contain"
-                      className="h-4 w-4 shrink-0"
-                    />
-                  ) : (
-                    <Trophy
-                      size={14}
-                      color="#4f46e5"
-                    />
-                  )}
+            {showCompetition && match.competition && (
+              <View className="flex-row items-center gap-1.5">
+                {match.competition.logo_url ? (
+                  <Image
+                    source={{
+                      uri: match.competition.logo_url,
+                    }}
+                    resizeMode="contain"
+                    className="h-4 w-4 shrink-0"
+                  />
+                ) : (
+                  <Trophy
+                    size={14}
+                    color="#6366f1"
+                  />
+                )}
 
-                  <Text
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    className="flex-1 text-xs font-bold text-gray-500 dark:text-gray-400"
-                  >
-                    {match.competition.shortName ||
-                      match.competition.name}
-                  </Text>
-                </View>
-              )}
+                <Text
+                  numberOfLines={1}
+                  className="min-w-0 flex-1 text-xs font-bold text-gray-500 dark:text-gray-400"
+                >
+                  {match.competition.short_name ||
+                    match.competition.name}
+                </Text>
+              </View>
+            )}
 
-            {match.date && !isLive && (
+            {match.kickoff_at && !isLive && (
               <View className="mt-1.5 flex-row flex-wrap items-center gap-3">
                 <View className="flex-row items-center gap-1">
                   <CalendarDays
@@ -124,7 +125,7 @@ export default function MatchCard({
                   />
 
                   <Text className="text-[11px] text-gray-400 dark:text-gray-500">
-                    {formatDate(match.date)}
+                    {formatDate(match.kickoff_at)}
                   </Text>
                 </View>
 
@@ -135,7 +136,7 @@ export default function MatchCard({
                   />
 
                   <Text className="text-[11px] text-gray-400 dark:text-gray-500">
-                    {formatTime(match.date)}
+                    {formatTime(match.kickoff_at)}
                   </Text>
                 </View>
               </View>
@@ -152,14 +153,14 @@ export default function MatchCard({
         <View className="flex-row items-center gap-3">
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo}
+            logo={match.homeTeam.logo_url ?? undefined}
             score={homeScore}
             winner={homeWon}
             align="right"
             compact={compact}
           />
 
-          <View className="w-[65px] shrink-0 items-center">
+          <View className="min-w-[65px] items-center">
             {isUpcoming ? (
               <>
                 <View className="rounded-xl bg-gray-50 px-3 py-2 dark:bg-gray-800">
@@ -168,19 +169,20 @@ export default function MatchCard({
                   </Text>
                 </View>
 
-                {match.date && (
+                {match.kickoff_at && (
                   <Text className="mt-2 text-center text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
-                    {getCountdownText(match.date)}
+                    {getCountdownText(match.kickoff_at)}
                   </Text>
                 )}
               </>
             ) : (
               <>
                 <Text
-                  className={[
-                    "font-black tracking-tight text-gray-900 dark:text-white",
-                    compact ? "text-xl" : "text-2xl",
-                  ].join(" ")}
+                  className={`font-black tracking-tight text-gray-900 dark:text-white ${
+                    compact
+                      ? "text-xl"
+                      : "text-2xl sm:text-3xl"
+                  }`}
                 >
                   {hasScore
                     ? `${homeScore} - ${awayScore}`
@@ -198,7 +200,7 @@ export default function MatchCard({
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo}
+            logo={match.awayTeam.logo_url ?? undefined}
             score={awayScore}
             winner={awayWon}
             align="left"
@@ -207,10 +209,10 @@ export default function MatchCard({
         </View>
 
         {/* Venue */}
-        {showVenue && match.venue && (
+        {showVenue && match.venue_city && (
           <View className="mt-4 border-t border-gray-100 pt-3 dark:border-gray-800">
             <Text className="text-center text-[11px] text-gray-400 dark:text-gray-500">
-              {match.venue}
+              {match.venue_city}
             </Text>
           </View>
         )}
@@ -225,7 +227,7 @@ export default function MatchCard({
 
               <ChevronRight
                 size={14}
-                color="#4f46e5"
+                color="#6366f1"
               />
             </View>
           </View>
@@ -252,12 +254,11 @@ function Team({
 }) {
   return (
     <View
-      className={[
-        "min-w-0 flex-1 flex-row items-center gap-2.5",
+      className={`min-w-0 flex-1 flex-row items-center gap-2.5 ${
         align === "right"
           ? "justify-end"
-          : "justify-start",
-      ].join(" ")}
+          : "justify-start"
+      }`}
     >
       {align === "right" && (
         <TeamInfo
@@ -280,13 +281,6 @@ function Team({
           compact={compact}
         />
       )}
-
-      {score !== undefined &&
-        score !== null && (
-          <View className="hidden">
-            <Text>{score}</Text>
-          </View>
-        )}
     </View>
   );
 }
@@ -304,15 +298,15 @@ function TeamInfo({
     <View className="min-w-0 flex-1">
       <Text
         numberOfLines={1}
-        ellipsizeMode="tail"
-        className={[
+        className={`${
           winner
             ? "font-extrabold text-gray-900 dark:text-white"
-            : "font-semibold text-gray-600 dark:text-gray-400",
+            : "font-semibold text-gray-600 dark:text-gray-400"
+        } ${
           compact
             ? "text-xs"
-            : "text-xs",
-        ].join(" ")}
+            : "text-xs sm:text-sm"
+        }`}
       >
         {name}
       </Text>
@@ -337,10 +331,9 @@ function TeamLogo({
 }) {
   return (
     <View
-      className={[
-        "shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-1.5 dark:border-gray-700 dark:bg-gray-800",
-        compact ? "h-9 w-9" : "h-11 w-11",
-      ].join(" ")}
+      className={`shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-1.5 dark:border-gray-700 dark:bg-gray-800 ${
+        compact ? "h-9 w-9" : "h-11 w-11"
+      }`}
     >
       {logo ? (
         <Image
@@ -362,15 +355,15 @@ function StatusBadge({
   status,
   minute,
 }: {
-  status: MatchStatus;
+  status: NormalizedStatus;
   minute?: string;
 }) {
   if (status === "live") {
     return (
-      <View className="flex-row shrink-0 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 dark:bg-indigo-950/40">
+      <View className="shrink-0 flex-row items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 dark:bg-indigo-950/40">
         <CircleDot
           size={12}
-          color="#4f46e5"
+          color="#4338ca"
         />
 
         <Text className="text-[10px] font-extrabold uppercase text-indigo-700 dark:text-indigo-400">
@@ -435,19 +428,21 @@ function StatusBadge({
   );
 }
 
-type MatchStatus =
+type NormalizedStatus =
   | "scheduled"
   | "live"
   | "halftime"
   | "finished"
   | "postponed"
   | "cancelled"
+  | "suspended"
+  | "abandoned"
   | "delayed"
   | "unknown";
 
 function normalizeStatus(
   status?: string
-): MatchStatus {
+): NormalizedStatus {
   if (!status) return "unknown";
 
   const value = status
@@ -458,6 +453,7 @@ function normalizeStatus(
   switch (value) {
     case "scheduled":
     case "upcoming":
+    case "tbd":
     case "not_started":
     case "notstarted":
     case "fixture":
@@ -469,11 +465,14 @@ function normalizeStatus(
     case "playing":
     case "first_half":
     case "second_half":
+    case "extra_time":
+    case "penalty":
       return "live";
 
     case "halftime":
     case "half_time":
     case "ht":
+    case "break":
       return "halftime";
 
     case "finished":
@@ -489,6 +488,12 @@ function normalizeStatus(
     case "cancelled":
     case "canceled":
       return "cancelled";
+
+    case "suspended":
+      return "suspended";
+
+    case "abandoned":
+      return "abandoned";
 
     case "delayed":
       return "delayed";
@@ -519,41 +524,41 @@ function getMinute(match: Match) {
   }'`;
 }
 
-function formatDate(date?: string) {
-  if (!date) return "";
+function formatDate(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const value = new Date(date);
+  const value = new Date(kickoff_at);
 
   if (Number.isNaN(value.getTime())) {
     return "";
   }
 
-  return value.toLocaleDateString("en-NG", {
+  return value.toLocaleDateString(undefined, {
     weekday: "short",
     day: "numeric",
     month: "short",
   });
 }
 
-function formatTime(date?: string) {
-  if (!date) return "";
+function formatTime(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const value = new Date(date);
+  const value = new Date(kickoff_at);
 
   if (Number.isNaN(value.getTime())) {
     return "";
   }
 
-  return value.toLocaleTimeString("en-NG", {
+  return value.toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
   });
 }
 
-function getCountdownText(date?: string) {
-  if (!date) return "";
+function getCountdownText(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const target = new Date(date).getTime();
+  const target = new Date(kickoff_at).getTime();
 
   if (!Number.isFinite(target)) {
     return "";

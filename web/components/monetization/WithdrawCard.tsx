@@ -62,7 +62,7 @@ function getBankName(
   account: BankAccount
 ) {
   return (
-    account.bankName ||
+    account.bank_name ||
     "Bank account"
   );
 }
@@ -80,7 +80,7 @@ function getAccountNumber(
   account: BankAccount
 ) {
   return (
-    account.accountNumber ||
+    account.account_number ||
     ""
   );
 }
@@ -493,20 +493,12 @@ export default function WithdrawCard({
                 {accountOpen && (
                   <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-32 overflow-y-auto overscroll-contain rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-white/[0.08] dark:bg-[#171717] dark:shadow-2xl [webkit-overflow-scrolling:touch]">
                     {bankAccounts.map((account) => {
-                      const selected =
-                        String(selectedAccount?.id) === Number(account.id);
-                      
-                      const bankName =
-                        account.bankName ||
-                        (account as any).bank_name ||
-                        "Bank";
-                      
-                      const lastFour =
-                        (account as any).last4 ||
-                        account.accountNumber?.slice(-4) ||
-                        (account as any).account_number?.slice(-4) ||
-                        "";
-                      
+                      const selected = selectedAccount?.id === account.id;
+  
+                      const bankName = account.bank_name || "Bank";
+
+                      const lastFour = account.account_number?.slice(-4) || "";
+   
                       return (
                         <button
                         key={account.id}

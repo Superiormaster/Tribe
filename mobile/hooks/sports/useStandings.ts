@@ -1,109 +1,142 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import type {
-CompetitionTable,
-StandingRow,
+  CompetitionTable,
+  StandingRow,
 } from "@/utils/sports/types/sports";
 
 interface UseStandingsOptions {
-competitionId?: string;
-season?: string;
-enabled?: boolean;
+  competitionId?: string;
+  season?: string;
+  enabled?: boolean;
 }
 
 interface UseStandingsReturn {
-standings: StandingRow[];
-competition: CompetitionTable["competition"] | null;
-season: string | null;
-loading: boolean;
-error: string | null;
-refetch: () => Promise<void>;
+  standings: StandingRow[];
+  competition: CompetitionTable["competition"] | null;
+  season: string | null;
+  loading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
 }
 
-const API_URL =
-process.env.EXPO_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
 
 export function useStandings({
-competitionId,
-season,
-enabled = true,
+  competitionId,
+  season,
+  enabled = true,
 }: UseStandingsOptions): UseStandingsReturn {
-const [standings, setStandings] = useState<StandingRow[]>([]);
-const [competition, setCompetition] =
-useState<CompetitionTable["competition"] | null>(null);
-const [currentSeason, setCurrentSeason] =
-useState<string | null>(season ?? null);
+  const [standings, setStandings] =
+    useState<StandingRow[]>([]);
 
-const [loading, setLoading] = useState(false);
-const [error, setError] = useState<string | null>(null);
+  const [competition, setCompetition] =
+    useState<CompetitionTable["competition"] | null>(null);
 
-const fetchStandings = useCallback(async () => {
-if (!competitionId || !enabled) {
-return;
-}
+  const [currentSeason, setCurrentSeason] =
+    useState<string | null>(season ?? null);
 
-setLoading(true);
-setError(null);
+  const [loading, setLoading] = useState(false);
 
-try {
-  const params = new URLSearchParams();
+  const [error, setError] =
+    useState<string | null>(null);
 
-  if (season) {
-    params.set("season", season);
-  }
+  const fetchStandings = useCallback(async () => {
+    if (!competitionId || !enabled) {
+      setStandings([]);
+      setCompetition(null);
+      setCurrentSeason(season ?? null);
+      setLoading(false);
+      return;
+    }
 
-  const query = params.toString();
+    setLoading(true);
+    setError(null);
+    setCurrentSeason(season ?? null);
 
-  const url =
-    `${API_URL}/api/sports/competitions/${competitionId}/standings/` +
-    (query ? `?${query}` : "");
+    try {
+      const params = new URLSearchParams();
 
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-    },
-  });
+      if (season) {
+        params.set("season", season);
+      }
 
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch standings (${response.status})`
-    );
-  }
+      const query = params.toString();
 
-  const data: CompetitionTable =
-    await response.json();
+      const url =
+        `${API_URL}/api/sports/competitions/${competitionId}/standings/` +
+        (query ? `?${query}` : "");
 
-  setStandings(data.standings ?? []);
-  setCompetition(data.competition ?? null);
-  setCurrentSeason(
-    data.season ?? season ?? null
-  );
-} catch (err) {
-  const message =
-    err instanceof Error
-      ? err.message
-      : "Failed to load standings.";
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+        },
+      });
 
-  setError(message);
-  setStandings([]);
-  setCompetition(null);
-} finally {
-  setLoading(false);
-}
+      if (!response.ok) {
+        const body = await response.text();
 
-}, [competitionId, season, enabled]);
+        throw new Error(
+          `Failed to fetch standings (${response.status}): ${body}`
+        );
+      }
 
-useEffect(() => {
-fetchStandings();
-}, [fetchStandings]);
+      const data = await response.json();
 
-return {
-standings,
-competition,
-season: currentSeason,
-loading,
-error,
-refetch: fetchStandings,
-};
+      console.log("standings", data);
+
+      setStandings(
+        data.results ??
+        data.standings ??
+        []
+      );
+
+      setCurrentSeason(
+        data.season
+          ? String(data.season)
+          : season ?? null
+      );
+
+      setCompetition(
+        data.competition ?? null
+      );
+
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Failed to load standings.";
+
+      setError(message);
+      setStandings([]);
+      setCompetition(null);
+
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    competitionId,
+    season,
+    enabled,
+  ]);
+
+  useEffect(() => {
+    void fetchStandings();
+  }, [fetchStandings]);
+
+  return {
+    standings,
+    competition,
+    season: currentSeason,
+    loading,
+    error,
+    refetch: fetchStandings,
+  };
 }

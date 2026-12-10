@@ -4,33 +4,35 @@ import React, {
   useRef,
   useState,
 } from "react";
+
 import {
   Image,
   Pressable,
   Text,
   View,
 } from "react-native";
+
+import { GestureDetector } from "react-native-gesture-handler";
+
 import MediaGrid from "@/components/chat/MediaGridBubble";
-import { Message } from "@/utils/chat/messageContract";
-import { formatCount } from "@/utils/formatCount";
 import { getMessageKey } from "@/utils/chat/messageMerger";
 import useMediaPreview from "@/utils/chat/useMediaPreview";
 import useBubbleGestures from "@/utils/chat/useBubbleGestures";
+
 import ReplyPreview from "@/components/Com-Pri-Chat/ReplyPreview";
 import MessageFooter from "@/components/Com-Pri-Chat/MessageFooter";
 import ReactionPicker from "@/components/Com-Pri-Chat/ReactionPicker";
 import ReplyIcon from "@/components/Com-Pri-Chat/ReplyIcon";
+import FileAttachment from "@/components/Com-Pri-Chat/FileAttachment";
 import ForwardButton from "@/components/Com-Pri-Chat/ForwardButton";
 import MediaContainer from "@/components/Com-Pri-Chat/MediaContainer";
 import ProgressiveImage from "@/components/chat/ProgressiveImage";
+import AudioBubble from "@/components/chat/AudioBubble";
+
 import {
-  Reply,
-  Download,
   Play,
   Video,
-  Forward,
 } from "lucide-react-native";
-import AudioBubble from "@/components/chat/AudioBubble";
 
 type MediaItem = {
   url: string | null;
@@ -44,6 +46,30 @@ type MediaItem = {
   duration?: number;
   blob?: any;
 };
+
+function getOriginalMessageId(reply: any): number | null {
+  if (!reply) return null;
+
+  const candidates = [
+    reply.server_id,
+    reply.id,
+    reply.message_id,
+    reply.original_message_id,
+  ];
+
+  for (const candidate of candidates) {
+    const id = Number(candidate);
+
+    if (
+      Number.isSafeInteger(id) &&
+      id > 0
+    ) {
+      return id;
+    }
+  }
+
+  return null;
+}
 
 export default function PrivateBubble({
   msg,
@@ -69,25 +95,31 @@ export default function PrivateBubble({
   activeReaction,
   closeReactionPicker,
   setActiveReaction,
+
   jumpToMessage,
+  highlightedMessageId,
 }: any) {
   const messageKey = getMessageKey(msg);
 
   if (!messageKey) {
-    console.warn(
-      "[PrivateBubble] Message has no valid key:",
-      msg
-    );
     return null;
   }
 
-  const id = messageKey;
+  const id = String(messageKey);
+
+  const highlightedId = String(
+    highlightedMessageId ?? ""
+  );
+
+  const isHighlighted =
+    highlightedId !== "" &&
+    (
+      highlightedId === String(msg.id) ||
+      highlightedId === String(msg.server_id)
+    );
 
   const isSelected =
     selectedMessages?.has?.(id) ?? false;
-
-  const inSelectionMode =
-    (selectedMessages?.size ?? 0) > 1;
 
   const bubbleRef = useRef<View | null>(null);
 
@@ -135,13 +167,8 @@ export default function PrivateBubble({
   const handleMediaPreview = (
     previewIndex = 0
   ) => {
-    if (selectedMessages?.size > 0) {
-      return;
-    }
-
-    if (!canPreview) {
-      return;
-    }
+    if (selectedMessages?.size > 0) return;
+    if (!canPreview) return;
 
     openPreview(previewIndex);
   };
@@ -157,20 +184,20 @@ export default function PrivateBubble({
     activeReaction === id;
 
   const reactionMessageId =
-    msg.id != null
-      ? String(msg.id)
-      : null;
+    msg.server_id != null
+      ? String(msg.server_id)
+      : msg.id != null
+        ? String(msg.id)
+        : null;
 
-  const replyMessage =
-    msg.reply_to ?? null;
+  const replyMessage = msg.reply_to ?? null;
 
-  const hasValidReply =
-    Boolean(replyMessage);
+  const hasValidReply = Boolean(replyMessage);
 
   const {
     dragX,
     dragging,
-    bindBubble,
+    gesture,
     TRIGGER,
     canReply,
   } = useBubbleGestures({
@@ -183,24 +210,9 @@ export default function PrivateBubble({
     setReplyingTo,
     setActiveReaction,
     openPreview: canOpenMediaPreview
-      ? () => {
-          if (selectedMessages?.size > 0) {
-            return;
-          }
-
-          handleMediaPreview(0);
-        }
+      ? () => handleMediaPreview(0)
       : () => {},
   });
-
-  useEffect(() => {
-    if (!showReactions) {
-      return;
-    }
-
-    // Native does not need getBoundingClientRect/
-    // document.body portal positioning.
-  }, [showReactions]);
 
   useEffect(() => {
     setVideoFailed(false);
@@ -216,13 +228,42 @@ export default function PrivateBubble({
       ? "max-w-[130px]"
       : "max-w-[180px]";
 
+  // ====================================
+  // REPLY JUMP
+  // ====================================
+
+  const handleReplyJump = () => {
+    const originalId = getOriginalMessageId(
+      msg.reply_to
+    );
+
+    if (!originalId) {
+      console.warn(
+        "[REPLY JUMP] Original message has no valid server ID",
+        msg.reply_to
+      );
+
+      return;
+    }
+
+    console.log(
+      "[REPLY JUMP] Requesting original message:",
+      originalId
+    );
+
+    jumpToMessage?.(originalId);
+  };
+
+  // ====================================
+  // MEDIA RENDERING
+  // ====================================
+
   const renderMedia = () => {
     switch (msg.media_type) {
       case "image": {
         const item = mediaItems?.[0];
 
-        const imageSrc =
-          item?.url || null;
+        const imageSrc = item?.url || null;
 
         const localPreview =
           msg.files?.[0]?.preview ||
@@ -241,37 +282,20 @@ export default function PrivateBubble({
 
         return (
           <Pressable
-            onPress={() => {
-              if (
-                selectedMessages?.size > 0
-              ) {
-                return;
-              }
-
-              handleMediaPreview(0);
-            }}
-            className="select-none"
+            onPress={() => handleMediaPreview(0)}
           >
             <ProgressiveImage
-              src={
-                imageSrc ||
-                localPreview
-              }
+              src={imageSrc || localPreview}
               thumb={imageThumb}
               priority={priority}
-              className="
-                aspect-[4/5]
-                h-full
-                w-full
-              "
+              className="aspect-[4/5] h-full w-full"
             />
           </Pressable>
         );
       }
 
       case "video": {
-        const video =
-          mediaItems?.[0];
+        const video = mediaItems?.[0];
 
         const videoSrc =
           typeof video?.url === "string"
@@ -279,8 +303,7 @@ export default function PrivateBubble({
             : null;
 
         const thumbnail =
-          typeof video?.thumbnail ===
-          "string"
+          typeof video?.thumbnail === "string"
             ? video.thumbnail
             : null;
 
@@ -305,88 +328,40 @@ export default function PrivateBubble({
 
         if (!source) {
           return (
-            <View className="relative aspect-[4/5] w-full items-center justify-center bg-black">
-              <Play
-                size={32}
-                color="rgba(255,255,255,0.7)"
-              />
+            <View className="aspect-[4/5] w-full items-center justify-center bg-black">
+              <Play size={32} color="#fff" />
             </View>
           );
         }
 
         return (
           <Pressable
-            onPress={() => {
-              if (
-                selectedMessages?.size > 0
-              ) {
-                return;
-              }
-
-              handleMediaPreview(0);
-            }}
-            className="
-              relative
-              aspect-[4/5]
-              w-full
-              overflow-hidden
-              bg-black
-            "
+            onPress={() => handleMediaPreview(0)}
+            className="relative aspect-[4/5] w-full overflow-hidden bg-black"
           >
-            {uploaded &&
-            thumbnail &&
-            !videoFailed ? (
+            {uploaded && thumbnail && !videoFailed ? (
               <ProgressiveImage
                 priority={priority}
                 src={thumbnail}
                 thumb={thumbnail}
-                className="
-                  absolute
-                  inset-0
-                  h-full
-                  w-full
-                "
+                className="absolute inset-0 h-full w-full"
               />
             ) : (
               <Image
                 source={{
-                  uri:
-                    thumbnail ||
-                    source,
+                  uri: thumbnail || source,
                 }}
                 resizeMode="cover"
-                className="
-                  absolute
-                  inset-0
-                  h-full
-                  w-full
-                  bg-black
-                "
-                onError={() =>
-                  setVideoFailed(true)
-                }
+                className="absolute inset-0 h-full w-full"
+                onError={() => setVideoFailed(true)}
               />
             )}
 
             <View
               pointerEvents="none"
-              className="
-                absolute
-                inset-0
-                items-center
-                justify-center
-              "
+              className="absolute inset-0 items-center justify-center"
             >
-              <View
-                className="
-                  h-16
-                  w-16
-                  items-center
-                  justify-center
-                  rounded-full
-                  bg-black/50
-                "
-              >
+              <View className="h-16 w-16 items-center justify-center rounded-full bg-black/50">
                 <Play
                   size={32}
                   color="#fff"
@@ -397,154 +372,84 @@ export default function PrivateBubble({
 
             <View
               pointerEvents="none"
-              className="
-                absolute
-                bottom-3
-                left-3
-                flex-row
-                items-center
-                gap-1
-                rounded-full
-                bg-black/60
-                px-2
-                py-1
-              "
+              className="absolute bottom-3 left-3 flex-row items-center gap-1 rounded-full bg-black/60 px-2 py-1"
             >
-              <Video
-                size={14}
-                color="#fff"
-              />
+              <Video size={14} color="#fff" />
 
               <Text className="text-xs text-white">
-                {formatDuration(
-                  duration
-                )}
+                {formatDuration(duration)}
               </Text>
             </View>
           </Pressable>
         );
       }
 
+      case "file": {
+        const file =
+          msg.files?.[0] ||
+          files?.[0] ||
+          {};
+
+        return <FileAttachment file={file} />;
+      }
+
       case "gallery": {
-        const galleryItems =
-          mediaItems.filter(
-            (
-              item: MediaItem
-            ): item is MediaItem & {
-              url: string;
-            } =>
-              typeof item.url ===
-                "string" &&
-              item.url.length > 0
-          );
+        const galleryItems = mediaItems.filter(
+          (item) =>
+            typeof item.url === "string" &&
+            item.url.length > 0
+        );
 
         return (
           <MediaGrid
-            items={galleryItems.map(
-              (item) => ({
-                url: item.url,
-                thumb:
-                  typeof item.thumbnail ===
-                  "string"
-                    ? item.thumbnail
-                    : item.url,
-                mediaType:
-                  item.mediaType,
-                duration:
-                  item.duration,
-              })
-            )}
-            onOpen={(previewIndex) => {
-              if (
-                selectedMessages?.size >
-                0
-              ) {
-                return;
-              }
-
-              handleMediaPreview(
-                previewIndex
-              );
-            }}
+            items={galleryItems.map((item) => ({
+              url: item.url!,
+              thumb: item.thumbnail ?? item.url!,
+              mediaType:
+                item.mediaType === "video" ||
+                item.mediaType === "audio"
+                  ? item.mediaType
+                  : "image",
+              duration: item.duration,
+            }))}
+            onOpen={handleMediaPreview}
           />
         );
       }
 
       case "gif": {
-        const item =
-          mediaItems?.[0];
+        const item = mediaItems?.[0];
 
-        if (!item?.url) {
-          return null;
-        }
+        if (!item?.url) return null;
 
         return (
           <Pressable
-            onPress={() => {
-              if (
-                selectedMessages?.size >
-                0
-              ) {
-                return;
-              }
-
-              handleMediaPreview(0);
-            }}
-            className="select-none"
+            onPress={() => handleMediaPreview(0)}
           >
             <ProgressiveImage
               priority={priority}
               src={item.url}
-              thumb={
-                item.thumbnail ||
-                item.url
-              }
-              className={`
-                max-w-[180px]
-                ${gifSize}
-                max-h-[180px]
-                rounded-xl
-              `}
+              thumb={item.thumbnail || item.url}
+              className={`max-w-[180px] ${gifSize} max-h-[180px] rounded-xl`}
             />
           </Pressable>
         );
       }
 
       case "sticker": {
-        const item =
-          mediaItems?.[0];
+        const item = mediaItems?.[0];
 
-        if (!item?.url) {
-          return null;
-        }
+        if (!item?.url) return null;
 
         return (
           <Pressable
-            onPress={() => {
-              if (
-                selectedMessages?.size >
-                0
-              ) {
-                return;
-              }
-
-              handleMediaPreview(0);
-            }}
-            className="select-none"
+            onPress={() => handleMediaPreview(0)}
           >
             <ProgressiveImage
               priority={priority}
               src={item.url}
-              thumb={
-                item.thumbnail ||
-                item.url
-              }
-              className={`
-                max-w-[140px]
-                ${stickerSize}
-                max-h-[140px]
-                rounded-xl
-              `}
+              thumb={item.thumbnail || item.url}
+              className={`max-w-[140px] ${stickerSize} max-h-[140px] rounded-xl`}
             />
           </Pressable>
         );
@@ -554,6 +459,10 @@ export default function PrivateBubble({
         return null;
     }
   };
+
+  // ====================================
+  // FORWARD
+  // ====================================
 
   const canForward =
     isVisualMedia &&
@@ -569,9 +478,11 @@ export default function PrivateBubble({
   };
 
   const bubbleTranslate =
-    isCurrentUser
-      ? -dragX
-      : dragX;
+    isCurrentUser ? -dragX : dragX;
+
+  // ====================================
+  // RENDER
+  // ====================================
 
   return (
     <View
@@ -581,297 +492,184 @@ export default function PrivateBubble({
         flex-row
         px-2
         py-[2px]
-        ${
-          isCurrentUser
-            ? "justify-end"
-            : "justify-start"
-        }
-        ${
-          isSelected
-            ? "bg-indigo-900/30"
-            : ""
-        }
+        ${isCurrentUser ? "justify-end" : "justify-start"}
+        ${isSelected ? "bg-indigo-900/30" : ""}
       `}
-      {...bindBubble}
     >
-      {/* REACTION PICKER */}
-
       {showReactions &&
         canReply &&
         reactionMessageId && (
           <View
-            className="
-              absolute
-              bottom-full
-              left-2
-              right-2
-              z-50
-              mb-2
-            "
+            pointerEvents="box-none"
+            className="absolute bottom-full left-2 right-2 z-50 mb-2"
           >
             <ReactionPicker
               visible={showReactions}
               top={0}
               left={0}
-              messageId={
-                reactionMessageId
-              }
+              messageId={reactionMessageId}
               onReact={onReaction}
               onClose={() => {
                 setActiveReaction(null);
                 closeReactionPicker();
                 clearSelection();
               }}
-              onClearSelection={
-                clearSelection
-              }
-              isCurrentUser={
-                isCurrentUser
-              }
+              onClearSelection={clearSelection}
+              isCurrentUser={isCurrentUser}
               onOpenEmojiDrawer={() => {
-                clearSelection();
-                closeReactionPicker();
+                clearSelection?.();
+                closeReactionPicker?.();
+
                 onOpenDrawer?.(
-                  "emoji"
+                  "emoji",
+                  reactionMessageId
                 );
               }}
             />
           </View>
         )}
 
-      <View
-        ref={bubbleRef}
-        className={`
-          relative
-          min-w-[80px]
-          max-w-[78%]
-          rounded-2xl
-          px-3
-          py-2
-          shadow-sm
-          ${
-            [
-              "sticker",
-              "gif",
-            ].includes(
-              msg.media_type
-            )
-              ? "bg-transparent p-0 shadow-none"
-              : isCurrentUser
-                ? "rounded-br-md bg-gray-200 dark:bg-indigo-900"
-                : "rounded-bl-md bg-gray-400 dark:bg-indigo-500/5"
-          }
-        `}
-        style={{
-          transform: [
-            {
-              translateX:
-                bubbleTranslate,
-            },
-          ],
-        }}
-      >
-        {/* FORWARD */}
-
-        {canForward && (
-          <View
-            onTouchStart={(e) =>
-              e.stopPropagation()
+      <GestureDetector gesture={gesture}>
+        <View
+          ref={bubbleRef}
+          className={`
+            relative
+            min-w-[80px]
+            max-w-[78%]
+            rounded-2xl
+            px-3
+            py-2
+            shadow-sm
+            ${
+              isHighlighted
+                ? "border-2 border-cyan-400 bg-cyan-100 dark:border-cyan-300 dark:bg-cyan-900/70"
+                : ["sticker", "gif"].includes(msg.media_type)
+                  ? "bg-transparent p-0 shadow-none"
+                  : isCurrentUser
+                    ? "rounded-br-md bg-gray-100 dark:bg-indigo-900"
+                    : "rounded-bl-md bg-gray-400 dark:bg-indigo-500/5"
             }
-            onTouchEnd={(e) =>
-              e.stopPropagation()
-            }
-          >
-            <ForwardButton
-              isCurrentUser={
-                isCurrentUser
-              }
-              onClick={
-                handleForwardClick
-              }
-            />
-          </View>
-        )}
+          `}
+          style={{
+            transform: [
+              {
+                translateX: bubbleTranslate,
+              },
+            ],
+          }}
+        >
+          {canForward && (
+            <View
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+            >
+              <ForwardButton
+                isCurrentUser={isCurrentUser}
+                onClick={handleForwardClick}
+              />
+            </View>
+          )}
 
-        {/* REPLY ICON */}
-
-        {dragging &&
-          dragX > 8 &&
-          canReply && (
+          {dragging && dragX > 8 && canReply && (
             <ReplyIcon
               dragging={dragging}
               dragX={dragX}
               trigger={TRIGGER}
-              isCurrentUser={
-                isCurrentUser
-              }
+              isCurrentUser={isCurrentUser}
             />
           )}
 
-        {/* MESSAGE */}
-
-        {msg.is_deleted ? (
-          <Text className="text-xs italic text-gray-900 dark:text-gray-400">
-            {msg.deleted_by_admin
-              ? "This message was deleted by an admin"
-              : "This message was deleted"}
-          </Text>
-        ) : (
-          <>
-            {/* REPLY PREVIEW */}
-
-            {hasValidReply && (
-              <Pressable
-                onPress={() => {
-                  const originalId =
-                    Number(
-                      msg.reply_to?.id
-                    );
-
-                  if (!originalId) {
-                    return;
-                  }
-
-                  jumpToMessage?.(
-                    originalId
-                  );
-                }}
-              >
+          {msg.is_deleted ? (
+            <Text className="text-xs italic text-gray-900 dark:text-gray-400">
+              {msg.deleted_by_admin
+                ? "This message was deleted by an admin"
+                : "This message was deleted"}
+            </Text>
+          ) : (
+            <>
+              {hasValidReply && (
                 <ReplyPreview
-                  reply={
-                    msg.reply_to
-                  }
-                  isCurrentUser={
-                    isCurrentUser
-                  }
-                  onClick={() => {
-                    const originalId =
-                      Number(
-                        msg.reply_to
-                          ?.id
-                      );
-
-                    if (!originalId) {
-                      return;
-                    }
-
-                    jumpToMessage?.(
-                      originalId
-                    );
-                  }}
+                  reply={msg.reply_to}
+                  isCurrentUser={isCurrentUser}
+                  onClick={handleReplyJump}
                 />
-              </Pressable>
-            )}
+              )}
 
-            {/* MEDIA */}
+              {isVisualMedia && (
+                <MediaContainer
+                  status={msg.status}
+                  progress={msg.upload_progress}
+                  onRetry={() => resendMedia?.(msg)}
+                  fixedAspect={
+                    !["gif", "sticker"].includes(msg.media_type)
+                  }
+                  msg={msg}
+                >
+                  {renderMedia()}
+                </MediaContainer>
+              )}
 
-            {isVisualMedia && (
-              <MediaContainer
-                status={msg.status}
-                progress={
-                  msg.upload_progress
-                }
-                onRetry={() =>
-                  resendMedia?.(msg)
-                }
-                fixedAspect={
-                  msg.media_type !==
-                    "gif" &&
-                  msg.media_type !==
-                    "sticker"
-                }
-                msg={msg}
-              >
-                {renderMedia()}
-              </MediaContainer>
-            )}
-
-            {/* AUDIO */}
-
-            {msg.media_type ===
-              "audio" &&
-              mediaSrc && (
-                <View>
-                  <AudioBubble
-                    url={mediaSrc}
-                    waveform={
-                      msg.waveform
-                    }
-                    duration={
-                      firstMedia?.duration ??
-                      msg.duration?.[0] ??
-                      undefined
-                    }
-                    isMe={
-                      isCurrentUser
-                    }
-                    status={
-                      msg.status
-                    }
-                    onRetry={() =>
-                      resendMedia?.(
-                        msg
-                      )
-                    }
-                  />
+              {msg.media_type === "file" && (
+                <View className="mt-1">
+                  {(msg.files || files || []).map(
+                    (file: any, index: number) => (
+                      <FileAttachment
+                        key={`${file.name || "file"}-${index}`}
+                        isMe={isCurrentUser}
+                        file={file}
+                      />
+                    )
+                  )}
                 </View>
               )}
 
-            {/* TEXT */}
-
-            {msg.encrypted_text && (
-              <Text className="text-sm text-gray-700 dark:text-white">
-                {msg.encrypted_text}
-              </Text>
-            )}
-          </>
-        )}
-
-        {/* FOOTER */}
-
-        <MessageFooter
-          msg={msg}
-          isCurrentUser={
-            isCurrentUser
-          }
-          isMediaMessage={
-            isMediaMessage
-          }
-          retryFailedMessage={
-            retryFailedMessage
-          }
-          resendPendingMessage={
-            resendPendingMessage
-          }
-        />
-
-        {/* REACTION SUMMARY */}
-
-        {msg.reactions?.length >
-          0 && (
-          <View
-            className={`
-              mt-2
-              flex-row
-              flex-wrap
-              gap-1
-              ${
-                isCurrentUser
-                  ? "justify-end"
-                  : "justify-start"
-              }
-            `}
-          >
-            {msg.reactions.map(
-              (reaction: any) => (
-                <Pressable
-                  key={
-                    reaction.emoji
+              {msg.media_type === "audio" && mediaSrc && (
+                <AudioBubble
+                  url={mediaSrc}
+                  waveform={msg.waveform}
+                  duration={
+                    firstMedia?.duration ??
+                    msg.duration?.[0] ??
+                    undefined
                   }
+                  isMe={isCurrentUser}
+                  status={msg.status}
+                  onRetry={() => resendMedia?.(msg)}
+                />
+              )}
+
+              {msg.encrypted_text && (
+                <Text className="text-sm text-gray-700 dark:text-white">
+                  {msg.encrypted_text}
+                </Text>
+              )}
+            </>
+          )}
+
+          <MessageFooter
+            msg={msg}
+            isCurrentUser={isCurrentUser}
+            isMediaMessage={isMediaMessage}
+            retryFailedMessage={retryFailedMessage}
+            resendPendingMessage={resendPendingMessage}
+          />
+
+          {msg.reactions?.length > 0 && (
+            <View
+              className={`
+                mt-2
+                flex-row
+                flex-wrap
+                gap-1
+                ${isCurrentUser ? "justify-end" : "justify-start"}
+              `}
+            >
+              {msg.reactions.map((reaction: any) => (
+                <Pressable
+                  key={reaction.emoji}
                   onPress={() =>
                     onReaction?.(
-                      msg.server_id ??
-                        msg.id,
+                      msg.server_id ?? msg.id,
                       reaction.emoji
                     )
                   }
@@ -879,24 +677,21 @@ export default function PrivateBubble({
                     rounded-full
                     px-2
                     py-[3px]
-                    ${
-                      isCurrentUser
-                        ? "bg-gray-300 dark:bg-indigo-800"
-                        : "bg-gray-300 dark:bg-indigo-500/5"
+                    ${isCurrentUser
+                      ? "bg-gray-300 dark:bg-indigo-800"
+                      : "bg-gray-300 dark:bg-indigo-500/5"
                     }
                   `}
                 >
                   <Text className="text-xs text-white">
-                    {
-                      reaction.emoji
-                    }
+                    {reaction.emoji}
                   </Text>
                 </Pressable>
-              )
-            )}
-          </View>
-        )}
-      </View>
+              ))}
+            </View>
+          )}
+        </View>
+      </GestureDetector>
     </View>
   );
 }

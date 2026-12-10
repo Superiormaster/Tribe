@@ -13,6 +13,7 @@ import ChatDrawer from "@/components/chat/ChatDrawer";
 import { getVideoDuration } from "@/utils/chat/videoThumbnail";
 import MediaPickerSheet from "@/components/chat/MediaPickerSheet";
 import PreviewViewer from "@/components/chat/PreviewViewer";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 import { Message, ReplyMessage } from "@/utils/chat/messageContract";
 import { useChatInputState } from "@/utils/chat/useChatInputState";
 import CameraCaptureModal
@@ -38,6 +39,9 @@ type Props = {
   saveDraftLocal: (v: string) => void;
 
   onSend: (payload?: any) => void;
+  setShowCamera: React.Dispatch<
+    React.SetStateAction<boolean>
+  >;
 
   onFileSelect: (file: MediaFile) => void;
 
@@ -53,12 +57,18 @@ type Props = {
   isLocked?: boolean;
   voiceState?: string;
   duration?: number;
+  currentUserId: string | number;
+  currentUsername?: string;
 
   onMicStart?: (e: any) => void;
 
-  onMicMove?: (e: any) => void;
+  onMicMove?: (
+    dx: number,
+    dy: number
+  ) => void;
 
   onMicEnd?: () => void;
+  panHandlers?: any;
 
   drag: {
     x: number;
@@ -80,6 +90,15 @@ type Props = {
       | "gif"
       | "stickers"
       | null
+  ) => void;
+  emojiReactionMessageId: string | null;
+  setEmojiReactionMessageId: React.Dispatch<
+    React.SetStateAction<string | null>
+  >;
+
+  onReactionEmojiSelect: (
+    messageId: string,
+    emoji: string
   ) => void;
 
   showMediaPicker?: boolean;
@@ -110,14 +129,18 @@ type InputMode =
   | "stickers"
   | "plus";
 
-export interface MediaFile extends File {
-  thumbnail?: string;
-  duration?: number;
-  preview?: string;
-  uri?: string;
+interface MediaFile {
+  uri: string;
   name?: string;
-  size?: number;
   type: string;
+  mimeType?: string;
+  size?: number;
+  format?: "image" | "video" | "file";
+  thumbnail?: string;
+  preview?: string;
+  duration?: number;
+  width?: number;
+  height?: number;
 }
 
 export default function ChatInput({
@@ -131,7 +154,12 @@ export default function ChatInput({
   disabled,
   replyingTo,
   onCancelReply,
+  setShowCamera,
   drag,
+  emojiReactionMessageId,
+  onReactionEmojiSelect,
+  setEmojiReactionMessageId,
+  panHandlers,
   selectedFiles,
   setSelectedFiles,
   previewIndex,
@@ -148,24 +176,16 @@ export default function ChatInput({
   showDrawer,
   setShowDrawer,
   drawerMode,
+  currentUserId,
+  currentUsername,
 }: Props) {
   const GIPHY_KEY =
-    process.env.NEXT_PUBLIC_GIPHY_KEY!;
+    process.env.EXPO_PUBLIC_GIPHY_KEY!;
 
-  /*
-   * Native refs.
-   *
-   * fileRef is kept because ChatDrawer may already
-   * receive/use this ref. There is no HTML input in
-   * React Native.
-   */
   const fileRef = useRef<any>(null);
 
   const textRef =
     useRef<any>(null);
-
-  const [showCamera, setShowCamera] =
-    useState(false);
 
   const media =
     useChatInputState();
@@ -176,6 +196,13 @@ export default function ChatInput({
   const isActiveTab = (
     tab: string
   ) => drawerMode === tab;
+  
+  useEffect(() => {
+    console.log(
+      "CHAT INPUT SELECTED FILES:",
+      selectedFiles
+    );
+  }, [selectedFiles]);
 
   const [
     inputMode,
@@ -233,11 +260,74 @@ export default function ChatInput({
     value?.trim()?.length > 0 ||
     (selectedFiles?.length ?? 0) > 0;
 
-  /*
-   * Native TextInput automatically grows with
-   * multiline text. We only control its maximum
-   * height through style.
-   */
+  useEffect(() => {
+  if (!replyingTo) return;
+
+  console.log("🔍 PRIVATE REPLY SENDER DEBUG:", {
+    currentUserId,
+    sender: replyingTo.sender,
+    sender_username: replyingTo.sender_username,
+    sender_info: replyingTo.sender_info,
+    resolvedUsername:
+      replyingTo.sender_username ??
+      replyingTo.sender_info?.username,
+    fullReplyingTo: replyingTo,
+  });
+}, [replyingTo, currentUserId]);
+  const getReplySenderLabel = (
+    reply: ReplyMessage
+  ): string => {
+    const senderId =
+      reply.sender ??
+      reply.sender_info?.id;
+  
+    if (
+      senderId != null &&
+      currentUserId != null &&
+      String(senderId) === String(currentUserId)
+    ) {
+      return "You";
+    }
+  
+    const username =
+      reply.sender_username ??
+      reply.sender_info?.username;
+  
+    if (
+      typeof username === "string" &&
+      username.trim() &&
+      username.trim().toLowerCase() !== "unknown"
+    ) {
+      return username.trim();
+    }
+  
+    return "User";
+  };
+  
+  const getFirstValidImage = (
+    ...sources: any[]
+  ): string | null => {
+    for (const source of sources) {
+      const candidates = Array.isArray(source)
+        ? source
+        : [source];
+  
+      for (const candidate of candidates) {
+        if (typeof candidate !== "string") {
+          continue;
+        }
+  
+        const normalized =
+          normalizeImageUri(candidate);
+  
+        if (normalized) {
+          return normalized;
+        }
+      }
+    }
+  
+    return null;
+  };
 
   const formatTime = (
     sec: number
@@ -260,11 +350,11 @@ export default function ChatInput({
    */
   const getFileUri = (
     file: MediaFile
-  ) => {
+  ): string | null => {
     return (
-      file.preview ||
-      file.uri ||
-      null
+      normalizeImageUri(file.preview) ??
+      normalizeImageUri(file.uri) ??
+      normalizeImageUri(file.thumbnail)
     );
   };
 
@@ -430,11 +520,7 @@ export default function ChatInput({
       false;
 
     if (dragY > 120) {
-      setShowDrawer(false);
-      setDrawerMode(null);
-      setInputMode(
-        "keyboard"
-      );
+      closeDrawer();
     }
 
     setDragY(0);
@@ -496,6 +582,7 @@ export default function ChatInput({
   const closeDrawer = () => {
     setShowDrawer(false);
     setDrawerMode(null);
+    setEmojiReactionMessageId(null);
     setInputMode(
       "keyboard"
     );
@@ -508,200 +595,138 @@ export default function ChatInput({
   /*
    * Preview items.
    */
-  const previewItems =
-    useMemo(() => {
-      return selectedFiles.map(
-        (
-          file: MediaFile
-        ) => ({
-          file,
-          url:
-            getFileUri(
-              file
-            ),
-          type:
-            file.type?.startsWith(
-              "video/"
-            )
-              ? "video"
-              : "image",
-        })
-      );
-    }, [
-      selectedFiles,
-    ]);
+  const previewItems = useMemo(() => {
+    return selectedFiles.map((file: MediaFile) => {
+      const url = getFileUri(file);
+  
+      return {
+        file,
+        url,
+        type: file.type?.startsWith("video/")
+          ? "video"
+          : file.type?.startsWith("image/")
+            ? "image"
+            : "file",
+      };
+    });
+  }, [selectedFiles]);
 
   /*
    * Reply preview.
    */
   const getReplyPreview = (
-    reply: any
+    reply: ReplyMessage
   ) => {
-    if (
-      reply.encrypted_text
-    ) {
+    const mediaUrl = getFirstValidImage(
+      reply.media_assets?.map(
+        (asset) => asset.original_url
+      ),
+      reply.media_url,
+      reply.external_media_urls
+    );
+  
+    const thumbnailUrl = getFirstValidImage(
+      reply.media_assets?.map(
+        (asset) => asset.thumbnail_url
+      ),
+      reply.thumbnail,
+      mediaUrl
+    );
+  
+    if (reply.encrypted_text) {
       return {
         type: "text",
-        text:
-          reply.encrypted_text,
+        text: reply.encrypted_text,
+        thumb: null,
       };
     }
-
-    switch (
-      reply.media_type
-    ) {
+  
+    switch (reply.media_type) {
       case "image":
         return {
           type: "image",
-          thumb:
-            reply.media_url,
-          text:
-            reply.caption ||
-            "Photo",
+          thumb: thumbnailUrl,
+          text: reply.caption || "Photo",
         };
-
+  
       case "video":
         return {
           type: "video",
-          thumb:
-            reply.thumbnail ||
-            reply.media_url,
-          text:
-            reply.caption ||
-            "Video",
+          thumb: thumbnailUrl,
+          text: reply.caption || "Video",
         };
-
+  
       case "gif":
         return {
           type: "gif",
-          thumb:
-            reply.media_url,
+          thumb: thumbnailUrl,
           text: "GIF",
         };
-
+  
       case "sticker":
         return {
           type: "sticker",
-          thumb:
-            reply.media_url,
+          thumb: thumbnailUrl,
           text: "Sticker",
         };
-
+  
       case "audio":
         return {
           type: "audio",
-          text:
-            "Voice message",
+          thumb: null,
+          text: "Voice message",
         };
-
+  
       case "gallery": {
-        const assets =
-          Array.isArray(
-            reply.media_assets
-          )
-            ? reply.media_assets
-            : [];
-
-        const media =
-          Array.isArray(
-            reply.media_url
-          )
-            ? reply.media_url
-            : [];
-
-        const items =
-          assets.length
-            ? assets
-            : media.map(
-                (
-                  url: string,
-                  index: number
-                ) => ({
-                  original_url:
-                    url,
-                  media_type:
-                    reply.media_type ===
-                    "video"
-                      ? "video"
-                      : reply.media_type ===
-                        "audio"
-                      ? "audio"
-                      : "image",
-                })
-              );
-
-        const images =
-          items.filter(
-            (item: any) =>
-              item.content_type?.startsWith(
-                "image/"
-              ) ||
-              item.media_type ===
-                "image" ||
-              !item.media_type
-          ).length;
-
-        const videos =
-          items.filter(
-            (item: any) =>
-              item.content_type?.startsWith(
-                "video/"
-              ) ||
-              item.media_type ===
-                "video"
-          ).length;
-
-        let text =
-          "Media";
-
-        if (
-          images > 0 &&
-          videos > 0
-        ) {
-          text = `${images} photo${
-            images > 1
-              ? "s"
-              : ""
-          }, ${videos} video${
-            videos > 1
-              ? "s"
-              : ""
-          }`;
-        } else if (
-          images > 0
-        ) {
-          text = `${images} photo${
-            images > 1
-              ? "s"
-              : ""
-          }`;
-        } else if (
-          videos > 0
-        ) {
-          text = `${videos} video${
-            videos > 1
-              ? "s"
-              : ""
-          }`;
+        const assets = reply.media_assets ?? [];
+  
+        const images = assets.filter(
+          (item) => item.media_type === "image"
+        );
+  
+        const videos = assets.filter(
+          (item) => item.media_type === "video"
+        );
+  
+        const urls = Array.isArray(reply.media_url)
+          ? reply.media_url
+          : [];
+  
+        const imageCount =
+          images.length ||
+          (assets.length === 0 ? urls.length : 0);
+  
+        const videoCount = videos.length;
+  
+        let text = "Media";
+  
+        if (imageCount && videoCount) {
+          text = `${imageCount} photo${imageCount > 1 ? "s" : ""}, ${videoCount} video${videoCount > 1 ? "s" : ""}`;
+        } else if (imageCount) {
+          text = `${imageCount} photo${imageCount > 1 ? "s" : ""}`;
+        } else if (videoCount) {
+          text = `${videoCount} video${videoCount > 1 ? "s" : ""}`;
         }
-
+  
+        const galleryThumbnail = getFirstValidImage(
+          images.map((item) => item.thumbnail_url),
+          images.map((item) => item.original_url),
+          reply.thumbnail,
+          reply.media_url
+        );
+  
         return {
           type: "gallery",
-          thumb:
-            assets[0]
-              ?.thumbnail_url ||
-            assets[0]
-              ?.original_url ||
-            media[0],
+          thumb: galleryThumbnail,
           text,
         };
       }
-
+  
       default:
         return {
           type: "file",
-          text:
-            "Attachment",
+          thumb: null,
+          text: "Attachment",
         };
     }
   };
@@ -779,29 +804,12 @@ export default function ChatInput({
     setDrawerMode(
       null
     );
+    setEmojiReactionMessageId(null);
 
     setInputMode(
       "keyboard"
     );
   };
-
-  /*
-   * Camera capture.
-   */
-  const handleCameraCapture =
-    (file: any) => {
-      if (!file) {
-        return;
-      }
-
-      handleFileSelect(
-        file as MediaFile
-      );
-
-      setShowCamera(
-        false
-      );
-    };
 
   return (
     <View className="absolute bottom-0 left-0 right-0 z-50 flex-col">
@@ -849,6 +857,8 @@ export default function ChatInput({
         insertEmoji={
           insertEmoji
         }
+        emojiReactionMessageId={emojiReactionMessageId}
+        onReactionEmojiSelect={onReactionEmojiSelect}
         closeDrawer={
           closeDrawer
         }
@@ -868,29 +878,22 @@ export default function ChatInput({
       />
 
       {/* INPUT BAR */}
-      <View className="border-t border-gray-200 bg-gray-300 dark:border-gray-800 dark:bg-[#111b21]">
+      <View className="border-t border-gray-200 bg-gray-100 dark:border-gray-800 dark:bg-[#111b21]">
         <View className="flex-row items-end gap-2 px-3 py-2">
           {/* ATTACH */}
           <Pressable
             className="rounded-full px-2 py-4"
             onPress={() => {
-              if (
-                showDrawer
-              ) {
+              if (showDrawer) {
                 closeDrawer();
-              } else {
-                setDrawerMode(
-                  "plus"
-                );
-
-                setShowDrawer(
-                  true
-                );
-
-                setInputMode(
-                  "plus"
-                );
+                return;
               }
+            
+              textRef.current?.blur?.();
+            
+              setDrawerMode("plus");
+              setShowDrawer(true);
+              setInputMode("plus");
             }}
           >
             {selectedFiles.length >
@@ -903,8 +906,8 @@ export default function ChatInput({
                 }
                 className="relative h-8 w-8 overflow-hidden rounded-md bg-gray-700"
               >
-                {previewItems[0]
-                  ?.url ? (
+                {previewItems[0]?.url &&
+                  previewItems[0]?.type !== "file" ? (
                   <>
                     <Image
                       source={{
@@ -928,21 +931,31 @@ export default function ChatInput({
                       </View>
                     )}
                   </>
-                ) : null}
+                ) : (
+                  <View className="h-8 w-8 items-center justify-center rounded-md bg-gray-600">
+                    <Text className="text-[9px] font-bold text-white">
+                      {previewItems[0]?.type === "file"
+                        ? "FILE"
+                        : "MEDIA"}
+                    </Text>
+                  </View>
+                )}
               </Pressable>
             ) : showDrawer ? (
               <Keyboard
                 size={20}
+                color="#9ca3af"
               />
             ) : (
               <Plus
                 size={20}
+                color="#9ca3af"
               />
             )}
           </Pressable>
 
           {/* INPUT CONTAINER */}
-          <View className="relative flex-1 overflow-hidden rounded-2xl bg-gray-200 dark:bg-[#202c33]">
+          <View className="relative flex-1 overflow-hidden rounded-2xl bg-gray-300 dark:bg-[#202c33]">
             {/* REPLY PREVIEW */}
             {replyingTo && (
               <View className="flex-row items-start border-l-4 border-indigo-500 bg-gray-100 px-3 pb-2 pt-3 dark:bg-[#182229]">
@@ -954,11 +967,7 @@ export default function ChatInput({
                     />
 
                     <Text className="ml-2 text-xs font-semibold text-gray-900 dark:text-indigo-400">
-                      Replying to{" "}
-                      {replyingTo.sender_username ??
-                        replyingTo.sender_info
-                          ?.username ??
-                        "Unknown"}
+                      Replying to {getReplySenderLabel(replyingTo)}
                     </Text>
                   </View>
 
@@ -1071,7 +1080,7 @@ export default function ChatInput({
                 !disabled
               }
               multiline
-              textAlignVertical="top"
+              textAlignVertical="center"
               className="w-full bg-transparent px-4 py-3 pr-12 text-gray-700 dark:text-white"
               style={{
                 minHeight:
@@ -1145,17 +1154,10 @@ export default function ChatInput({
               )}
 
               {/* MIC */}
-              <Pressable
-                onPressIn={
-                  onMicStart
-                }
-                onPressOut={
-                  onMicEnd
-                }
-                onTouchMove={
-                  onMicMove
-                }
-                className={`z-50 items-center justify-center rounded-full border ${
+              <View
+                {...panHandlers}
+                collapsable={false}
+                className={`z-50 items-center justify-center rounded-full border shadow-xl ${
                   micPressed
                     ? "h-14 w-14 bg-gray-500"
                     : "h-10 w-10 bg-transparent"
@@ -1163,63 +1165,34 @@ export default function ChatInput({
                 style={{
                   transform: [
                     {
-                      translateX:
-                        drag.x,
+                      translateX: drag.x,
                     },
                     {
-                      translateY:
-                        drag.y,
+                      translateY: drag.y,
                     },
                     {
-                      scale:
-                        1 -
-                        0.4 * p,
+                      scale: 1 - 0.4 * p,
                     },
                   ],
-                  opacity:
-                    1 - p,
+                  opacity: 1 - p,
                 }}
               >
                 <Mic
-                  size={
-                    micPressed
-                      ? 30
-                      : 20
-                  }
-                  color={
-                    micPressed
-                      ? "#d1d5db"
-                      : "#6b7280"
-                  }
+                  size={micPressed ? 30 : 20}
+                  color={micPressed ? "#d1d5db" : "#6b7280"}
                 />
-              </Pressable>
+              </View>
             </View>
           )}
         </View>
       </View>
 
-      {/* CAMERA */}
-      {showCamera && (
-        <CameraCaptureModal
-          onClose={() => {
-            setShowCamera(
-              false
-            );
-
-            setCapturedImage(
-              null
-            );
-          }}
-          onCapture={
-            handleCameraCapture
-          }
-        />
-      )}
-
       {/* MEDIA PICKER */}
       {media.showMediaPicker && (
         <MediaPickerSheet
           {...media}
+          selectedFiles={selectedFiles}
+          setSelectedFiles={setSelectedFiles}
         />
       )}
 
@@ -1227,67 +1200,36 @@ export default function ChatInput({
       {previewIndex !==
         null && (
         <PreviewViewer
-          files={
-            selectedFiles
-          }
-          index={
-            previewIndex
-          }
-          setIndex={
-            setPreviewIndex
-          }
-          onClose={() =>
-            setPreviewIndex(
-              null
-            )
-          }
-          onAddFiles={(
-            newFiles: MediaFile[]
-          ) => {
-            setSelectedFiles(
-              (prev) => [
-                ...prev,
-                ...newFiles,
-              ]
-            );
+          files={selectedFiles}
+          index={previewIndex}
+          setIndex={setPreviewIndex}
+          onClose={() => setPreviewIndex(null)}
+          onAddFiles={(newFiles: MediaFile[]) => {
+            setSelectedFiles((prev) => [
+              ...prev,
+              ...newFiles,
+            ]);
           }}
-          onDelete={(
-            index: number
-          ) => {
-            setSelectedFiles(
-              (prev) => {
-                const next =
-                  prev.filter(
-                    (
-                      _,
-                      i
-                    ) =>
-                      i !==
-                      index
-                  );
-
-                if (
-                  next.length ===
-                  0
-                ) {
-                  setPreviewIndex(
-                    null
-                  );
-                } else if (
-                  previewIndex !==
-                    null &&
-                  previewIndex >=
-                    next.length
-                ) {
-                  setPreviewIndex(
-                    next.length -
-                      1
-                  );
-                }
-
-                return next;
+          onDelete={(index: number) => {
+            setSelectedFiles((prev) => {
+              const next = prev.filter(
+                (_, i) => i !== index
+              );
+        
+              if (next.length === 0) {
+                setPreviewIndex(null);
+              } else if (
+                previewIndex !== null &&
+                previewIndex >= next.length
+              ) {
+                setPreviewIndex(next.length - 1);
               }
-            );
+        
+              return next;
+            });
+          }}
+          onOpenMediaPicker={() => {
+            media.setShowMediaPicker(true);
           }}
         />
       )}

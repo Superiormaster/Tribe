@@ -12,10 +12,8 @@ import {
 } from "lucide-react";
 
 import type { TeamForm as TeamFormType } from "@/utils/sports/types/sports";
-import type { Match } from "@/utils/sports/types/sports";
 
 interface TeamFormProps {
-  matches: Match[];
   teamId: string;
   form?: TeamFormType[];
   title?: string;
@@ -28,7 +26,6 @@ interface TeamFormProps {
 
 export default function TeamForm({
   form = [],
-  matches = [],
   teamId,
   title = "Recent Form",
   limit = 5,

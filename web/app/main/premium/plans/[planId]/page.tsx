@@ -88,17 +88,17 @@ export default function PremiumSubscribePage() {
         );
       }
   
-      const result = await startCheckout(plan.id, "trbc");
+      // Payment method is already handled by the API service.
+      const result = await startCheckout(plan.id);
   
-      if (!result?.success) {
+      if (!result.success) {
         throw new Error(
-          result?.detail ||
-            "Unable to complete your TRBC payment."
+          "Unable to complete your TRBC payment."
         );
       }
   
       // Refresh subscription state after successful payment.
-      await loadTRBCQuote(plan.id);
+      await refresh();
   
       replace("/main/premium/subscription");
     } catch (err) {

@@ -7,7 +7,8 @@ export type MessageType =
   | "audio"
   | "gif"
   | "sticker"
-  | "gallery";
+  | "gallery"
+  | "file";
 
 export type MessageStatus =
   | "pending"
@@ -58,12 +59,33 @@ export interface ReplyMessage {
   }>;
 
   files?: LocalFile[];
+  documents?: ChatDocument[];
   status?: MessageStatus;
   external_media_urls?: string[];
 
   is_deleted?: boolean;
   waveform?: number[];
 }
+
+export type ChatDocument = {
+  id: number;
+
+  document_id: string;
+
+  name: string;
+
+  extension: string;
+
+  content_type: string;
+
+  document_type: string;
+
+  size: number;
+
+  url: string;
+
+  status: string;
+};
 
 export interface MessageMedia {
   url: string;
@@ -74,10 +96,15 @@ export interface MessageMedia {
 }
 
 export interface LocalFile {
+  uri?: string;
+  preview?: string;
+
   blob?: Blob;
+
   name: string;
   type: string;
   size: number;
+
   media_url?: string;
   thumbnail?: string;
   duration?: number;
@@ -88,7 +115,11 @@ export type MediaSource =
   | "forward"
   | "external";
 
-type UserRole = "owner" | "admin" | "moderator" | "member";
+export type UserRole =
+  | "owner"
+  | "admin"
+  | "moderator"
+  | "member";
 
 export interface UserSummary {
   id: number;
@@ -141,6 +172,7 @@ export interface Message {
   is_deleted?: boolean;
 
   files?: LocalFile[];
+  documents?: ChatDocument[];
   server_id?:number
 
   ownerId?:number

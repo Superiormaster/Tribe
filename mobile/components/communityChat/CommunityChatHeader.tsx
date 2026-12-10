@@ -1,7 +1,7 @@
 import React from "react";
 import { Image, Pressable, Text, View } from "react-native";
-import { Video, Pin, Phone, MoreVertical } from "lucide-react-native";
-import { router } from "expo-router";
+import { Video, ArrowLeft, Pin, Phone, MoreVertical } from "lucide-react-native";
+import { useNavigation } from "@/utils/useNavigation";
 
 import { formatCount } from "@/utils/formatCount";
 import { Community } from "@/utils/communityChatPage/community";
@@ -33,25 +33,28 @@ export default function CommunityChatHeader({
 }: Props) {
   const communityId = communityData?.id;
 
+  const { push, back } = useNavigation();
+
   const openCommunity = () => {
     if (!communityId) return;
 
-    router.push(`/main/community/${communityId}` as any);
+    push(`/main/community/${communityId}` as any);
   };
 
   return (
-    <View className="absolute left-0 right-0 top-0 z-50 flex-row items-center justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+    <View className="absolute left-0 right-0 top-0 z-50 flex-row items-center h-20 justify-between gap-2 border-b border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
       {/* LEFT */}
       <View className="flex-1 flex-row items-center gap-3">
         {/* Back */}
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => back()}
           className="h-10 w-8 items-center justify-center"
           hitSlop={8}
         >
-          <Text className="text-2xl text-gray-700 dark:text-gray-100">
-            ←
-          </Text>
+          <ArrowLeft
+            size={17}
+            color="#9ca3af"
+          />
         </Pressable>
 
         {/* Community Avatar */}
@@ -111,7 +114,9 @@ export default function CommunityChatHeader({
                 className="text-xs text-gray-500"
               >
                 {formatCount(
-                  communityData?.members_count || 0
+                  communityData?.member_count ??
+                  communityData?.members_count ??
+                  0
                 )}{" "}
                 members • {formatCount(onlineCount)} online
               </Text>

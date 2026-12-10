@@ -3,6 +3,7 @@ import {
   useRef,
   useEffect,
   useContext,
+  useCallback,
 } from "react";
 
 import {
@@ -13,14 +14,31 @@ import {
   ScrollView,
   Text,
   View,
+  RefreshControl,
 } from "react-native";
+
+import {
+  apiRequest,
+  refreshAccessToken,
+} from "@/utils/api";
+import { updateSocketAccessToken } from "@/lib/globalSocket/updateSocketAccessToken";
 
 import { useNavigation } from "@/utils/useNavigation";
 
 import PostCard from "@/components/PostCard";
 import ShareCard from "@/components/share/SharePostCard";
+
+import FeedAdCard, {
+  type CampaignAd,
+} from "@/components/advertising/FeedAdCard";
+
 import ExploreCommunities from "@/components/ExploreCommunities";
-import { Plus, RefreshCw } from "lucide-react-native";
+
+import {
+  Plus,
+  RefreshCw,
+} from "lucide-react-native";
+
 import ReelCard from "@/components/ReelCard";
 import RepostCard from "@/components/repost/RepostCard";
 import Skeleton from "@/components/Skeleton";
@@ -43,30 +61,30 @@ import {
 } from "@/lib/removePostFromState";
 
 import useImagePreloader from "@/hooks/homePage/useImagePreloader";
-import { useSuggestedCommunities } from "@/hooks/homePage/useSuggestedCommunities";
-import { useHomeFeed } from "@/hooks/homePage/useHomeFeed";
-import { useReconnect } from "@/hooks/homePage/useReconnect";
+
+import {
+  useSuggestedCommunities,
+} from "@/hooks/homePage/useSuggestedCommunities";
+
+import {
+  useReconnect,
+} from "@/hooks/homePage/useReconnect";
 
 import { UserContext } from "@/components/UserContext";
+
 import {
   useNetwork,
 } from "@/components/networkConnection/NetworkContext";
 
-import { apiRequest } from "@/utils/api";
 import {
   deletePostEverywhere,
 } from "@/utils/deletePost";
 
 import AppLink from "@/components/AppLink";
 
-interface MediaFile {
-  thumbnail_url?: string;
-  file_url?: string;
-  thumbnail?: string;
-}
-
 export default function HomePage() {
   console.log("🔥 [HOMEPAGE] RENDER");
+
   const {
     user,
     loadingUser,
@@ -90,8 +108,60 @@ export default function HomePage() {
     setRefreshingFeed,
   ] = useState(false);
 
-  const refreshClickRef =
-    useRef(false);
+  const refreshClickRef = useRef(false);
+  const loadMoreTriggerRef = useRef(false);
+  const scrollYRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const contentHeightRef = useRef(0);
+  
+  const [visiblePostIds, setVisiblePostIds] = useState<Set<number>>(
+    new Set()
+  );
+  
+  const postLayoutsRef = useRef(
+    new Map<number, { y: number; height: number }>()
+  );
+  
+  const postsContainerYRef = useRef(0);
+  
+  const updateVisiblePosts = useCallback(() => {
+    const viewportTop = scrollYRef.current;
+    const viewportBottom =
+      viewportTop + viewportHeightRef.current;
+  
+    const nextVisible = new Set<number>();
+  
+    postLayoutsRef.current.forEach((layout, postId) => {
+      const top = postsContainerYRef.current + layout.y;
+      const bottom = top + layout.height;
+  
+      const visibleHeight = Math.max(
+        0,
+        Math.min(bottom, viewportBottom) -
+          Math.max(top, viewportTop)
+      );
+  
+      const visiblePercent =
+        layout.height > 0
+          ? (visibleHeight / layout.height) * 100
+          : 0;
+  
+      if (visiblePercent >= 60) {
+        nextVisible.add(postId);
+      }
+    });
+  
+    setVisiblePostIds((previous) => {
+      if (
+        previous.size === nextVisible.size &&
+        [...previous].every((id) => nextVisible.has(id))
+      ) {
+        return previous;
+      }
+  
+      return nextVisible;
+    });
+  }, []);
 
   const {
     filter,
@@ -104,58 +174,83 @@ export default function HomePage() {
     showAllTribes,
     setShowAllTribes,
     visibleTribes,
-    currentTribe,
-    loadingTribes,
 
     feed,
     cacheReady,
   } = useHomeFeedContext();
-  
+
   console.log("🔥 [HOMEPAGE] FEED CONTEXT OK");
 
   const {
     suggestedCommunities,
-    loadingSuggested,
-    fetchSuggested,
-  } = useSuggestedCommunities(
-    filter
-  );
+  } = useSuggestedCommunities(filter);
 
   const {
     posts,
     setPosts,
     reels,
+    page,
     loading,
     loadingMore,
     initialLoad,
     hasMore,
-    page,
     setReels,
-    setLoading,
-    setInitialLoad,
-    hasCacheRef,
+
     fetchPosts,
     fetchReels,
-    resetFeedState,
+
     reachedLimit,
-    feedResponse,
-    loadMoreRef,
     showConnectionProblem,
 
     setStarredUsers,
     starredUsers,
-    protectedPostIdsRef,
 
     refreshFeed,
     loadMore,
     removePostEverywhere,
     incrementPostView,
     updateFeedPost,
-    insertFeedPost,
     addFeedPost,
     removeFeedPost,
     updateReel,
   } = feed;
+
+  /*
+   * SUPERIOR ADS
+   */
+
+  const isCampaignAd = (item: any): boolean =>
+    item?.item_type === "superior_ad" ||
+    item?.type === "superior_ad";
+
+  const getFeedItemKey = (item: any): string => {
+    if (isCampaignAd(item)) {
+      return `ad-${Number(item.campaign_id)}`;
+    }
+
+    return item.reactKey
+      ? String(item.reactKey)
+      : `${item.type || item.feed_type || "post"}-${item.id}`;
+  };
+
+  const handleRemoveCampaignAd = (
+    campaignId: number
+  ) => {
+    setPosts((previous: any[]) =>
+      previous.filter(
+        (item: any) =>
+          !(
+            isCampaignAd(item) &&
+            Number(item.campaign_id) ===
+              Number(campaignId)
+          )
+      )
+    );
+  };
+
+  /*
+   * FEED POST STATISTICS
+   */
 
   const handleFeedPostStats = (
     postId: number,
@@ -165,11 +260,9 @@ export default function HomePage() {
 
     if (!id) return;
 
-    setPosts((prev) =>
+    setPosts((prev: any[]) =>
       prev.map((item: any) => {
-        if (
-          Number(item.id) === id
-        ) {
+        if (Number(item.id) === id) {
           return {
             ...item,
 
@@ -197,17 +290,14 @@ export default function HomePage() {
           item.type === "share" ||
           item.feed_type === "share"
         ) {
-          const originalPostId =
-            Number(
-              item?.post?.id ??
-                item?.data?.post?.id ??
-                item?.post_id ??
-                item?.original_post_id
-            );
+          const originalPostId = Number(
+            item?.post?.id ??
+              item?.data?.post?.id ??
+              item?.post_id ??
+              item?.original_post_id
+          );
 
-          if (
-            originalPostId === id
-          ) {
+          if (originalPostId === id) {
             return {
               ...item,
 
@@ -241,31 +331,23 @@ export default function HomePage() {
     void updateFeedPost(
       id,
       {
-        ...(data.likes_count !==
-          undefined && {
-          likes_count:
-            data.likes_count,
+        ...(data.likes_count !== undefined && {
+          likes_count: data.likes_count,
         }),
 
-        ...(data.comments_count !==
-          undefined && {
-          comments_count:
-            data.comments_count,
+        ...(data.comments_count !== undefined && {
+          comments_count: data.comments_count,
         }),
 
-        ...(data.shares_count !==
-          undefined && {
-          shares_count:
-            data.shares_count,
+        ...(data.shares_count !== undefined && {
+          shares_count: data.shares_count,
         }),
 
-        ...(data.views_count !==
-          undefined && {
-          views_count:
-            data.views_count,
+        ...(data.views_count !== undefined && {
+          views_count: data.views_count,
         }),
       }
-    ).catch((err) => {
+    ).catch((err: unknown) => {
       console.error(
         "❌ Failed to persist feed stats",
         {
@@ -275,6 +357,10 @@ export default function HomePage() {
       );
     });
   };
+
+  /*
+   * GLOBAL FEED SOCKET
+   */
 
   useFeedSocket({
     type: "global",
@@ -290,8 +376,7 @@ export default function HomePage() {
       handleFeedPostStats(
         data.post_id,
         {
-          comments_count:
-            data.comments_count,
+          comments_count: data.comments_count,
         }
       );
     },
@@ -300,8 +385,7 @@ export default function HomePage() {
       handleFeedPostStats(
         data.post_id,
         {
-          comments_count:
-            data.comments_count,
+          comments_count: data.comments_count,
         }
       );
     },
@@ -309,43 +393,56 @@ export default function HomePage() {
     onCommentUpdated: () => {},
   });
 
-  const visiblePosts =
-    posts.filter((post: any) => {
-      if (
-        post.content_type ===
-        "short_video"
-      ) {
-        return false;
-      }
+  /*
+   * FILTER VISIBLE POSTS
+   */
 
-      const userId = Number(
-        post.user?.id ??
-          post.post?.user?.id
+  const visiblePosts = posts.filter((post: any) => {
+    // Superior Ads are not ordinary user posts.
+    if (isCampaignAd(post)) {
+      return (
+        Number(post.campaign_id) > 0 &&
+        post.publisher === "tribe" &&
+        post.status === "active"
       );
+    }
 
-      if (!userId) {
-        return true;
-      }
+    if (post.content_type === "short_video") {
+      return false;
+    }
 
-      if (
-        mutedUserIds.has(userId)
-      ) {
-        return false;
-      }
+    const userId = Number(
+      post.user?.id ??
+        post.post?.user?.id
+    );
 
-      if (
-        blockedUserIds.has(userId)
-      ) {
-        return false;
-      }
-
+    if (!userId) {
       return true;
-    });
+    }
+
+    if (mutedUserIds.has(userId)) {
+      return false;
+    }
+
+    if (blockedUserIds.has(userId)) {
+      return false;
+    }
+
+    return true;
+  });
+
+  /*
+   * IMAGE PRELOADING
+   */
 
   useImagePreloader({
     posts,
     reels,
   });
+
+  /*
+   * NETWORK RECONNECTION
+   */
 
   useReconnect({
     isOnline,
@@ -358,28 +455,29 @@ export default function HomePage() {
     setRefreshingFeed,
   });
 
+  /*
+   * ONBOARDING CHECK
+   */
+
   useEffect(() => {
     if (loadingUser) return;
     if (!user) return;
 
     const check = async () => {
       try {
-        const status =
-          await apiRequest(
-            "api/users/onboarding-status/"
-          );
+        const status = await apiRequest(
+          "api/users/onboarding-status/"
+        );
 
         if (!status.completed) {
-          replace(
-            "/auth/profile-setup"
-          );
+          replace("/auth/profile-setup");
         }
-      } catch (err) {
+      } catch (err: unknown) {
         console.error(err);
       }
     };
 
-    check();
+    void check();
   }, [
     loadingUser,
     user,
@@ -388,10 +486,8 @@ export default function HomePage() {
 
   /*
    * POST / REPOST / SHARE DELETION EVENTS
-   *
-   * DeviceEventEmitter replaces
-   * window.addEventListener.
    */
+
   useEffect(() => {
     const postDeletedSubscription =
       DeviceEventEmitter.addListener(
@@ -399,21 +495,20 @@ export default function HomePage() {
         (event: {
           postId: number;
         }) => {
-          const deletedPostId =
-            Number(event?.postId);
+          const deletedPostId = Number(
+            event?.postId
+          );
 
-          if (!deletedPostId) {
-            return;
-          }
+          if (!deletedPostId) return;
 
-          setPosts((prev) =>
+          setPosts((prev: any[]) =>
             removePostFromState(
               prev,
               deletedPostId
             )
           );
 
-          setReels((prev) =>
+          setReels((prev: any[]) =>
             prev.filter(
               (reel: any) =>
                 Number(reel?.id) !==
@@ -429,28 +524,24 @@ export default function HomePage() {
         (event: {
           repostId: number;
         }) => {
-          const repostId =
-            Number(event?.repostId);
+          const repostId = Number(
+            event?.repostId
+          );
 
           if (!repostId) return;
 
-          setPosts((prev) =>
+          setPosts((prev: any[]) =>
             prev.filter(
               (post: any) => {
                 const isRepost =
-                  post.type ===
-                    "repost" ||
-                  post.feed_type ===
-                    "repost";
+                  post.type === "repost" ||
+                  post.feed_type === "repost";
 
                 if (!isRepost) {
                   return true;
                 }
 
-                return (
-                  Number(post.id) !==
-                  repostId
-                );
+                return Number(post.id) !== repostId;
               }
             )
           );
@@ -463,27 +554,24 @@ export default function HomePage() {
         (event: {
           shareId: number;
         }) => {
-          const shareId =
-            Number(event?.shareId);
+          const shareId = Number(
+            event?.shareId
+          );
 
           if (!shareId) return;
 
-          setPosts((prev) =>
+          setPosts((prev: any[]) =>
             prev.filter(
               (post: any) => {
                 const isShare =
                   post.type === "share" ||
-                  post.feed_type ===
-                    "share";
+                  post.feed_type === "share";
 
                 if (!isShare) {
                   return true;
                 }
 
-                return (
-                  Number(post.id) !==
-                  shareId
-                );
+                return Number(post.id) !== shareId;
               }
             )
           );
@@ -503,6 +591,7 @@ export default function HomePage() {
   /*
    * POST CREATED EVENT
    */
+
   useEffect(() => {
     const postCreatedSubscription =
       DeviceEventEmitter.addListener(
@@ -510,8 +599,7 @@ export default function HomePage() {
         (event: {
           post: any;
         }) => {
-          const post =
-            event?.post;
+          const post = event?.post;
 
           if (!post?.id) return;
 
@@ -519,10 +607,8 @@ export default function HomePage() {
             "🔥 [HOME][POST CREATED EVENT]",
             {
               postId: post.id,
-              communityId:
-                post.community_id,
-              currentFilter:
-                filter,
+              communityId: post.community_id,
+              currentFilter: filter,
               selectedTribe,
             }
           );
@@ -553,6 +639,10 @@ export default function HomePage() {
     selectedTribe,
   ]);
 
+  /*
+   * POST ACTIONS
+   */
+
   const handlePostAction = async (
     action: string,
     postId: number
@@ -571,52 +661,43 @@ export default function HomePage() {
             "post"
           );
 
-          await removePostEverywhere(
-            postId
-          );
+          await removePostEverywhere(postId);
 
-          setPosts((prev) =>
-            prev.filter(
-              (post: any) => {
+          setPosts((prev: any[]) =>
+            prev.filter((post: any) => {
+              if (
+                Number(post.id) ===
+                Number(postId)
+              ) {
+                return false;
+              }
+
+              if (
+                post.type === "repost" ||
+                post.feed_type === "repost"
+              ) {
+                const originalId = Number(
+                  post.post?.id ??
+                    post.data?.post?.id ??
+                    post.post_id
+                );
+
                 if (
-                  Number(post.id) ===
-                  Number(postId)
+                  originalId === Number(postId)
                 ) {
                   return false;
                 }
-
-                if (
-                  post.type ===
-                    "repost" ||
-                  post.feed_type ===
-                    "repost"
-                ) {
-                  const originalId =
-                    Number(
-                      post.post?.id ??
-                        post.data?.post
-                          ?.id ??
-                        post.post_id
-                    );
-
-                  if (
-                    originalId ===
-                    Number(postId)
-                  ) {
-                    return false;
-                  }
-                }
-
-                return true;
               }
-            )
+
+              return true;
+            })
           );
 
           Alert.alert(
             "Post deleted",
             "The post was deleted successfully."
           );
-        } catch (err) {
+        } catch (err: unknown) {
           console.error(err);
 
           Alert.alert(
@@ -634,7 +715,7 @@ export default function HomePage() {
             "repost"
           );
 
-          setPosts((prev) =>
+          setPosts((prev: any[]) =>
             prev.filter(
               (post: any) =>
                 Number(post.id) !==
@@ -646,7 +727,7 @@ export default function HomePage() {
             "Repost deleted",
             "The repost was deleted successfully."
           );
-        } catch (err) {
+        } catch (err: unknown) {
           console.error(err);
 
           Alert.alert(
@@ -664,13 +745,12 @@ export default function HomePage() {
             "share"
           );
 
-          setPosts((prev) =>
+          setPosts((prev: any[]) =>
             prev.filter(
               (post: any) => {
                 const isShare =
                   post.type === "share" ||
-                  post.feed_type ===
-                    "share";
+                  post.feed_type === "share";
 
                 if (!isShare) {
                   return true;
@@ -688,7 +768,7 @@ export default function HomePage() {
             "Share deleted",
             "The share was deleted successfully."
           );
-        } catch (err) {
+        } catch (err: unknown) {
           console.error(err);
 
           Alert.alert(
@@ -701,16 +781,15 @@ export default function HomePage() {
 
       case "repost_normal":
         try {
-          const repost =
-            await apiRequest(
-              `api/post/${postId}/repost/`,
-              {
-                method: "POST",
-                data: {
-                  type: "normal",
-                },
-              }
-            );
+          const repost = await apiRequest(
+            `api/post/${postId}/repost/`,
+            {
+              method: "POST",
+              data: {
+                type: "normal",
+              },
+            }
+          );
 
           Alert.alert(
             "Reposted",
@@ -724,25 +803,25 @@ export default function HomePage() {
             }
           );
 
-          await addFeedPost(
-            repost
-          );
-        } catch (err) {
+          await addFeedPost(repost);
+        } catch (err: unknown) {
           console.error(err);
         }
 
         break;
 
       case "repost_quote":
-        replace(
-          `/main/repost/${postId}`
-        );
+        replace(`/main/repost/${postId}`);
         break;
 
       default:
         break;
     }
   };
+
+  /*
+   * FEED STATE
+   */
 
   const hasVisibleFeed =
     visiblePosts.length > 0;
@@ -756,96 +835,232 @@ export default function HomePage() {
     !showConnectionProblem;
 
   /*
-   * Native pagination.
-   *
-   * The web version used loadMoreRef /
-   * IntersectionObserver. On React Native,
-   * we trigger loadMore when the ScrollView
-   * gets close to its bottom.
+   * NATIVE INFINITE SCROLL
    */
-  const handleFeedScroll = (
-    event: any
-  ) => {
-    const {
-      layoutMeasurement,
-      contentOffset,
-      contentSize,
-    } = event.nativeEvent;
-
-    const paddingToBottom = 500;
-
-    const isNearBottom =
-      layoutMeasurement.height +
-        contentOffset.y >=
-      contentSize.height -
-        paddingToBottom;
-
+  
+  const checkLoadMore = useCallback(() => {
     if (
-      isNearBottom &&
-      isOnline &&
-      !reconnecting &&
-      !refreshingFeed &&
-      hasMore &&
-      !reachedLimit &&
-      !loadingMore &&
-      posts.length > 0
-    ) {
-      void loadMore();
-    }
-  };
-
-  const handleRefresh = () => {
-    if (
-      refreshClickRef.current
+      !isOnline ||
+      reconnecting ||
+      refreshingFeed ||
+      !hasMore ||
+      reachedLimit ||
+      loading ||
+      loadingMore ||
+      posts.length === 0 ||
+      loadMoreTriggerRef.current
     ) {
       return;
     }
-
+  
+    const distanceFromBottom =
+      contentHeightRef.current -
+      (
+        scrollYRef.current +
+        viewportHeightRef.current
+      );
+  
+    const threshold = Math.max(
+      600,
+      viewportHeightRef.current * 1.5
+    );
+  
+    if (distanceFromBottom > threshold) {
+      return;
+    }
+  
+    loadMoreTriggerRef.current = true;
+  
+    void loadMore()
+      .catch((error) => {
+        console.error(
+          "❌ [HOME PAGINATION] Load failed",
+          error
+        );
+      })
+      .finally(() => {
+        loadMoreTriggerRef.current = false;
+      });
+  }, [
+    isOnline,
+    reconnecting,
+    refreshingFeed,
+    hasMore,
+    reachedLimit,
+    loading,
+    loadingMore,
+    posts.length,
+    loadMore,
+  ]);
+  
+  const handleFeedScroll = useCallback(
+    (event: any) => {
+      const {
+        layoutMeasurement,
+        contentOffset,
+        contentSize,
+      } = event.nativeEvent;
+  
+      scrollYRef.current = contentOffset.y;
+  
+      viewportHeightRef.current =
+        layoutMeasurement.height;
+  
+      contentHeightRef.current =
+        contentSize.height;
+  
+      updateVisiblePosts();
+  
+      checkLoadMore();
+    },
+    [
+      updateVisiblePosts,
+      checkLoadMore,
+    ]
+  );
+  
+  /*
+   * AUTOMATICALLY FILL THE FEED VIEWPORT
+   */
+  
+  useEffect(() => {
+    if (
+      !isOnline ||
+      reconnecting ||
+      refreshingFeed ||
+      loading ||
+      loadingMore ||
+      !hasMore ||
+      reachedLimit ||
+      posts.length === 0
+    ) {
+      return;
+    }
+  
+    const frame = requestAnimationFrame(() => {
+      checkLoadMore();
+    });
+  
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [
+    page,
+    posts.length,
+    loading,
+    loadingMore,
+    hasMore,
+    reachedLimit,
+    isOnline,
+    reconnecting,
+    refreshingFeed,
+    checkLoadMore,
+  ]);
+  
+  const handleRefresh = useCallback(async () => {
+    if (refreshClickRef.current) {
+      return;
+    }
+  
     if (!isOnline) {
       Alert.alert(
         "You're offline",
-        "Refresh is unavailable while you're offline."
+        "Connect to the internet before refreshing."
       );
       return;
     }
-
-    refreshClickRef.current =
-      true;
-
+  
+    refreshClickRef.current = true;
     setRefreshingFeed(true);
+  
+    try {
+      const newAccessToken = await refreshAccessToken();
 
-    void refreshFeed().finally(() => {
-      refreshClickRef.current =
-        false;
-
+      updateSocketAccessToken(newAccessToken);
+  
+      /*
+       * Refresh feed data.
+       */
+      await refreshFeed();
+  
+      console.log(
+        "✅ [PULL REFRESH] Token and feed refreshed successfully."
+      );
+    } catch (error: any) {
+      console.error(
+        "❌ [PULL REFRESH] Failed:",
+        error
+      );
+  
+      if (
+        error?.status === 401 ||
+        error?.status === 403
+      ) {
+        Alert.alert(
+          "Session expired",
+          "Please sign in again."
+        );
+      } else {
+        Alert.alert(
+          "Refresh failed",
+          "We couldn't refresh your content. Please try again."
+        );
+      }
+    } finally {
+      refreshClickRef.current = false;
       setRefreshingFeed(false);
-    });
-  };
+    }
+  }, [
+    isOnline,
+    refreshFeed,
+  ]);
+
+  /*
+   * RENDER
+   */
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingTop: 92,
           paddingBottom: 120,
         }}
-        showsVerticalScrollIndicator={
-          false
+        showsVerticalScrollIndicator={false}
+        onScroll={handleFeedScroll}
+        onContentSizeChange={(width, height) => {
+          contentHeightRef.current = height;
+      
+          // Recheck pagination whenever feed content changes.
+          requestAnimationFrame(() => {
+            checkLoadMore();
+          });
+        }}
+        onLayout={(event) => {
+          viewportHeightRef.current =
+            event.nativeEvent.layout.height;
+      
+          checkLoadMore();
+        }}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshingFeed}
+            onRefresh={handleRefresh}
+            colors={["#4f46e5"]}
+            tintColor="#4f46e5"
+            progressBackgroundColor="#ffffff"
+            enabled={isOnline}
+          />
         }
-        onScroll={
-          handleFeedScroll
-        }
-        scrollEventThrottle={250}
       >
         {/* FEED CONTROLS */}
-        <View className="absolute left-0 right-0 top-0 z-40 px-4 pt-3">
+
+        <View className="absolute left-0 right-0 top-0 z-40 mt-6 px-4 pt-3">
           <View className="flex-row items-center justify-center rounded-full border border-gray-200 bg-white px-1 py-1 shadow-md dark:border-gray-800 dark:bg-gray-900">
-            {/* ALL POSTS */}
             <Pressable
-              onPress={() =>
-                setFilter("all")
-              }
+              onPress={() => setFilter("all")}
               className={[
                 "rounded-full px-4 py-2",
                 filter === "all"
@@ -865,11 +1080,8 @@ export default function HomePage() {
               </Text>
             </Pressable>
 
-            {/* TRIBES */}
             <Pressable
-              onPress={() =>
-                setFilter("tribes")
-              }
+              onPress={() => setFilter("tribes")}
               className={[
                 "rounded-full px-4 py-2",
                 filter === "tribes"
@@ -889,12 +1101,9 @@ export default function HomePage() {
               </Text>
             </Pressable>
 
-            {/* REFRESH */}
             <Pressable
               onPress={handleRefresh}
-              disabled={
-                refreshingFeed
-              }
+              disabled={refreshingFeed}
               accessibilityLabel="Refresh feed"
               className={[
                 "h-9 w-9 items-center justify-center rounded-full",
@@ -919,48 +1128,42 @@ export default function HomePage() {
         </View>
 
         {/* TRIBES SELECTOR */}
+
         {filter === "tribes" &&
           tribes.length > 0 && (
             <View className="mb-4 px-4">
               <View className="flex-row flex-wrap gap-2">
-                {visibleTribes.map(
-                  (tribe: any) => (
-                    <Pressable
-                      key={tribe.id}
-                      onPress={() =>
-                        setSelectedTribe(
-                          tribe.id
-                        )
-                      }
+                {visibleTribes.map((tribe: any) => (
+                  <Pressable
+                    key={tribe.id}
+                    onPress={() =>
+                      setSelectedTribe(tribe.id)
+                    }
+                    className={[
+                      "rounded-full px-3 py-1.5",
+                      selectedTribe === tribe.id
+                        ? "bg-indigo-600"
+                        : "bg-gray-200 dark:bg-gray-800",
+                    ].join(" ")}
+                  >
+                    <Text
                       className={[
-                        "rounded-full px-3 py-1.5",
-                        selectedTribe ===
-                        tribe.id
-                          ? "bg-indigo-600"
-                          : "bg-gray-200 dark:bg-gray-800",
+                        "text-sm font-medium",
+                        selectedTribe === tribe.id
+                          ? "text-white"
+                          : "text-gray-700 dark:text-white",
                       ].join(" ")}
                     >
-                      <Text
-                        className={[
-                          "text-sm font-medium",
-                          selectedTribe ===
-                          tribe.id
-                            ? "text-white"
-                            : "text-gray-700 dark:text-white",
-                        ].join(" ")}
-                      >
-                        {tribe.name}
-                      </Text>
-                    </Pressable>
-                  )
-                )}
+                      {tribe.name}
+                    </Text>
+                  </Pressable>
+                ))}
 
                 {tribes.length > 3 && (
                   <Pressable
                     onPress={() =>
                       setShowAllTribes(
-                        (prev) =>
-                          !prev
+                        (prev) => !prev
                       )
                     }
                     className="rounded-full bg-gray-200 px-3 py-1.5 dark:bg-gray-800"
@@ -974,12 +1177,9 @@ export default function HomePage() {
                 )}
               </View>
 
-              {/* DISCOVER COMMUNITIES */}
               <Pressable
                 onPress={() => {
-                  if (
-                    selectedTribe
-                  ) {
+                  if (selectedTribe) {
                     push(
                       `/main/tribe/${selectedTribe}`
                     );
@@ -995,20 +1195,18 @@ export default function HomePage() {
           )}
 
         {/* SUGGESTED COMMUNITIES */}
+
         {filter === "all" &&
-          suggestedCommunities.length >
-            0 && (
+          suggestedCommunities.length > 0 && (
             <ExploreCommunities
-              communities={
-                suggestedCommunities
-              }
+              communities={suggestedCommunities}
             />
           )}
 
         {/* FEED */}
+
         {!cacheReady ? null : (
           <>
-            {/* LOADING */}
             {showLoading ? (
               <View className="gap-4 px-3">
                 <Skeleton />
@@ -1019,40 +1217,57 @@ export default function HomePage() {
               !hasVisibleFeed ? (
               <FeedConnectionCard
                 onReload={() => {
-                  replace(
-                    "/main/home"
-                  );
+                  replace("/main/home");
                 }}
               />
             ) : (
               <>
                 {/* OFFLINE NOTICE */}
-                {!isOnline &&
-                  hasVisibleFeed && (
-                    <View className="mx-3 mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800 dark:bg-amber-950">
-                      <View className="flex-row items-center gap-2">
-                        <Text className="text-sm">
-                          📡
-                        </Text>
 
-                        <Text className="flex-1 text-xs text-amber-700 dark:text-amber-300">
-                          You're offline.
-                          Showing saved
-                          posts from your
-                          last visit.
-                        </Text>
-                      </View>
+                {!isOnline && hasVisibleFeed && (
+                  <View className="mx-3 mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 dark:border-amber-800 dark:bg-amber-950">
+                    <View className="flex-row items-center gap-2">
+                      <Text className="text-sm">
+                        📡
+                      </Text>
+
+                      <Text className="flex-1 text-xs text-amber-700 dark:text-amber-300">
+                        You're offline. Showing saved
+                        posts from your last visit.
+                      </Text>
                     </View>
-                  )}
+                  </View>
+                )}
 
                 {/* POSTS */}
+
                 {hasVisibleFeed ? (
-                  <View className="gap-4">
+                  <View
+                    className="gap-2"
+                    onLayout={(event) => {
+                      postsContainerYRef.current =
+                        event.nativeEvent.layout.y;
+                
+                      updateVisiblePosts();
+                    }}
+                  >
                     {visiblePosts.map(
-                      (
-                        post: any,
-                        index: number
-                      ) => {
+                      (post: any, index: number) => {
+                        /*
+                         * SUPERIOR AD CARD
+                         */
+
+                        if (isCampaignAd(post)) {
+                          return (
+                            <FeedAdCard
+                              key={getFeedItemKey(post)}
+                              ad={post as CampaignAd}
+                              placement="in_feed"
+                              onRemove={handleRemoveCampaignAd}
+                            />
+                          );
+                        }
+
                         if (
                           post.content_type ===
                           "short_video"
@@ -1062,117 +1277,91 @@ export default function HomePage() {
 
                         return (
                           <View
-                            key={
-                              post.reactKey ??
-                              `${post.type ?? "post"}-${post.id}`
-                            }
+                            key={getFeedItemKey(post)}
+                            onLayout={(event) => {
+                              const { y, height } = event.nativeEvent.layout;
+                          
+                              postLayoutsRef.current.set(Number(post.id), {
+                                y,
+                                height,
+                              });
+                          
+                              updateVisiblePosts();
+                            }}
                           >
                             {/* SHARE */}
-                            {post.feed_type ===
-                              "share" ||
-                            post.type ===
-                              "share" ? (
+
+                            {post.feed_type === "share" ||
+                            post.type === "share" ? (
                               <ShareCard
                                 share={post}
-                                currentUser={
-                                  user
-                                }
-                                starredUserIds={
-                                  starredUsers
-                                }
+                                currentUser={user}
+                                starredUserIds={starredUsers}
                               />
-                            ) : post.feed_type ===
-                                "repost" ||
-                              post.type ===
-                                "repost" ? (
+                            ) : post.feed_type === "repost" ||
+                              post.type === "repost" ? (
                               /* REPOST */
+
                               <RepostCard
                                 repost={post}
-                                currentUser={
-                                  user
-                                }
-                                handlePostAction={
-                                  handlePostAction
-                                }
-                                starredUserIds={
-                                  starredUsers
-                                }
+                                currentUser={user}
+                                handlePostAction={handlePostAction}
+                                starredUserIds={starredUsers}
                               />
                             ) : (
                               /* NORMAL POST */
+
                               <PostCard
                                 post={post}
-                                setPosts={
-                                  setPosts
-                                }
-                                updateFeedPost={
-                                  updateFeedPost
-                                }
-                                removeFeedPost={
-                                  removeFeedPost
-                                }
-                                starredUserIds={
-                                  starredUsers
-                                }
-                                setStarredUsers={
-                                  setStarredUsers
-                                }
+                                isVisible={visiblePostIds.has(Number(post.id))}
+                                setPosts={setPosts}
+                                updateFeedPost={updateFeedPost}
+                                removeFeedPost={removeFeedPost}
+                                starredUserIds={starredUsers}
+                                setStarredUsers={setStarredUsers}
+
                                 showJoinButton={
                                   !!post.community_id &&
                                   !post.community_joined
                                 }
+
                                 hideStarButton={
                                   (
                                     post.community_id &&
                                     !post.community_joined
                                   ) ||
-                                  post.user
-                                    ?.id ===
-                                    user?.id
+                                  Number(post.user?.id) ===
+                                    Number(user?.id)
                                 }
-                                handlePostAction={
-                                  handlePostAction
-                                }
-                                canRepost={
-                                  true
-                                }
-                                canReport={
-                                  true
-                                }
-                                showManageButtons={
-                                  true
-                                }
-                                showPinnedLabel={
-                                  false
-                                }
+
+                                handlePostAction={handlePostAction}
+
+                                canRepost={true}
+                                canReport={true}
+
+                                showManageButtons={true}
+                                showPinnedLabel={false}
+
                                 onViewed={() =>
-                                  incrementPostView(
-                                    post.id
-                                  )
+                                  incrementPostView(post.id)
                                 }
                               />
                             )}
 
                             {/* REEL INJECTION */}
-                            {filter ===
-                              "all" &&
-                              reels.length >
-                                0 &&
-                              (index + 1) %
-                                5 ===
-                                0 &&
+
+                            {filter === "all" &&
+                              reels.length > 0 &&
+                              (index + 1) % 5 === 0 &&
                               (() => {
                                 const reelIndex =
                                   Math.floor(
-                                    (index +
-                                      1) /
-                                      5
+                                    (index + 1) / 5
                                   ) - 1;
 
                                 const reel =
                                   reels[
-                                    reelIndex %
-                                      reels.length
+                                    reelIndex % reels.length
                                   ];
 
                                 if (!reel) {
@@ -1182,12 +1371,8 @@ export default function HomePage() {
                                 return (
                                   <View className="mt-4">
                                     <ReelCard
-                                      post={
-                                        reel
-                                      }
-                                      updateReel={
-                                        updateReel
-                                      }
+                                      post={reel}
+                                      updateReel={updateReel}
                                       showEntertainment
                                     />
                                   </View>
@@ -1214,54 +1399,35 @@ export default function HomePage() {
           </>
         )}
 
-        {/* LOAD MORE */}
+        {/* AUTOMATIC FEED LOADING */}
+
         {isOnline &&
           !reconnecting &&
           !refreshingFeed &&
           hasMore &&
           !reachedLimit &&
-          posts.length > 0 && (
+          posts.length > 0 &&
+          loadingMore && (
             <View className="items-center py-6">
-              <Pressable
-                onPress={() =>
-                  void loadMore()
-                }
-                disabled={
-                  loadingMore
-                }
-                className={[
-                  "rounded-xl bg-indigo-600 px-6 py-3",
-                  loadingMore
-                    ? "opacity-60"
-                    : "active:opacity-80",
-                ].join(" ")}
-              >
-                {loadingMore ? (
-                  <View className="flex-row items-center gap-2">
-                    <ActivityIndicator
-                      size="small"
-                      color="#ffffff"
-                    />
-
-                    <Text className="text-white">
-                      Loading...
-                    </Text>
-                  </View>
-                ) : (
-                  <Text className="text-white">
-                    Load More
-                  </Text>
-                )}
-              </Pressable>
+              <View className="flex-row items-center gap-2">
+                <ActivityIndicator
+                  size="small"
+                  color="#4f46e5"
+                />
+        
+                <Text className="text-sm text-gray-500 dark:text-gray-400">
+                  Loading more posts...
+                </Text>
+              </View>
             </View>
           )}
 
         {/* END OF FEED */}
+
         {isOnline &&
           !reconnecting &&
           !refreshingFeed &&
-          (!hasMore ||
-            reachedLimit) && (
+          (!hasMore || reachedLimit) && (
             <View className="items-center gap-3 py-8">
               <Text className="text-center text-sm text-gray-500 dark:text-gray-400">
                 {reachedLimit
@@ -1270,9 +1436,7 @@ export default function HomePage() {
               </Text>
 
               <Pressable
-                onPress={() =>
-                  void refreshFeed()
-                }
+                onPress={() => void refreshFeed()}
                 className="rounded-xl bg-green-600 px-6 py-3 active:opacity-80"
               >
                 <Text className="font-medium text-white">
@@ -1284,11 +1448,10 @@ export default function HomePage() {
       </ScrollView>
 
       {/* CREATE POST BUTTON */}
+
       <AppLink
         href="/main/create-post?mode=post"
-        className={[
-          "absolute right-6 h-10 w-10 items-center justify-center rounded-full bg-indigo-600 shadow-lg bottom-8",
-        ].join(" ")}
+        className="absolute bottom-16 right-6 h-10 w-10 items-center justify-center rounded-full bg-indigo-600 shadow-lg"
       >
         <Plus
           size={24}
@@ -1298,6 +1461,10 @@ export default function HomePage() {
     </View>
   );
 }
+
+/*
+ * NO INTERNET CARD
+ */
 
 function NoInternetCard() {
   return (
@@ -1317,6 +1484,10 @@ function NoInternetCard() {
     </View>
   );
 }
+
+/*
+ * FEED CONNECTION CARD
+ */
 
 function FeedConnectionCard({
   onReload,

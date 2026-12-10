@@ -83,18 +83,18 @@ export default function ProfileVisibilityPage() {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-white p-4 dark:bg-gray-950">
+      <View className="flex-1 bg-white p-4 dark:bg-gray-900">
         <Skeleton />
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingTop: 80,
+          paddingTop: 20,
           paddingBottom: 40,
         }}
         showsVerticalScrollIndicator={false}

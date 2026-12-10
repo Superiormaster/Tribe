@@ -523,6 +523,27 @@ class FootballMyBetDetailView(APIView):
                 },
                 status=status.HTTP_404_NOT_FOUND,
             )
+  
+    def delete(self, request, challenge_id):
+        try:
+            result = (
+                FootballChallengeService
+                .delete_completed_challenge(
+                    user=request.user,
+                    challenge_id=challenge_id,
+                )
+            )
+
+            return Response(
+                result,
+                status=status.HTTP_200_OK,
+            )
+
+        except FootballChallengeError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
 class CreateFootballChallengeView(APIView):
 

@@ -366,16 +366,13 @@ export async function sendCommunityMessage({
   }
 
   void flushOutbox({
-    ownerId:
-      currentUser.id,
-
-    privateSocket:
-      undefined,
-
-    communitySocket:
-      socket,
-
-    setMessages,
+    ownerId: currentUser.id,
+  
+    privateSocket: undefined,
+  
+    communitySocket: socket,
+  
+    setCommunityMessages: setMessages,
   });
 
 

@@ -16,6 +16,7 @@ from wallets.tribe_coins.models import (
 from wallets.services.flutterwave import (
     initialize_flutterwave_payment,
     verify_flutterwave_transaction,
+    create_flutterwave_virtual_account,
 )
 from wallets.services.exchange_rates import (
     convert_amount,
@@ -284,11 +285,137 @@ def create_tribe_coin_purchase(
     }
 
 
-@transaction.atomic
+def create_tribe_coin_transfer(
+    *,
+    user,
+    package_id: str,
+    expires: int = 3600,
+):
+    """
+    Create a pending NGN Tribe Coin purchase and generate
+    a temporary Flutterwave virtual bank account.
+
+    Coins are NOT credited until payment verification.
+    """
+
+    payment_currency = "NGN"
+
+    email = getattr(user, "email", "")
+
+    if not email:
+        raise ValueError(
+            "A valid email address is required for bank transfer."
+        )
+
+    if expires < 60 or expires > 5270401:
+        raise ValueError(
+            "Transfer expiry must be between 60 seconds "
+            "and 2 months."
+        )
+
+    result = create_pending_tribe_coin_purchase(
+        user=user,
+        package_id=package_id,
+        payment_currency=payment_currency,
+    )
+
+    purchase = result["purchase"]
+
+    try:
+        full_name = (
+            user.get_full_name()
+            if hasattr(user, "get_full_name")
+            else str(user)
+        )
+
+        name_parts = full_name.strip().split(maxsplit=1)
+
+        firstname = name_parts[0] if name_parts else ""
+        lastname = name_parts[1] if len(name_parts) > 1 else ""
+
+        account = create_flutterwave_virtual_account(
+            amount=result["payment_amount"],
+            email=email,
+            tx_ref=purchase.provider_reference,
+            firstname=firstname,
+            lastname=lastname,
+            phonenumber=str(
+                getattr(user, "phone", "") or ""
+            ),
+            currency="NGN",
+            expires=expires,
+            narration="Tribe Coin Purchase",
+        )
+
+    except Exception:
+        purchase.status = "failed"
+
+        purchase.metadata = {
+            **purchase.metadata,
+            "payment_method": "bank_transfer",
+            "initialization_error": True,
+        }
+
+        purchase.save(
+            update_fields=[
+                "status",
+                "metadata",
+                "updated_at",
+            ]
+        )
+
+        raise
+
+    # Store the account details against this purchase.
+    purchase.metadata = {
+        **purchase.metadata,
+        "payment_method": "bank_transfer",
+        "virtual_account": {
+            "account_number": account.get(
+                "account_number"
+            ),
+            "bank_name": account.get(
+                "bank_name"
+            ),
+            "account_name": "Tribe Coin Purchase",
+            "flutterwave_reference": account.get(
+                "flw_ref"
+            ),
+            "order_reference": account.get(
+                "order_ref"
+            ),
+            "created_at": account.get(
+                "created_at"
+            ),
+            "expires_at": account.get(
+                "expiry_date"
+            ),
+            "amount": account.get(
+                "amount"
+            ),
+        },
+    }
+
+    purchase.save(
+        update_fields=[
+            "metadata",
+            "updated_at",
+        ]
+    )
+
+    return {
+        **result,
+        "virtual_account": purchase.metadata[
+            "virtual_account"
+        ],
+    }
+
+
 def complete_tribe_coin_purchase(
     *,
     purchase: TribeCoinPurchase,
     flutterwave_transaction_id: str,
+    expected_payment_type: str = "",
 ):
     """
     Verify a Flutterwave payment and credit the purchased
@@ -331,6 +458,16 @@ def complete_tribe_coin_purchase(
     payment = verify_flutterwave_transaction(
         flutterwave_transaction_id
     )
+
+    if expected_payment_type:
+        verified_payment_type = str(
+            payment.get("payment_type", "")
+        ).lower()
+    
+        if verified_payment_type != expected_payment_type.lower():
+            raise ValueError(
+                "Payment method does not match the purchase."
+            )
 
     payment_status = str(
         payment.get("status", "")

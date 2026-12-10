@@ -20,6 +20,7 @@ import {
   websiteToUrl,
   websiteDisplay,
 } from "@/utils/normalizeWebsite";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 import {
   useVideoPlayer,
@@ -46,14 +47,21 @@ export default function CommunityHeader({
   canManage,
 }: Props) {
   const [muted, setMuted] = useState(true);
+  const coverImageUri = normalizeImageUri(
+    community?.cover_image_url
+  );
+  
+  const introVideoUri = normalizeImageUri(
+    community?.intro_video_url
+  );
 
   const player = useVideoPlayer(
-    community?.intro_video_url || null,
+    introVideoUri,
     (player) => {
       player.loop = true;
       player.muted = true;
-
-      if (community?.intro_video_url) {
+  
+      if (introVideoUri) {
         player.play();
       }
     }
@@ -100,7 +108,7 @@ export default function CommunityHeader({
           INTRO VIDEO
       ========================= */}
 
-      {community?.intro_video_url && (
+      {introVideoUri && (
         <View className="absolute inset-0">
           <VideoView
             player={player}
@@ -115,25 +123,21 @@ export default function CommunityHeader({
           COVER FALLBACK
       ========================= */}
 
-      {!community?.intro_video_url &&
-        community?.cover_image_url && (
-          <Image
-            source={{
-              uri: community.cover_image_url,
-            }}
-            resizeMode="cover"
-            className="absolute inset-0 h-full w-full"
-          />
-        )}
-
-      {!community?.intro_video_url &&
-        !community?.cover_image_url && (
-          <View className="absolute inset-0 items-center justify-center bg-gray-400">
-            <Text className="text-5xl font-bold text-white">
-              {community?.name?.[0]?.toUpperCase()}
-            </Text>
-          </View>
-        )}
+      {!introVideoUri && coverImageUri && (
+        <Image
+          source={{ uri: coverImageUri }}
+          resizeMode="cover"
+          className="absolute inset-0 h-full w-full"
+        />
+      )}
+      
+      {!introVideoUri && !coverImageUri && (
+        <View className="absolute inset-0 items-center justify-center bg-gray-400">
+          <Text className="text-5xl font-bold text-white">
+            {community?.name?.[0]?.toUpperCase() || "C"}
+          </Text>
+        </View>
+      )}
 
       {/* =========================
           DARK OVERLAY
@@ -145,7 +149,7 @@ export default function CommunityHeader({
           MUTE BUTTON
       ========================= */}
 
-      {community?.intro_video_url && (
+      {introVideoUri && (
         <Pressable
           onPress={handleMuteToggle}
           className="absolute right-4 top-4 z-30 flex-row items-center justify-center rounded-full bg-black/50 px-3 py-1"
@@ -169,11 +173,9 @@ export default function CommunityHeader({
       ========================= */}
 
       <View className="absolute left-4 top-4 z-20 h-24 w-24 overflow-hidden rounded-full border-4 border-white">
-        {community?.cover_image_url ? (
+        {coverImageUri ? (
           <Image
-            source={{
-              uri: community.cover_image_url,
-            }}
+            source={{ uri: coverImageUri }}
             resizeMode="cover"
             className="h-full w-full"
           />

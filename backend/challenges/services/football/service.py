@@ -8,6 +8,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.text import slugify
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 
 from challenges.services.entry import (
     enter_challenge,
@@ -66,9 +67,6 @@ class FootballChallengeService:
         fixture_date: date | None = None,
         competition_id: int | None = None,
     ):
-        if fixture_date is None:
-            fixture_date = timezone.localdate()
-    
         now = timezone.now()
     
         queryset = (
@@ -92,6 +90,8 @@ class FootballChallengeService:
             .order_by("kickoff_at", "id")
         )
     
+        # Only restrict to one date when the caller explicitly
+        # requests a particular date.
         if fixture_date is not None:
             queryset = queryset.filter(
                 kickoff_at__date=fixture_date
@@ -598,6 +598,7 @@ class FootballChallengeService:
 
                         entry_fee=entry_amount,
                         prize_pool=Decimal("0"),
+                        awards_reputation=True,
 
                         max_participants=max_participants,
                         min_participants=min_participants,
@@ -747,6 +748,99 @@ class FootballChallengeService:
         )
 
         return challenge, prediction, entry, answer
+
+    @classmethod
+    @transaction.atomic
+    def delete_completed_challenge(
+        cls,
+        *,
+        user,
+        challenge_id,
+    ):
+        try:
+            challenge = (
+                Challenge.objects
+                .select_for_update()
+                .get(
+                    id=challenge_id,
+                    created_by=user,
+                    challenge_type=Challenge.TYPE_FOOTBALL,
+                )
+            )
+
+        except Challenge.DoesNotExist:
+            raise FootballChallengeError(
+                "Football bet not found or you are not authorized to delete it."
+            )
+
+        prediction = (
+            FootballPrediction.objects
+            .select_for_update()
+            .select_related("match")
+            .filter(challenge=challenge)
+            .first()
+        )
+
+        if prediction is None or prediction.match is None:
+            raise FootballChallengeError(
+                "The football match linked to this bet was not found."
+            )
+
+        match = prediction.match
+
+        # Require a successful provider sync.
+        if match.last_provider_sync is None:
+            raise FootballChallengeError(
+                "This match has not been synced yet."
+            )
+
+        # Require a completed match.
+        if not (
+            match.is_finished
+            or match.status == Match.Status.FINISHED
+        ):
+            raise FootballChallengeError(
+                "You can only delete a bet after its match has finished."
+            )
+
+        # Require final scores.
+        if (
+            match.home_score is None
+            or match.away_score is None
+        ):
+            raise FootballChallengeError(
+                "Final match scores are not available yet."
+            )
+
+        # Require completed settlement.
+        if challenge.status != Challenge.STATUS_COMPLETED:
+            raise FootballChallengeError(
+                "This bet has not completed settlement yet."
+            )
+
+        # Delete dependent prediction answers first because
+        # FootballPredictionAnswer.prediction uses PROTECT.
+        answers = FootballPredictionAnswer.objects.filter(
+            prediction__challenge=challenge,
+        )
+
+        answers.delete()
+
+        # Delete challenge entries and their dependent records.
+        entries = ChallengeEntry.objects.filter(
+            challenge=challenge,
+        )
+
+        entries.delete()
+
+        # Delete the challenge. FootballPrediction uses CASCADE.
+        challenge.delete()
+
+        return {
+            "success": True,
+            "message": "Completed football bet deleted successfully.",
+            "challenge_id": challenge_id,
+        }
 
     @classmethod
     @transaction.atomic

@@ -12,6 +12,7 @@ import type {
   SubmitQuizAnswerRequest,
   SubmitQuizAnswerResponse,
   QuizTimeoutResponse,
+  StartQuizResponse,
 } from "@/lib/challenges/questions";
 import {
   getQuiz,
@@ -42,7 +43,7 @@ type UseQuizResult = {
 
   error: string | null;
 
-  start: () => Promise<QuizEntry | null>;
+  start: () => Promise<StartQuizResponse | null>;
 
   submitAnswer: (
     data: Omit<
@@ -59,6 +60,32 @@ type UseQuizResult = {
 
   refetch: () => Promise<void>;
 };
+
+function mapQuizAnswer(
+  answer: {
+    id: number;
+    question: number;
+    selected_option: number | null;
+    answer_text: string | null;
+    is_correct: boolean;
+    points_awarded: number | string;
+    response_time_ms: number | null;
+    answered_at: string;
+  },
+  entryId: number
+): ChallengeAnswer {
+  return {
+    id: answer.id,
+    entry: entryId,
+    question: answer.question,
+    selected_option: answer.selected_option,
+    answer_text: answer.answer_text,
+    is_correct: answer.is_correct,
+    points_awarded: Number(answer.points_awarded),
+    response_time_ms: answer.response_time_ms,
+    answered_at: answer.answered_at,
+  };
+}
 
 
 export function useQuiz(
@@ -169,7 +196,7 @@ export function useQuiz(
   
           return [
             ...previous,
-            response.answer as ChallengeAnswer,
+            mapQuizAnswer(response.answer, response.entry.id),
           ];
         });
   
@@ -190,36 +217,36 @@ export function useQuiz(
 
 
   const handleStart = useCallback(
-    async (): Promise<QuizEntry | null> => {
+    async (): Promise<StartQuizResponse | null> => {
       if (
         challengeId === null ||
         starting
       ) {
         return null;
       }
-
+  
       try {
         setStarting(true);
         setError(null);
-
+  
         const data = await startQuiz(
           challengeId
         );
-
+  
         setEntry(data.entry);
-
-        return data.entry;
-
+  
+        return data;
+  
       } catch (err) {
         const message =
           err instanceof Error
             ? err.message
             : "Failed to start quiz.";
-
+  
         setError(message);
-
+  
         return null;
-
+  
       } finally {
         setStarting(false);
       }
@@ -271,13 +298,26 @@ export function useQuiz(
           };
         });
 
-        setAnswers((current) => [
-          ...current,
-          {
-            ...result.answer,
-            entry: result.entry.id,
-          } as ChallengeAnswer,
-        ]);
+        const mappedAnswer = mapQuizAnswer(
+          result.answer,
+          result.entry.id
+        );
+  
+        setAnswers((current) => {
+          const exists = current.some(
+            (answer) => answer.id === mappedAnswer.id
+          );
+        
+          if (exists) {
+            return current.map((answer) =>
+              answer.id === mappedAnswer.id
+                ? mappedAnswer
+                : answer
+            );
+          }
+  
+          return [...current, mappedAnswer];
+        });
 
         return result;
 

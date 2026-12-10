@@ -18,7 +18,7 @@ export default function ContactPage() {
       <ContactHero />
 
       {/* Cards */}
-      <section className="mx-auto -mt-10 max-w-6xl px-6">
+      <section className="mx-auto md:mt-10 -mt-10 max-w-6xl px-6">
         <div className="grid gap-5 md:grid-cols-3">
           <div className="rounded-3xl border bg-card p-6 shadow-sm">
             <Shield className="mb-4 text-blue-600" size={28} />

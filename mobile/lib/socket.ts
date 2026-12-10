@@ -2,9 +2,15 @@ import { io, Socket } from "socket.io-client";
 import { apiRequest } from "@/utils/api";
 
 let socketInstance: Socket | null = null;
+
+let socketInitPromise: Promise<Socket> | null = null;
 let authPromise: Promise<any> | null = null;
 
 async function getSocketAuth() {
+  console.log(
+    "[SOCKET AUTH] Starting request"
+  );
+  
   if (authPromise) {
     return authPromise;
   }
@@ -23,55 +29,107 @@ async function getSocketAuth() {
   }
 }
 
-export async function getSocket() {
+export async function getSocket(): Promise<Socket> {
   if (socketInstance) {
     return socketInstance;
   }
 
-  const auth = await getSocketAuth();
-
-  const socketUrl =
-    process.env.EXPO_PUBLIC_SOCKET_URL;
-
-  if (!socketUrl) {
-    throw new Error(
-      "EXPO_PUBLIC_SOCKET_URL is not configured"
-    );
+  if (socketInitPromise) {
+    return socketInitPromise;
   }
 
-  socketInstance = io(
-    socketUrl,
-    {
-      autoConnect: false,
+  socketInitPromise = (async () => {
+    try {
+      const socketUrl =
+        process.env.EXPO_PUBLIC_SOCKET_URL;
 
-      reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 30000,
-      randomizationFactor: 0.5,
+      if (!socketUrl) {
+        throw new Error(
+          "EXPO_PUBLIC_SOCKET_URL is not configured"
+        );
+      }
 
-      auth: {
-        user: {
-          user_id: auth.user_id,
-          username: auth.username,
-          avatar: auth.avatar,
-          token: auth.token,
-        },
-      },
-    }
-  );
-
-  socketInstance.onAnyOutgoing(
-    (event, ...args) => {
       console.log(
-        "OUTGOING:",
-        event,
-        args
+        "[SOCKET] Requesting authentication"
       );
-    }
-  );
 
-  return socketInstance;
+      const auth = await getSocketAuth();
+
+      if (
+        !auth?.user_id ||
+        !auth?.token
+      ) {
+        throw new Error(
+          "Invalid socket authentication response"
+        );
+      }
+
+      console.log(
+        "[SOCKET] Authentication received"
+      );
+
+      const socket = io(socketUrl, {
+        autoConnect: false,
+
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1000,
+        reconnectionDelayMax: 30000,
+        randomizationFactor: 0.5,
+
+        timeout: 20000,
+
+        auth: {
+          user: {
+            user_id: auth.user_id,
+            username: auth.username,
+            avatar: auth.avatar,
+            token: auth.token,
+          },
+        },
+      });
+
+      socket.on("connect", () => {
+        console.log(
+          "[SOCKET] CONNECTED:",
+          socket.id
+        );
+      });
+
+      socket.on("disconnect", (reason) => {
+        console.log(
+          "[SOCKET] DISCONNECTED:",
+          reason
+        );
+      });
+
+      socket.on("connect_error", (error) => {
+        console.error(
+          "[SOCKET] CONNECTION ERROR:",
+          error.message
+        );
+      });
+
+      socket.io.on(
+        "reconnect_attempt",
+        (attempt) => {
+          console.log(
+            "[SOCKET] RECONNECT ATTEMPT:",
+            attempt
+          );
+        }
+      );
+
+      socketInstance = socket;
+
+      return socket;
+
+    } finally {
+      socketInitPromise = null;
+    }
+  })();
+
+  return socketInitPromise;
 }
 
 export async function refreshSocketAuth() {
@@ -87,6 +145,8 @@ export async function refreshSocketAuth() {
       token: auth.token,
     },
   };
+
+  return socket;
 }
 
 let connectPromise: Promise<Socket> | null = null;
@@ -112,63 +172,42 @@ export async function reconnectSocket(): Promise<Socket> {
 
       return await new Promise<Socket>(
         (resolve, reject) => {
-          let settled = false;
+          const timeout = setTimeout(() => {
+            cleanup();
+
+            reject(
+              new Error(
+                "Socket connection timed out"
+              )
+            );
+          }, 25000);
 
           const cleanup = () => {
-            socket.off(
-              "connect",
-              onConnect
-            );
+            clearTimeout(timeout);
 
-            socket.off(
-              "connect_error",
-              onError
-            );
+            socket.off("connect", onConnect);
+            socket.off("connect_error", onError);
           };
 
           const onConnect = () => {
-            if (settled) return;
-
-            settled = true;
             cleanup();
-
-            console.log(
-              "🟢 [SOCKET] CONNECTED:",
-              socket.id
-            );
-
             resolve(socket);
           };
 
-          const onError = (err: Error) => {
-            if (settled) return;
-
-            settled = true;
+          const onError = (error: Error) => {
             cleanup();
-
-            console.error(
-              "🔴 [SOCKET] CONNECTION ERROR:",
-              err
-            );
-
-            reject(err);
+            reject(error);
           };
 
-          socket.once(
-            "connect",
-            onConnect
-          );
-
-          socket.once(
-            "connect_error",
-            onError
-          );
+          socket.once("connect", onConnect);
+          socket.once("connect_error", onError);
 
           if (!socket.connected) {
             socket.connect();
           }
         }
       );
+
     } finally {
       connectPromise = null;
     }

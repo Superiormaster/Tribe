@@ -3,46 +3,38 @@ import {
   ActivityIndicator,
   Pressable,
   Text,
-  View,
 } from "react-native";
 import { Check } from "lucide-react-native";
 
 interface PremiumSubscribeButtonProps {
-  onPress?: () => void | Promise<void>;
-
+  onClick?: () => void | Promise<void>;
   loading?: boolean;
   disabled?: boolean;
-
   hasPremium?: boolean;
-
   label?: string;
   subscribedLabel?: string;
   loadingLabel?: string;
-
   className?: string;
 }
 
 export default function PremiumSubscribeButton({
-  onPress,
+  onClick,
   loading = false,
   disabled = false,
   hasPremium = false,
-
   label = "Subscribe to Tribe Premium",
   subscribedLabel = "Premium Active",
   loadingLabel = "Processing...",
-
   className = "",
 }: PremiumSubscribeButtonProps) {
-  const isDisabled =
-    disabled || loading || hasPremium;
+  const isDisabled = disabled || loading || hasPremium;
 
   const handlePress = async () => {
-    if (isDisabled || !onPress) {
+    if (isDisabled || !onClick) {
       return;
     }
 
-    await onPress();
+    await onClick();
   };
 
   return (
@@ -64,60 +56,32 @@ export default function PremiumSubscribeButton({
         items-center
         justify-center
         gap-2
-
         bg-indigo-600
         dark:bg-indigo-500
-
-        ${isDisabled ? "opacity-60" : "active:opacity-80"}
-
+        active:bg-indigo-700
+        dark:active:bg-indigo-600
+        disabled:opacity-60
         ${className}
       `}
     >
       {loading ? (
         <>
-          <ActivityIndicator
-            size="small"
-            color="#ffffff"
-          />
+          <ActivityIndicator size="small" color="#FFFFFF" />
 
-          <Text
-            className="
-              text-sm
-              font-semibold
-              text-white
-            "
-          >
+          <Text className="text-sm font-semibold text-white">
             {loadingLabel}
           </Text>
         </>
       ) : hasPremium ? (
         <>
-          <View>
-            <Check
-              size={18}
-              color="#ffffff"
-              strokeWidth={2.5}
-            />
-          </View>
+          <Check size={18} color="#FFFFFF" strokeWidth={2.5} />
 
-          <Text
-            className="
-              text-sm
-              font-semibold
-              text-white
-            "
-          >
+          <Text className="text-sm font-semibold text-white">
             {subscribedLabel}
           </Text>
         </>
       ) : (
-        <Text
-          className="
-            text-sm
-            font-semibold
-            text-white
-          "
-        >
+        <Text className="text-sm font-semibold text-white">
           {label}
         </Text>
       )}

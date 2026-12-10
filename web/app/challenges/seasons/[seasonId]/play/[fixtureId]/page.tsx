@@ -12,10 +12,6 @@ import {
 } from "lucide-react";
 
 import H2HMatchScreen from "@/components/challenges/head-to-head/H2HMatchScreen";
-import SignalGame from "@/components/challenges/head-to-head/games/SignalGame";
-import MemoryGame from "@/components/challenges/head-to-head/games/MemoryGame";
-import ShiftGame from "@/components/challenges/head-to-head/games/ShiftGame";
-
 import { UserContext } from "@/components/UserContext";
 
 import {
@@ -24,6 +20,10 @@ import {
   readySeasonFixture,
   getSeasonFixtureMatch,
 } from "@/lib/challenges/seasons";
+
+import {
+  heartbeatHeadToHead,
+} from "@/lib/challenges/headToHead";
 
 import type {
   HeadToHeadGameType,
@@ -56,7 +56,7 @@ export default function SeasonFixturePlayPage() {
   const params = useParams();
   const { push } = useNavigation();
 
-  const { user, loading: authLoading } = useContext(UserContext)!;
+  const { user, loadingUser: authLoading } = useContext(UserContext)!;
 
   const seasonId = useMemo(
     () => getId(params?.seasonId),
@@ -78,6 +78,67 @@ export default function SeasonFixturePlayPage() {
   const [readying, setReadying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // -------------------------------------------------
+  // SEASON FIXTURE PRESENCE
+  // -------------------------------------------------
+  
+  useEffect(() => {
+    if (!user?.id || !fixtureId) {
+      return;
+    }
+  
+    let mounted = true;
+  
+    const sendPresenceHeartbeat = async () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+  
+      try {
+        await heartbeatHeadToHead();
+      } catch (error) {
+        // Presence failure must not interrupt fixture access.
+        console.error(
+          "Season fixture presence heartbeat failed:",
+          error
+        );
+      }
+    };
+  
+    // Register presence immediately.
+    void sendPresenceHeartbeat();
+  
+    // Refresh presence every 10 seconds.
+    const interval = window.setInterval(() => {
+      if (mounted) {
+        void sendPresenceHeartbeat();
+      }
+    }, 10000);
+  
+    // Refresh immediately when the user returns to the page.
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void sendPresenceHeartbeat();
+      }
+    };
+  
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+  
+    return () => {
+      mounted = false;
+  
+      window.clearInterval(interval);
+  
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+    };
+  }, [user?.id, fixtureId]);
+  
   const loadFixture = useCallback(async () => {
     if (
       !seasonId ||
@@ -94,10 +155,14 @@ export default function SeasonFixturePlayPage() {
 
       const fixture = await getSeasonFixture(fixtureId);
 
-      setState((current) => ({
-        ...current,
+      if (!fixture || typeof fixture !== "object" || !fixture.id) {
+        throw new Error("The server returned an invalid fixture.");
+      }
+      
+      setState({
         fixture,
-      }));
+        match: null,
+      });
 
       /*
        * If a match already exists, retrieve it.
@@ -238,22 +303,25 @@ export default function SeasonFixturePlayPage() {
   const isCompleted = fixture.status === "completed";
   const isMissed = fixture.status === "missed";
   const isCancelled = fixture.status === "cancelled";
+  
+  const durationMinutes =
+    fixture.duration_minutes ??
+    (fixture.duration_seconds
+      ? fixture.duration_seconds / 60
+      : 0);
 
   /*
    * A match exists once the backend has created one.
    *
    * At that point the shared H2H screen takes over.
    */
-  if (match && gameType) {
-    const game =
-      gameType === "signal" ? (
-        <SignalGame />
-      ) : gameType === "memory" ? (
-        <MemoryGame />
-      ) : (
-        <ShiftGame />
-      );
-
+  if (
+    match &&
+    gameType &&
+    ["live", "active", "completed", "expired", "cancelled"].includes(
+      match.status
+    )
+  ) {
     return (
       <main className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-white">
         <div className="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6">
@@ -261,8 +329,6 @@ export default function SeasonFixturePlayPage() {
             matchId={match.id}
             currentUserId={user.id}
             gameType={gameType}
-            game={game}
-            actionPanel={null}
             onBack={() =>
               push(`/challenges/seasons/${seasonId}`)
             }
@@ -333,6 +399,73 @@ export default function SeasonFixturePlayPage() {
                   {fixture.status}
                 </p>
               </div>
+            </div>
+
+            {/* Players */}
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+                <p className="text-xs font-medium text-gray-400 dark:text-white/35">
+                  Player 1
+                </p>
+            
+                <p className="mt-2 truncate text-base font-semibold text-gray-900 dark:text-white">
+                  {fixture.player_one_username || "Unknown player"}
+                </p>
+            
+                <p className="mt-1 text-xs text-gray-400 dark:text-white/35">
+                  {fixture.player_one_points} points
+                </p>
+              </div>
+            
+              <div className="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+                <p className="text-xs font-medium text-gray-400 dark:text-white/35">
+                  Player 2
+                </p>
+            
+                <p className="mt-2 truncate text-base font-semibold text-gray-900 dark:text-white">
+                  {fixture.player_two_username || "Unknown player"}
+                </p>
+            
+                <p className="mt-1 text-xs text-gray-400 dark:text-white/35">
+                  {fixture.player_two_points} points
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/[0.05]">
+              <p className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                Allocated match duration
+              </p>
+            
+              <p className="mt-1 text-2xl font-bold text-gray-900 dark:text-white">
+                {durationMinutes} minutes
+              </p>
+            
+              <p className="mt-1 text-xs text-gray-500 dark:text-white/40">
+                Your match has a fixed gameplay time limit.
+              </p>
+            </div>
+  
+            <div className="mt-4 flex items-center justify-between rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+              <div>
+                <p className="text-xs text-gray-400 dark:text-white/35">
+                  Opponent availability
+                </p>
+            
+                <p className="mt-1 text-sm font-semibold text-gray-900 dark:text-white">
+                  {fixture.opponent_online
+                    ? "Online now"
+                    : "Currently offline"}
+                </p>
+              </div>
+            
+              <span
+                className={`h-3 w-3 rounded-full ${
+                  fixture.opponent_online
+                    ? "bg-emerald-500"
+                    : "bg-gray-400"
+                }`}
+              />
             </div>
 
             {error && (

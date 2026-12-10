@@ -4,21 +4,30 @@ import {
   BarChart3,
   Coins,
   Gift,
-  MessageCircle,
+  Play,
   Share2,
   Sparkles,
   TrendingUp,
   Users,
 } from "lucide-react-native";
 
-import { formatCurrency, CurrencyCode } from "@/utils/monetization/formatCurrency";
+import {
+  formatCurrency,
+  type CurrencyCode,
+} from "@/utils/monetization/formatCurrency";
 
 import type {
   RevenueSource,
   RevenueSourceKey,
 } from "@/utils/monetization/types/monetization";
 
-import { Pressable, Text, View } from "react-native";
+import type { LucideIcon } from "lucide-react-native";
+
+import {
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 interface RevenueSourcesProps {
   sources: RevenueSource[];
@@ -34,7 +43,7 @@ const SOURCE_CONFIG: Record<
   RevenueSourceKey,
   {
     label: string;
-    icon: typeof Coins;
+    icon: LucideIcon;
   }
 > = {
   ads: {
@@ -94,15 +103,15 @@ function formatPercentage(value: number) {
 function SourceSkeleton() {
   return (
     <View className="flex-row items-center gap-3">
-      <View className="h-10 w-10 rounded-xl bg-white/[0.06]" />
+      <View className="h-10 w-10 rounded-xl bg-gray-200 dark:bg-white/[0.06]" />
 
       <View className="min-w-0 flex-1">
-        <View className="h-3 w-24 rounded bg-white/[0.07]" />
+        <View className="h-3 w-24 rounded bg-gray-200 dark:bg-white/[0.07]" />
 
-        <View className="mt-2 h-2.5 w-full max-w-[180px] rounded bg-white/[0.05]" />
+        <View className="mt-2 h-2.5 w-full max-w-[180px] rounded bg-gray-100 dark:bg-white/[0.05]" />
       </View>
 
-      <View className="h-3 w-16 rounded bg-white/[0.07]" />
+      <View className="h-3 w-16 rounded bg-gray-200 dark:bg-white/[0.07]" />
     </View>
   );
 }
@@ -122,29 +131,25 @@ export default function RevenueSources({
     0
   );
 
-  const calculatedSources = sources.map(
-    (source) => {
-      const amount = Number(source.amount ?? 0);
+  const calculatedSources = sources.map((source) => {
+    const amount = Number(source.amount ?? 0);
 
-      const percentage =
-        source.percentage !== undefined &&
-        source.percentage !== null
-          ? Number(source.percentage)
-          : totalRevenue > 0
-            ? (amount / totalRevenue) * 100
-            : 0;
+    const percentage =
+      source.percentage !== undefined &&
+      source.percentage !== null
+        ? Number(source.percentage)
+        : totalRevenue > 0
+          ? (amount / totalRevenue) * 100
+          : 0;
 
-      return {
-        ...source,
-        amount,
-        percentage,
-      };
-    }
-  );
+    return {
+      ...source,
+      amount,
+      percentage,
+    };
+  });
 
-  const sortedSources = [
-    ...calculatedSources,
-  ].sort(
+  const sortedSources = [...calculatedSources].sort(
     (a, b) => b.amount - a.amount
   );
 
@@ -152,67 +157,60 @@ export default function RevenueSources({
     <View
       className={[
         "w-full overflow-hidden rounded-2xl",
-        "border border-white/[0.08]",
-        "bg-[#121212]",
+        "border border-gray-200 dark:border-white/[0.08]",
+        "bg-white dark:bg-[#121212]",
         className,
       ].join(" ")}
     >
       {/* Header */}
-      <View className="flex-row items-start justify-between gap-4 border-b border-white/[0.07] px-4 py-4">
-        <View className="flex-1">
-          <View className="flex-row items-center gap-2">
-            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <TrendingUp
-                size={16}
-                color="#FFD84D"
-              />
-            </View>
+      <View className="flex-row items-start justify-between gap-3 border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
+        <View className="flex-1 flex-row items-center gap-2">
+          <View className="h-9 w-9 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+            <TrendingUp
+              size={16}
+              color="#CA8A04"
+            />
+          </View>
 
-            <View className="min-w-0 flex-1">
-              <Text className="text-base font-semibold text-white">
-                Revenue sources
-              </Text>
+          <View className="min-w-0 flex-1">
+            <Text className="text-base font-semibold text-gray-800 dark:text-white">
+              Revenue sources
+            </Text>
 
-              <Text className="mt-1 text-xs text-white/40">
-                Where your Tribe earnings come from
-              </Text>
-            </View>
+            <Text className="mt-1 text-xs text-gray-500 dark:text-white/40">
+              Where your Tribe earnings come from
+            </Text>
           </View>
         </View>
 
-        {!loading &&
-          !error &&
-          sources.length > 0 && (
-            <View className="shrink-0 items-end">
-              <Text className="text-[10px] uppercase tracking-wide text-white/30">
-                Total revenue
-              </Text>
+        {!loading && !error && sources.length > 0 && (
+          <View className="items-end">
+            <Text className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-white/30">
+              Total revenue
+            </Text>
 
-              <Text className="mt-1 text-sm font-semibold text-[#FFD84D]">
-                {formatCurrency(
-                  totalRevenue,
-                  currency
-                )}
-              </Text>
-            </View>
-          )}
+            <Text className="mt-1 text-sm font-semibold text-yellow-600 dark:text-[#FFD84D]">
+              {formatCurrency(totalRevenue, currency)}
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Error */}
       {error && !loading && (
         <View className="items-center px-5 py-10">
-          <View className="h-11 w-11 items-center justify-center rounded-xl bg-red-400/10">
+          <View className="h-11 w-11 items-center justify-center rounded-xl bg-red-50 dark:bg-red-400/10">
             <ArrowDownRight
               size={20}
-              color="#f87171"
+              color="#DC2626"
             />
           </View>
 
-          <Text className="mt-3 text-center text-sm font-semibold text-white">
+          <Text className="mt-3 text-center text-sm font-semibold text-gray-800 dark:text-white">
             Unable to load revenue sources
           </Text>
 
-          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
+          <Text className="mx-auto mt-1.5 text-center text-xs leading-5 text-gray-500 dark:text-white/40">
             {error}
           </Text>
         </View>
@@ -221,212 +219,170 @@ export default function RevenueSources({
       {/* Loading */}
       {loading && (
         <View className="gap-5 p-4">
-          {Array.from({ length: 5 }).map(
-            (_, index) => (
-              <SourceSkeleton key={index} />
-            )
-          )}
+          {Array.from({ length: 5 }).map((_, index) => (
+            <SourceSkeleton key={index} />
+          ))}
         </View>
       )}
 
       {/* Empty */}
-      {!loading &&
-        !error &&
-        sources.length === 0 && (
-          <View className="items-center justify-center px-5 py-12">
-            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#FFD84D]/10">
-              <Coins
-                size={24}
-                color="#FFD84D"
-              />
-            </View>
-
-            <Text className="mt-4 text-center text-sm font-semibold text-white">
-              No revenue data yet
-            </Text>
-
-            <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-white/40">
-              Once your content starts generating
-              earnings, you'll see the revenue sources
-              here.
-            </Text>
+      {!loading && !error && sources.length === 0 && (
+        <View className="items-center justify-center px-5 py-12">
+          <View className="h-14 w-14 items-center justify-center rounded-2xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+            <Coins
+              size={24}
+              color="#CA8A04"
+            />
           </View>
-        )}
+
+          <Text className="mt-4 text-center text-sm font-semibold text-gray-800 dark:text-white">
+            No revenue data yet
+          </Text>
+
+          <Text className="mt-1.5 max-w-sm text-center text-xs leading-5 text-gray-500 dark:text-white/40">
+            Once your content starts generating earnings,
+            you'll see the revenue sources here.
+          </Text>
+        </View>
+      )}
 
       {/* Sources */}
       {!loading &&
         !error &&
         sortedSources.length > 0 && (
           <View>
-            {sortedSources.map(
-              (source, index) => {
-                const config = getSourceConfig(
-                  source.key
-                );
+            {sortedSources.map((source, index) => {
+              const config = getSourceConfig(source.key);
+              const Icon = config.icon;
 
-                const Icon = config.icon;
+              const isTopSource =
+                index === 0 && source.amount > 0;
 
-                const isTopSource =
-                  index === 0 &&
-                  source.amount > 0;
+              const growth =
+                source.growth !== undefined
+                  ? Number(source.growth)
+                  : null;
 
-                const growth =
-                  source.growth !== undefined
-                    ? Number(source.growth)
-                    : null;
+              const iconColor = isTopSource
+                ? "#CA8A04"
+                : "#6B7280";
 
-                const handlePress = () => {
-                  onViewSource?.(source);
-                };
-
-                return (
-                  <View
-                    key={source.id}
-                    className={[
-                      "border-b border-white/[0.05]",
-                      index ===
-                        sortedSources.length - 1
-                        ? "border-b-0"
-                        : "",
-                    ].join(" ")}
-                  >
-                    <Pressable
-                      onPress={handlePress}
-                      disabled={!onViewSource}
+              return (
+                <Pressable
+                  key={source.id}
+                  onPress={() => onViewSource?.(source)}
+                  disabled={!onViewSource}
+                  className="border-b border-gray-200 px-4 py-4 dark:border-white/[0.05]"
+                >
+                  <View className="flex-row items-center gap-3">
+                    {/* Icon */}
+                    <View
                       className={[
-                        "w-full px-4 py-4",
-                        onViewSource
-                          ? "active:bg-white/[0.025]"
-                          : "",
+                        "h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                        isTopSource
+                          ? "bg-yellow-50 dark:bg-[#FFD84D]/15"
+                          : "bg-gray-100 dark:bg-white/[0.05]",
                       ].join(" ")}
                     >
-                      <View className="flex-row items-center gap-3">
-                        {/* Icon */}
-                        <View
-                          className={[
-                            "h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                            isTopSource
-                              ? "bg-[#FFD84D]/15"
-                              : "bg-white/[0.05]",
-                          ].join(" ")}
+                      <Icon
+                        size={16}
+                        color={iconColor}
+                      />
+                    </View>
+
+                    {/* Details */}
+                    <View className="min-w-0 flex-1">
+                      <View className="flex-row items-center gap-2">
+                        <Text
+                          numberOfLines={1}
+                          className="flex-shrink text-sm font-medium text-gray-800 dark:text-white"
                         >
-                          <Icon
-                            size={16}
-                            color={
-                              isTopSource
-                                ? "#FFD84D"
-                                : "rgba(255,255,255,0.4)"
-                            }
+                          {source.name || config.label}
+                        </Text>
+
+                        {isTopSource && (
+                          <View className="rounded-md bg-yellow-50 px-1.5 py-0.5 dark:bg-[#FFD84D]/10">
+                            <Text className="text-[9px] font-semibold text-yellow-700 dark:text-[#FFD84D]">
+                              Top source
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+
+                      {source.description && (
+                        <Text
+                          numberOfLines={1}
+                          className="mt-1 text-xs text-gray-500 dark:text-white/30"
+                        >
+                          {source.description}
+                        </Text>
+                      )}
+
+                      {/* Progress */}
+                      <View className="mt-3 flex-row items-center gap-2">
+                        <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-white/[0.06]">
+                          <View
+                            className="h-full rounded-full bg-[#FFD84D]"
+                            style={{
+                              width: `${Math.min(
+                                100,
+                                Math.max(0, source.percentage)
+                              )}%`,
+                            }}
                           />
                         </View>
 
-                        {/* Details */}
-                        <View className="min-w-0 flex-1">
-                          <View className="flex-row items-center gap-2">
-                            <Text
-                              numberOfLines={1}
-                              className="flex-1 text-sm font-medium text-white"
-                            >
-                              {source.name ||
-                                config.label}
-                            </Text>
-
-                            {isTopSource && (
-                              <View className="rounded-md bg-[#FFD84D]/10 px-1.5 py-0.5">
-                                <Text className="text-[9px] font-semibold text-[#FFD84D]">
-                                  Top source
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-
-                          {source.description && (
-                            <Text
-                              numberOfLines={1}
-                              className="mt-1 text-xs text-white/30"
-                            >
-                              {source.description}
-                            </Text>
-                          )}
-
-                          {/* Progress */}
-                          <View className="mt-3 flex-row items-center gap-2">
-                            <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
-                              <View
-                                className="h-full rounded-full bg-[#FFD84D]"
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    Math.max(
-                                      0,
-                                      source.percentage
-                                    )
-                                  )}%`,
-                                }}
-                              />
-                            </View>
-
-                            {showPercentages && (
-                              <Text className="w-10 text-right text-[10px] font-medium text-white/35">
-                                {formatPercentage(
-                                  source.percentage
-                                )}
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-
-                        {/* Amount */}
-                        <View className="shrink-0 items-end">
-                          <Text className="text-sm font-semibold text-white">
-                            {formatCurrency(
-                              source.amount,
-                              source.currency ??
-                                currency
-                            )}
+                        {showPercentages && (
+                          <Text className="w-10 text-right text-[10px] font-medium text-gray-500 dark:text-white/35">
+                            {formatPercentage(source.percentage)}
                           </Text>
-
-                          {growth !== null &&
-                            Number.isFinite(
-                              growth
-                            ) && (
-                              <View className="mt-1 flex-row items-center gap-0.5">
-                                {growth > 0 ? (
-                                  <ArrowUpRight
-                                    size={12}
-                                    color="#34d399"
-                                  />
-                                ) : growth < 0 ? (
-                                  <ArrowDownRight
-                                    size={12}
-                                    color="#f87171"
-                                  />
-                                ) : null}
-
-                                <Text
-                                  className={[
-                                    "text-[10px] font-medium",
-                                    growth > 0
-                                      ? "text-emerald-400"
-                                      : growth < 0
-                                        ? "text-red-400"
-                                        : "text-white/30",
-                                  ].join(" ")}
-                                >
-                                  {Math.abs(
-                                    growth
-                                  ).toFixed(1)}
-                                  %
-                                </Text>
-                              </View>
-                            )}
-                        </View>
+                        )}
                       </View>
-                    </Pressable>
+                    </View>
+
+                    {/* Amount */}
+                    <View className="shrink-0 items-end">
+                      <Text className="text-sm font-semibold text-gray-800 dark:text-white">
+                        {formatCurrency(
+                          source.amount,
+                          source.currency ?? currency
+                        )}
+                      </Text>
+
+                      {growth !== null &&
+                        Number.isFinite(growth) && (
+                          <View className="mt-1 flex-row items-center gap-0.5">
+                            {growth > 0 ? (
+                              <ArrowUpRight
+                                size={12}
+                                color="#059669"
+                              />
+                            ) : growth < 0 ? (
+                              <ArrowDownRight
+                                size={12}
+                                color="#DC2626"
+                              />
+                            ) : null}
+
+                            <Text
+                              className={[
+                                "text-[10px] font-medium",
+                                growth > 0
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : growth < 0
+                                    ? "text-red-600 dark:text-red-400"
+                                    : "text-gray-400 dark:text-white/30",
+                              ].join(" ")}
+                            >
+                              {Math.abs(growth).toFixed(1)}%
+                            </Text>
+                          </View>
+                        )}
+                    </View>
                   </View>
-                );
-              }
-            )}
+                </Pressable>
+              );
+            })}
           </View>
         )}
 
@@ -434,13 +390,13 @@ export default function RevenueSources({
       {!loading &&
         !error &&
         sortedSources.length > 0 && (
-          <View className="border-t border-white/[0.06] px-4 py-3">
+          <View className="border-t border-gray-200 px-4 py-3 dark:border-white/[0.06]">
             <View className="flex-row items-center justify-between gap-3">
-              <Text className="text-[10px] text-white/25">
+              <Text className="text-[10px] text-gray-400 dark:text-white/25">
                 Revenue distribution
               </Text>
 
-              <Text className="text-[10px] font-medium text-white/40">
+              <Text className="text-[10px] font-medium text-gray-500 dark:text-white/40">
                 {sortedSources.length}{" "}
                 {sortedSources.length === 1
                   ? "source"

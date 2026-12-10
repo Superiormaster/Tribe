@@ -49,3 +49,15 @@ from .quiz import (
 )
 
 from .seasons import *
+
+from .cron_views import (
+    challenges_h2h_waiting_expiration_cron,
+    challenges_h2h_expiration_cron,
+    challenges_h2h_season_fixture_expiration_cron,
+    challenges_h2h_season_timeout_cron,
+    challenges_quiz_expiration_cron,
+    challenges_h2h_timeout_cron,
+    challenges_h2h_season_fixture_timeout_cron,
+    challenges_football_sync_cron,
+    challenges_h2h_season_rewards_cron,
+)

@@ -1,22 +1,19 @@
-"use client";
-
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
-import {
-  getCurrencyRates,
-} from "@/lib/currency/currencyService";
+import { DeviceEventEmitter } from "react-native";
 
-import {
-  useNetwork,
-} from "@/components/networkConnection/NetworkContext";
+import { getCurrencyRates } from "@/lib/currency/currencyService";
+
+import { useNetwork } from "@/components/networkConnection/NetworkContext";
 
 import type {
   CurrencyCode,
@@ -24,272 +21,229 @@ import type {
   CurrencyRatesResponse,
 } from "@/utils/types/currency";
 
-const CurrencyContext =
-  createContext<CurrencyContextValue>({
-    rates: null,
-
-    loading: false,
-
-    refreshing: false,
-
-    error: null,
-
-    isAvailable: false,
-
-    isExpired: false,
-
-    refresh: async () => {},
-
-    getRate: () => null,
-  });
+const CurrencyContext = createContext<CurrencyContextValue>({
+  rates: null,
+  loading: false,
+  refreshing: false,
+  error: null,
+  isAvailable: false,
+  isExpired: false,
+  refresh: async () => {},
+  getRate: () => null,
+});
 
 export function CurrencyProvider({
   children,
 }: {
   children: ReactNode;
 }) {
-  const {
-    canCommunicate,
-    isOnline,
-  } = useNetwork();
+  const { canCommunicate, isOnline } = useNetwork();
 
   const [rates, setRates] =
     useState<CurrencyRatesResponse | null>(null);
 
-  const [loading, setLoading] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const [refreshing, setRefreshing] =
-    useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const [error, setError] =
-    useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetchRates =
-    useCallback(
-      async ({
-        initial = false,
-      }: {
-        initial?: boolean;
-      } = {}) => {
-        if (!isOnline || !canCommunicate) {
-          return;
-        }
+  // Track previous connectivity state.
+  const previousConnectivity = useRef({
+    isOnline,
+    canCommunicate,
+  });
 
-        if (initial) {
-          setLoading(true);
-        } else {
-          setRefreshing(true);
-        }
+  /*
+   * Fetch currency rates.
+   */
+  const fetchRates = useCallback(
+    async ({
+      initial = false,
+    }: {
+      initial?: boolean;
+    } = {}) => {
+      if (!isOnline || !canCommunicate) {
+        return;
+      }
 
-        setError(null);
+      if (initial) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
 
-        try {
-          const response =
-            await getCurrencyRates();
+      setError(null);
 
-          setRates(response);
+      try {
+        const response = await getCurrencyRates();
 
-          if (
-            response.provider_available === false
-          ) {
-            setError(
-              response.message ??
-                "Currency rates could not be refreshed."
-            );
-          }
-        } catch (err) {
+        setRates(response);
+
+        if (response.provider_available === false) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load currency rates."
+            response.message ??
+              "Currency rates could not be refreshed."
           );
-        } finally {
-          setLoading(false);
-          setRefreshing(false);
         }
-      },
-      [
-        isOnline,
-        canCommunicate,
-      ]
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load currency rates."
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [isOnline, canCommunicate]
+  );
+
+  /*
+   * Listen for native network availability events.
+   */
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(
+      "network:available",
+      () => {
+        if (isOnline && canCommunicate) {
+          void fetchRates();
+        }
+      }
     );
+
+    return () => {
+      subscription.remove();
+    };
+  }, [isOnline, canCommunicate, fetchRates]);
 
   /*
    * Initial fetch.
    *
-   * This happens when the application has:
-   *
-   * 1. Internet
-   * 2. Backend connectivity
+   * Wait until internet and backend connectivity
+   * are both available.
    */
   useEffect(() => {
-    if (!canCommunicate) {
-      return;
-    }
-
-    if (rates !== null) {
+    if (!isOnline || !canCommunicate || rates !== null) {
       return;
     }
 
     void fetchRates({
       initial: true,
     });
-  }, [
-    canCommunicate,
-    rates,
-    fetchRates,
-  ]);
+  }, [isOnline, canCommunicate, rates, fetchRates]);
 
   /*
-   * When the network comes back, ask the backend
-   * for the current rates.
+   * Network recovery.
    *
-   * The backend decides whether its cache is still
-   * valid or needs to contact Frankfurter.
+   * Refresh existing currency rates when connectivity
+   * changes from unavailable to available.
    */
   useEffect(() => {
-    const handleNetworkAvailable =
-      () => {
-        if (
-          navigator.onLine
-        ) {
-          void fetchRates();
-        }
-      };
+    const wasCommunicating =
+      previousConnectivity.current.canCommunicate;
 
-    window.addEventListener(
-      "network:available",
-      handleNetworkAvailable
-    );
+    const isNowCommunicating =
+      isOnline && canCommunicate;
 
-    return () => {
-      window.removeEventListener(
-        "network:available",
-        handleNetworkAvailable
-      );
-    };
-  }, [
-    fetchRates,
-  ]);
-
-  /*
-   * Refresh when the currently known rate
-   * reaches its expiration time.
-   *
-   * The backend remains authoritative.
-   */
-  useEffect(() => {
     if (
-      !rates?.expires_at
+      !wasCommunicating &&
+      isNowCommunicating &&
+      rates !== null
     ) {
+      void fetchRates();
+    }
+
+    previousConnectivity.current = {
+      isOnline,
+      canCommunicate,
+    };
+  }, [isOnline, canCommunicate, rates, fetchRates]);
+
+  /*
+   * Listen for currency rate expiration.
+   */
+  useEffect(() => {
+    if (!rates?.expires_at) {
       return;
     }
 
-    const expiresAt =
-      new Date(
-        rates.expires_at
-      ).getTime();
+    const expiresAt = new Date(rates.expires_at).getTime();
 
-    const now =
-      Date.now();
+    if (!Number.isFinite(expiresAt)) {
+      return;
+    }
 
-    const delay =
-      Math.max(
-        expiresAt - now,
-        0
-      );
+    const delay = Math.max(expiresAt - Date.now(), 0);
 
-    const timeout =
-      window.setTimeout(() => {
-        if (
-          navigator.onLine
-        ) {
-          void fetchRates();
-        }
-      }, delay + 1000);
+    const timeout = setTimeout(() => {
+      if (isOnline && canCommunicate) {
+        void fetchRates();
+      }
+    }, delay + 1000);
 
     return () => {
-      window.clearTimeout(
-        timeout
-      );
+      clearTimeout(timeout);
     };
   }, [
     rates?.expires_at,
+    isOnline,
+    canCommunicate,
     fetchRates,
   ]);
 
-  const getRate =
-    useCallback(
-      (
-        currency: CurrencyCode
-      ) => {
-        if (
-          currency === "NGN"
-        ) {
-          return "1";
-        }
+  /*
+   * Get exchange rate.
+   */
+  const getRate = useCallback(
+    (currency: CurrencyCode) => {
+      if (currency === "NGN") {
+        return "1";
+      }
 
-        return (
-          rates?.rates?.[
-            currency
-          ] ?? null
-        );
+      return rates?.rates?.[currency] ?? null;
+    },
+    [rates]
+  );
+
+  /*
+   * Context value.
+   */
+  const value = useMemo(
+    () => ({
+      rates,
+      loading,
+      refreshing,
+      error,
+
+      isAvailable: Boolean(rates?.available),
+
+      isExpired: Boolean(rates?.expired),
+
+      refresh: async () => {
+        await fetchRates();
       },
-      [
-        rates,
-      ]
-    );
 
-  const value =
-    useMemo(
-      () => ({
-        rates,
-
-        loading,
-
-        refreshing,
-
-        error,
-
-        isAvailable:
-          Boolean(
-            rates?.available
-          ),
-
-        isExpired:
-          Boolean(
-            rates?.expired
-          ),
-
-        refresh:
-          async () => {
-            await fetchRates();
-          },
-
-        getRate,
-      }),
-      [
-        rates,
-        loading,
-        refreshing,
-        error,
-        fetchRates,
-        getRate,
-      ]
-    );
+      getRate,
+    }),
+    [
+      rates,
+      loading,
+      refreshing,
+      error,
+      fetchRates,
+      getRate,
+    ]
+  );
 
   return (
-    <CurrencyContext.Provider
-      value={value}
-    >
+    <CurrencyContext.Provider value={value}>
       {children}
     </CurrencyContext.Provider>
   );
 }
 
 export function useCurrency() {
-  return useContext(
-    CurrencyContext
-  );
+  return useContext(CurrencyContext);
 }

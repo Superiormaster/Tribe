@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 import { useNavigation } from "@/utils/useNavigation";
 import { apiRequest } from "@/utils/api";
@@ -99,6 +100,14 @@ export default function CommunityInfo({
 
   const currentUserId =
     Number(user?.id);
+  
+  const coverImageUri = normalizeImageUri(
+    community?.cover_image_url
+  );
+  
+  const ownerAvatarUri = normalizeImageUri(
+    community?.owner?.avatar
+  );
 
   const isOwner =
     Number(community?.owner?.id) === currentUserId ||
@@ -357,11 +366,9 @@ export default function CommunityInfo({
           ========================= */}
 
           <View className="h-52 overflow-hidden bg-gray-300 dark:bg-gray-800">
-            {community.cover_image_url ? (
+            {coverImageUri ? (
               <Image
-                source={{
-                  uri: community.cover_image_url,
-                }}
+                source={{ uri: coverImageUri }}
                 resizeMode="cover"
                 className="h-full w-full"
               />
@@ -499,11 +506,9 @@ export default function CommunityInfo({
                 className="w-full flex-row items-center gap-3 px-5 py-3"
               >
                 <View className="h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700">
-                  {community.owner.avatar ? (
+                  {ownerAvatarUri ? (
                     <Image
-                      source={{
-                        uri: community.owner.avatar,
-                      }}
+                      source={{ uri: ownerAvatarUri }}
                       resizeMode="cover"
                       className="h-full w-full"
                     />
@@ -590,7 +595,12 @@ export default function CommunityInfo({
                   </View>
                 ) : (
                   community.admins.map(
-                    (admin) => (
+                    (admin) => {
+                    const adminAvatarUri = normalizeImageUri(
+                      admin?.avatar
+                    );
+
+                    return (
                       <Pressable
                         key={admin.id}
                         onPress={() =>
@@ -601,11 +611,9 @@ export default function CommunityInfo({
                         className="w-full flex-row items-center gap-3 px-5 py-3"
                       >
                         <View className="h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700">
-                          {admin.avatar ? (
+                          {adminAvatarUri ? (
                             <Image
-                              source={{
-                                uri: admin.avatar,
-                              }}
+                              source={{ uri: adminAvatarUri }}
                               resizeMode="cover"
                               className="h-full w-full"
                             />
@@ -631,8 +639,8 @@ export default function CommunityInfo({
                           </Text>
                         </View>
                       </Pressable>
-                    )
-                  )
+                    );
+                  })
                 )}
               </View>
             )}
@@ -691,7 +699,12 @@ export default function CommunityInfo({
                   </View>
                 ) : (
                   community.moderators.map(
-                    (moderator) => (
+                    (moderator) => {
+                      const moderatorAvatarUri = normalizeImageUri(
+                        moderator?.avatar
+                      );
+
+                    return (
                       <Pressable
                         key={moderator.id}
                         onPress={() =>
@@ -702,11 +715,9 @@ export default function CommunityInfo({
                         className="w-full flex-row items-center gap-3 px-5 py-3"
                       >
                         <View className="h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-300 dark:bg-gray-700">
-                          {moderator.avatar ? (
+                          {moderatorAvatarUri ? (
                             <Image
-                              source={{
-                                uri: moderator.avatar,
-                              }}
+                              source={{ uri: moderatorAvatarUri }}
                               resizeMode="cover"
                               className="h-full w-full"
                             />
@@ -732,8 +743,8 @@ export default function CommunityInfo({
                           </Text>
                         </View>
                       </Pressable>
-                    )
-                  )
+                    );
+                  })
                 )}
               </View>
             )}

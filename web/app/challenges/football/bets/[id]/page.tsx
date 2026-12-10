@@ -6,13 +6,9 @@ import { useParams } from "next/navigation";
 import AppLink from "@/components/AppLink";
 
 import {
-  getMyFootballBetPredictions,
   getMyFootballBetDetail,
-  type FootballBetPredictionDetail,
   type FootballMyBetDetail,
 } from "@/lib/challenges/football";
-
-import { apiRequest } from "@/utils/api";
 
 
 interface ChallengeDetail {
@@ -126,7 +122,7 @@ interface FootballMatchDetail {
 }
 
 
-function formatKickoff(value?: string) {
+function formatKickoff(value?: string | null) {
   if (!value) {
     return "Kickoff unavailable";
   }
@@ -263,6 +259,25 @@ export default function FootballBetDetailPage() {
       </main>
     );
   }
+  
+  if (!bet) {
+    return (
+      <main className="min-h-screen bg-gray-50 dark:bg-gray-900">
+        <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
+          <AppLink
+            href="/challenges/football/bets"
+            className="text-sm font-medium text-gray-500 hover:text-indigo-600 dark:text-gray-400"
+          >
+            ← My Bets
+          </AppLink>
+  
+          <div className="mt-6 rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
+            Football bet not found.
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const homeTeam =
     match?.home_team?.name ??
@@ -334,13 +349,13 @@ export default function FootballBetDetailPage() {
             
                 <div className="shrink-0">
             
-                  {match.is_live || match.is_finished ? (
+                  {match?.is_live || match?.is_finished ? (
                     <div className="text-3xl font-black text-gray-900 dark:text-white">
-                      {match.home_score ?? 0}
-                      <span className="mx-2 text-gray-400">
-                        -
-                      </span>
-                      {match.away_score ?? 0}
+                      {match?.home_score ?? 0}
+                        <span className="mx-2 text-gray-400">
+                          -
+                        </span>
+                        {match?.away_score ?? 0}
                     </div>
                   ) : (
                     <p className="text-sm font-semibold text-gray-400">
@@ -361,7 +376,7 @@ export default function FootballBetDetailPage() {
               </div>
             
               <p className="mt-4 text-sm text-gray-500 dark:text-gray-400">
-                {formatKickoff(match.kickoff_at)}
+                {formatKickoff(match?.kickoff_at)}
               </p>
             
             </div>

@@ -1,6 +1,14 @@
 // src/constants/sports.ts
 
-import type { Competition, MatchStatus } from "@/utils/sports/types/sports";
+import type { MatchStatus } from "@/utils/sports/types/sports";
+
+export interface PopularCompetition {
+  id: string;
+  name: string;
+  shortName: string;
+  country: string;
+  countryCode: string;
+}
 
 export const SPORTS_PRIMARY_COLOR = "indigo-600";
 
@@ -37,42 +45,7 @@ export const SPORTS_NAV_ITEMS = [
   },
 ] as const;
 
-export const MATCH_STATUS_LABELS: Record<MatchStatus, string> = {
-  scheduled: "Upcoming",
-  live: "Live",
-  halftime: "Half-time",
-  finished: "FT",
-  postponed: "Postponed",
-  cancelled: "Cancelled",
-  suspended: "Suspended",
-};
-
-export const MATCH_STATUS_COLORS: Record<MatchStatus, string> = {
-  scheduled: "text-gray-500 dark:text-gray-400",
-  live: "text-red-600 dark:text-red-400",
-  halftime: "text-amber-600 dark:text-amber-400",
-  finished: "text-gray-500 dark:text-gray-400",
-  postponed: "text-orange-600 dark:text-orange-400",
-  cancelled: "text-red-600 dark:text-red-400",
-  suspended: "text-orange-600 dark:text-orange-400",
-};
-
-export const MATCH_EVENT_LABELS = {
-  goal: "Goal",
-  own_goal: "Own Goal",
-  penalty_goal: "Penalty",
-  missed_penalty: "Missed Penalty",
-  yellow_card: "Yellow Card",
-  red_card: "Red Card",
-  second_yellow: "Second Yellow",
-  substitution: "Substitution",
-  var: "VAR",
-  kickoff: "Kick-off",
-  halftime: "Half-time",
-  fulltime: "Full-time",
-} as const;
-
-export const POPULAR_COMPETITIONS: Competition[] = [
+export const POPULAR_COMPETITIONS: PopularCompetition[] = [
   {
     id: "premier-league",
     name: "Premier League",
@@ -116,6 +89,21 @@ export const POPULAR_COMPETITIONS: Competition[] = [
     countryCode: "FR",
   },
 ];
+
+export const MATCH_EVENT_LABELS = {
+  goal: "Goal",
+  own_goal: "Own Goal",
+  penalty_goal: "Penalty",
+  missed_penalty: "Missed Penalty",
+  yellow_card: "Yellow Card",
+  red_card: "Red Card",
+  second_yellow: "Second Yellow",
+  substitution: "Substitution",
+  var: "VAR",
+  kickoff: "Kick-off",
+  halftime: "Half-time",
+  fulltime: "Full-time",
+} as const;
 
 export const SPORTS_DATE_FILTERS = [
   {

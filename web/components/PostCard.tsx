@@ -33,107 +33,142 @@ type CardContext =
   | "community"
   | "search";
 
-type PostCardProps = {  
-  post: {  
-    id: number  
-    user: {  
-      id: number  
-      username: string  
-      avatar?: string  
-    }  
-    community_name?: string  
-    caption?: string  
-    media_files: {  
-      file_url: string  
-      thumbnail_url?: string  
-      media_type: "image" | "video"  
-    }[]  
-    content_type: string  
-    likes_count: number  
-    comments_count: number 
-    is_liked?: boolean;
-    liked_by_user: boolean
-    community_id?: number
-    community_joined?: boolean
-    community_requested?: boolean
-    community_invited?: boolean
-    profile_pinned?: boolean
-    community_pinned?: boolean
-    has_reposted?: boolean
-    is_edited?: boolean
-    updated_at?: string
-    views_count: number
-    shares_count?: number;
-    created_at: string  
-    is_starred_by_user: boolean
-    is_bookmarked?: boolean
-  }
-  setPosts?: React.Dispatch<
-      React.SetStateAction<any[]>
-  >;
+export type PostCardData = {
+  id: number;
+
+  user: {
+    id: number;
+    username: string;
+    avatar?: string | null;
+    has_creator_premium?: boolean;
+  };
+
+  community_name?: string;
+  caption?: string | null;
+
+  media_files: {
+    file_url: string;
+    thumbnail_url?: string;
+    media_type: "image" | "video";
+  }[];
+
+  content_type: string;
+
+  likes_count: number;
+  comments_count: number;
+  views_count: number;
+  shares_count?: number;
+
+  is_liked?: boolean;
+  liked_by_user?: boolean;
+
+  community_id?: number;
+  community_joined?: boolean;
+  community_requested?: boolean;
+  community_invited?: boolean;
+
+  profile_pinned?: boolean;
+  community_pinned?: boolean;
+
+  has_reposted?: boolean;
+  is_edited?: boolean;
+  updated_at?: string;
+
+  created_at: string;
+
+  is_starred_by_user?: boolean;
+  is_bookmarked?: boolean;
+
+  [key: string]: any;
+};
+
+type PostCardProps = {
+  post: PostCardData;
+
+  setPosts?: React.Dispatch<React.SetStateAction<any[]>>;
+
   updateFeedPost?: (
-      postId: number,
-      updates: Partial<any>
+    postId: number,
+    updates: Partial<any>
   ) => Promise<void>;
-  removeFeedPost?: (
-      postId: number
-  ) => Promise<void>;
-  starredUserIds?: Set<number>
+
+  removeFeedPost?: (postId: number) => Promise<void>;
+
+  starredUserIds?: Set<number>;
+
   setStarredUsers?: React.Dispatch<
     React.SetStateAction<Set<number>>
   >;
-  user?: any
-  community?: any
-  onViewed?: () => void
-  hideCommunityName?: boolean
-  hideStarButton?: boolean
-  showJoinButton?: boolean
-  
-  isMyProfile?: boolean
-  context?: CardContext
+
+  user?: any;
+  community?: any;
+  onViewed?: () => void;
+
+  hideCommunityName?: boolean;
+  hideStarButton?: boolean;
+  showJoinButton?: boolean;
+
+  isMyProfile?: boolean;
+  context?: CardContext;
 
   canEdit?: boolean;
   canDelete?: boolean;
   canRepost?: boolean;
   canReport?: boolean;
+
   onApprove?: (id: number) => void;
   onReject?: (id: number) => void;
-  
+
   isRepostContext?: boolean;
   isShareContext?: boolean;
   isPending?: boolean;
+
   repostId?: number;
   shareId?: number;
   repostOwnerId?: number;
   shareOwnerId?: number;
+
   shouldHideStar?: boolean;
 
   canBulkSelect?: boolean;
   isSelected?: boolean;
+
   setSelectMode?: (value: boolean) => void;
   onLongPress?: () => void;
-
   onSelect?: (id: number) => void;
 
-  handlePostAction?: (action: string, postId: number) => void
-  onDelete?: (id: number) => void
+  handlePostAction?: (
+    action: string,
+    postId: number
+  ) => void;
+
+  onDelete?: (id: number) => void;
   onBookmarkRemoved?: (postId: number) => void;
-  currentUser?: any
-  videoRef?: any
-  isPinnedDraggable?: boolean
-  onToggleProfilePin?: (postId: number) => void
-  onToggleCommunityPin?: (postId: number) => void
+
+  currentUser?: any;
+  videoRef?: any;
+
+  isPinnedDraggable?: boolean;
+
+  onToggleProfilePin?: (postId: number) => void;
+  onToggleCommunityPin?: (postId: number) => void;
+
   mutedUserIds?: Set<number>;
   blockedUserIds?: Set<number>;
-  setMutedUserIds?: React.Dispatch<React.SetStateAction<Set<number>>>;
-  setBlockedUserIds?: React.Dispatch<React.SetStateAction<Set<number>>>;
 
-  // NEW
-  showManageButtons?: boolean
-  canPin?: boolean
-  isEmbedded?: boolean
-  showPinnedLabel?: boolean
-}  
+  setMutedUserIds?: React.Dispatch<
+    React.SetStateAction<Set<number>>
+  >;
+
+  setBlockedUserIds?: React.Dispatch<
+    React.SetStateAction<Set<number>>
+  >;
+
+  showManageButtons?: boolean;
+  canPin?: boolean;
+  isEmbedded?: boolean;
+  showPinnedLabel?: boolean;
+};
   
 function PostCard({ post, user, onViewed, community, videoRef, onDelete, isMyProfile, canPin, setSelectMode, isPinnedDraggable, onToggleProfilePin, onLongPress, isShareContext, shareOwnerId, shareId, onToggleCommunityPin, canBulkSelect, canEdit, canRepost, canReport, onApprove, onReject, canDelete, onBookmarkRemoved, onSelect, isSelected, isPending = false, isEmbedded, isRepostContext, repostId, setPosts, updateFeedPost, removeFeedPost, repostOwnerId, starredUserIds, setStarredUsers, context = "feed",
   handlePostAction, hideCommunityName = false, hideStarButton = false, showJoinButton = false, showManageButtons = false, showPinnedLabel=true }: PostCardProps) {

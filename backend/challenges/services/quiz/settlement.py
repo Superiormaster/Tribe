@@ -4,6 +4,8 @@ from django.utils import timezone
 from challenges.models import (
     Challenge,
     ChallengeEntry,
+    ChallengeAnswer,
+    ChallengeQuestion,
 )
 
 from challenges.services.settlement import (
@@ -28,9 +30,7 @@ def settle_quiz_challenge(
         .get(id=challenge_id)
     )
 
-    if not is_quiz_type(
-        challenge.challenge_type
-    ):
+    if not is_quiz_type(challenge.challenge_type):
         raise ValueError(
             "This challenge is not handled by the quiz engine."
         )
@@ -43,20 +43,35 @@ def settle_quiz_challenge(
             "Cancelled challenges cannot be settled."
         )
 
-    validate_quiz_challenge(
-        challenge
-    )
+    validate_quiz_challenge(challenge)
 
     now = timezone.now()
 
-    if (
-        not completed
-        and challenge.ends_at
-        and now < challenge.ends_at
-    ):
-        raise ValueError(
-            "This quiz has not ended yet."
+    if not completed:
+        if challenge.ends_at and now < challenge.ends_at:
+            raise ValueError(
+                "This quiz has not ended yet."
+            )
+
+    if completed:
+        total_questions = ChallengeQuestion.objects.filter(
+            challenge=challenge,
+        ).count()
+
+        entries = ChallengeEntry.objects.filter(
+            challenge=challenge,
+            status=ChallengeEntry.STATUS_ACTIVE,
         )
+
+        for entry in entries:
+            answered_count = ChallengeAnswer.objects.filter(
+                entry=entry,
+            ).count()
+
+            if answered_count < total_questions:
+                raise ValueError(
+                    "Not all quiz questions have been answered."
+                )
 
     return settle_completed_challenge(
         challenge_id=challenge.id,

@@ -41,28 +41,37 @@ export default function UpcomingMatchCard({
         {/* Header */}
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {showCompetition &&
-              match.competition && (
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <Trophy className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
-
-                  <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">
-                    {match.competition.shortName ||
-                      match.competition.name}
+            <div className="flex items-center gap-1">
+              {showCompetition &&
+                match.competition && (
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <Trophy className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+  
+                    <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">
+                      {match.competition.short_name ||
+                        match.competition.name}
+                    </span>
+                  </div>
+                )}
+                
+                {match.competition.country?.name &&
+                match.competition.country.name !== "World" && (
+                  <span className="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500">
+                    · {match.competition.country.name}
                   </span>
-                </div>
-              )}
+                )}
+              </div>
 
-            {match.date && (
+            {match.kickoff_at && (
               <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-gray-400 dark:text-gray-500">
                 <span className="flex items-center gap-1">
                   <CalendarDays className="h-3 w-3" />
-                  {formatDate(match.date)}
+                  {formatMatchDate(match.kickoff_at)}
                 </span>
 
                 <span className="flex items-center gap-1">
                   <Clock3 className="h-3 w-3" />
-                  {formatTime(match.date)}
+                  {formatTime(match.kickoff_at)}
                 </span>
               </div>
             )}
@@ -77,7 +86,7 @@ export default function UpcomingMatchCard({
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo_url}
+            logo={match.homeTeam.logo_url ?? undefined}
             align="right"
           />
 
@@ -89,16 +98,16 @@ export default function UpcomingMatchCard({
             </div>
 
             {showCountdown &&
-              match.date && (
+              match.kickoff_at && (
                 <span className="mt-2 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
-                  {getCountdownText(match.date)}
+                  {getCountdownText(match.kickoff_at)}
                 </span>
               )}
           </div>
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo_url}
+            logo={match.awayTeam.logo_url ?? undefined}
             align="left"
           />
         </div>
@@ -182,10 +191,9 @@ function TeamLogo({
   );
 }
 
-function formatDate(date?: string) {
-  if (!date) return "";
 
-  const value = new Date(date);
+function formatMatchDate(kickoff_at: string) {
+  const value = new Date(kickoff_at);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -198,10 +206,10 @@ function formatDate(date?: string) {
   });
 }
 
-function formatTime(date?: string) {
-  if (!date) return "";
+function formatTime(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const value = new Date(date);
+  const value = new Date(kickoff_at);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -213,10 +221,10 @@ function formatTime(date?: string) {
   });
 }
 
-function getCountdownText(date?: string) {
-  if (!date) return "";
+function getCountdownText(kickoff_at?: string) {
+  if (!kickoff_at) return "";
 
-  const target = new Date(date).getTime();
+  const target = new Date(kickoff_at).getTime();
 
   if (!Number.isFinite(target)) {
     return "";

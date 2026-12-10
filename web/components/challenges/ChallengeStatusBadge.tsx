@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChallengeStatus } from "@/types/challenges";
+import type { ChallengeStatus } from "@/utils/types/challenges";
 
 interface ChallengeStatusBadgeProps {
   status: ChallengeStatus;

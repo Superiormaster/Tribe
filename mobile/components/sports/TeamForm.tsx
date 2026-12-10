@@ -1,26 +1,17 @@
 // src/components/sports/TeamForm.tsx
 
+import { ScrollView, Text, View } from "react-native";
+
+import AppLink from "@/components/AppLink";
+
 import {
   ArrowRight,
-  Minus,
   Trophy,
-  X,
-  Check,
 } from "lucide-react-native";
-import {
-  Pressable,
-  Text,
-  View,
-} from "react-native";
 
-import type {
-  TeamForm as TeamFormType,
-  Match,
-} from "@/utils/sports/types/sports";
-import { useNavigation } from "@/utils/useNavigation";
+import type { TeamForm as TeamFormType } from "@/utils/sports/types/sports";
 
 interface TeamFormProps {
-  matches: Match[];
   teamId: string;
   form?: TeamFormType[];
   title?: string;
@@ -33,7 +24,6 @@ interface TeamFormProps {
 
 export default function TeamForm({
   form = [],
-  matches = [],
   teamId,
   title = "Recent Form",
   limit = 5,
@@ -43,15 +33,6 @@ export default function TeamForm({
   compact = false,
 }: TeamFormProps) {
   const visibleForm = form.slice(0, limit);
-  const navigation = useNavigation();
-
-  // Preserve compatibility with the original props.
-  void matches;
-  void teamId;
-
-  const handleViewAll = () => {
-    navigation.push(viewAllHref);
-  };
 
   return (
     <View className="w-full">
@@ -60,10 +41,7 @@ export default function TeamForm({
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
             <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-              <Trophy
-                size={16}
-                color="#6366F1"
-              />
+              <Trophy size={16} color="#4F46E5" />
             </View>
 
             <Text className="text-lg font-bold text-gray-900 dark:text-white">
@@ -79,62 +57,69 @@ export default function TeamForm({
         </View>
 
         {showViewAll && (
-          <Pressable
-            onPress={handleViewAll}
-            className="ml-3 flex-row items-center gap-1 active:opacity-70"
+          <AppLink
+            href={viewAllHref}
+            className="flex-row items-center gap-1"
           >
             <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
               View team
             </Text>
 
-            <ArrowRight
-              size={16}
-              color="#6366F1"
-            />
-          </Pressable>
+            <ArrowRight size={16} color="#4F46E5" />
+          </AppLink>
         )}
       </View>
 
-      {/* Form */}
+      {/* Form results */}
       {loading ? (
         <LoadingState compact={compact} />
       ) : visibleForm.length === 0 ? (
         <EmptyState />
-      ) : (
-        <View
-          className={
-            compact
-              ? "flex-row items-center gap-1.5"
-              : "rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
-          }
+      ) : compact ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="flex-row items-center gap-2"
         >
-          {visibleForm.map(
-            (result, index) => (
-              <FormItem
-                key={`${result.matchId ?? index}-${index}`}
-                result={result}
-                compact={compact}
-              />
-            )
-          )}
-        </View>
+          {visibleForm.map((result, index) => (
+            <FormItem
+              key={`${result.matchId ?? index}-${index}`}
+              result={result}
+              compact
+            />
+          ))}
+        </ScrollView>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          className="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          contentContainerClassName="flex-row items-center gap-2 p-4"
+        >
+          {visibleForm.map((result, index) => (
+            <FormItem
+              key={`${result.matchId ?? index}-${index}`}
+              result={result}
+              compact={false}
+            />
+          ))}
+        </ScrollView>
       )}
 
-      {/* Mobile View Team */}
+      {/* View team */}
       {showViewAll && (
-        <Pressable
-          onPress={handleViewAll}
-          className="mt-3 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 active:bg-gray-50 dark:border-gray-800 dark:bg-gray-900 dark:active:bg-gray-800"
-        >
-          <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
-            View team
-          </Text>
+        <View className="mt-3">
+          <AppLink
+            href={viewAllHref}
+            className="flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
+          >
+            <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+              View team
+            </Text>
 
-          <ArrowRight
-            size={16}
-            color="#6366F1"
-          />
-        </Pressable>
+            <ArrowRight size={16} color="#4F46E5" />
+          </AppLink>
+        </View>
       )}
     </View>
   );
@@ -147,47 +132,39 @@ function FormItem({
   result: TeamFormType;
   compact: boolean;
 }) {
-  const outcome = normalizeResult(
-    result.result
-  );
-
-  const navigation = useNavigation();
-
-  const handlePress = () => {
-    if (!result.matchId) return;
-
-    navigation.push(
-      `/sports/matches/${result.matchId}`
-    );
-  };
+  const outcome = normalizeResult(result.result);
 
   const content = (
     <View
-      accessibilityLabel={
-        result.opponent
-          ? `vs ${result.opponent.name}`
-          : `Result ${outcome}`
-      }
-      className={[
-        "shrink-0 items-center justify-center rounded-lg",
-        compact
-          ? "h-8 w-8"
-          : "h-10 w-10",
-        getResultClasses(outcome),
-      ].join(" ")}
+      className={`
+        items-center justify-center rounded-lg
+        ${compact ? "h-8 w-8" : "h-10 w-10"}
+        ${getResultClasses(outcome)}
+      `}
     >
-      {getResultIcon(outcome)}
+      <Text
+        className={`font-bold ${
+          compact ? "text-xs" : "text-sm"
+        } ${getResultTextColor(outcome)}`}
+      >
+        {getResultIcon(outcome)}
+      </Text>
     </View>
   );
 
   if (result.matchId) {
     return (
-      <Pressable
-        onPress={handlePress}
-        className="active:opacity-70"
+      <AppLink
+        href={`/sports/matches/${result.matchId}`}
+        className="rounded-lg"
+        accessibilityLabel={
+          result.opponent
+            ? `Match against ${result.opponent.name}: ${outcome}`
+            : `Match result: ${outcome}`
+        }
       >
         {content}
-      </Pressable>
+      </AppLink>
     );
   }
 
@@ -246,41 +223,28 @@ function getResultClasses(
   }
 }
 
-function getResultIcon(
+function getResultTextColor(
   result: "W" | "D" | "L" | "U"
 ) {
   switch (result) {
     case "W":
-      return (
-        <Check
-          size={16}
-          color="#4338CA"
-        />
-      );
-
-    case "L":
-      return (
-        <X
-          size={16}
-          color="#4B5563"
-        />
-      );
+      return "text-indigo-700 dark:text-indigo-400";
 
     case "D":
-      return (
-        <Minus
-          size={16}
-          color="#4B5563"
-        />
-      );
+      return "text-gray-600 dark:text-gray-300";
+
+    case "L":
+      return "text-gray-600 dark:text-gray-400";
 
     default:
-      return (
-        <Text className="text-xs font-bold text-gray-400 dark:text-gray-500">
-          ?
-        </Text>
-      );
+      return "text-gray-400 dark:text-gray-500";
   }
+}
+
+function getResultIcon(
+  result: "W" | "D" | "L" | "U"
+) {
+  return result;
 }
 
 function LoadingState({
@@ -290,25 +254,20 @@ function LoadingState({
 }) {
   return (
     <View
-      className={
+      className={`flex-row items-center gap-2 ${
         compact
-          ? "flex-row items-center gap-1.5"
-          : "flex-row items-center gap-2 rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
-      }
+          ? ""
+          : "rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
+      }`}
     >
-      {Array.from({ length: 5 }).map(
-        (_, index) => (
-          <View
-            key={index}
-            className={[
-              "rounded-lg bg-gray-200 dark:bg-gray-800",
-              compact
-                ? "h-8 w-8"
-                : "h-10 w-10",
-            ].join(" ")}
-          />
-        )
-      )}
+      {Array.from({ length: 5 }).map((_, index) => (
+        <View
+          key={index}
+          className={`rounded-lg bg-gray-200 dark:bg-gray-800 ${
+            compact ? "h-8 w-8" : "h-10 w-10"
+          }`}
+        />
+      ))}
     </View>
   );
 }
@@ -316,10 +275,7 @@ function LoadingState({
 function EmptyState() {
   return (
     <View className="items-center rounded-2xl border border-gray-200 bg-white px-6 py-8 dark:border-gray-800 dark:bg-gray-900">
-      <Trophy
-        size={32}
-        color="#D1D5DB"
-      />
+      <Trophy size={32} color="#9CA3AF" />
 
       <Text className="mt-2 text-center text-sm font-medium text-gray-500 dark:text-gray-400">
         No recent form available

@@ -48,6 +48,89 @@ function getTeamName(team: unknown): string {
   return "Unknown team";
 }
 
+function getCompetitionName(
+  competition: unknown
+): string {
+  if (
+    competition &&
+    typeof competition === "object" &&
+    "name" in competition &&
+    typeof competition.name === "string"
+  ) {
+    return competition.name;
+  }
+
+  return "Football";
+}
+
+
+function getLocalDateKey(date: string): string {
+  const value = new Date(date);
+
+  if (Number.isNaN(value.getTime())) {
+    return "unknown";
+  }
+
+  const year = value.getFullYear();
+  const month = String(
+    value.getMonth() + 1
+  ).padStart(2, "0");
+
+  const day = String(
+    value.getDate()
+  ).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+
+function getDateGroupLabel(dateKey: string): string {
+  if (dateKey === "unknown") {
+    return "DATE UNAVAILABLE";
+  }
+
+  const today = new Date();
+
+  const tomorrow = new Date();
+  tomorrow.setDate(
+    tomorrow.getDate() + 1
+  );
+
+  const todayKey = getLocalDateKey(
+    today.toISOString()
+  );
+
+  const tomorrowKey = getLocalDateKey(
+    tomorrow.toISOString()
+  );
+
+  if (dateKey === todayKey) {
+    return "TODAY";
+  }
+
+  if (dateKey === tomorrowKey) {
+    return "TOMORROW";
+  }
+
+  const [year, month, day] =
+    dateKey.split("-").map(Number);
+
+  const date = new Date(
+    year,
+    month - 1,
+    day
+  );
+
+  return new Intl.DateTimeFormat(
+    undefined,
+    {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    }
+  ).format(date).toUpperCase();
+}
+
 
 export default function FootballChallengesPage() {
   const [matches, setMatches] =
@@ -65,6 +148,8 @@ export default function FootballChallengesPage() {
   const [page, setPage] =
     useState(1);
 
+  const loadingMoreRef = useRef(false);
+
   const [hasMore, setHasMore] =
     useState(true);
 
@@ -73,7 +158,22 @@ export default function FootballChallengesPage() {
   
   const [instructionsOpen, setInstructionsOpen] =
     useState(false);
-
+  
+  const groupedMatches = matches.reduce<
+    Record<string, FootballMatch[]>
+  >((groups, match) => {
+    const dateKey = getLocalDateKey(
+      match.kickoff_at
+    );
+  
+    if (!groups[dateKey]) {
+      groups[dateKey] = [];
+    }
+  
+    groups[dateKey].push(match);
+  
+    return groups;
+  }, {});
 
   const loadMatches = useCallback(
     async (
@@ -149,50 +249,45 @@ export default function FootballChallengesPage() {
   }, [loadMatches]);
 
 
-  const loadMoreRef =
-    useCallback(
-      (node: HTMLDivElement | null) => {
-
-        if (loadingMore || !hasMore) {
-          return;
-        }
-
-        if (observerRef.current) {
-          observerRef.current.disconnect();
-        }
-
-        observerRef.current =
-          new IntersectionObserver(
-            (entries) => {
-
-              if (
-                entries[0]?.isIntersecting &&
-                !loadingMore &&
-                hasMore
-              ) {
-                void loadMatches(
-                  page + 1
-                );
-              }
-            },
-            {
-              rootMargin: "500px",
+  const loadMoreRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      observerRef.current?.disconnect();
+  
+      if (!node || !hasMore || loading) {
+        return;
+      }
+  
+      observerRef.current =
+        new IntersectionObserver(
+          (entries) => {
+            if (
+              !entries[0]?.isIntersecting ||
+              loadingMoreRef.current ||
+              !hasMore
+            ) {
+              return;
             }
-          );
-
-        if (node) {
-          observerRef.current.observe(
-            node
-          );
-        }
-      },
-      [
-        loadingMore,
-        hasMore,
-        page,
-        loadMatches,
-      ]
-    );
+  
+            loadingMoreRef.current = true;
+  
+            void loadMatches(page + 1).finally(() => {
+              loadingMoreRef.current = false;
+            });
+          },
+          {
+            rootMargin: "500px",
+          }
+        );
+  
+      observerRef.current.observe(node);
+    },
+    [
+      loading,
+      hasMore,
+      page,
+      loadMatches,
+    ]
+  );
 
 
   useEffect(() => {
@@ -319,63 +414,83 @@ export default function FootballChallengesPage() {
 
             <div className="space-y-3">
 
-              {matches.map((match) => {
-
-                const homeTeam =
-                  getTeamName(
-                    match.home_team
-                  );
-
-                const awayTeam =
-                  getTeamName(
-                    match.away_team
-                  );
-
-                return (
-                  <AppLink
-                    key={match.id}
-                    href={`/challenges/football/create?match=${match.id}`}
-                    className="block rounded-2xl border border-gray-200 bg-white p-5 transition hover:border-indigo-300 hover:shadow-sm dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-700"
+              {Object.entries(groupedMatches).map(
+                ([dateKey, dateMatches]) => (
+                  <section
+                    key={dateKey}
+                    className="space-y-3"
                   >
-
-                    <div className="flex items-center justify-between gap-4">
-
-                      <div className="min-w-0 flex-1">
-
-                        <p className="truncate text-base font-bold text-gray-900 dark:text-white">
-                          {homeTeam}
+                    {/* Date heading */}
+                    <div className="sticky top-0 z-10 -mx-1 bg-gray-50 px-1 py-3 dark:bg-gray-900">
+                      <h2 className="text-sm font-bold tracking-wide text-indigo-600 dark:text-indigo-400">
+                        {getDateGroupLabel(dateKey)}
+                      </h2>
+              
+                      {dateKey !== "unknown" && (
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          {dateKey}
                         </p>
-
-                        <p className="my-1 text-xs font-medium text-gray-400">
-                          VS
-                        </p>
-
-                        <p className="truncate text-base font-bold text-gray-900 dark:text-white">
-                          {awayTeam}
-                        </p>
-
-                      </div>
-
-
-                      <div className="shrink-0 text-right">
-
-                        <p className="text-lg font-bold text-gray-900 dark:text-white">
-                          {formatKickoff(
-                            match.kickoff_at
-                          )}
-                        </p>
-
-                        <span className="mt-1 inline-flex text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                          Predict & Stake →
-                        </span>
-
-                      </div>
-
+                      )}
                     </div>
-
-                  </AppLink>
-                );
-              })}
+              
+                    {dateMatches.map((match) => {
+                      const homeTeam = getTeamName(
+                        match.home_team
+                      );
+              
+                      const awayTeam = getTeamName(
+                        match.away_team
+                      );
+              
+                      const competitionName =
+                        getCompetitionName(
+                          match.competition
+                        );
+              
+                      return (
+                        <AppLink
+                          key={match.id}
+                          href={`/challenges/football/create?match=${match.id}`}
+                          className="block rounded-2xl border border-gray-200 bg-white p-5 transition hover:border-indigo-300 hover:shadow-sm dark:border-gray-800 dark:bg-gray-900 dark:hover:border-indigo-700"
+                        >
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="min-w-0 flex-1">
+                              {/* Competition */}
+                              <p className="mb-3 truncate text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                                {competitionName}
+                              </p>
+              
+                              <p className="truncate text-base font-bold text-gray-900 dark:text-white">
+                                {homeTeam}
+                              </p>
+              
+                              <p className="my-1 text-xs font-medium text-gray-400">
+                                VS
+                              </p>
+              
+                              <p className="truncate text-base font-bold text-gray-900 dark:text-white">
+                                {awayTeam}
+                              </p>
+                            </div>
+              
+                            <div className="shrink-0 text-right">
+                              <p className="text-lg font-bold text-gray-900 dark:text-white">
+                                {formatKickoff(
+                                  match.kickoff_at
+                                )}
+                              </p>
+              
+                              <span className="mt-1 inline-flex text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                                Predict & Stake →
+                              </span>
+                            </div>
+                          </div>
+                        </AppLink>
+                      );
+                    })}
+                  </section>
+                )
+              )}
 
 
               {/* Infinite-scroll trigger */}

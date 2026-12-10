@@ -23,15 +23,58 @@ export default function useUserRatings(enabled = true) {
     queryKey: ["analytics", "user-ratings"],
 
     queryFn: async () => {
-      const [reputation, challengeRatings] = await Promise.all([
-        getMyReputation(),
-        getMyChallengeStats(),
-      ]);
-
-      return {
+      console.log("========== USER RATINGS: FETCH START ==========");
+    
+      const [reputation, challengeStatsResponse] =
+        await Promise.all([
+          getMyReputation(),
+          getMyChallengeStats(),
+        ]);
+    
+      console.log(
+        "USER REPUTATION RESPONSE:",
+        reputation
+      );
+    
+      console.log(
+        "RAW CHALLENGE STATS RESPONSE:",
+        challengeStatsResponse
+      );
+    
+      console.log(
+        "CHALLENGE GAME STATS:",
+        challengeStatsResponse?.game_stats
+      );
+    
+      console.log(
+        "IS GAME STATS ARRAY:",
+        Array.isArray(challengeStatsResponse?.game_stats)
+      );
+    
+      const challengeRatings = Array.isArray(
+        challengeStatsResponse?.game_stats
+      )
+        ? challengeStatsResponse.game_stats
+        : [];
+    
+      console.log(
+        "NORMALIZED CHALLENGE RATINGS:",
+        challengeRatings
+      );
+    
+      const result = {
         reputation,
         challengeRatings,
       };
+    
+      console.log(
+        "FINAL USER RATINGS DATA:",
+        result
+      );
+    
+      console.log("========== USER RATINGS: FETCH END ==========");
+    
+      return result;
     },
 
     enabled,

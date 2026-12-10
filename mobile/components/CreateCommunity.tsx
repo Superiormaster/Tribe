@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -9,9 +8,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import * as ImagePicker from "expo-image-picker";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { useLocalSearchParams } from "expo-router";
+import {
+  useMediaPicker,
+} from "@/components/media/GlobalMediaPickerContext";
 import { useNetwork } from "@/components/networkConnection/NetworkContext";
 
 import { apiRequest } from "@/utils/api";
@@ -35,15 +36,41 @@ type NativeMediaFile = {
 function VideoPreview({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (player) => {
     player.loop = true;
+    player.muted = false;
   });
 
+  useEffect(() => {
+    if (!uri) return;
+
+    try {
+      player.replace(uri);
+      player.play();
+    } catch (error) {
+      console.error(
+        "Video preview playback error:",
+        error
+      );
+    }
+
+    return () => {
+      try {
+        player.pause();
+      } catch {}
+    };
+  }, [uri, player]);
+
   return (
-    <VideoView
-      player={player}
-      className="h-48 w-full rounded-lg"
-      nativeControls
-      contentFit="cover"
-    />
+    <View className="h-48 w-full overflow-hidden rounded-lg bg-black">
+      <VideoView
+        player={player}
+        style={{
+          width: "100%",
+          height: "100%",
+        }}
+        nativeControls
+        contentFit="contain"
+      />
+    </View>
   );
 }
 
@@ -57,6 +84,8 @@ export default function CreateCommunity({
   const searchParams = useLocalSearchParams<{
     tribe?: string | string[];
   }>();
+  
+  const { openMediaPicker } = useMediaPicker();
 
   const tribeIdParam = Array.isArray(searchParams.tribe)
     ? searchParams.tribe[0]
@@ -133,82 +162,38 @@ export default function CreateCommunity({
   }, [tribeId, isOnline]);
 
   /**
-   * Convert Expo ImagePicker asset into the
-   * native file shape expected by uploads.
-   */
-  const createNativeFile = (
-    asset: ImagePicker.ImagePickerAsset,
-    fallbackType: "image" | "video"
-  ): NativeMediaFile => {
-    const extension =
-      asset.fileName?.split(".").pop() ||
-      (fallbackType === "video" ? "mp4" : "jpg");
-
-    const type =
-      asset.mimeType ||
-      `${fallbackType}/${extension}`;
-
-    return {
-      uri: asset.uri,
-      name:
-        asset.fileName ||
-        `${fallbackType}-${Date.now()}.${extension}`,
-      type,
-      size: asset.fileSize || 0,
-    };
-  };
-
-  /**
    * Pick cover image.
    */
   const handleCoverChange = async () => {
     if (loading) return;
-
+  
+    setError("");
+  
     try {
-      setError("");
-
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          "Permission required",
-          "Please allow photo library access to select a cover image."
-        );
+      const media = await openMediaPicker({
+        type: "image",
+      });
+  
+      if (!media) return;
+  
+      if (media.type !== "image") {
+        setError("Please select an image.");
         return;
       }
-
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          allowsEditing: true,
-          aspect: [16, 9],
-          quality: 0.9,
-        });
-
-      if (result.canceled || !result.assets?.length) {
-        return;
-      }
-
-      const asset = result.assets[0];
-
-      const file = createNativeFile(
-        asset,
-        "image"
-      );
-
+  
+      const file: NativeMediaFile = {
+        uri: media.uri,
+        name: media.name,
+        type: media.mimeType || "image/jpeg",
+        size: media.size || 0,
+      };
+  
       setCoverFile(file);
-      setCoverPreview(asset.uri);
+      setCoverPreview(media.uri);
       setCoverProgress(0);
     } catch (err) {
-      console.error(
-        "Failed to select cover:",
-        err
-      );
-
-      setError(
-        "Unable to select the cover image."
-      );
+      console.error("Cover selection failed:", err);
+      setError("Unable to select cover image.");
     }
   };
 
@@ -217,51 +202,34 @@ export default function CreateCommunity({
    */
   const handleVideoChange = async () => {
     if (loading) return;
-
+  
+    setError("");
+  
     try {
-      setError("");
-
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permission.granted) {
-        Alert.alert(
-          "Permission required",
-          "Please allow photo library access to select a video."
-        );
+      const media = await openMediaPicker({
+        type: "video",
+      });
+  
+      if (!media) return;
+  
+      if (media.type !== "video") {
+        setError("Please select a video.");
         return;
       }
-
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["videos"],
-          allowsEditing: false,
-          quality: 1,
-        });
-
-      if (result.canceled || !result.assets?.length) {
-        return;
-      }
-
-      const asset = result.assets[0];
-
-      const file = createNativeFile(
-        asset,
-        "video"
-      );
-
+  
+      const file: NativeMediaFile = {
+        uri: media.uri,
+        name: media.name,
+        type: media.mimeType || "video/mp4",
+        size: media.size || 0,
+      };
+  
       setVideoFile(file);
-      setVideoPreview(asset.uri);
+      setVideoPreview(media.uri);
       setVideoProgress(0);
     } catch (err) {
-      console.error(
-        "Failed to select video:",
-        err
-      );
-
-      setError(
-        "Unable to select the intro video."
-      );
+      console.error("Video selection failed:", err);
+      setError("Unable to select intro video.");
     }
   };
 
@@ -502,8 +470,8 @@ export default function CreateCommunity({
 
   return (
     <ScrollView
-      className="flex-1 bg-gray-100 dark:bg-gray-950"
-      contentContainerClassName="px-4 pb-10 pt-20"
+      className="flex-1 bg-gray-100 dark:bg-gray-900"
+      contentContainerClassName="px-4 pb-10 pt-10"
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -615,7 +583,7 @@ export default function CreateCommunity({
 
           <Pressable
             onPress={handleCoverChange}
-            disabled={createDisabled}
+            disabled={loading}
             className="overflow-hidden rounded-xl border-2 border-dashed border-gray-300 p-4 dark:border-gray-700"
           >
             {coverPreview ? (
@@ -661,7 +629,7 @@ export default function CreateCommunity({
 
           <Pressable
             onPress={handleVideoChange}
-            disabled={createDisabled}
+            disabled={loading}
             className="overflow-hidden rounded-xl border-2 border-dashed border-gray-300 p-4 dark:border-gray-700"
           >
             {videoPreview ? (

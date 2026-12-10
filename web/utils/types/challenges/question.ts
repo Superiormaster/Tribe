@@ -43,23 +43,14 @@ export type SubmitChallengeAnswerRequest = {
 
 export type ChallengeAnswerResult = {
   id: number;
-
   question: number;
-
   selected_option: number | null;
-
-  answer_text: string;
-
+  answer_text: string | null;
   is_correct: boolean;
-
   points_awarded: number | string;
-
   response_time_ms: number | null;
-
   answered_at: string;
-
   correct_option?: number | null;
-
   explanation?: string | null;
 };
 

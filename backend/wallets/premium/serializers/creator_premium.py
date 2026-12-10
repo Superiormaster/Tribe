@@ -141,6 +141,7 @@ class CreatorPremiumSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "creator",
             "creator_id",
             "published_at",
             "created_at",

@@ -11,10 +11,10 @@ import {
   Trophy,
 } from "lucide-react";
 
-import type { Match } from "@/utils/sports/types/sports";
+import type { TeamMatch } from "@/hooks/sports/useTeamMatches";
 
 interface TeamMatchesProps {
-  matches?: Match[];
+  matches?: TeamMatch[];
   title?: string;
   limit?: number;
   loading?: boolean;
@@ -97,22 +97,19 @@ export default function TeamMatches({
 function MatchRow({
   match,
 }: {
-  match: Match;
+  match: TeamMatch;
 }) {
+  const kickoff = match.kickoff_at;
   const isLive =
     match.is_live ||
-    match.status === "live" ||
-    match.status === "halftime";
+    ["first_half", "half_time", "second_half", "extra_time", "penalty"].includes(
+      match.status
+    );
 
   const isFinished =
     match.is_finished ||
     match.status === "finished";
 
-  const hasScore =
-    match.score !== undefined &&
-    match.score !== null;
-
-  const kickoff = getKickoffDate(match);
   const venue = getVenueName(match);
 
   return (
@@ -164,31 +161,21 @@ function MatchRow({
           <p className="mb-2 flex items-center gap-1.5 truncate text-[11px] font-medium text-gray-400 dark:text-gray-500">
             <Trophy className="h-3 w-3 shrink-0 text-indigo-600 dark:text-indigo-400" />
 
-            {match.competition?.short_name ||
-              match.competition?.name ||
-              "Football"}
+            {match.competition?.name || "Football"}
           </p>
 
           <TeamRow
-            name={match.homeTeam?.name ?? match.home_team?.name ?? "Home"}
-            logo={match.homeTeam?.logo_url ?? match.home_team?.logo_url}
-            score={
-              hasScore
-                ? match.score?.home ?? match.home_score
-                : undefined
-            }
+            name={match.homeTeam?.name ?? "Home"}
+            logo={match.homeTeam?.logo_url ?? undefined}
+            score={match.home_score ?? undefined}
           />
-
+          
           <div className="my-1.5 border-t border-gray-100 dark:border-gray-800" />
-
+          
           <TeamRow
-            name={match.awayTeam?.name ?? match.away_team?.name ?? "Away"}
-            logo={match.awayTeam?.logo_url ?? match.away_team?.logo_url}
-            score={
-              hasScore
-                ? match.score?.away ?? match.away_score
-                : undefined
-            }
+            name={match.awayTeam?.name ?? "Away"}
+            logo={match.awayTeam?.logo_url ?? undefined}
+            score={match.away_score ?? undefined}
           />
 
           {/* Venue on mobile */}
@@ -213,18 +200,6 @@ function MatchRow({
         <ChevronRight className="h-5 w-5 shrink-0 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-indigo-600 sm:hidden dark:text-gray-600 dark:group-hover:text-indigo-400" />
       </div>
     </AppLink>
-  );
-}
-
-function getKickoffDate(match: any): string | null {
-  return (
-    match.kickoff_at ??
-    match.kickoffAt ??
-    match.date ??
-    match.start_time ??
-    match.startTime ??
-    match.match_date ??
-    null
   );
 }
 
@@ -263,9 +238,6 @@ function getVenueName(match: any): string {
   const venue =
     match.venue ??
     match.venue_name ??
-    match.venueName ??
-    match.stadium ??
-    match.stadium_name ??
     null;
 
   if (typeof venue === "string") {

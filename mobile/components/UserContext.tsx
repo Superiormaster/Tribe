@@ -10,7 +10,11 @@ import {
 import { DeviceEventEmitter } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { apiRequest, setAccessToken } from "@/utils/api";
+import {
+  apiRequest,
+  setAccessToken,
+  refreshAccessToken,
+} from "@/utils/api";
 import { getRefreshToken } from "@/lib/keyStore";
 import { logout } from "@/utils/auth";
 import LoadingScreen from "@/components/LoadingScreen";
@@ -145,11 +149,12 @@ export function UserProvider({
   }, []);
 
   const initAuth = useCallback(async () => {
+    setAuthReady(false);
     setAuthFailed(false);
     setLoadingUser(true);
 
     try {
-      if (isSessionExpired()) {
+      if (await isSessionExpired()) {
         console.log(
           "Local session expired. Attempting refresh..."
         );
@@ -180,7 +185,7 @@ export function UserProvider({
        */
 
       if (!selected) {
-        setAuthFailed(true);
+        setAuthFailed(false);
         setUser(null);
         return;
       }
@@ -207,25 +212,9 @@ export function UserProvider({
        * Refresh access token.
        */
 
-      const res = await apiRequest(
-        "api/users/refresh/",
-        {
-          method: "POST",
-          data: {
-            refresh,
-          },
-        }
-      );
+      const newAccessToken = await refreshAccessToken();
 
-      /*
-       * Restore access token in memory.
-       */
-
-      setAccessToken(res.access);
-
-      updateSocketAccessToken(
-        res.access
-      );
+      updateSocketAccessToken(newAccessToken);
 
       console.log("refresh success");
 
@@ -421,7 +410,7 @@ export function UserProvider({
           return;
         }
 
-        if (!isSessionExpired()) {
+        if (!(await isSessionExpired())) {
           return;
         }
 
@@ -446,24 +435,9 @@ export function UserProvider({
             return;
           }
 
-          const res =
-            await apiRequest(
-              "api/users/refresh/",
-              {
-                method: "POST",
-                data: {
-                  refresh,
-                },
-              }
-            );
+          const refreshToken = await refreshAccessToken();
 
-          setAccessToken(
-            res.access
-          );
-
-          updateSocketAccessToken(
-            res.access
-          );
+          updateSocketAccessToken(refreshToken);
 
           await AsyncStorage.setItem(
             "last_seen",
@@ -533,24 +507,9 @@ export function UserProvider({
               return;
             }
 
-            const token =
-              await apiRequest(
-                "api/users/refresh/",
-                {
-                  method: "POST",
-                  data: {
-                    refresh,
-                  },
-                }
-              );
+            const token = await refreshAccessToken();
 
-            setAccessToken(
-              token.access
-            );
-
-            updateSocketAccessToken(
-              token.access
-            );
+            updateSocketAccessToken(token);
 
             const profile =
               await apiRequest(

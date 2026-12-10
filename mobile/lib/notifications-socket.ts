@@ -1,9 +1,9 @@
-import { waitForAccessToken } from "@/utils/api";
+import { getValidAccessToken } from "@/utils/api";
 
 const WS_BASE = process.env.EXPO_PUBLIC_WS_URL || "";
 
 export async function connectNotificationSocket() {
-  const token = await waitForAccessToken();
+  const token = await getValidAccessToken();
 
   if (!token) {
     console.error("No access token for websocket");

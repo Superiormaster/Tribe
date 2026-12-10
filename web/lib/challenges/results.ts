@@ -3,7 +3,7 @@ import { apiRequest } from "@/utils/api";
 import type {
   ChallengeResult,
   ChallengeReward,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 export async function getMyChallengeResults(): Promise<
   ChallengeResult[]

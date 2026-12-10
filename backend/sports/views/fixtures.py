@@ -22,25 +22,32 @@ class FixturesView(APIView):
         "et",
         "bt",
         "p",
+        "live",
+        "in_play",
+        "inplay",
+        "playing",
         "first_half",
         "half_time",
+        "halftime",
         "second_half",
         "extra_time",
         "break",
         "penalty",
     }
-
+    
     FINISHED_STATUSES = {
         "ft",
         "aet",
         "pen",
         "finished",
         "full_time",
-        "match finished",
+        "fulltime",
+        "match_finished",
+        "completed",
         "awarded",
         "walkover",
     }
-
+    
     UNAVAILABLE_STATUSES = {
         "pst",
         "postp",
@@ -86,80 +93,109 @@ class FixturesView(APIView):
     
         return response
 
+    def get_match_classification(self, match):
+        """
+        Classify a match with strict status precedence:
+    
+        unavailable > finished > live > upcoming
+        """
+    
+        statuses = {
+            str(match.get(field) or "")
+            .strip()
+            .lower()
+            .replace("-", "_")
+            .replace(" ", "_")
+            for field in (
+                "status",
+                "status_short",
+                "status_long",
+            )
+        }
+    
+        # 1. Unavailable matches must never enter
+        # upcoming, live or results.
+        if (
+            match.get("is_postponed") is True
+            or bool(statuses & self.UNAVAILABLE_STATUSES)
+        ):
+            return "unavailable"
+    
+        # 2. Finished matches take precedence over live.
+        if (
+            match.get("is_finished") is True
+            or bool(statuses & self.FINISHED_STATUSES)
+        ):
+            return "finished"
+    
+        # 3. Live matches must never enter upcoming.
+        if (
+            match.get("is_live") is True
+            or bool(statuses & self.LIVE_STATUSES)
+        ):
+            return "live"
+    
+        return "upcoming"
+  
     def filter_matches(self, matches, match_status):
-
-        if match_status in (None, "", "all"):
-            return matches
-
+        """
+        Strictly filter fixtures before pagination.
+        """
+    
         now = timezone.now()
         filtered = []
-
+    
         for match in matches:
-
-            statuses = {
-                str(match.get(field) or "").strip().lower()
-                for field in (
-                    "status",
-                    "status_short",
-                    "status_long",
-                )
-            }
-
-            is_live = (
-                match.get("is_live") is True
-                or bool(statuses & self.LIVE_STATUSES)
+    
+            classification = self.get_match_classification(
+                match
             )
-
-            is_finished = (
-                match.get("is_finished") is True
-                or bool(statuses & self.FINISHED_STATUSES)
-            )
-
-            is_unavailable = (
-                match.get("is_postponed") is True
-                or bool(statuses & self.UNAVAILABLE_STATUSES)
-            )
-
+    
+            # Never return postponed, suspended,
+            # cancelled or abandoned matches.
+            if classification == "unavailable":
+                continue
+    
+            if match_status in (None, "", "all"):
+                filtered.append(match)
+                continue
+    
+            if match_status == "live":
+                if classification == "live":
+                    filtered.append(match)
+    
+                continue
+    
+            if match_status == "finished":
+                if classification == "finished":
+                    filtered.append(match)
+    
+                continue
+    
             if match_status == "upcoming":
-
+    
+                if classification != "upcoming":
+                    continue
+    
                 kickoff_at = parse_datetime(
                     match.get("kickoff_at") or ""
                 )
-
+    
                 if not kickoff_at:
                     continue
-
+    
                 if timezone.is_naive(kickoff_at):
                     kickoff_at = timezone.make_aware(
                         kickoff_at
                     )
-
-                # A match whose kickoff has passed must
-                # not appear in Upcoming Fixtures.
+    
+                # A match that has already kicked off
+                # cannot be an upcoming match.
                 if kickoff_at <= now:
                     continue
-
-                # Never show live, finished, postponed,
-                # suspended or cancelled matches here.
-                if (
-                    is_live
-                    or is_finished
-                    or is_unavailable
-                ):
-                    continue
-
+    
                 filtered.append(match)
-
-            elif match_status == "live":
-
-                if is_live and not is_finished:
-                    filtered.append(match)
-
-            elif match_status == "finished":
-
-                if is_finished:
-                    filtered.append(match)
-
+    
         return filtered
 
     def get_tomorrow_fallback(self, competition_id=None):
@@ -274,6 +310,55 @@ class FixturesView(APIView):
                 )
 
             competition_id = int(competition_id)
+
+        # ------------------------------------------------
+        # ALL UPCOMING POPULAR COMPETITION MATCHES
+        # ------------------------------------------------
+
+        if match_status == "upcoming" and not request.query_params.get("date"):
+
+            now = timezone.now()
+
+            queryset = (
+                Match.objects
+                .filter(
+                    kickoff_at__gte=now,
+                    competition__is_popular=True,
+                )
+                .select_related(
+                    "home_team",
+                    "away_team",
+                    "competition",
+                    "season",
+                )
+                .order_by("kickoff_at")
+            )
+
+            if competition_id:
+                queryset = queryset.filter(
+                    competition__provider_id=competition_id
+                )
+
+            data = list(
+                MatchListSerializer(
+                    queryset,
+                    many=True,
+                ).data
+            )
+
+            results = self.filter_matches(
+                data,
+                "upcoming",
+            )
+
+            return self.paginated_response(
+                request=request,
+                results=results,
+                date="upcoming",
+                cached=False,
+                syncing=False,
+                fallback=False,
+            )
 
         # ------------------------------------------------
         # CACHE: ALWAYS STORE ALL MATCHES FOR THE DATE

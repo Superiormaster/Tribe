@@ -5,6 +5,7 @@ from post.models import Post
 
 from ai.topics import extract_topics
 from notifications.recommendations.interests import update_interests
+from notifications.recommendations.tasks import generate_user_recommendations
 
 
 @shared_task(

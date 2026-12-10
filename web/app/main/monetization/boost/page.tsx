@@ -8,7 +8,9 @@ import {
   useSearchParams,
 } from "next/navigation";
 
-import PostCard from "@/components/PostCard";
+import PostCard, {
+  type PostCardData,
+} from "@/components/PostCard";
 import ReelCard from "@/components/ReelCard";
 
 import {
@@ -17,16 +19,7 @@ import {
 } from "@/lib/premium/api";
 import { apiRequest } from "@/utils/api";
 
-interface ProfilePost {
-  id: number;
-  caption?: string | null;
-  content?: string | null;
-  content_type?: string | null;
-  created_at?: string;
-  media?: any[];
-  media_files?: any[];
-  [key: string]: any;
-}
+type ProfilePost = PostCardData;
 
 interface ProfilePostsResponse {
   results: Array<{
@@ -234,7 +227,7 @@ export default function BoostContentPage() {
       );
   
       setError(
-        err?.message ||
+        (err instanceof Error ? err.message : "") ||
           "Unable to reconnect to Superior."
       );
   

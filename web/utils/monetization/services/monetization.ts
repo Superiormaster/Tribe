@@ -14,6 +14,11 @@ import type {
   CurrencyCode,
 } from "@/utils/monetization/formatCurrency";
 
+import {
+  normalizePayout,
+  type PayoutApiResponse,
+} from "@/utils/monetization/types/payout";
+
 import type {
   MonetizationDashboardResponse,
   RevenueChartResponse,
@@ -48,10 +53,9 @@ import type {
   TribeCoinPurchaseResponse,
   TribeCoinPurchaseVerifyRequest,
   TribeCoinPurchaseVerifyResponse,
+  TribeCoinTransferResponse,
   MonetizationProgressResponse,
 } from "@/utils/monetization/types/monetization";
-
-import { normalizePayout } from "@/utils/monetization/types/payout"
 
 type ApiResponse<T> = {
   ok: boolean;
@@ -113,23 +117,29 @@ export async function getTribeCoinBalance(): Promise<TribeCoinBalance> {
 }
 
 export async function getTribeCoinWithdrawalLimits(): Promise<TribeCoinWithdrawalLimits> {
-  return request<TribeCoinBalance>(
+  return request<TribeCoinWithdrawalLimits>(
     TRIBE_COIN_ENDPOINTS.limit
   );
 }
 
-export async function getTribeCoinTransactions(): Promise<
-  TribeCoinTransaction[]
-> {
-  const response = await request<
-    TribeCoinTransaction[] | {
-      results: TribeCoinTransaction[];
-    }
-  >(TRIBE_COIN_ENDPOINTS.transactions);
+export interface PaginatedTribeCoinTransactions {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: TribeCoinTransaction[];
+}
 
-  return Array.isArray(response)
-    ? response
-    : response.results;
+export async function getTribeCoinTransactions(
+  page = 1,
+  pageSize = TRANSACTIONS_PAGE_SIZE,
+): Promise<PaginatedTribeCoinTransactions> {
+  const response = await request<
+    PaginatedTribeCoinTransactions
+  >(
+    `${TRIBE_COIN_ENDPOINTS.transactions}?page=${page}&page_size=${pageSize}`
+  );
+
+  return response;
 }
 
 export async function getTribeCoinConversionRates(): Promise<
@@ -187,6 +197,20 @@ export async function withdrawTribeCoins(
       data: {
         trbc_amount: trbcAmount,
         balance_type: balanceType,
+      },
+    }
+  );
+}
+
+export async function createTribeCoinTransfer(
+  packageId: string
+): Promise<TribeCoinTransferResponse> {
+  return request<TribeCoinTransferResponse>(
+    TRIBE_COIN_ENDPOINTS.transfer,
+    {
+      method: "POST",
+      data: {
+        package_id: packageId,
       },
     }
   );

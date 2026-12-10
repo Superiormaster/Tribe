@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useRouter } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { useNavigation } from "@/utils/useNavigation";
 
@@ -10,6 +11,7 @@ export default function GlobalError({
   reset?: () => void;
 }) {
   const { replace, back } = useNavigation();
+  const router = useRouter();
 
   useEffect(() => {
     console.error("App Error:", error);

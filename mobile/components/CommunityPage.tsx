@@ -1,7 +1,9 @@
 import React, {
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -12,6 +14,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 import { UserContext } from "@/components/UserContext";
 import { useNavigation } from "@/utils/useNavigation";
@@ -113,6 +116,111 @@ export default function CommunityPage({
     suggestedCommunities,
     setSuggestedCommunities,
   ] = useState<any[]>([]);
+  
+  const [visiblePostIds, setVisiblePostIds] =
+    useState<Set<number>>(new Set());
+  
+  const postLayoutsRef = useRef(
+    new Map<number, { y: number; height: number }>()
+  );
+  
+  // Position of the ScrollView's first content wrapper.
+  const contentRootYRef = useRef(0);
+  
+  // Position of the posts section inside that wrapper.
+  const postsSectionYRef = useRef(0);
+  
+  // Position of CommunityPosts inside the posts section.
+  const communityPostsRootYRef = useRef(0);
+  
+  const scrollYRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  
+  const updateVisiblePosts = useCallback(() => {
+    const viewportTop = scrollYRef.current;
+    const viewportBottom =
+      viewportTop + viewportHeightRef.current;
+  
+    const postsSectionTop =
+      contentRootYRef.current +
+      postsSectionYRef.current +
+      communityPostsRootYRef.current;
+  
+    const nextVisible = new Set<number>();
+  
+    postLayoutsRef.current.forEach(
+      ({ y, height }, postId) => {
+        const itemTop = postsSectionTop + y;
+        const itemBottom = itemTop + height;
+  
+        const visibleHeight = Math.max(
+          0,
+          Math.min(itemBottom, viewportBottom) -
+            Math.max(itemTop, viewportTop)
+        );
+  
+        const visiblePercent =
+          height > 0
+            ? (visibleHeight / height) * 100
+            : 0;
+  
+        if (visiblePercent >= 60) {
+          nextVisible.add(postId);
+        }
+      }
+    );
+  
+    setVisiblePostIds((previous) => {
+      if (
+        previous.size === nextVisible.size &&
+        [...previous].every((id) =>
+          nextVisible.has(id)
+        )
+      ) {
+        return previous;
+      }
+  
+      return nextVisible;
+    });
+  }, []);
+  
+  const handlePostLayout = useCallback(
+    (postId: number, y: number, height: number) => {
+      if (!postId || height <= 0) return;
+  
+      postLayoutsRef.current.set(postId, {
+        y,
+        height,
+      });
+  
+      updateVisiblePosts();
+    },
+    [updateVisiblePosts]
+  );
+  
+  const handleContentRootLayout = useCallback(
+    (y: number) => {
+      contentRootYRef.current = y;
+      updateVisiblePosts();
+    },
+    [updateVisiblePosts]
+  );
+  
+  const handlePostsSectionLayout = useCallback(
+    (y: number) => {
+      postsSectionYRef.current = y;
+      updateVisiblePosts();
+    },
+    [updateVisiblePosts]
+  );
+  
+  const handleCommunityPostsLayout = useCallback(
+    (y: number) => {
+      communityPostsRootYRef.current = y;
+      updateVisiblePosts();
+    },
+    [updateVisiblePosts]
+  );
 
   /*
    * ---------------------------------------------------------
@@ -1413,17 +1521,37 @@ export default function CommunityPage({
    */
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingTop: 20,
-          paddingBottom: 40,
+          paddingBottom: 60,
           paddingHorizontal: 12,
         }}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onLayout={(event) => {
+          viewportHeightRef.current =
+            event.nativeEvent.layout.height;
+      
+          updateVisiblePosts();
+        }}
+        onScroll={(event) => {
+          scrollYRef.current =
+            event.nativeEvent.contentOffset.y;
+      
+          updateVisiblePosts();
+        }}
       >
-        <View className="mx-auto w-full max-w-3xl">
+        <View
+          className="mx-auto w-full max-w-3xl"
+          onLayout={(event) => {
+            handleContentRootLayout(
+              event.nativeEvent.layout.y
+            );
+          }}
+        >
           {/* COMMUNITY HEADER */}
 
           <CommunityHeader
@@ -1451,10 +1579,10 @@ export default function CommunityPage({
                   )
                 }
               >
-                {user.avatar ? (
+                {normalizeImageUri(user?.avatar) ? (
                   <Image
                     source={{
-                      uri: user.avatar,
+                      uri: normalizeImageUri(user?.avatar)!,
                     }}
                     className="h-10 w-10 rounded-full border-2 border-gray-400 dark:border-white"
                     resizeMode="cover"
@@ -1503,45 +1631,37 @@ export default function CommunityPage({
           {/* POSTS */}
 
           {activeTab === "posts" && (
-            <View className="mt-3">
+            <View
+              className="mt-3"
+              onLayout={(event) => {
+                handlePostsSectionLayout(
+                  event.nativeEvent.layout.y
+                );
+              }}
+            >
               <CommunityPosts
                 posts={visiblePosts}
                 loading={loading}
-                onToggleCommunityPin={
-                  handleToggleCommunityPin
-                }
-                handleJoinCommunity={(
-                  id: number
-                ) =>
+                onToggleCommunityPin={handleToggleCommunityPin}
+                handleJoinCommunity={(id: number) =>
                   handleJoinCommunity(id)
                 }
                 currentUser={user}
                 canDelete={canModerate}
                 canRepost={true}
                 canManage={canManage}
-                handlePostAction={
-                  handlePostAction
-                }
-                showRefresh={
-                  showRefresh
-                }
+                handlePostAction={handlePostAction}
+                showRefresh={showRefresh}
                 hasMore={hasMore}
-                starredUserIds={
-                  starredUsers
-                }
-                setStarredUserIds={
-                  setStarredUsers
-                }
+                starredUserIds={starredUsers}
+                setStarredUsers={setStarredUsers}
                 loadMore={loadMore}
-                refreshFeed={
-                  refreshFeed
-                }
-                suggestedCommunities={
-                  suggestedCommunities
-                }
-                showSuggestions={
-                  showSuggestions
-                }
+                refreshFeed={refreshFeed}
+                suggestedCommunities={suggestedCommunities}
+                showSuggestions={showSuggestions}
+                visiblePostIds={visiblePostIds}
+                onPostLayout={handlePostLayout}
+                onContainerLayout={handleCommunityPostsLayout}
               />
             </View>
           )}

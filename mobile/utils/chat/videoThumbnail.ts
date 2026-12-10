@@ -1,117 +1,86 @@
-export const getVideoDuration = (
-  file: File
+import {
+  getVideoMetaData,
+} from "react-native-compressor";
+
+import type {
+  NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
+
+export const getVideoDuration = async (
+  file: NativeMediaFile
 ): Promise<number> => {
-  return new Promise((resolve, reject) => {
+  const isVideo =
+    file.type.startsWith("video/");
 
-    const isVideo =
-      file.type.startsWith("video/");
+  const isAudio =
+    file.type.startsWith("audio/");
 
-    const isAudio =
-      file.type.startsWith("audio/");
+  if (!isVideo && !isAudio) {
+    return 0;
+  }
 
-    if (!isVideo && !isAudio) {
-      resolve(0);
-      return;
+  /*
+   * Video metadata is supported by
+   * react-native-compressor.
+   *
+   * Do not pass audio files to the
+   * video metadata extractor.
+   */
+  if (isAudio) {
+    console.log(
+      "🎵 [MEDIA DURATION] Audio duration unavailable through video metadata",
+      {
+        name: file.name,
+        type: file.type,
+      }
+    );
+
+    return (
+      typeof file.duration === "number"
+        ? file.duration
+        : 0
+    );
+  }
+
+  try {
+    const metadata =
+      await getVideoMetaData(
+        file.uri
+      );
+
+    const rawDuration =
+      Number(metadata.duration);
+
+    if (
+      !Number.isFinite(rawDuration) ||
+      rawDuration <= 0
+    ) {
+      throw new Error(
+        "Video duration is unavailable."
+      );
     }
 
-    const media =
-      isVideo
-        ? document.createElement("video")
-        : document.createElement("audio");
+    const duration =
+      Math.floor(rawDuration);
 
-    const objectUrl =
-      URL.createObjectURL(file);
-
-    let finished = false;
-
-    const cleanup = () => {
-      URL.revokeObjectURL(objectUrl);
-
-      media.removeAttribute("src");
-
-      media.load();
-
-      media.onloadedmetadata = null;
-      media.onerror = null;
-    };
-
-    const fail = () => {
-      if (finished) return;
-
-      finished = true;
-
-      cleanup();
-
-      reject(
-        new Error(
-          `Unable to read ${
-            isVideo
-              ? "video"
-              : "audio"
-          } duration`
-        )
-      );
-    };
-
-    media.preload = "metadata";
-
-    media.onloadedmetadata = () => {
-      if (finished) return;
-
-      const rawDuration =
-        media.duration;
-
-      if (
-        !Number.isFinite(
-          rawDuration
-        ) ||
-        rawDuration <= 0
-      ) {
-        finished = true;
-
-        cleanup();
-
-        reject(
-          new Error(
-            `${
-              isVideo
-                ? "Video"
-                : "Audio"
-            } duration is unavailable`
-          )
-        );
-
-        return;
+    console.log(
+      "⏱️ [MEDIA DURATION] VIDEO",
+      {
+        name: file.name,
+        type: file.type,
+        rawDuration,
+        duration,
       }
+    );
 
-      const duration =
-        Math.floor(rawDuration);
+    return duration;
 
-      finished = true;
+  } catch (error) {
+    console.error(
+      "[MEDIA DURATION] Failed:",
+      error
+    );
 
-      cleanup();
-
-      console.log(
-        `⏱️ [MEDIA DURATION] ${
-          isVideo
-            ? "VIDEO"
-            : "AUDIO"
-        }`,
-        {
-          name: file.name,
-          type: file.type,
-          rawDuration,
-          duration,
-        }
-      );
-
-      resolve(duration);
-    };
-
-    media.onerror = fail;
-
-    media.src = objectUrl;
-
-    media.load();
-  });
+    throw error;
+  }
 };

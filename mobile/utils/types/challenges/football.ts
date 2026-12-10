@@ -41,9 +41,56 @@ export type FootballPredictionAnswer = {
   metadata?: Record<string, unknown>;
 };
 
-export type SubmitFootballPredictionRequest = {
-  prediction_id: number;
+export interface SubmitFootballPredictionRequest {
   predicted_result?: FootballPredictionResult | null;
+
   predicted_home_score?: number | null;
   predicted_away_score?: number | null;
+
+  predicted_first_scorer_id?: string | null;
+  predicted_first_scorer_name?: string | null;
+
+  predicted_total_goals?: string | null;
 };
+
+export interface FootballPublicRules {
+  participation_modes: {
+    free: {
+      label: string;
+      description: string;
+      requires_entry_amount: boolean;
+      earns_trbc: boolean;
+    };
+    trbc: {
+      label: string;
+      description: string;
+      requires_entry_amount: boolean;
+      earns_trbc: boolean;
+    };
+  };
+
+  limits: {
+    min_entry: string;
+    max_entry: string;
+    min_reward: string;
+    max_reward: string;
+    max_multiplier: string;
+    additional_selection_bonus: string;
+  };
+
+  selections: Record<
+    string,
+    {
+      label: string;
+      description: string;
+      points: string;
+      bonus_points: string;
+      base_multiplier: string;
+      effective_multiplier: string;
+    }
+  >;
+
+  selection_order: string[];
+
+  trbc_reward_requires_all_correct: boolean;
+}

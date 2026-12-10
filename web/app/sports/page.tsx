@@ -54,16 +54,37 @@ export default function SportsPage() {
     enabled: true,
     autoRefresh: true,
   });
+  
   const now = useLiveClock();
 
   const {
     matches: upcomingMatches,
     loading: upcomingLoading,
+    loadingMore: upcomingLoadingMore,
+    hasMore: upcomingHasMore,
+    loadMore: loadMoreUpcoming,
     error: upcomingError,
     refetch: refetchUpcoming,
   } = useMatches({
     status: "upcoming",
   });
+  
+  useEffect(() => {
+    if (
+      !upcomingHasMore ||
+      upcomingLoading ||
+      upcomingLoadingMore
+    ) {
+      return;
+    }
+  
+    void loadMoreUpcoming();
+  }, [
+    upcomingHasMore,
+    upcomingLoading,
+    upcomingLoadingMore,
+    loadMoreUpcoming,
+  ]);
 
   const {
     competitions,
@@ -75,11 +96,11 @@ export default function SportsPage() {
   const newestLiveMatches = useMemo(() => {
     return [...(liveMatches ?? [])].sort((a, b) => {
       const timeA = new Date(
-        a.kickoff_at || a.date
+        a.kickoff_at
       ).getTime();
   
       const timeB = new Date(
-        b.kickoff_at || b.date
+        b.kickoff_at
       ).getTime();
   
       return timeB - timeA;
@@ -188,11 +209,11 @@ export default function SportsPage() {
       }
     
       const timeA = new Date(
-        a.kickoff_at || a.date
+        a.kickoff_at
       ).getTime();
     
       const timeB = new Date(
-        b.kickoff_at || b.date
+        b.kickoff_at
       ).getTime();
     
       return timeB - timeA;
@@ -454,35 +475,4 @@ function SectionHeader({
       )}
     </div>
   );
-}
-
-/* ============================================================
-   NEWS REFRESH HELPER
-============================================================ */
-
-async function loadSportsNews(
-  setNews: React.Dispatch<
-    React.SetStateAction<SportsNews[]>
-  >,
-  setError: React.Dispatch<
-    React.SetStateAction<string | null>
-  >
-) {
-  try {
-    setError(null);
-
-    const result = await getSportsNews({
-      limit: 6,
-    });
-
-    setNews(result);
-  } catch (error) {
-    setNews([]);
-
-    setError(
-      error instanceof Error
-        ? error.message
-        : "Failed to load sports news."
-    );
-  }
 }

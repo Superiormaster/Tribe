@@ -25,25 +25,7 @@ import SportsMobileNav from "@/components/sports/SportsMobileNav";
 import SportsSidebar from "@/components/sports/SportsSidebar";
 
 import { useTeams } from "@/hooks/sports/useTeams";
-
-type Team = {
-  id: string | number;
-  provider_id?: string | number;
-  name?: string;
-  short_name?: string;
-  shortName?: string;
-  logo_url?: string;
-  image?: string;
-  crest?: string;
-  competition?: {
-    id?: string | number;
-    name?: string;
-  };
-  league?: {
-    id?: string | number;
-    name?: string;
-  };
-};
+import type { Team } from "@/utils/sports/types/sports";
 
 export default function TeamsPage() {
   const [search, setSearch] = useState("");
@@ -73,7 +55,6 @@ export default function TeamsPage() {
       const name =
         team.name ??
         team.short_name ??
-        team.shortName ??
         "";
 
       const competition =
@@ -363,19 +344,15 @@ function TeamCard({
   team: Team;
 }) {
   const logo =
-    team.logo_url ??
-    team.image ??
-    team.crest;
+    team.logo_url;
 
   const name =
     team.name ??
     team.short_name ??
-    team.shortName ??
     "Team";
 
   const competition =
-    team.competition?.name ??
-    team.league?.name;
+    team.competition?.name;
 
   return (
     <AppLink

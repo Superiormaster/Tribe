@@ -29,74 +29,67 @@ class MemoryGame:
     @classmethod
     def start(cls, round_obj):
         match = round_obj.match
-
+    
         if not match.player_one_id:
             raise ValueError(
                 "Memory requires player one."
             )
-
+    
         if not match.player_two_id:
             raise ValueError(
                 "Memory requires two players."
             )
-
+    
         difficulty = getattr(
             match.challenge,
             "difficulty",
             "medium",
         )
-
+    
         if difficulty not in (
             "easy",
             "medium",
             "hard",
         ):
             difficulty = "medium"
-
+    
         puzzle = MemoryPuzzleGenerator.generate(
             difficulty=difficulty,
         )
-
+    
         server_puzzle = puzzle["server_state"]
-
+    
+        # Use the actual round start time.
         now = round_obj.started_at or timezone.now()
-
+    
         observe_ends_at = (
             now
             + timedelta(
-                seconds=server_puzzle[
-                    "observe_seconds"
-                ]
+                seconds=server_puzzle["observe_seconds"]
             )
         )
-
+    
         answer_ends_at = (
             observe_ends_at
             + timedelta(
-                seconds=server_puzzle[
-                    "answer_seconds"
-                ]
+                seconds=server_puzzle["answer_seconds"]
             )
         )
-
+    
         state = {
             "version": 1,
             "phase": cls.OBSERVE_PHASE,
-
-            # SERVER ONLY.
+    
+            # Server-only puzzle information.
             "puzzle": server_puzzle,
-
-            # Safe client-facing base information.
+    
+            # Safe public information.
             "public": puzzle["public_state"],
-
-            "observe_ends_at": (
-                observe_ends_at.isoformat()
-            ),
-
-            "answer_ends_at": (
-                answer_ends_at.isoformat()
-            ),
-
+    
+            # Server-authoritative phase deadlines.
+            "observe_ends_at": observe_ends_at.isoformat(),
+            "answer_ends_at": answer_ends_at.isoformat(),
+    
             "players": {
                 str(match.player_one_id): {
                     "submitted": False,
@@ -111,20 +104,23 @@ class MemoryGame:
                     "result": None,
                 },
             },
-
+    
             "winner_id": None,
             "finish_reason": None,
             "finished_at": None,
         }
-
+    
         HeadToHeadState.set(
             round_obj,
             state,
         )
-
+    
         round_obj.started_at = now
+    
+        # Memory's complete duration is controlled by its
+        # configured observation and answer durations.
         round_obj.ends_at = answer_ends_at
-
+    
         return state
 
     @classmethod
@@ -149,20 +145,34 @@ class MemoryGame:
         )
 
         phase = state["phase"]
+  
+        if phase == cls.OBSERVE_PHASE:
+            phase_ends_at = state["observe_ends_at"]
+
+        elif phase == cls.ANSWER_PHASE:
+            phase_ends_at = state["answer_ends_at"]
+  
+        else:
+            phase_ends_at = state["answer_ends_at"]
 
         public = {
             "version": state["public"]["version"],
             "game": "memory",
-            "difficulty": (
-                state["public"]["difficulty"]
-            ),
+            "difficulty": state["public"]["difficulty"],
             "phase": phase,
+        
             "board_size": (
                 state["puzzle"]["board_size"]
             ),
+        
             "changes_required": (
                 state["puzzle"]["changes_required"]
             ),
+        
+            # Frontend countdown information.
+            "observe_ends_at": state["observe_ends_at"],
+            "answer_ends_at": state["answer_ends_at"],
+            "phase_ends_at": phase_ends_at,
         }
 
         if phase == cls.OBSERVE_PHASE:
@@ -430,7 +440,10 @@ class MemoryGame:
                 state
             )
 
-        if reason == "timeout":
+        if reason in (
+            "timeout",
+            "duration_elapsed",
+        ):
             state["phase"] = cls.EXPIRED_PHASE
 
             # Players who did not answer receive zero.

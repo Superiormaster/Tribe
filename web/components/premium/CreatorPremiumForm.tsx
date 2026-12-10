@@ -60,20 +60,6 @@ const premiumTypes: {
   },
 ];
 
-function getUploadUrl(result: any): string | null {
-  if (!result) return null;
-
-  if (typeof result === "string") {
-    return result;
-  }
-
-  return (
-    result.media_url ??
-    result.data?.media_url ??
-    null
-  );
-}
-
 export default function CreatorPremiumForm({
   premium,
   loading = false,
@@ -131,7 +117,7 @@ export default function CreatorPremiumForm({
 
   const [videoPreview, setVideoPreview] =
     useState<string | null>(
-      (premium as any)?.video_url ?? null
+      premium?.video_media?.original_url ?? null
     );
   
   const [coverMediaId, setCoverMediaId] =
@@ -199,7 +185,7 @@ export default function CreatorPremiumForm({
     );
 
     const existingVideo =
-      (premium as any)?.video_url ?? "";
+      premium.video_media?.original_url ?? "";
 
     setVideoUrl(existingVideo);
     setVideoPreview(
@@ -392,41 +378,38 @@ export default function CreatorPremiumForm({
       setError(null);
   
       const result = await uploadFile({
-        file: selectedImage,
-        onProgress: (percent) => {
-          setImageProgress(percent);
-        },
-      });
+          file: selectedImage,
+          onProgress: (percent) => {
+            setImageProgress(percent);
+          },
+        });
   
-      const payload = result?.data ?? result;
+        const payload = result;
   
-      const mediaId = Number(payload?.id);
+        const mediaId = Number(payload.id);
+        const rawUrl = payload.original_url;
   
-      const rawUrl =
-        payload?.original_url ??
-        payload?.media_url;
+        const url = Array.isArray(rawUrl)
+          ? rawUrl[0]
+          : rawUrl;
+
+        if (!mediaId) {
+          throw new Error(
+            "Image uploaded but no media ID was returned."
+          );
+        }
   
-      const url = Array.isArray(rawUrl)
-        ? rawUrl[0]
-        : rawUrl;
+        if (!url || typeof url !== "string") {
+          throw new Error(
+            "Image uploaded but no URL was returned."
+          );
+        }
   
-      if (!mediaId) {
-        throw new Error(
-          "Image uploaded but no media ID was returned."
-        );
-      }
-  
-      if (!url || typeof url !== "string") {
-        throw new Error(
-          "Image uploaded but no URL was returned."
-        );
-      }
-  
-      setCoverMediaId(mediaId);
-      setCoverImageUrl(url);
-      setCoverImage(url);
-      setImagePreview(url);
-      setSelectedImage(null);
+        setCoverMediaId(mediaId);
+        setCoverImageUrl(url);
+        setCoverImage(url);
+        setImagePreview(url);
+        setSelectedImage(null);
   
       if (imageObjectUrlRef.current) {
         URL.revokeObjectURL(imageObjectUrlRef.current);
@@ -456,40 +439,37 @@ export default function CreatorPremiumForm({
       setError(null);
   
       const result = await uploadFile({
-        file: selectedVideo,
-        onProgress: (percent) => {
-          setVideoProgress(percent);
-        },
-      });
+          file: selectedVideo,
+          onProgress: (percent) => {
+            setVideoProgress(percent);
+          },
+        });
   
-      const payload = result?.data ?? result;
+        const payload = result;
   
-      const mediaId = Number(payload?.id);
+        const mediaId = Number(payload.id);
+        const rawUrl = payload.original_url;
   
-      const rawUrl =
-        payload?.original_url ??
-        payload?.media_url;
+        const url = Array.isArray(rawUrl)
+          ? rawUrl[0]
+          : rawUrl;
+
+        if (!mediaId) {
+          throw new Error(
+            "Video uploaded but no media ID was returned."
+          );
+        }
   
-      const url = Array.isArray(rawUrl)
-        ? rawUrl[0]
-        : rawUrl;
+        if (!url || typeof url !== "string") {
+          throw new Error(
+            "Video uploaded but no URL was returned."
+          );
+        }
   
-      if (!mediaId) {
-        throw new Error(
-          "Video uploaded but no media ID was returned."
-        );
-      }
-  
-      if (!url || typeof url !== "string") {
-        throw new Error(
-          "Video uploaded but no URL was returned."
-        );
-      }
-  
-      setVideoMediaId(mediaId);
-      setVideoUrl(url);
-      setVideoPreview(url);
-      setSelectedVideo(null);
+        setVideoMediaId(mediaId);
+        setVideoUrl(url);
+        setVideoPreview(url);
+        setSelectedVideo(null);
   
       if (videoObjectUrlRef.current) {
         URL.revokeObjectURL(videoObjectUrlRef.current);

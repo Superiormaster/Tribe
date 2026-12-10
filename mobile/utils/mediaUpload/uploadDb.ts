@@ -107,6 +107,8 @@ type UploadRow = {
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+let initializationPromise: Promise<void> | null = null;
+
 async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
     databasePromise = SQLite.openDatabaseAsync(DB_NAME);
@@ -115,60 +117,59 @@ async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
   return databasePromise;
 }
 
-
-/**
- * Create the upload table if it does not already exist.
- */
 async function initializeDatabase(): Promise<void> {
-  const db = await openDatabase();
+  if (!initializationPromise) {
+    initializationPromise = (async () => {
+      const db = await openDatabase();
 
-  await db.execAsync(`
-    CREATE TABLE IF NOT EXISTS ${STORE_NAME} (
-      upload_key TEXT PRIMARY KEY NOT NULL,
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS ${STORE_NAME} (
+          upload_key TEXT PRIMARY KEY NOT NULL,
 
-      media_id TEXT NOT NULL,
+          media_id TEXT NOT NULL,
 
-      file_name TEXT NOT NULL,
-      file_type TEXT NOT NULL,
-      file_size INTEGER NOT NULL,
-      file_last_modified INTEGER NOT NULL,
+          file_name TEXT NOT NULL,
+          file_type TEXT NOT NULL,
+          file_size INTEGER NOT NULL,
+          file_last_modified INTEGER NOT NULL,
 
-      file_json TEXT NOT NULL,
+          file_json TEXT NOT NULL,
 
-      multipart INTEGER NOT NULL DEFAULT 1,
-      part_size INTEGER,
-      part_count INTEGER,
+          multipart INTEGER NOT NULL DEFAULT 1,
+          part_size INTEGER,
+          part_count INTEGER,
 
-      uploaded_parts_json TEXT NOT NULL DEFAULT '[]',
+          uploaded_parts_json TEXT NOT NULL DEFAULT '[]',
 
-      status TEXT NOT NULL,
-      progress REAL NOT NULL DEFAULT 0,
+          status TEXT NOT NULL,
+          progress REAL NOT NULL DEFAULT 0,
 
-      updated_at INTEGER NOT NULL,
-      created_at INTEGER NOT NULL
-    );
+          updated_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
 
-    CREATE INDEX IF NOT EXISTS idx_uploads_media_id
-      ON ${STORE_NAME}(media_id);
+        CREATE INDEX IF NOT EXISTS idx_uploads_media_id
+          ON ${STORE_NAME}(media_id);
 
-    CREATE INDEX IF NOT EXISTS idx_uploads_status
-      ON ${STORE_NAME}(status);
+        CREATE INDEX IF NOT EXISTS idx_uploads_status
+          ON ${STORE_NAME}(status);
 
-    CREATE INDEX IF NOT EXISTS idx_uploads_updated_at
-      ON ${STORE_NAME}(updated_at);
-  `);
+        CREATE INDEX IF NOT EXISTS idx_uploads_updated_at
+          ON ${STORE_NAME}(updated_at);
+      `);
+    })().catch((error) => {
+      // Allow a later operation to retry initialization.
+      initializationPromise = null;
+      throw error;
+    });
+  }
+
+  await initializationPromise;
 }
 
-
-/**
- * Ensure the database is ready before any operation.
- */
 async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
-  const db = await openDatabase();
-
   await initializeDatabase();
-
-  return db;
+  return openDatabase();
 }
 
 
@@ -191,6 +192,20 @@ function rowToUpload(
       `Invalid stored file data for upload ${row.upload_key}.`
     );
   }
+  
+  if (
+    !file ||
+    typeof file.uri !== "string" ||
+    !file.uri ||
+    typeof file.name !== "string" ||
+    typeof file.type !== "string" ||
+    !Number.isFinite(file.size) ||
+    file.size <= 0
+  ) {
+    throw new Error(
+      `Invalid native file metadata for upload ${row.upload_key}.`
+    );
+  }
 
   try {
     uploadedParts =
@@ -200,6 +215,12 @@ function rowToUpload(
   } catch {
     throw new Error(
       `Invalid stored uploaded parts for upload ${row.upload_key}.`
+    );
+  }
+  
+  if (!Array.isArray(uploadedParts)) {
+    throw new Error(
+      `Invalid uploaded parts for upload ${row.upload_key}.`
     );
   }
 
@@ -270,6 +291,7 @@ export function createUploadKey(
   file: NativeUploadFile
 ): string {
   return [
+    file.uri,
     file.name,
     file.size,
     file.type,

@@ -1,14 +1,10 @@
-"use client";
-
 import {
   useEffect,
   useState,
 } from "react";
 
 export function useLiveClock() {
-  const [now, setNow] = useState(
-    () => Date.now()
-  );
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const update = () => {
@@ -17,13 +13,10 @@ export function useLiveClock() {
 
     update();
 
-    const timer = window.setInterval(
-      update,
-      1000
-    );
+    const timer = setInterval(update, 1000);
 
     return () => {
-      window.clearInterval(timer);
+      clearInterval(timer);
     };
   }, []);
 

@@ -11,6 +11,15 @@ import {
 } from "@/utils/monetization/constants/monetization";
 
 import type {
+  CurrencyCode,
+} from "@/utils/monetization/formatCurrency";
+
+import {
+  normalizePayout,
+  type PayoutApiResponse,
+} from "@/utils/monetization/types/payout";
+
+import type {
   MonetizationDashboardResponse,
   RevenueChartResponse,
   RevenuePeriod,
@@ -18,35 +27,35 @@ import type {
   RevenueSource,
   MonetizedContent,
   Wallet,
+  WithdrawalDetails,
+  PendingWithdrawalsResponse,
   Transaction,
   TransactionsResponse,
   Payout,
   PayoutsResponse,
   CreatorGoal,
-  MonetizationApplicationResponse,
   MonetizationInsight,
   InsightsResponse,
+  MonetizationApplicationResponse,
+  TribeCoinWithdrawalLimits,
   WithdrawalRequest,
   WithdrawalResponse,
   BankAccount,
   MonetizationSettings,
-  MonetizationProgressResponse,
-
   TribeCoinBalance,
   TribeCoinTransaction,
   CoinConversionRate,
   TribeCoinSpendRequest,
+  TribeCoinWithdrawalResponse,
   TribeCoinSpendResponse,
-  TribeCoinWithdrawalLimits,
   TribeCoinPackagesResponse,
   TribeCoinPurchaseRequest,
   TribeCoinPurchaseResponse,
-  TribeCoinWithdrawalResponse,
   TribeCoinPurchaseVerifyRequest,
   TribeCoinPurchaseVerifyResponse,
+  TribeCoinTransferResponse,
+  MonetizationProgressResponse,
 } from "@/utils/monetization/types/monetization";
-
-import { normalizePayout } from "@/utils/monetization/types/payout"
 
 type ApiResponse<T> = {
   ok: boolean;
@@ -108,23 +117,29 @@ export async function getTribeCoinBalance(): Promise<TribeCoinBalance> {
 }
 
 export async function getTribeCoinWithdrawalLimits(): Promise<TribeCoinWithdrawalLimits> {
-  return request<TribeCoinBalance>(
+  return request<TribeCoinWithdrawalLimits>(
     TRIBE_COIN_ENDPOINTS.limit
   );
 }
 
-export async function getTribeCoinTransactions(): Promise<
-  TribeCoinTransaction[]
-> {
-  const response = await request<
-    TribeCoinTransaction[] | {
-      results: TribeCoinTransaction[];
-    }
-  >(TRIBE_COIN_ENDPOINTS.transactions);
+export interface PaginatedTribeCoinTransactions {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: TribeCoinTransaction[];
+}
 
-  return Array.isArray(response)
-    ? response
-    : response.results;
+export async function getTribeCoinTransactions(
+  page = 1,
+  pageSize = TRANSACTIONS_PAGE_SIZE,
+): Promise<PaginatedTribeCoinTransactions> {
+  const response = await request<
+    PaginatedTribeCoinTransactions
+  >(
+    `${TRIBE_COIN_ENDPOINTS.transactions}?page=${page}&page_size=${pageSize}`
+  );
+
+  return response;
 }
 
 export async function getTribeCoinConversionRates(): Promise<
@@ -167,8 +182,13 @@ export async function spendTribeCoins(
   );
 }
 
+export type TribeCoinWithdrawalBalanceType =
+  | "earnings"
+  | "reward";
+
 export async function withdrawTribeCoins(
-  trbcAmount: string
+  trbcAmount: string,
+  balanceType: TribeCoinWithdrawalBalanceType
 ): Promise<TribeCoinWithdrawalResponse> {
   return request<TribeCoinWithdrawalResponse>(
     TRIBE_COIN_ENDPOINTS.withdraw,
@@ -176,6 +196,21 @@ export async function withdrawTribeCoins(
       method: "POST",
       data: {
         trbc_amount: trbcAmount,
+        balance_type: balanceType,
+      },
+    }
+  );
+}
+
+export async function createTribeCoinTransfer(
+  packageId: string
+): Promise<TribeCoinTransferResponse> {
+  return request<TribeCoinTransferResponse>(
+    TRIBE_COIN_ENDPOINTS.transfer,
+    {
+      method: "POST",
+      data: {
+        package_id: packageId,
       },
     }
   );
@@ -205,29 +240,12 @@ export async function getMonetizationProgress(): Promise<MonetizationProgressRes
   );
 }
 
-export async function applyForMonetization(): <MonetizationApplicationResponse>{
+
+export async function applyForMonetization(): Promise <MonetizationApplicationResponse>{
   return request<MonetizationApplicationResponse>(
     MONETIZATION_ENDPOINTS.apply,
     {
       method: "POST",
-    }
-  );
-}
-
-export async function getMonetizationSettings(): Promise<MonetizationSettings> {
-  return request<MonetizationSettings>(
-    MONETIZATION_ENDPOINTS.settings
-  );
-}
-
-export async function updateMonetizationSettings(
-  data: Partial<MonetizationSettings>
-): Promise<MonetizationSettings> {
-  return request<MonetizationSettings>(
-    MONETIZATION_ENDPOINTS.settings,
-    {
-      method: "PATCH",
-      data,
     }
   );
 }
@@ -399,18 +417,107 @@ export async function getPayouts(
   );
 }
 
+export async function getPayoutById(
+  payoutId: string
+): Promise<Payout> {
+  const response = await apiRequest(
+    `/api/wallets/payouts/${payoutId}/`
+  );
+
+  return normalizePayout(response as PayoutApiResponse);
+}
+
 export async function withdraw(
   payload: WithdrawalRequest
 ): Promise<WithdrawalResponse> {
-  return request<WithdrawalResponse>(
+  const result = await request<{
+    detail: string;
+    withdrawal: {
+      id?: number;
+      reference?: string;
+      status: string;
+      currency: string;
+      payout_currency?: string;
+      amount?: string | number;
+      response_deadline?: string;
+      created_at?: string;
+    };
+  }>(
     MONETIZATION_ENDPOINTS.withdraw,
     {
       method: "POST",
       data: {
         amount: payload.amount,
         bank_account_id: payload.bankAccountId,
+        currency: payload.currency,
       },
     }
+  );
+
+  return {
+    success: true,
+    message:
+      result.detail ||
+      "Your withdrawal request has been submitted successfully.",
+    detail: result.detail,
+    withdrawal: result.withdrawal,
+  };
+}
+
+/**
+
+* Retrieve the authenticated user's pending withdrawals.
+* 
+* GET /api/wallets/withdrawals/pending/
+  */
+export async function getPendingWithdrawals(): Promise<PendingWithdrawalsResponse> {
+  const response = await request<
+  | WithdrawalDetails[]
+  | {
+    results: WithdrawalDetails[];
+    count?: number;
+    next?: string | null;
+    previous?: string | null;
+  }>
+  (
+    MONETIZATION_ENDPOINTS.pendingWithdrawals
+  );
+  
+  if (Array.isArray(response)) {
+    return {
+      results: response,
+      count: response.length,
+      next: null,
+      previous: null,
+    };
+  }
+
+  return {
+    results: response.results,
+    count: response.count ?? response.results.length,
+    next: response.next ?? null,
+    previous: response.previous ?? null,
+  };
+}
+
+/**
+
+* Retrieve one withdrawal with its bank account,
+* ledger transactions, and audit history.
+* 
+* GET /api/wallets/withdrawals/<id>/
+  */
+export async function getWithdrawalById(
+  withdrawalId: number | string
+): Promise<WithdrawalDetails> {
+  const id = String(withdrawalId);
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) {
+    throw new Error("A valid withdrawal ID is required.");
+  }
+  
+  return request<WithdrawalDetails>(
+    `${MONETIZATION_ENDPOINTS.withdrawalDetails}${id}/`
   );
 }
 
@@ -424,16 +531,6 @@ export async function getBankAccounts(): Promise<BankAccount[]> {
   return Array.isArray(response)
     ? response
     : response.results;
-}
-
-export async function getPayoutById(
-  payoutId: string
-): Promise<Payout> {
-  const response = await apiRequest(
-    `/api/wallets/payouts/${payoutId}/`
-  );
-
-  return normalizePayout(response as PayoutApiResponse);
 }
 
 export async function getCreatorGoal(): Promise<CreatorGoal | null> {
@@ -452,6 +549,24 @@ export async function getMonetizationInsights(): Promise<MonetizationInsight[]> 
   }
 
   return response.insights;
+}
+
+export async function getMonetizationSettings(): Promise<MonetizationSettings> {
+  return request<MonetizationSettings>(
+    MONETIZATION_ENDPOINTS.settings
+  );
+}
+
+export async function updateMonetizationSettings(
+  data: Partial<MonetizationSettings>
+): Promise<MonetizationSettings> {
+  return request<MonetizationSettings>(
+    MONETIZATION_ENDPOINTS.settings,
+    {
+      method: "PATCH",
+      data,
+    }
+  );
 }
 
 export async function getMonetizationOverview(

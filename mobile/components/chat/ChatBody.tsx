@@ -1,15 +1,22 @@
 import React, { forwardRef } from "react";
 import {
-  MessageBubbles,
+  View,
+} from "react-native";
+import MessageBubbles from "@/components/MessageBubbles";
+import type {
   MessageBubblesHandle,
 } from "@/components/MessageBubbles";
 import { Message } from "@/utils/chat/messageContract";
 import CommunityChatSkeleton from "@/components/Com-Pri-Chat/ChatSkeleton";
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
 import { isRenderableMessage } from "@/utils/chat/isRenderableMessage";
 
 type Props = {
   chatId: number;
   messages: any[];
+  timelineItems: any[];
   currentUser: {
     id: number;
     username: string;
@@ -20,9 +27,13 @@ type Props = {
   setDrawerMode: (
     mode: "plus" | "emoji" | null
   ) => void;
+  onOpenDrawer: (
+    mode: "plus" | "emoji",
+    reactionMessageId?: string | null
+  ) => void;
   loadMessageWindow: (
     messageId: number
-  ) => Promise<void>;
+  ) => Promise<Message[]>;
 
   page: number;
   hasMore: boolean;
@@ -86,6 +97,7 @@ const ChatBody = forwardRef<
       setDrawerMode,
       page,
       hasMore,
+      timelineItems,
       hasNewer,
       initializing,
       loadMore,
@@ -104,6 +116,7 @@ const ChatBody = forwardRef<
       setReplyingTo,
       onForward,
       onReaction,
+      onOpenDrawer,
     },
     ref
   ) => {
@@ -120,14 +133,14 @@ const ChatBody = forwardRef<
             : "pb-[72px]"
         }`}
       >
-        {initializing &&
-        messages.length === 0 ? (
+        {initializing ? (
           <CommunityChatSkeleton />
         ) : (
           <MessageBubbles
             ref={ref}
             chatId={chatId}
             messages={renderableMessages}
+            timelineItems={timelineItems}
             currentUserId={
               currentUser.id
             }
@@ -136,10 +149,7 @@ const ChatBody = forwardRef<
             }
             loadMore={loadMore}
             loadNewer={loadNewer}
-            onOpenDrawer={(mode) => {
-              setDrawerMode(mode);
-              setShowDrawer(true);
-            }}
+            onOpenDrawer={onOpenDrawer}
             loadMessageWindow={
               loadMessageWindow
             }

@@ -20,8 +20,8 @@ interface TodayFixturesProps {
   viewAllHref?: string;
 }
 
-function formatTime(date: string, kickoffTime?: string) {
-  const value = new Date(kickoffTime || date);
+function formatTime(kickoffAt: string) {
+  const value = new Date(kickoffAt);
 
   if (Number.isNaN(value.getTime())) {
     return "";
@@ -36,7 +36,7 @@ function formatTime(date: string, kickoffTime?: string) {
 }
 
 function formatCompetition(match: Match) {
-  return match.competition.shortName ||
+  return match.competition.short_name ||
     match.competition.name;
 }
 
@@ -123,10 +123,7 @@ function FixtureRow({
           <Clock className="mb-1 h-4 w-4 text-indigo-600 dark:text-indigo-400" />
 
           <span className="text-sm font-bold text-gray-900 dark:text-white">
-            {formatTime(
-              match.date,
-              match.kickoff_at
-            )}
+            {formatTime(match.kickoff_at)}
           </span>
         </div>
 
@@ -138,12 +135,12 @@ function FixtureRow({
           <div className="space-y-2.5">
             <TeamRow
               name={match.homeTeam.name}
-              logo={match.homeTeam.logo_url}
+              logo={match.homeTeam.logo_url ?? undefined}
             />
 
             <TeamRow
               name={match.awayTeam.name}
-              logo={match.awayTeam.logo_url}
+              logo={match.awayTeam.logo_url ?? undefined}
             />
           </div>
         </div>

@@ -94,164 +94,160 @@ export function mergeMessages(
   incoming: any[] = [],
   currentUserId?: number
 ) {
-  const map = new Map();
+  const map = new Map<string, any>();
 
-  const all = [
-    ...(Array.isArray(prev)
-      ? prev
-      : []),
+  const getIdentity = (message: any) => {
+    if (message.client_id) {
+      return `client:${message.client_id}`;
+    }
 
-    ...(Array.isArray(incoming)
-      ? incoming
-      : []),
-  ];
+    const serverId =
+      message.server_id ?? message.id;
 
-  for (const m of all) {
-    const key =
-      getMessageKey(m);
+    if (serverId != null) {
+      return `server:${serverId}`;
+    }
 
-    if (!key) {
+    return null;
+  };
+
+  const validArray = (value: any) =>
+    Array.isArray(value) && value.length > 0;
+
+  const mergeMessage = (
+    existing: any,
+    incomingMessage: any
+  ) => {
+    const merged = {
+      ...existing,
+      ...incomingMessage,
+    };
+
+    // Preserve the original client identity.
+    merged.client_id =
+      incomingMessage.client_id ??
+      existing.client_id;
+
+    // Preserve server identity.
+    merged.id =
+      incomingMessage.id ??
+      existing.id;
+
+    merged.server_id =
+      incomingMessage.server_id ??
+      existing.server_id ??
+      incomingMessage.id ??
+      existing.id;
+
+    // Preserve the original client timestamp.
+    merged.client_created_at =
+      existing.client_created_at ??
+      incomingMessage.client_created_at;
+
+    // Keep a valid audio duration.
+    const existingDuration =
+      existing.duration;
+
+    const incomingDuration =
+      incomingMessage.duration;
+
+    merged.duration = validArray(incomingDuration) &&
+      incomingDuration.some(
+        (value: any) => Number(value) > 0
+      )
+        ? incomingDuration
+        : validArray(existingDuration)
+          ? existingDuration
+          : incomingDuration ?? existingDuration ?? [];
+
+    // Keep the waveform if the incoming message
+    // does not contain one.
+    merged.waveform = validArray(
+      incomingMessage.waveform
+    )
+      ? incomingMessage.waveform
+      : existing.waveform ?? [];
+
+    // Preserve local files when the server response
+    // does not contain them.
+    merged.files = validArray(incomingMessage.files)
+      ? incomingMessage.files
+      : existing.files ?? [];
+
+    // Preserve media URLs when the incoming message
+    // has no usable URLs.
+    merged.media_url = validArray(
+      incomingMessage.media_url
+    )
+      ? incomingMessage.media_url
+      : existing.media_url ?? [];
+
+    // Merge media assets without losing a valid
+    // duration from the existing message.
+    const incomingAssets =
+      incomingMessage.media_assets ?? [];
+
+    const existingAssets =
+      existing.media_assets ?? [];
+
+    merged.media_assets = incomingAssets.length
+      ? incomingAssets.map((asset: any, index: number) => {
+          const previousAsset =
+            existingAssets.find(
+              (item: any) =>
+                item.media_id === asset.media_id
+            ) ?? existingAssets[index];
+
+          return {
+            ...previousAsset,
+            ...asset,
+            duration:
+              Number(asset.duration) > 0
+                ? asset.duration
+                : previousAsset?.duration ?? asset.duration ?? 0,
+          };
+        })
+      : existingAssets;
+
+    // Preserve a completed upload state.
+    if (
+      existing.status === "sent" &&
+      incomingMessage.status !== "failed"
+    ) {
+      merged.status = "sent";
+    }
+
+    merged.upload_progress = Math.max(
+      existing.upload_progress ?? 0,
+      incomingMessage.upload_progress ?? 0
+    );
+
+    return merged;
+  };
+
+  for (const message of [
+    ...(Array.isArray(prev) ? prev : []),
+    ...(Array.isArray(incoming) ? incoming : []),
+  ]) {
+    const identity = getIdentity(message);
+
+    if (!identity) {
       console.warn(
-        "⚠️ MESSAGE WITHOUT STABLE IDENTITY:",
-        m
+        "[MERGE] Message without identity:",
+        message
       );
       continue;
     }
 
-    const existing =
-      map.get(key);
+    const existing = map.get(identity);
 
     if (!existing) {
-      map.set(key, m);
-      continue;
-    }
-
-    const existingIsServer =
-      !!existing.server_id;
-
-    const incomingIsServer =
-      !!m.server_id;
-
-    const existingIsMine =
-      Number(existing.sender) ===
-      Number(currentUserId);
-
-    const incomingIsMine =
-      Number(m.sender) ===
-      Number(currentUserId);
-
-    if (
-      incomingIsServer &&
-      !existingIsServer
-    ) {
-      map.set(key, {
-        ...existing,
-        ...m,
-
-        created_at:
-          existingIsMine
-            ? existing.created_at
-            : (
-                m.created_at ??
-                existing.created_at
-              ),
-
-        server_created_at:
-          m.server_created_at ??
-          m.created_at ??
-          existing.server_created_at,
-
-        client_sequence:
-          existing.client_sequence ??
-          m.client_sequence,
-
-        upload_progress:
-          Math.max(
-            existing.upload_progress ?? 0,
-            m.upload_progress ?? 0
-          ),
-      });
-
-      continue;
-    }
-
-    if (
-      existingIsServer &&
-      !incomingIsServer
-    ) {
-      map.set(key, {
-        ...existing,
-        ...m,
-
-        created_at:
-          incomingIsMine
-            ? m.created_at
-            : (
-                existing.created_at ??
-                m.created_at
-              ),
-
-        server_created_at:
-          existing.server_created_at ??
-          m.server_created_at,
-
-        client_sequence:
-          m.client_sequence ??
-          existing.client_sequence,
-
-        upload_progress:
-          Math.max(
-            existing.upload_progress ?? 0,
-            m.upload_progress ?? 0
-          ),
-      });
-
-      continue;
-    }
-
-    const existingTime =
-      new Date(
-        existing.created_at ?? 0
-      ).getTime();
-
-    const incomingTime =
-      new Date(
-        m.created_at ?? 0
-      ).getTime();
-
-    if (
-      incomingTime >= existingTime
-    ) {
-      map.set(key, {
-        ...existing,
-        ...m,
-
-        created_at:
-          existingIsMine
-            ? existing.created_at
-            : (
-                incomingIsMine
-                  ? m.created_at
-                  : (
-                      m.created_at ??
-                      existing.created_at
-                    )
-              ),
-
-        server_created_at:
-          m.server_created_at ??
-          existing.server_created_at,
-
-        client_sequence:
-          existing.client_sequence ??
-          m.client_sequence,
-
-        upload_progress:
-          Math.max(
-            existing.upload_progress ?? 0,
-            m.upload_progress ?? 0
-          ),
-      });
+      map.set(identity, message);
+    } else {
+      map.set(
+        identity,
+        mergeMessage(existing, message)
+      );
     }
   }
 

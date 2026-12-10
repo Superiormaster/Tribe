@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.db.models import F
 
 from challenges.models import (
     Challenge,
@@ -11,6 +12,7 @@ from challenges.models import (
     HeadToHeadSeason,
     HeadToHeadSeasonFixture,
     HeadToHeadSeasonPlayer,
+    HeadToHeadSeasonReward,
 )
 
 from wallets.tribe_coins.models import (
@@ -115,36 +117,14 @@ class HeadToHeadSeasonFinalSettlement:
 
     @classmethod
     def get_final_table(cls, season_id):
-        """
-        Return season players in final league-table order.
-
-        Primary:
-            points
-
-        Tiebreaker 1:
-            score difference
-
-        Tiebreaker 2:
-            score for
-
-        Tiebreaker 3:
-            wins
-
-        Tiebreaker 4:
-            player id
-
-        The final player-id ordering guarantees deterministic
-        ranking if every football-style statistic is identical.
-        """
-
-        players = list(
+        return list(
             HeadToHeadSeasonPlayer.objects
-            .filter(
-                season_id=season_id,
-            )
-            .select_related(
-                "user",
-                "season",
+            .filter(season_id=season_id)
+            .select_related("user", "season")
+            .annotate(
+                score_difference=(
+                    F("score_for") - F("score_against")
+                )
             )
             .order_by(
                 "-points",
@@ -154,8 +134,6 @@ class HeadToHeadSeasonFinalSettlement:
                 "id",
             )
         )
-
-        return players
 
     # --------------------------------------------------------------
     # Season validation
@@ -265,53 +243,61 @@ class HeadToHeadSeasonFinalSettlement:
 
     @classmethod
     @transaction.atomic
-    def settle_season(
-        cls,
-        *,
-        season_id,
-    ):
-        """
-        Finalize one Head-to-Head season.
-
-        Responsibilities:
-
-            1. Lock the season.
-            2. Verify every fixture is settled.
-            3. Lock the final table.
-            4. Rank players.
-            5. Calculate prize distribution.
-            6. Pay qualifying players.
-            7. Mark the season completed.
-
-        This operation is idempotent.
-
-        If the season has already been completed, it simply returns
-        the existing final state instead of paying rewards again.
-        """
-
+    def settle_season(cls, *, season_id):
+    
         season = (
             HeadToHeadSeason.objects
             .select_for_update()
             .get(pk=season_id)
         )
-
-        if season.status == (
-            HeadToHeadSeason.STATUS_COMPLETED
+    
+        if season.status == HeadToHeadSeason.STATUS_CANCELLED:
+            raise ValidationError(
+                "Cancelled seasons cannot be settled."
+            )
+    
+        # ----------------------------------------------------------
+        # Check timeout eligibility first.
+        # ----------------------------------------------------------
+    
+        completion = (
+            (season.metadata or {}).get("completion", {})
+        )
+    
+        if (
+            completion.get("reason") == "season_timeout"
+            or completion.get("reward_eligible") is False
         ):
             return {
                 "season_id": season.id,
                 "status": season.status,
-                "already_settled": True,
+                "already_settled": False,
                 "rewards_paid": False,
+                "reward_eligible": False,
+                "reason": "season_timeout",
+                "message": completion.get(
+                    "notice",
+                    "This season is not eligible for TRBC rewards.",
+                ),
             }
-
+    
+        # ----------------------------------------------------------
+        # Lock eligible players and calculate final table.
+        # ----------------------------------------------------------
+    
         players = list(
             HeadToHeadSeasonPlayer.objects
             .select_for_update()
-            .filter(
-                season=season,
+            .filter(season=season)
+            .exclude(
+                status=HeadToHeadSeasonPlayer.STATUS_WITHDRAWN
             )
             .select_related("user")
+            .annotate(
+                score_difference=(
+                    F("score_for") - F("score_against")
+                )
+            )
             .order_by(
                 "-points",
                 "-score_difference",
@@ -320,186 +306,283 @@ class HeadToHeadSeasonFinalSettlement:
                 "id",
             )
         )
-
-        cls._validate_season_can_finish(
-            season=season,
-            players=players,
+    
+        if not players:
+            raise ValidationError(
+                "A season with no eligible players cannot be settled."
+            )
+    
+        # ----------------------------------------------------------
+        # Validate fixtures and season end.
+        # Completed seasons have already passed the end check.
+        # ----------------------------------------------------------
+    
+        if season.status != HeadToHeadSeason.STATUS_COMPLETED:
+    
+            cls._validate_season_can_finish(
+                season=season,
+                players=players,
+            )
+    
+        else:
+    
+            unsettled_fixtures = (
+                HeadToHeadSeasonFixture.objects
+                .filter(season=season)
+                .exclude(
+                    status__in=[
+                        HeadToHeadSeasonFixture.STATUS_COMPLETED,
+                        HeadToHeadSeasonFixture.STATUS_CANCELLED,
+                    ]
+                )
+                .exists()
+            )
+    
+            if unsettled_fixtures:
+                raise ValidationError(
+                    "All season fixtures must be settled "
+                    "before rewards can be distributed."
+                )
+    
+        # ----------------------------------------------------------
+        # Check whether rewards have already been paid.
+        # ----------------------------------------------------------
+    
+        challenge = (
+            Challenge.objects
+            .select_for_update()
+            .get(pk=season.challenge_id)
         )
-
+    
+        prize_pool = challenge.prize_pool or ZERO
+    
+        if season.status == HeadToHeadSeason.STATUS_COMPLETED:
+    
+            if prize_pool <= ZERO:
+                return {
+                    "season_id": season.id,
+                    "status": season.status,
+                    "already_settled": True,
+                    "rewards_paid": False,
+                    "message": (
+                        "This completed season has no remaining "
+                        "prize pool to settle."
+                    ),
+                }
+    
+        # ----------------------------------------------------------
+        # Calculate qualifying positions.
+        # ----------------------------------------------------------
+    
         player_count = len(players)
-
-        rewarded_positions = (
-            cls.get_rewarded_positions(
-                player_count
-            )
+    
+        rewarded_positions = cls.get_rewarded_positions(
+            player_count
         )
-
-        # ----------------------------------------------------------
-        # No competitive reward
-        # ----------------------------------------------------------
-
+    
         if rewarded_positions == 0:
-            now = timezone.now()
-
-            season.status = (
-                HeadToHeadSeason.STATUS_COMPLETED
-            )
-
-            season.completed_at = now
-
-            season.save(
-                update_fields=[
-                    "status",
-                    "completed_at",
-                    "updated_at",
-                ]
-            )
-
+    
+            if season.status != HeadToHeadSeason.STATUS_COMPLETED:
+                season.status = HeadToHeadSeason.STATUS_COMPLETED
+    
+                season.save(
+                    update_fields=[
+                        "status",
+                        "updated_at",
+                    ]
+                )
+    
             return {
                 "season_id": season.id,
                 "status": season.status,
                 "player_count": player_count,
                 "rewarded_positions": 0,
-                "prize_pool": ZERO,
+                "prize_pool": str(prize_pool),
                 "rewards": [],
                 "already_settled": False,
                 "rewards_paid": False,
             }
-
-        # ----------------------------------------------------------
-        # Obtain the season challenge
-        # ----------------------------------------------------------
-
-        challenge = (
-            Challenge.objects
-            .select_for_update()
-            .get(
-                pk=season.challenge_id,
-            )
-        )
-
-        prize_pool = (
-            challenge.prize_pool or ZERO
-        )
-
+    
         if prize_pool <= ZERO:
             raise ValidationError(
                 "Season has no TRBC prize pool."
             )
-
+    
         # ----------------------------------------------------------
-        # Calculate rewards
+        # Calculate rewards.
         # ----------------------------------------------------------
-
+    
         rewards = cls._calculate_rewards(
             prize_pool=prize_pool,
             rewarded_positions=rewarded_positions,
         )
-
+    
         now = timezone.now()
-
+    
         reward_results = []
-
+    
         # ----------------------------------------------------------
-        # Pay winners
+        # Pay winners and create reward records.
         # ----------------------------------------------------------
-
-        for position in range(
-            1,
-            rewarded_positions + 1,
-        ):
+    
+        for position in range(1, rewarded_positions + 1):
+    
             player = players[position - 1]
-
             amount = rewards[position]
-
+    
             if amount <= ZERO:
                 continue
-
-            reference = (
-                f"H2H-SEASON-{season.id}"
-                f"-P{position}"
+    
+            wallet_reference = (
+                f"H2H-SEASON-{season.id}-P{position}"
             )
-
-            TribeCoinService.credit_earnings(
-                user=player.user,
-                amount=amount,
-                source=(
-                    TribeCoinTransaction.SOURCE_CHALLENGE
-                ),
-                source_type=(
-                    "head_to_head_season_reward"
-                ),
-                source_id=season.id,
-                description=(
-                    f"Position {position} reward "
-                    f"for {season.title}"
-                ),
-                reference=reference,
-                metadata={
-                    "season_id": season.id,
-                    "challenge_id": challenge.id,
-                    "position": position,
-                    "player_id": player.user_id,
-                    "player_count": player_count,
-                    "rewarded_positions": (
-                        rewarded_positions
-                    ),
-                    "prize_pool": str(prize_pool),
-                    "reward_percentage": str(
-                        cls.PRIZE_DISTRIBUTION[
-                            position
-                        ]
-                    ),
-                    "reward_amount": str(amount),
-                },
+    
+            reward_reference = (
+                f"HTH-SEASON-{season.id}-PLAYER-{player.id}"
             )
-
-            reward_results.append(
-                {
-                    "position": position,
-                    "player_id": player.user_id,
-                    "amount": amount,
-                }
+    
+            reward_record, created = (
+                HeadToHeadSeasonReward.objects.get_or_create(
+                    reference=reward_reference,
+                    defaults={
+                        "season": season,
+                        "player": player,
+                        "rank": position,
+                        "amount": amount,
+                        "metadata": {
+                            "currency": "TRBC",
+                            "rank": position,
+                            "season_id": season.id,
+                            "player_id": player.user_id,
+                            "prize_pool": str(prize_pool),
+                            "reward_percentage": str(
+                                cls.PRIZE_DISTRIBUTION[position]
+                            ),
+                        },
+                    },
+                )
             )
-
+    
+            if (
+                reward_record.season_id != season.id
+                or reward_record.player_id != player.id
+                or reward_record.rank != position
+                or reward_record.amount != amount
+            ):
+                raise ValidationError(
+                    "An existing season reward conflicts "
+                    "with the final settlement."
+                )
+    
+            if reward_record.transaction_id:
+    
+                transaction_record = reward_record.transaction
+    
+                if (
+                    transaction_record.account.user_id != player.user_id
+                    or transaction_record.amount != amount
+                ):
+                    raise ValidationError(
+                        "Existing reward transaction does not match "
+                        "the final settlement."
+                    )
+    
+            else:
+    
+                transaction_record = (
+                    TribeCoinService.credit_earnings(
+                        user=player.user,
+                        amount=amount,
+                        source=TribeCoinTransaction.SOURCE_CHALLENGE,
+                        source_type="head_to_head_season_reward",
+                        source_id=season.id,
+                        description=(
+                            f"Position {position} reward "
+                            f"for {season.title}"
+                        ),
+                        reference=wallet_reference,
+                        metadata={
+                            "season_id": season.id,
+                            "challenge_id": challenge.id,
+                            "position": position,
+                            "player_id": player.user_id,
+                            "player_count": player_count,
+                            "rewarded_positions": rewarded_positions,
+                            "prize_pool": str(prize_pool),
+                            "reward_percentage": str(
+                                cls.PRIZE_DISTRIBUTION[position]
+                            ),
+                            "reward_amount": str(amount),
+                            "season_reward_id": reward_record.id,
+                        },
+                    )
+                )
+    
+                player.trbc_earned += amount
+    
+            reward_record.transaction = transaction_record
+            reward_record.processed_at = now
+    
+            reward_record.save(
+                update_fields=[
+                    "transaction",
+                    "processed_at",
+                ]
+            )
+    
+            player.rank = position
+    
+            player.save(
+                update_fields=[
+                    "rank",
+                    "trbc_earned",
+                    "updated_at",
+                ]
+            )
+    
+            reward_results.append({
+                "position": position,
+                "player_id": player.user_id,
+                "amount": str(amount),
+                "reward_id": reward_record.id,
+                "transaction_id": transaction_record.id,
+                "reference": reward_record.reference,
+            })
+    
         # ----------------------------------------------------------
-        # Prize pool has now been distributed.
+        # Clear the prize pool after successful settlement.
         # ----------------------------------------------------------
-
+    
         challenge.prize_pool = ZERO
-
+    
         challenge.save(
             update_fields=[
                 "prize_pool",
                 "updated_at",
             ]
         )
-
+    
         # ----------------------------------------------------------
-        # Finalize season
+        # Complete the season.
         # ----------------------------------------------------------
-
-        season.status = (
-            HeadToHeadSeason.STATUS_COMPLETED
-        )
-
-        season.completed_at = now
-
+    
+        season.status = HeadToHeadSeason.STATUS_COMPLETED
+    
         season.save(
             update_fields=[
                 "status",
-                "completed_at",
                 "updated_at",
             ]
         )
-
+    
         return {
             "season_id": season.id,
             "status": season.status,
             "player_count": player_count,
             "rewarded_positions": rewarded_positions,
-            "prize_pool": prize_pool,
+            "prize_pool": str(prize_pool),
             "rewards": reward_results,
             "already_settled": False,
-            "rewards_paid": True,
+            "rewards_paid": bool(reward_results),
+            "reward_eligible": True,
         }

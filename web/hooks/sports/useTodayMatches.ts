@@ -20,6 +20,7 @@ const API_URL = (
 export function useTodayMatches(): UseTodayMatchesReturn {
   const [matches, setMatches] = useState<Match[]>([]);
   const [date, setDate] = useState<string | null>(null);
+  const [fallback, setFallback] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +50,7 @@ export function useTodayMatches(): UseTodayMatchesReturn {
 
       setMatches(data.results ?? []);
       setDate(data.date ?? null);
+      setFallback(data.fallback === true);
 
     } catch (err) {
       setError(
@@ -59,6 +61,7 @@ export function useTodayMatches(): UseTodayMatchesReturn {
 
       setMatches([]);
       setDate(null);
+      setFallback(false);
 
     } finally {
       setLoading(false);
@@ -73,6 +76,7 @@ export function useTodayMatches(): UseTodayMatchesReturn {
     matches,
     date,
     loading,
+    fallback,
     error,
     refetch: fetchTodayMatches,
   };

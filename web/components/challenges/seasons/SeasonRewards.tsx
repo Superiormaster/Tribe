@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   Award,
   CheckCircle2,
   Clock3,
@@ -21,7 +22,9 @@ type SeasonRewardsProps = {
   currentUserId?: number;
   currentUser?: HeadToHeadSeasonPlayer | null;
   seasonCompleted?: boolean;
+  rewardEligible?: boolean;
   loading?: boolean;
+  myReward?: HeadToHeadSeasonReward | null;
 };
 
 export default function SeasonRewards({
@@ -29,17 +32,23 @@ export default function SeasonRewards({
   currentUserId,
   currentUser,
   seasonCompleted = false,
+  rewardEligible = true,
   loading = false,
+  myReward: suppliedMyReward,
 }: SeasonRewardsProps) {
   if (loading) {
     return <RewardsSkeleton />;
   }
 
-  const myReward = rewards.find(
-    (reward) => reward.player === currentUserId,
-  );
+  const myReward =
+    suppliedMyReward ??
+    rewards.find((reward) => reward.player === currentUserId) ??
+    null;
 
   const hasRewards = rewards.length > 0;
+
+  // A timed-out season is completed but cannot receive TRBC rewards.
+  const timedOut = seasonCompleted && !rewardEligible;
 
   return (
     <section className="space-y-4">
@@ -58,8 +67,9 @@ export default function SeasonRewards({
               </div>
 
               <p className="mt-1 text-xs leading-5 text-gray-500 dark:text-white/30">
-                Final TRBC rewards are settled from the completed season
-                standings.
+                {timedOut
+                  ? "This season ended after its scheduled deadline and is not eligible for TRBC rewards."
+                  : "Final TRBC rewards are settled from the completed season standings."}
               </p>
             </div>
 
@@ -69,7 +79,9 @@ export default function SeasonRewards({
           </div>
         </div>
 
-        {!seasonCompleted ? (
+        {timedOut ? (
+          <SeasonTimeoutNotice />
+        ) : !seasonCompleted ? (
           <RewardsPending />
         ) : !hasRewards ? (
           <NoRewards />
@@ -78,7 +90,7 @@ export default function SeasonRewards({
         )}
       </div>
 
-      {seasonCompleted && myReward && (
+      {seasonCompleted && rewardEligible && myReward && (
         <MyRewardCard reward={myReward} />
       )}
 
@@ -86,6 +98,67 @@ export default function SeasonRewards({
         <CurrentPositionCard player={currentUser} />
       )}
     </section>
+  );
+}
+
+function SeasonTimeoutNotice() {
+  return (
+    <div className="px-5 py-7">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-300/15 dark:bg-amber-300/[0.07] dark:text-amber-300">
+        <AlertTriangle className="h-5 w-5" />
+      </div>
+
+      <h3 className="mt-4 text-center text-sm font-semibold text-gray-800 dark:text-white/75">
+        Season ended by timeout
+      </h3>
+
+      <p className="mx-auto mt-2 max-w-md text-center text-xs leading-6 text-gray-500 dark:text-white/40">
+        The scheduled season deadline passed before the season could finish
+        normally. This season has been finalized, but it is not eligible for
+        TRBC rewards.
+      </p>
+
+      <div className="mt-5 rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/40">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Trophy className="h-4 w-4 text-indigo-500 dark:text-indigo-300" />
+
+            <span className="text-xs font-medium text-gray-700 dark:text-white/70">
+              Season points
+            </span>
+          </div>
+
+          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+            Retained
+          </span>
+        </div>
+
+        <div className="my-3 border-t border-gray-200 dark:border-gray-700" />
+
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Coins className="h-4 w-4 text-amber-500 dark:text-amber-300" />
+
+            <span className="text-xs font-medium text-gray-700 dark:text-white/70">
+              TRBC rewards
+            </span>
+          </div>
+
+          <span className="text-xs font-semibold text-red-500 dark:text-red-400">
+            Not eligible
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200/70 bg-amber-50/70 px-3 py-3 dark:border-amber-300/10 dark:bg-amber-300/[0.04]">
+        <LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+
+        <p className="text-[11px] leading-5 text-amber-800 dark:text-amber-200/70">
+          No TRBC rewards will be issued for this season. Applicable season
+          points remain part of the finalized standings.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -101,10 +174,7 @@ function RewardList({
   return (
     <div className="divide-y divide-gray-200 dark:divide-gray-800">
       {sortedRewards.map((reward) => (
-        <RewardRow
-          key={reward.id}
-          reward={reward}
-        />
+        <RewardRow key={reward.id} reward={reward} />
       ))}
     </div>
   );
@@ -260,7 +330,9 @@ function CurrentPositionCard({
 
           <p className="mt-0.5 text-sm font-semibold text-gray-800 dark:text-white/75">
             {player.rank ? `#${player.rank}` : "Unranked"}
-            <span className="mx-2 text-gray-300 dark:text-white/15">·</span>
+            <span className="mx-2 text-gray-300 dark:text-white/15">
+              ·
+            </span>
             {player.points} points
           </p>
         </div>

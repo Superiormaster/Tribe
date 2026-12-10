@@ -47,10 +47,6 @@ class HeadToHeadSeasonMatchmaking:
         fixture_id,
         user,
     ):
-        from challenges.services.head_to_head.engine import (
-            HeadToHeadEngine,
-        )
-    
         fixture = (
             HeadToHeadSeasonFixture.objects
             .select_for_update()
@@ -63,42 +59,40 @@ class HeadToHeadSeasonMatchmaking:
             )
             .get(pk=fixture_id)
         )
-    
+
         cls._validate_fixture_entry(
             fixture=fixture,
             user=user,
         )
-    
+
         round_type = fixture.game_type
-    
+
         if round_type not in cls.GAME_TYPES:
             raise ValidationError(
                 "This fixture has an unsupported game type."
             )
-  
+
         if fixture.match_id:
             match = (
                 HeadToHeadMatch.objects
                 .select_for_update()
                 .get(pk=fixture.match_id)
             )
-    
+
             cls._validate_existing_match(
                 match=match,
                 fixture=fixture,
             )
-    
+
         else:
             challenge = fixture.season.challenge
-    
-            cls._validate_challenge(
-                challenge
-            )
-  
+
+            cls._validate_challenge(challenge)
+
             duration_seconds = (
                 fixture.season.duration_seconds
             )
-    
+
             if not duration_seconds:
                 raise ValidationError(
                     "The season does not have a configured "
@@ -129,12 +123,12 @@ class HeadToHeadSeasonMatchmaking:
                     "duration_seconds": duration_seconds,
                 },
             )
-    
+
             fixture.match = match
             fixture.status = (
                 HeadToHeadSeasonFixture.STATUS_READY
             )
-    
+
             fixture.save(
                 update_fields=[
                     "match",
@@ -142,28 +136,25 @@ class HeadToHeadSeasonMatchmaking:
                     "updated_at",
                 ]
             )
-    
+
+        # Entering a fixture must never start the game.
         if match.status == HeadToHeadMatch.STATUS_READY:
-            match = HeadToHeadEngine.start_match(
-                match_id=match.id,
-                round_type=round_type,
-            )
-    
-        elif match.status == HeadToHeadMatch.STATUS_LIVE:
-            # A live match must already have its first round.
+            return match
+
+        # Re-entry into an existing live match is allowed.
+        if match.status == HeadToHeadMatch.STATUS_LIVE:
             if not match.rounds.filter(
                 round_number=1
             ).exists():
                 raise ValidationError(
                     "The match is live but its first round is missing."
                 )
-    
-        else:
-            raise ValidationError(
-                "This fixture's match cannot be started."
-            )
-    
-        return match
+
+            return match
+
+        raise ValidationError(
+            "This fixture's match cannot be entered."
+        )
 
     # ------------------------------------------------------------------
     # Fixture validation
@@ -175,16 +166,22 @@ class HeadToHeadSeasonMatchmaking:
         *,
         fixture,
         user,
+        require_match=False,
     ):
         season = fixture.season
-
-        if season.status != (
-            season.STATUS_LIVE
-        ):
+    
+        if season.status != season.STATUS_LIVE:
             raise ValidationError(
                 "This season is not currently live."
             )
-
+    
+        # Only readiness and starting operations require
+        # an already-created match.
+        if require_match and not fixture.match_id:
+            raise ValidationError(
+                "Enter the fixture before marking yourself ready."
+            )
+    
         if fixture.status not in (
             HeadToHeadSeasonFixture.STATUS_SCHEDULED,
             HeadToHeadSeasonFixture.STATUS_READY,
@@ -192,19 +189,19 @@ class HeadToHeadSeasonMatchmaking:
             raise ValidationError(
                 "This fixture is no longer available."
             )
-
+    
         now = timezone.now()
-
+    
         if now < fixture.scheduled_at:
             raise ValidationError(
                 "This fixture is not available yet."
             )
-
+    
         if now >= fixture.expires_at:
             raise ValidationError(
                 "This fixture has expired."
             )
-
+    
         if user.id not in (
             fixture.player_one.user_id,
             fixture.player_two.user_id,
@@ -228,11 +225,11 @@ class HeadToHeadSeasonMatchmaking:
             )
 
         if challenge.challenge_type != (
-            Challenge.TYPE_HEAD_TO_HEAD
+            Challenge.TYPE_SEASON
         ):
             raise ValidationError(
-                "The season Challenge is not a "
-                "head-to-head challenge."
+                "The Challenge is not a "
+                "season challenge."
             )
 
     # ------------------------------------------------------------------
@@ -256,6 +253,7 @@ class HeadToHeadSeasonMatchmaking:
             .select_for_update()
             .select_related(
                 "season",
+                "season__challenge",
                 "player_one__user",
                 "player_two__user",
                 "match",
@@ -266,6 +264,7 @@ class HeadToHeadSeasonMatchmaking:
         cls._validate_fixture_entry(
             fixture=fixture,
             user=user,
+            require_match=True,
         )
 
         if not fixture.match_id:
@@ -273,9 +272,7 @@ class HeadToHeadSeasonMatchmaking:
                 "Enter the fixture before starting the match."
             )
 
-        if not cls.both_players_ready(
-            fixture
-        ):
+        if not cls.both_players_ready(fixture):
             raise ValidationError(
                 "Both players must be ready before "
                 "the match starts."
@@ -284,9 +281,7 @@ class HeadToHeadSeasonMatchmaking:
         match = (
             HeadToHeadMatch.objects
             .select_for_update()
-            .get(
-                pk=fixture.match_id
-            )
+            .get(pk=fixture.match_id)
         )
 
         cls._validate_existing_match(
@@ -294,38 +289,52 @@ class HeadToHeadSeasonMatchmaking:
             fixture=fixture,
         )
 
-        round_type = fixture.game_type
-
-        if round_type not in cls.GAME_TYPES:
+        if fixture.game_type not in cls.GAME_TYPES:
             raise ValidationError(
                 "This fixture has an unsupported game type."
             )
 
-        # Idempotent repeated start.
-        if (
-            match.status
-            == HeadToHeadMatch.STATUS_LIVE
-        ):
-            existing_round = (
+        # Repeated requests must not create another first round.
+        if match.status == HeadToHeadMatch.STATUS_LIVE:
+            first_round = (
                 match.rounds
                 .filter(round_number=1)
                 .first()
             )
 
-            if existing_round:
+            if first_round:
                 return match
 
-        if match.status != (
-            HeadToHeadMatch.STATUS_READY
-        ):
+            raise ValidationError(
+                "The match is live but its first round is missing."
+            )
+
+        if match.status != HeadToHeadMatch.STATUS_READY:
             raise ValidationError(
                 "This match is not ready to start."
             )
 
-        return HeadToHeadEngine.start_match(
-            match_id=match.id,
-            round_type=round_type,
+        try:
+            match = HeadToHeadEngine.start_match(
+                match_id=match.id,
+                round_type=fixture.game_type,
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc))
+
+        # Keep the fixture linked and ready while gameplay is live.
+        fixture.status = (
+            HeadToHeadSeasonFixture.STATUS_READY
         )
+
+        fixture.save(
+            update_fields=[
+                "status",
+                "updated_at",
+            ]
+        )
+
+        return match
 
     # ------------------------------------------------------------------
     # Create round
@@ -459,6 +468,7 @@ class HeadToHeadSeasonMatchmaking:
         cls._validate_fixture_entry(
             fixture=fixture,
             user=user,
+            require_match=True,
         )
 
         metadata = dict(

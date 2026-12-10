@@ -64,7 +64,7 @@ export function useRevenueChart({
       });
 
       setData(response);
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message

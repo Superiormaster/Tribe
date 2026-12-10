@@ -1,129 +1,239 @@
-// src/hooks/sports/useMatches.ts
-
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { Match } from "@/utils/sports/types/sports";
 
 type MatchFilter =
-| "all"
-| "live"
-| "upcoming"
-| "finished";
+  | "all"
+  | "live"
+  | "upcoming"
+  | "finished";
 
 interface UseMatchesOptions {
-date?: string;
-competitionId?: string;
-teamId?: string;
-status?: MatchFilter;
-enabled?: boolean;
+  date?: string;
+  competitionId?: string;
+  teamId?: string;
+  status?: MatchFilter;
+  enabled?: boolean;
 }
 
 interface UseMatchesReturn {
-matches: Match[];
-loading: boolean;
-error: string | null;
-refetch: () => Promise<void>;
+  matches: Match[];
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  hasMore: boolean;
+  loadMore: () => Promise<void>;
+  refetch: () => Promise<void>;
 }
 
-const API_URL =
-process.env.EXPO_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
+
+interface ApiResponse {
+  results?: Match[];
+  matches?: Match[];
+  next?: string | null;
+  count?: number;
+  total_pages?: number;
+  current_page?: number;
+}
 
 export function useMatches({
-date,
-competitionId,
-teamId,
-status = "all",
-enabled = true,
+  date,
+  competitionId,
+  teamId,
+  status = "all",
+  enabled = true,
 }: UseMatchesOptions = {}): UseMatchesReturn {
-const [matches, setMatches] = useState<Match[]>([]);
-const [loading, setLoading] = useState(false);
-const [error, setError] =
-useState<string | null>(null);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
 
-const fetchMatches = useCallback(async () => {
-if (!enabled) {
-return;
-}
+  const pageRef = useRef(1);
+  const loadingMoreRef = useRef(false);
+  const requestIdRef = useRef(0);
 
-setLoading(true);
-setError(null);
+  const fetchPage = useCallback(
+    async (
+      page: number,
+      append: boolean
+    ) => {
+      if (!enabled) {
+        setMatches([]);
+        setLoading(false);
+        setLoadingMore(false);
+        setHasMore(false);
+        setError(null);
+        return;
+      }
 
-try {
-  const params = new URLSearchParams();
+      if (append && loadingMoreRef.current) {
+        return;
+      }
 
-  if (date) {
-    params.set("date", date);
-  }
+      if (append) {
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        setError(null);
+      }
 
-  if (competitionId) {
-    params.set("competition", competitionId);
-  }
+      const requestId = ++requestIdRef.current;
 
-  if (teamId) {
-    params.set("team", teamId);
-  }
+      try {
+        const params = new URLSearchParams();
 
-  if (status !== "all") {
-    params.set("status", status);
-  }
+        if (date) {
+          params.set("date", date);
+        }
 
-  const query = params.toString();
+        if (competitionId) {
+          params.set("competition", competitionId);
+        }
 
-  const url =
-    `${API_URL}/api/sports/matches/` +
-    (query ? `?${query}` : "");
+        if (teamId) {
+          params.set("team", teamId);
+        }
 
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
+        if (status !== "all") {
+          params.set("status", status);
+        }
+
+        params.set("page", String(page));
+        params.set("page_size", "20");
+
+        const response = await fetch(
+          `${API_URL}/api/sports/fixtures/?${params.toString()}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+            },
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(
+            `Failed to fetch fixtures (${response.status})`
+          );
+        }
+
+        const data: ApiResponse = await response.json();
+
+        const result =
+          data.results ??
+          data.matches ??
+          [];
+
+        // Ignore outdated requests.
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
+        setMatches((current) => {
+          if (!append) {
+            return result;
+          }
+
+          // Prevent duplicate matches.
+          const existingIds = new Set(
+            current.map((match) => match.id)
+          );
+
+          const newMatches = result.filter(
+            (match) => !existingIds.has(match.id)
+          );
+
+          return [...current, ...newMatches];
+        });
+
+        pageRef.current = page;
+        setHasMore(Boolean(data.next));
+      } catch (err) {
+        if (requestId === requestIdRef.current) {
+          const message =
+            err instanceof Error
+              ? err.message
+              : "Failed to load fixtures.";
+
+          setError(message);
+
+          if (!append) {
+            setMatches([]);
+          }
+        }
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+          setLoadingMore(false);
+          loadingMoreRef.current = false;
+        }
+      }
     },
-  });
+    [
+      date,
+      competitionId,
+      teamId,
+      status,
+      enabled,
+    ]
+  );
 
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch matches (${response.status})`
-    );
-  }
+  const refetch = useCallback(async () => {
+    pageRef.current = 1;
+    loadingMoreRef.current = false;
 
-  const data:
-    | Match[]
-    | { matches: Match[] } =
-    await response.json();
+    await fetchPage(1, false);
+  }, [fetchPage]);
 
-  const result = Array.isArray(data)
-    ? data
-    : data.matches ?? [];
+  const loadMore = useCallback(async () => {
+    if (
+      !enabled ||
+      !hasMore ||
+      loading ||
+      loadingMoreRef.current
+    ) {
+      return;
+    }
 
-  setMatches(result);
-} catch (err) {
-  const message =
-    err instanceof Error
-      ? err.message
-      : "Failed to load matches.";
+    await fetchPage(pageRef.current + 1, true);
+  }, [
+    enabled,
+    hasMore,
+    loading,
+    fetchPage,
+  ]);
 
-  setError(message);
-  setMatches([]);
-} finally {
-  setLoading(false);
-}
+  useEffect(() => {
+    pageRef.current = 1;
+    loadingMoreRef.current = false;
 
-}, [
-date,
-competitionId,
-teamId,
-status,
-enabled,
-]);
+    setMatches([]);
+    setHasMore(false);
 
-useEffect(() => {
-fetchMatches();
-}, [fetchMatches]);
+    void fetchPage(1, false);
 
-return {
-matches,
-loading,
-error,
-refetch: fetchMatches,
-};
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [fetchPage]);
+
+  return {
+    matches,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    refetch,
+  };
 }

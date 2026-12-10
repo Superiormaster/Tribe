@@ -1,6 +1,8 @@
 import React from "react";
+
 import {
   Pressable,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -15,50 +17,39 @@ import {
 import { ANALYTICS_TABS } from "@/hooks/analytics/constants";
 import { AnalyticsTab } from "@/hooks/analytics/types";
 
+
 interface AnalyticsTabsProps {
   value: AnalyticsTab;
   onChange: (tab: AnalyticsTab) => void;
 }
+
 
 const icons: Record<
   AnalyticsTab,
   React.ReactNode
 > = {
   overview: (
-    <LayoutDashboard
-      size={18}
-      color="#4f46e5"
-    />
+    <LayoutDashboard size={18} color="#4f46e5" />
   ),
   content: (
-    <FileText
-      size={18}
-      color="#4f46e5"
-    />
+    <FileText size={18} color="#4f46e5" />
   ),
   audience: (
-    <Users
-      size={18}
-      color="#4f46e5"
-    />
+    <Users size={18} color="#4f46e5" />
   ),
   communities: (
-    <UsersRound
-      size={18}
-      color="#4f46e5"
-    />
+    <UsersRound size={18} color="#4f46e5" />
   ),
 };
 
-const labels: Record<
-  AnalyticsTab,
-  string
-> = {
+
+const labels: Record<AnalyticsTab, string> = {
   overview: "Overview",
   content: "Content",
   audience: "Audience",
   communities: "Communities",
 };
+
 
 export default function AnalyticsTabs({
   value,
@@ -70,13 +61,20 @@ export default function AnalyticsTabs({
         rounded-3xl
         border
         border-indigo-300
-        bg-gray-200
+        bg-white
         p-2
         dark:border-white/10
         dark:bg-gray-900/70
       "
     >
-      <View className="flex-row flex-wrap gap-2">
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{
+          flexDirection: "row",
+          gap: 8,
+        }}
+      >
         {ANALYTICS_TABS.map((tab) => {
           const active = value === tab;
 
@@ -86,17 +84,17 @@ export default function AnalyticsTabs({
               onPress={() => onChange(tab)}
               className={`
                 min-h-[48px]
-                flex-1
-                flex-row
+                min-w-[88px]
+                flex-col
                 items-center
                 justify-center
-                gap-2
+                gap-1
                 rounded-2xl
-                px-3
+                px-4
                 py-3
                 ${
                   active
-                    ? "bg-gray-300 dark:bg-gray-800"
+                    ? "bg-gray-200 dark:bg-gray-800"
                     : "active:bg-gray-300/60 dark:active:bg-white/5"
                 }
               `}
@@ -119,7 +117,7 @@ export default function AnalyticsTabs({
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 }

@@ -1,9 +1,11 @@
 "use client";
 
-import type { UserLeaderboardRank } from "@/types/challenges";
+import type {
+  HeadToHeadSeasonCurrentUser,
+} from "@/utils/types/challenges";
 
 interface UserRankCardProps {
-  rank: UserLeaderboardRank;
+  rank: HeadToHeadSeasonCurrentUser;
 }
 
 function formatTrbc(value: string) {
@@ -26,16 +28,16 @@ export default function UserRankCard({
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-            Your ranking
+            Your Season Ranking
           </p>
 
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Your position on this leaderboard.
+            Your performance in this championship season.
           </p>
         </div>
 
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-600 text-lg font-bold text-white">
-          #{rank.rank}
+        <div className="flex h-12 min-w-12 items-center justify-center rounded-full bg-indigo-600 px-2 text-lg font-bold text-white">
+          #{rank.rank ?? "—"}
         </div>
       </div>
 
@@ -66,7 +68,7 @@ export default function UserRankCard({
           </p>
 
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Completed
+            Played
           </p>
         </div>
 
@@ -77,6 +79,28 @@ export default function UserRankCard({
 
           <p className="text-xs text-gray-500 dark:text-gray-400">
             Streak
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-xl bg-white/80 p-3 dark:bg-gray-900/60">
+          <p className="text-lg font-bold text-gray-900 dark:text-white">
+            {rank.draws.toLocaleString()}
+          </p>
+
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Draws
+          </p>
+        </div>
+
+        <div className="rounded-xl bg-white/80 p-3 dark:bg-gray-900/60">
+          <p className="text-lg font-bold text-gray-900 dark:text-white">
+            {rank.losses.toLocaleString()}
+          </p>
+
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Losses
           </p>
         </div>
       </div>

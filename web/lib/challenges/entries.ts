@@ -3,7 +3,7 @@ import { apiRequest } from "@/utils/api";
 import type {
   ChallengeEntry,
   ChallengeEntryRequest,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 export async function enterChallenge(
   challengeId: number

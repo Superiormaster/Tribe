@@ -15,6 +15,9 @@ RecordingPresets,
 requestRecordingPermissionsAsync,
 setAudioModeAsync,
 } from 'expo-audio';
+import {
+  getNativeFileSize,
+} from "@/utils/chat/nativeMediaFile";
 
 import {
 updateMessage,
@@ -45,10 +48,10 @@ useNetwork,
 } from '@/components/networkConnection/NetworkContext';
 
 type NativeAudioFile = {
-uri: string;
-name: string;
-type: string;
-size?: number;
+  uri: string;
+  name: string;
+  type: string;
+  size: number;
 };
 
 export function useVoiceRecorder(
@@ -77,10 +80,11 @@ connectionType,
 * a native AAC/M4A recording rather than
 * browser WebM/MediaRecorder output.
   */
-  const recorder =
-  useAudioRecorder(
-  RecordingPresets.HIGH_QUALITY
-  );
+const recorder =
+  useAudioRecorder({
+    ...RecordingPresets.HIGH_QUALITY,
+    isMeteringEnabled: true,
+  });
 
 const recorderState =
 useAudioRecorderState(
@@ -117,6 +121,8 @@ useRef<number[]>([]);
 const isRecordingRef =
 useRef(false);
 
+const stoppingRef = useRef(false);
+
 const isPausedRef =
 useRef(false);
 
@@ -145,28 +151,29 @@ useRef(false);
 * 
 * Metering is in dBFS, approximately
 * -160 to 0. Convert it to 0..1.
-  */
-  useEffect(() => {
+  */useEffect(() => {
+  if (
+    !isRecordingRef.current ||
+    isPausedRef.current
+  ) {
+    return;
+  }
 
-if (
-  !isRecordingRef.current ||
-  isPausedRef.current
-) {
-  return;
-}
+  const metering = recorderState.metering;
 
-const metering =
-  recorderState.metering;
+  console.log("[VOICE METERING]", {
+    metering,
+    durationMillis: recorderState.durationMillis,
+    isRecording: recorderState.isRecording,
+  });
+  if (
+    typeof metering !== "number" ||
+    !Number.isFinite(metering)
+  ) {
+    return;
+  }
 
-if (
-  typeof metering !== 'number' ||
-  !Number.isFinite(metering)
-) {
-  return;
-}
-
-const normalized =
-  Math.max(
+  const normalized = Math.max(
     0,
     Math.min(
       1,
@@ -174,28 +181,23 @@ const normalized =
     )
   );
 
-const amplified =
-  Math.min(
+  const amplified = Math.min(
     1,
     normalized * 1.5
   );
 
-waveformRef.current.push(
-  amplified
-);
+  waveformRef.current.push(amplified);
 
-if (
-  waveformRef.current.length > 60
-) {
-  waveformRef.current.shift();
-}
+  if (waveformRef.current.length > 60) {
+    waveformRef.current.shift();
+  }
 
-setWaveform([
-  ...waveformRef.current,
-]);
+  setWaveform([
+    ...waveformRef.current,
+  ]);
 
 }, [
-recorderState.metering,
+  recorderState.metering,
 ]);
 
 /*
@@ -288,13 +290,13 @@ message: Partial<Message>
   );
 };
 
-const createNativeAudioFile =
-(
-uri: string
-): NativeAudioFile => ({
-uri,
-name: 'voice.m4a',
-type: 'audio/mp4',
+const createNativeAudioFile = async (
+  uri: string
+): Promise<NativeAudioFile> => ({
+  uri,
+  name: "voice.m4a",
+  type: "audio/mp4",
+  size: await getNativeFileSize(uri),
 });
 
 const sendAudioOptimistic =
@@ -522,115 +524,118 @@ async () => {
   }
 };
 
-const stopRecording =
-async () => {
-
+const stopRecording = async () => {
   if (
+    stoppingRef.current ||
     !recorder.isRecording
   ) {
     return;
   }
 
+  stoppingRef.current = true;
+
   try {
-
-    isRecordingRef.current =
-      false;
-
-    isPausedRef.current =
-      false;
+    isRecordingRef.current = false;
+    isPausedRef.current = false;
 
     setIsRecording(false);
-
     setIsPaused(false);
 
-    await recorder.stop();
+    // STEP 1: Stop native recorder.
+    try {
+      await recorder.stop();
 
-    const uri =
-      recorder.uri;
+      console.log(
+        "✅ [VOICE] Native recorder stopped"
+      );
+
+    } catch (error) {
+      console.error(
+        "❌ [VOICE] Native recorder stop failed:",
+        error
+      );
+
+      throw error;
+    }
+
+    const uri = recorder.uri;
 
     if (!uri) {
-      console.error(
-        'Recording stopped without a URI.'
+      throw new Error(
+        "Recording stopped without a URI."
       );
-
-      return;
     }
 
-    previewUriRef.current =
-      uri;
-
-    /*
-     * The native file URI is used instead
-     * of a browser Blob.
-     */
+    previewUriRef.current = uri;
     setPreviewBlob(uri);
 
-    const finalDuration =
-      Math.max(
-        1,
-        Math.floor(
-          recorder.currentTime
-        )
-      );
-
-    durationRef.current =
-      finalDuration;
-
-    setDuration(
-      finalDuration
+    const finalDuration = Math.max(
+      1,
+      Math.floor(durationRef.current)
     );
 
-    if (
-      cancellingRef.current
-    ) {
+    durationRef.current = finalDuration;
+    setDuration(finalDuration);
 
-      cancellingRef.current =
-        false;
-
+    if (cancellingRef.current) {
+      cancellingRef.current = false;
       resetRecordingState();
-
       return;
     }
 
-    if (
-      sendAfterStopRef.current
-    ) {
+    if (sendAfterStopRef.current) {
+      sendAfterStopRef.current = false;
+      stoppedBySendRef.current = true;
 
-      sendAfterStopRef.current =
-        false;
+      const file = await createNativeAudioFile(uri);
 
-      stoppedBySendRef.current =
-        true;
-
-      const file =
-        createNativeAudioFile(
-          uri
-        );
-
-      await sendAudioOptimistic(
-        file,
-        undefined,
-        finalDuration
+      console.log(
+        "📤 [VOICE] Sending recorded audio:",
+        {
+          uri,
+          duration: finalDuration,
+          chatType,
+          chatId,
+        }
       );
 
-      waveformRef.current =
-        [];
+      // STEP 2: Send message separately.
+      try {
+        await sendAudioOptimistic(
+          file,
+          undefined,
+          finalDuration
+        );
 
+        console.log(
+          "✅ [VOICE] Audio message send operation completed"
+        );
+
+      } catch (error) {
+        console.error(
+          "❌ [VOICE] Audio message sending failed:",
+          error
+        );
+
+        throw error;
+      }
+
+      waveformRef.current = [];
       setWaveform([]);
 
       resetRecordingState();
-
-      return;
     }
 
   } catch (error) {
-
     console.error(
-      '❌ Failed to stop recording:',
+      "❌ [VOICE] Recording/send operation failed:",
       error
     );
 
     resetRecordingState();
+
+  } finally {
+    stoppingRef.current = false;
   }
 };
 
@@ -684,52 +689,24 @@ msg: Message
     const existingFile =
       msg.files?.[0] as any;
 
-    if (
-      existingFile?.uri
-    ) {
-
+    if (existingFile?.uri) {
       file = {
-        uri:
-          existingFile.uri,
-
-        name:
-          existingFile.name ??
-          'voice.m4a',
-
-        type:
-          existingFile.type ??
-          'audio/mp4',
-
+        uri: existingFile.uri,
+        name: existingFile.name ?? "voice.m4a",
+        type: existingFile.type ?? "audio/mp4",
+    
         size:
-          existingFile.size,
+          typeof existingFile.size === "number" &&
+          Number.isFinite(existingFile.size) &&
+          existingFile.size > 0
+            ? existingFile.size
+            : await getNativeFileSize(existingFile.uri),
       };
+    }
 
-    /*
-     * Existing remote media.
-     *
-     * Do NOT fetch it into a Blob.
-     * React Native can upload/use the URI
-     * directly through the native upload layer.
-     */
-    } else if (
-      msg.media_url?.length
-    ) {
-
-      file = {
-        uri:
-          msg.media_url[0],
-
-        name:
-          'voice.m4a',
-
-        type:
-          'audio/mp4',
-      };
-
-    } else {
-
+    if (!file) {
       throw new Error(
-        'Audio source unavailable.'
+        "Cannot resend voice message: cached audio file is unavailable."
       );
     }
 
@@ -917,34 +894,6 @@ const togglePause =
     pauseRecording();
   }
 };
-
-/*
-
-* Cleanup if the component
-* containing this hook unmounts.
-  */
-  useEffect(() => {
-
-return () => {
-
-  isRecordingRef.current =
-    false;
-
-  isPausedRef.current =
-    false;
-
-  if (
-    recorder.isRecording
-  ) {
-
-    recorder.stop().catch(
-      () => {}
-    );
-  }
-
-};
-
-}, [recorder]);
 
 return {
 isRecording,

@@ -1,50 +1,100 @@
-import { uploadDebug } from "@/utils/mediaUpload/uploadDebug";
+import { File } from "expo-file-system";
 
-export function uploadChunkXHR(
+import {
+  uploadDebug,
+} from "@/utils/mediaUpload/uploadDebug";
+
+
+export async function uploadChunkXHR(
   url: string,
-  chunkUri: string,
+  chunk: File,
   signal?: AbortSignal,
-  onProgress?: (
-    loaded: number
-  ) => void,
+  onProgress?: (loaded: number) => void,
   partNumber?: number,
   attempt?: number,
 ): Promise<string> {
 
+  if (!chunk || chunk.size <= 0) {
+    throw new Error(
+      "Upload chunk is empty."
+    );
+  }
+
+  if (!url) {
+    throw new Error(
+      "No upload URL provided."
+    );
+  }
+
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const chunkSize = chunk.size;
+
+  console.log(
+    "[UPLOAD DEBUG] CHUNK_METADATA",
+    {
+      size: chunkSize,
+      type: chunk.type,
+      partNumber,
+      attempt,
+      temporaryFile: false,
+      transport: "XMLHttpRequest",
+    }
+  );
+
+  void uploadDebug({
+    event: "XHR_UPLOAD_START",
+    part_number: partNumber,
+    data: {
+      chunk_size: chunkSize,
+      attempt,
+      transport: "XMLHttpRequest",
+    },
+  });
+
+  const body = await chunk.arrayBuffer();
+
+  if (body.byteLength !== chunkSize) {
+    throw new Error(
+      `Binary body size mismatch. Expected ${chunkSize}, received ${body.byteLength}.`
+    );
+  }
+
+  console.log(
+    "[UPLOAD DEBUG] BINARY BODY READY",
+    {
+      file_size: chunkSize,
+      body_size: body.byteLength,
+      partNumber,
+      attempt,
+    }
+  );
+  
   return new Promise(
-    (
-      resolve,
-      reject
-    ) => {
+    (resolve, reject) => {
+
+      const xhr = new XMLHttpRequest();
 
       let settled = false;
-      let cancelledBySignal = false;
-
-      const xhr =
-        new XMLHttpRequest();
 
       const cleanup = () => {
 
         signal?.removeEventListener(
           "abort",
-          handleAbort
+          handleSignalAbort
         );
 
-        xhr.upload.onprogress =
-          null;
-
-        xhr.onload =
-          null;
-
-        xhr.onerror =
-          null;
-
-        xhr.onabort =
-          null;
+        xhr.upload.onprogress = null;
+        xhr.onload = null;
+        xhr.onerror = null;
+        xhr.onabort = null;
+        xhr.ontimeout = null;
       };
 
-      const resolveOnce = (
-        etag: string
+      const finish = (
+        callback: () => void
       ) => {
 
         if (settled) {
@@ -55,96 +105,177 @@ export function uploadChunkXHR(
 
         cleanup();
 
-        resolve(
-          etag
-        );
+        callback();
       };
 
-      const rejectOnce = (
+      const fail = (
         error: Error
       ) => {
 
-        if (settled) {
-          return;
-        }
-
-        settled = true;
-
-        cleanup();
-
-        reject(
-          error
-        );
+        finish(() => {
+          reject(error);
+        });
       };
 
-      const createAbortError = () => {
-
-        const error =
-          new Error(
-            "Upload cancelled."
-          );
-
-        error.name =
-          "AbortError";
-
-        return error;
-      };
-
-      const handleAbort = () => {
-
-        if (settled) {
-          return;
-        }
-
-        cancelledBySignal = true;
+      const handleSignalAbort = () => {
 
         try {
           xhr.abort();
         } catch {
-          // Ignore abort failures.
+          // Ignore abort cleanup errors.
         }
 
-        rejectOnce(
+        fail(
           createAbortError()
         );
       };
 
-      void uploadDebug({
-        event:
-          "XHR_CREATED",
+      signal?.addEventListener(
+        "abort",
+        handleSignalAbort,
+        {
+          once: true,
+        }
+      );
 
-        part_number:
-          partNumber,
+      /*
+       * Actual upload progress.
+       */
+      xhr.upload.onprogress = (event) => {
 
-        data: {
-          chunk_uri:
-            chunkUri,
+        if (settled) {
+          return;
+        }
 
-          attempt,
-        },
-      });
+        const loaded = Math.min(
+          event.loaded,
+          chunkSize
+        );
 
-      if (!chunkUri) {
+        onProgress?.(loaded);
+      };
 
-        rejectOnce(
+      /*
+       * Upload completed.
+       */
+      xhr.onload = () => {
+
+        if (
+          xhr.status < 200 ||
+          xhr.status >= 300
+        ) {
+
+          const responseText =
+            xhr.responseText || "";
+
+          fail(
+            new Error(
+              `Part upload failed: ${xhr.status} ${xhr.statusText}${
+                responseText
+                  ? ` - ${responseText.slice(0, 300)}`
+                  : ""
+              }`
+            )
+          );
+
+          return;
+        }
+
+        const rawEtag =
+          xhr.getResponseHeader("ETag");
+
+        if (!rawEtag) {
+
+          fail(
+            new Error(
+              "R2 did not return an ETag for the uploaded chunk. Check bucket CORS ExposeHeaders."
+            )
+          );
+
+          return;
+        }
+
+        const etag = rawEtag.replace(
+          /^"|"$/g,
+          ""
+        );
+
+        if (!etag) {
+
+          fail(
+            new Error(
+              `Invalid ETag returned for part ${partNumber}.`
+            )
+          );
+
+          return;
+        }
+
+        /*
+         * Ensure the final bytes are reported.
+         */
+        onProgress?.(chunkSize);
+
+        void uploadDebug({
+          event: "XHR_UPLOAD_SUCCESS",
+          part_number: partNumber,
+          data: {
+            chunk_size: chunkSize,
+            etag,
+            status: xhr.status,
+            attempt,
+          },
+        });
+
+        finish(() => {
+          resolve(etag);
+        });
+      };
+
+      /*
+       * Network failure.
+       */
+      xhr.onerror = () => {
+
+        void uploadDebug({
+          event: "XHR_UPLOAD_FAILED",
+          level: "error",
+          part_number: partNumber,
+          data: {
+            chunk_size: chunkSize,
+            attempt,
+            error: "Network request failed.",
+          },
+        });
+
+        fail(
           new Error(
-            "No chunk URI provided."
+            "Network error during binary chunk upload."
           )
         );
+      };
 
-        return;
-      }
+      /*
+       * Request aborted.
+       */
+      xhr.onabort = () => {
 
-      if (
-        signal?.aborted
-      ) {
-
-        rejectOnce(
+        fail(
           createAbortError()
         );
+      };
 
-        return;
-      }
+      /*
+       * Request timeout.
+       */
+      xhr.ontimeout = () => {
+
+        fail(
+          new Error(
+            "Binary chunk upload timed out."
+          )
+        );
+      };
 
       try {
 
@@ -154,289 +285,20 @@ export function uploadChunkXHR(
           true
         );
 
-        void uploadDebug({
-          event:
-            "XHR_OPEN",
-
-          part_number:
-            partNumber,
-
-          data: {
-            method:
-              "PUT",
-
-            url_host:
-              getUrlHost(url),
-
-            attempt,
-          },
-        });
-
-      } catch (error) {
-
-        rejectOnce(
-          error instanceof Error
-            ? error
-            : new Error(
-                "Failed to initialize chunk upload."
-              )
-        );
-
-        return;
-      }
-
-      signal?.addEventListener(
-        "abort",
-        handleAbort,
-        {
-          once: true,
-        }
-      );
-
-      xhr.upload.onprogress = (
-        event
-      ) => {
-
-        if (
-          settled ||
-          !event.lengthComputable
-        ) {
-          return;
-        }
-
-        onProgress?.(
-          event.loaded
-        );
-      };
-
-      xhr.onload = () => {
-
-        if (settled) {
-          return;
-        }
-
-        console.log(
-          "[R2 UPLOAD] Response",
-          {
-            status:
-              xhr.status,
-
-            statusText:
-              xhr.statusText,
-
-            etag:
-              xhr.getResponseHeader(
-                "ETag"
-              ),
-          }
-        );
-
-        if (
-          xhr.status >= 200 &&
-          xhr.status < 300
-        ) {
-
-          const rawEtag =
-            xhr.getResponseHeader(
-              "ETag"
-            );
-
-          void uploadDebug({
-            event:
-              "R2_RESPONSE",
-
-            part_number:
-              partNumber,
-
-            data: {
-              status:
-                xhr.status,
-
-              status_text:
-                xhr.statusText,
-
-              has_etag:
-                Boolean(
-                  rawEtag
-                ),
-
-              response_url_host:
-                getUrlHost(url),
-
-              attempt,
-            },
-          });
-
-          if (!rawEtag) {
-
-            rejectOnce(
-              new Error(
-                "R2 did not return an ETag for the uploaded chunk."
-              )
-            );
-
-            return;
-          }
-
-          const etag =
-            rawEtag.replace(
-              /^"|"$/g,
-              ""
-            );
-
-          onProgress?.(
-            Number.MAX_SAFE_INTEGER
-          );
-
-          resolveOnce(
-            etag
-          );
-
-          return;
-        }
-
-        rejectOnce(
-          new Error(
-            `Part upload failed: ${xhr.status} ${xhr.statusText}`
-          )
-        );
-      };
-
-      xhr.onerror = () => {
-
-        if (settled) {
-          return;
-        }
-
-        if (
-          cancelledBySignal
-        ) {
-          return;
-        }
-
-        void uploadDebug({
-          event:
-            "R2_NETWORK_ERROR",
-
-          level:
-            "error",
-
-          part_number:
-            partNumber,
-
-          data: {
-            status:
-              xhr.status,
-
-            ready_state:
-              xhr.readyState,
-
-            response_url_host:
-              getUrlHost(url),
-
-            attempt,
-          },
-        });
-
-        rejectOnce(
-          new Error(
-            "Network error during part upload."
-          )
-        );
-      };
-
-      xhr.onabort = () => {
-
-        if (settled) {
-          return;
-        }
-
-        if (
-          cancelledBySignal
-        ) {
-          return;
-        }
-
-        void uploadDebug({
-          event:
-            "R2_UNEXPECTED_ABORT",
-
-          level:
-            "error",
-
-          part_number:
-            partNumber,
-
-          data: {
-            status:
-              xhr.status,
-
-            ready_state:
-              xhr.readyState,
-
-            attempt,
-          },
-        });
-
-        rejectOnce(
-          new Error(
-            "Chunk upload was unexpectedly aborted."
-          )
-        );
-      };
-
-      try {
-
-        console.log(
-          "[R2 UPLOAD] Sending part",
-          {
-            chunkUri,
-            partNumber,
-            attempt,
-          }
-        );
-
-        void uploadDebug({
-          event:
-            "R2_SEND",
-
-          part_number:
-            partNumber,
-
-          data: {
-            content_type:
-              "application/octet-stream",
-
-            attempt,
-          },
-        });
-
         xhr.setRequestHeader(
           "Content-Type",
           "application/octet-stream"
         );
 
-        /*
-         * Native React Native XMLHttpRequest
-         * understands the file:// URI.
-         */
-        xhr.send(
-          {
-            uri:
-              chunkUri,
-
-            type:
-              "application/octet-stream",
-          } as any
-        );
+        xhr.send(body);
 
       } catch (error) {
 
-        rejectOnce(
+        fail(
           error instanceof Error
             ? error
             : new Error(
-                "Failed to send upload chunk."
+                "Unable to start binary chunk upload."
               )
         );
       }
@@ -444,18 +306,14 @@ export function uploadChunkXHR(
   );
 }
 
-function getUrlHost(
-  url: string
-): string {
 
-  try {
+function createAbortError(): Error {
 
-    return new URL(
-      url
-    ).host;
+  const error = new Error(
+    "Upload cancelled."
+  );
 
-  } catch {
+  error.name = "AbortError";
 
-    return "invalid-url";
-  }
+  return error;
 }

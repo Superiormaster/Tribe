@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   ArrowDownToLine,
   ArrowUpRight,
@@ -8,9 +10,8 @@ import {
   Plus,
   Wallet,
 } from "lucide-react-native";
-import { useState } from "react";
+
 import {
-  ActivityIndicator,
   Pressable,
   Text,
   View,
@@ -18,7 +19,9 @@ import {
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
-import type { MonetizationCurrency } from "@/utils/monetization/types/monetization";
+import type {
+  MonetizationCurrency,
+} from "@/utils/monetization/types/monetization";
 
 interface WalletCardProps {
   availableBalance: number;
@@ -36,6 +39,38 @@ interface WalletCardProps {
   className?: string;
 }
 
+function WalletSkeleton({
+  className = "",
+}: {
+  className?: string;
+}) {
+  return (
+    <View
+      className={[
+        "relative overflow-hidden rounded-2xl",
+        "border border-gray-200 bg-white p-5",
+        "dark:border-white/[0.08] dark:bg-[#121212]",
+        className,
+      ].join(" ")}
+    >
+      <View className="flex-row items-center justify-between">
+        <View className="h-3 w-24 rounded bg-gray-200 dark:bg-white/[0.07]" />
+
+        <View className="h-9 w-9 rounded-xl bg-gray-200 dark:bg-white/[0.06]" />
+      </View>
+
+      <View className="mt-5 h-9 w-44 rounded bg-gray-200 dark:bg-white/[0.07]" />
+
+      <View className="mt-6 flex-row gap-3">
+        <View className="h-16 flex-1 rounded-xl bg-gray-100 dark:bg-white/[0.05]" />
+        <View className="h-16 flex-1 rounded-xl bg-gray-100 dark:bg-white/[0.05]" />
+      </View>
+
+      <View className="mt-5 h-11 rounded-xl bg-gray-100 dark:bg-white/[0.06]" />
+    </View>
+  );
+}
+
 export default function WalletCard({
   availableBalance,
   pendingBalance = 0,
@@ -51,36 +86,7 @@ export default function WalletCard({
   const [visible, setVisible] = useState(true);
 
   if (loading) {
-    return (
-      <View
-        className={[
-          "relative overflow-hidden rounded-2xl",
-          "border border-white/[0.08]",
-          "bg-[#121212]",
-          "p-5",
-          className,
-        ].join(" ")}
-      >
-        <View className="opacity-70">
-          <View className="flex-row items-center justify-between">
-            <View className="h-3 w-24 rounded bg-white/[0.07]" />
-
-            <View className="h-9 w-9 items-center justify-center rounded-xl bg-white/[0.06]">
-              <ActivityIndicator size="small" color="#FFD84D" />
-            </View>
-          </View>
-
-          <View className="mt-5 h-9 w-44 rounded bg-white/[0.07]" />
-
-          <View className="mt-6 flex-row gap-3">
-            <View className="h-16 flex-1 rounded-xl bg-white/[0.05]" />
-            <View className="h-16 flex-1 rounded-xl bg-white/[0.05]" />
-          </View>
-
-          <View className="mt-5 h-11 rounded-xl bg-white/[0.06]" />
-        </View>
-      </View>
-    );
+    return <WalletSkeleton className={className} />;
   }
 
   const formattedAvailable = formatCurrency(
@@ -98,15 +104,18 @@ export default function WalletCard({
     currency
   );
 
+  const hiddenBalance = "••••••";
+
   const canWithdraw =
-    availableBalance > 0 && !!onWithdraw;
+    !!onWithdraw && availableBalance > 0;
 
   return (
     <View
       className={[
         "relative overflow-hidden rounded-2xl",
-        "border border-[#FFD84D]/15",
-        "bg-[#121212]",
+        "border border-[#FFD84D]/25",
+        "bg-gray-100 dark:border-[#FFD84D]/15",
+        "dark:bg-[#121212]",
         className,
       ].join(" ")}
     >
@@ -126,15 +135,18 @@ export default function WalletCard({
         <View className="flex-row items-start justify-between gap-4">
           <View className="flex-row items-center gap-3">
             <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <Wallet size={20} color="#FFD84D" />
+              <Wallet
+                size={20}
+                color="#FFD84D"
+              />
             </View>
 
             <View>
-              <Text className="text-xs font-medium uppercase tracking-wide text-white/35">
+              <Text className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-white/35">
                 Tribe wallet
               </Text>
 
-              <Text className="mt-1 text-sm font-medium text-white">
+              <Text className="mt-1 text-sm font-medium text-gray-900 dark:text-white">
                 Creator earnings
               </Text>
             </View>
@@ -148,12 +160,18 @@ export default function WalletCard({
                 ? "Hide wallet balance"
                 : "Show wallet balance"
             }
-            className="h-9 w-9 items-center justify-center rounded-xl active:bg-white/[0.05]"
+            className="h-9 w-9 items-center justify-center rounded-xl"
           >
             {visible ? (
-              <EyeOff size={16} color="rgba(255,255,255,0.35)" />
+              <EyeOff
+                size={16}
+                color="#9CA3AF"
+              />
             ) : (
-              <Eye size={16} color="rgba(255,255,255,0.35)" />
+              <Eye
+                size={16}
+                color="#9CA3AF"
+              />
             )}
           </Pressable>
         </View>
@@ -161,63 +179,70 @@ export default function WalletCard({
         {/* Main balance */}
         <View className="mt-6">
           <View className="flex-row items-center gap-2">
-            <Text className="text-xs text-white/35">
+            <Text className="text-xs text-gray-500 dark:text-white/35">
               Available balance
             </Text>
 
             <LockKeyhole
               size={12}
-              color="rgba(255,255,255,0.20)"
+              color="#9CA3AF"
             />
           </View>
 
-          <Text className="mt-1.5 text-3xl font-bold tracking-tight text-white">
-            {visible ? formattedAvailable : "••••••"}
+          <Text
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            className="mt-1.5 text-3xl font-bold tracking-tight text-gray-900 dark:text-white"
+          >
+            {visible ? formattedAvailable : hiddenBalance}
           </Text>
         </View>
 
         {/* Secondary balances */}
         <View className="mt-6 flex-row gap-3">
           {/* Pending */}
-          <View className="flex-1 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+          <View className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white/70 p-3 dark:border-white/[0.06] dark:bg-white/[0.025]">
             <View className="flex-row items-center gap-2">
               <View className="h-7 w-7 items-center justify-center rounded-lg bg-amber-400/10">
-                <History size={14} color="#FBBF24" />
+                <History
+                  size={14}
+                  color="#F59E0B"
+                />
               </View>
 
-              <Text className="text-[10px] font-medium uppercase tracking-wide text-white/30">
+              <Text className="text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-white/30">
                 Pending
               </Text>
             </View>
 
             <Text
               numberOfLines={1}
-              className="mt-3 text-sm font-semibold text-white/80"
+              className="mt-3 text-sm font-semibold text-gray-800 dark:text-white/80"
             >
-              {visible ? formattedPending : "••••••"}
+              {visible ? formattedPending : hiddenBalance}
             </Text>
           </View>
 
           {/* Total earned */}
-          <View className="flex-1 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+          <View className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white/70 p-3 dark:border-white/[0.06] dark:bg-white/[0.025]">
             <View className="flex-row items-center gap-2">
               <View className="h-7 w-7 items-center justify-center rounded-lg bg-emerald-400/10">
                 <ArrowUpRight
                   size={14}
-                  color="#34D399"
+                  color="#10B981"
                 />
               </View>
 
-              <Text className="text-[10px] font-medium uppercase tracking-wide text-white/30">
+              <Text className="text-[10px] font-medium uppercase tracking-wide text-gray-500 dark:text-white/30">
                 Total earned
               </Text>
             </View>
 
             <Text
               numberOfLines={1}
-              className="mt-3 text-sm font-semibold text-white/80"
+              className="mt-3 text-sm font-semibold text-gray-800 dark:text-white/80"
             >
-              {visible ? formattedTotal : "••••••"}
+              {visible ? formattedTotal : hiddenBalance}
             </Text>
           </View>
         </View>
@@ -229,18 +254,16 @@ export default function WalletCard({
             <Pressable
               onPress={onWithdraw}
               disabled={!canWithdraw}
-              accessibilityRole="button"
-              accessibilityLabel="Withdraw"
               className={[
                 "h-11 flex-row items-center justify-center gap-2 rounded-xl",
                 canWithdraw
-                  ? "bg-[#FFD84D] active:bg-[#FFE066]"
-                  : "bg-white/[0.06] opacity-50",
+                  ? "bg-[#FFD84D]"
+                  : "bg-gray-200 dark:bg-white/[0.06]",
               ].join(" ")}
             >
               <ArrowDownToLine
                 size={16}
-                color={canWithdraw ? "#000000" : "rgba(255,255,255,0.25)"}
+                color={canWithdraw ? "#000000" : "#9CA3AF"}
               />
 
               <Text
@@ -248,7 +271,7 @@ export default function WalletCard({
                   "text-xs font-semibold",
                   canWithdraw
                     ? "text-black"
-                    : "text-white/25",
+                    : "text-gray-400 dark:text-white/25",
                 ].join(" ")}
               >
                 Withdraw
@@ -259,34 +282,19 @@ export default function WalletCard({
             <Pressable
               onPress={onViewTransactions}
               disabled={!onViewTransactions}
-              accessibilityRole="button"
-              accessibilityLabel="Transactions"
               className={[
                 "h-11 flex-row items-center justify-center gap-2 rounded-xl",
-                "border border-white/[0.08]",
-                "bg-white/[0.025]",
-                onViewTransactions
-                  ? "active:border-[#FFD84D]/25 active:bg-white/[0.04]"
-                  : "opacity-40",
+                "border border-gray-200 bg-white/70",
+                "dark:border-white/[0.08] dark:bg-white/[0.025]",
+                onViewTransactions ? "" : "opacity-40",
               ].join(" ")}
             >
               <History
                 size={16}
-                color={
-                  onViewTransactions
-                    ? "rgba(255,255,255,0.65)"
-                    : "rgba(255,255,255,0.25)"
-                }
+                color="#9CA3AF"
               />
 
-              <Text
-                className={[
-                  "text-xs font-semibold",
-                  onViewTransactions
-                    ? "text-white/65"
-                    : "text-white/25",
-                ].join(" ")}
-              >
+              <Text className="text-xs font-semibold text-gray-600 dark:text-white/65">
                 Transactions
               </Text>
             </Pressable>
@@ -297,16 +305,14 @@ export default function WalletCard({
         {onAddFunds && (
           <Pressable
             onPress={onAddFunds}
-            accessibilityRole="button"
-            accessibilityLabel="Add funds"
-            className="mt-3 flex-row items-center justify-center gap-1.5 rounded-xl py-2 active:bg-white/[0.03]"
+            className="mt-3 flex-row items-center justify-center gap-1.5 rounded-xl py-2"
           >
             <Plus
               size={14}
-              color="rgba(255,255,255,0.30)"
+              color="#9CA3AF"
             />
 
-            <Text className="text-[11px] font-semibold text-white/30">
+            <Text className="text-[11px] font-semibold text-gray-500 dark:text-white/30">
               Add funds
             </Text>
           </Pressable>

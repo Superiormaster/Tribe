@@ -9,15 +9,16 @@ from challenges.services.HeadToHeadSeason.rewards import (
 
 def serialize_reward(reward):
     return {
-        "id": reward.id,
-        "season_id": reward.season_id,
-        "player_id": reward.player_id,
-        "rank": reward.rank,
-        "amount": str(reward.amount),
-        "transaction_id": reward.transaction_id,
-        "reference": reward.reference,
-        "processed_at": reward.processed_at,
-        "created_at": reward.created_at,
+      "id": reward.id,
+      "season_id": reward.season_id,
+      "player_id": reward.player.user_id,
+      "username": reward.player.user.username,
+      "rank": reward.rank,
+      "amount": str(reward.amount),
+      "transaction_id": reward.transaction_id,
+      "reference": reward.reference,
+      "processed_at": reward.processed_at,
+      "created_at": reward.created_at,
     }
 
 

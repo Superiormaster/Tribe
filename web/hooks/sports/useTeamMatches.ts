@@ -6,12 +6,28 @@ import {
   useState,
 } from "react";
 
+import type { Country } from "@/utils/sports/types/sports";
+
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "";
 
 export interface TeamMatch {
   id: number;
   provider_id: number;
+
+  homeTeam?: {
+    id: number;
+    provider_id?: number;
+    name: string;
+    logo_url?: string | null;
+  };
+
+  awayTeam?: {
+    id: number;
+    provider_id?: number;
+    name: string;
+    logo_url?: string | null;
+  };
 
   home_team: {
     id: number;
@@ -31,18 +47,28 @@ export interface TeamMatch {
     id: number;
     name: string;
     logo_url?: string | null;
+    country?: Country | null;
+    country_data?: Country | null;
   } | null;
+
+  competition_country?: Country | null;
+  country_data?: Country | null;
 
   kickoff_at: string;
 
   status: string;
   status_short?: string | null;
+  status_long?: string | null;
 
   is_live: boolean;
   is_finished: boolean;
+  is_postponed?: boolean;
 
   home_score: number | null;
   away_score: number | null;
+
+  venue_name?: string | null;
+  venue_city?: string | null;
 }
 
 interface TeamMatchesResponse {

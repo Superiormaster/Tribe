@@ -1,6 +1,6 @@
 import { apiRequest } from "@/utils/api";
 
-import {
+import type {
   AnalyticsRange,
   AnalyticsTab,
   AnalyticsResponse,

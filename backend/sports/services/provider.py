@@ -858,43 +858,49 @@ class APIFootballProvider(HTTPBasedSportsProvider):
     def get_match_events(
         self,
         match_id: int,
+        priority: str = "normal",
         **params,
     ) -> ProviderResponse:
-
+    
         return self._request(
             "/fixtures/events",
             params={
                 "fixture": match_id,
                 **params,
             },
+            priority=priority,
         )
 
     def get_match_lineups(
         self,
         match_id: int,
+        priority: str = "normal",
         **params,
     ) -> ProviderResponse:
-
+    
         return self._request(
             "/fixtures/lineups",
             params={
                 "fixture": match_id,
                 **params,
             },
+            priority=priority,
         )
 
     def get_match_statistics(
         self,
         match_id: int,
+        priority: str = "normal",
         **params,
     ) -> ProviderResponse:
-
+    
         return self._request(
             "/fixtures/statistics",
             params={
                 "fixture": match_id,
                 **params,
             },
+            priority=priority,
         )
 
     def get_standings(self, **params) -> ProviderResponse:

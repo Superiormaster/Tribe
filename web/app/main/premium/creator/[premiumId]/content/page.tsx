@@ -20,24 +20,16 @@ import {
 
 import type {
   CreatorPremium,
-  PremiumPost,
   PremiumContentItem,
 } from "@/lib/premium/types";
-
-interface ProfilePost {
-  id: number;
-  caption?: string | null;
-  content?: string | null;
-  created_at?: string;
-  media?: any[];
-  media_files?: any[];
-  [key: string]: any;
-}
+import type {
+  PostCardData
+} from "@/components/PostCard";
 
 interface ProfilePostsResponse {
   results: Array<{
     type: string;
-    data: ProfilePost;
+    data: PostCardData;
   }>;
   next?: string | null;
   previous?: number | null;
@@ -66,7 +58,7 @@ export default function CreatorPremiumContentPage() {
     useState(false);
 
   const [creatorPosts, setCreatorPosts] =
-    useState<ProfilePost[]>([]);
+    useState<PostCardData[]>([]);
 
   const [loadingPosts, setLoadingPosts] =
     useState(false);

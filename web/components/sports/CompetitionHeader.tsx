@@ -14,7 +14,7 @@ import type { Competition } from "@/utils/sports/types/sports";
 
 interface CompetitionHeaderProps {
   competition: Competition;
-  season?: number;
+  season?: number | string | null;
   backHref?: string;
   showBackButton?: boolean;
   className?: string;

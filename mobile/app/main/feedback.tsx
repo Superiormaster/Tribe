@@ -65,12 +65,12 @@ export default function FeedbackPage() {
     };
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 40,
           paddingBottom: 40,
         }}
         keyboardShouldPersistTaps="handled"

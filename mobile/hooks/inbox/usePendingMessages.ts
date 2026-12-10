@@ -45,15 +45,49 @@ const loadPendingData = useCallback(async () => {
 if (!userId) return;
 
 try {
-  const [
-    draftsData,
-    pendingData,
-    metaData,
-  ] = await Promise.all([
+  const results = await Promise.allSettled([
     getAllDrafts(),
     getPendingMessages(userId),
     getAllChatMeta(),
   ]);
+  
+  const [draftsResult, pendingResult, metaResult] =
+    results;
+  
+  if (draftsResult.status === "rejected") {
+    console.error(
+      "[usePendingMessages] getAllDrafts failed:",
+      draftsResult.reason
+    );
+  }
+  
+  if (pendingResult.status === "rejected") {
+    console.error(
+      "[usePendingMessages] getPendingMessages failed:",
+      pendingResult.reason
+    );
+  }
+  
+  if (metaResult.status === "rejected") {
+    console.error(
+      "[usePendingMessages] getAllChatMeta failed:",
+      metaResult.reason
+    );
+  }
+  
+  if (
+    draftsResult.status === "rejected" ||
+    pendingResult.status === "rejected" ||
+    metaResult.status === "rejected"
+  ) {
+    throw new Error(
+      "One or more pending-message database operations failed."
+    );
+  }
+  
+  const draftsData = draftsResult.value;
+  const pendingData = pendingResult.value;
+  const metaData = metaResult.value;
 
   const draftMap: Record<number, Draft> = {};
 

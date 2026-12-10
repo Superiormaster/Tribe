@@ -5,7 +5,7 @@ import type {
   FootballPredictionAnswer,
   FootballPublicRules,
   SubmitFootballPredictionRequest,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 
 export interface FootballTeam {
@@ -20,6 +20,17 @@ export interface FootballMatch {
 
   home_team: FootballTeam;
   away_team: FootballTeam;
+
+  competition?: {
+    id: number;
+    name: string;
+    provider_id?: string;
+  } | null;
+
+  season?: {
+    id: number;
+    year: number;
+  } | null;
 
   kickoff_at: string;
   status: string;
@@ -590,5 +601,16 @@ export async function getMyFootballBetDetail(
 export async function getFootballRules(): Promise<FootballPublicRules> {
   return apiRequest<FootballPublicRules>(
     "api/challenges/football/rules/"
+  );
+}
+
+export async function deleteMyFootballBet(
+  challengeId: number
+): Promise<{ detail: string }> {
+  return apiRequest<{ detail: string }>(
+    `api/challenges/my-bets/${challengeId}/`,
+    {
+      method: "DELETE",
+    }
   );
 }

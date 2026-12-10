@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import {
   getPremium,
@@ -45,7 +49,7 @@ export function usePremium(): UsePremiumListResult {
       const data = await getPremiums();
 
       setPremiums(data);
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message
@@ -59,7 +63,7 @@ export function usePremium(): UsePremiumListResult {
 
   useEffect(() => {
     if (premiums.length === 0) {
-      refresh();
+      void refresh();
     }
   }, [premiums.length, refresh]);
 
@@ -98,7 +102,7 @@ export function usePremiumById(
       const premium = await getPremium(premiumId);
 
       setSelectedPremium(premium);
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message
@@ -112,7 +116,7 @@ export function usePremiumById(
   }, [premiumId, setSelectedPremium]);
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   return {

@@ -6,6 +6,7 @@ import {
 import {
   useLocalSearchParams,
 } from "expo-router";
+import * as Crypto from "expo-crypto";
 
 import {
   Alert,
@@ -18,10 +19,16 @@ import {
 } from "react-native";
 
 import { VideoView, useVideoPlayer } from "expo-video";
+import {
+  normalizeNativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
 
 import AppLink from "@/components/AppLink";
 import ButtonLoader from "@/components/ButtonLoader";
 import Skeleton from "@/components/Skeleton";
+import {
+  useMediaPicker,
+} from "@/components/media/GlobalMediaPickerContext";
 
 import {
   type StoredPostUploadJob,
@@ -80,6 +87,10 @@ type ExistingVideo = {
   url: string;
   thumbnail?: string;
 };
+
+function createClientPostId(): string {
+  return Crypto.randomUUID();
+}
 
 function createId() {
   try {
@@ -232,6 +243,10 @@ export default function CreatePostPage() {
   const {
     enqueuePost,
   } = usePostUpload();
+  
+  const {
+    openMediaPicker,
+  } = useMediaPicker();
 
   const draftId =
     Array.isArray(searchParams.draftId)
@@ -319,7 +334,8 @@ export default function CreatePostPage() {
   const allowVideo =
     isGlobal ||
     isReel ||
-    permissions.allow_videos;
+    permissions.allow_videos ||
+    allowReel;
 
   const {
     imageFiles,
@@ -346,6 +362,81 @@ export default function CreatePostPage() {
       allowVideo,
       maxImages: 15,
     });
+  
+  const handleAddVideo = async () => {
+    if (
+      imageFiles.length > 0 ||
+      imageUrls.length > 0
+    ) {
+      return;
+    }
+  
+    if (!allowVideo && !allowReel) {
+      showError(
+        "Video uploads are not allowed here."
+      );
+      return;
+    }
+  
+    try {
+      const media = await openMediaPicker({
+        type: "video",
+      });
+  
+      if (!media) {
+        return;
+      }
+  
+      if (media.type !== "video") {
+        showError(
+          "Please select a video."
+        );
+        return;
+      }
+  
+      handleVideoChange({
+        uri: media.uri,
+        name: media.name,
+        type: media.mimeType || "video/mp4",
+        size: media.size,
+      });
+  
+    } catch (error) {
+      console.error(
+        "[CreatePost] Video selection failed:",
+        error
+      );
+  
+      showError(
+        "Could not select video."
+      );
+    }
+  };
+  
+  const handleAddImages = async () => {
+    if (video) return;
+  
+    const remaining =
+      15 - previewImages.length;
+  
+    if (remaining <= 0) return;
+  
+    const media = await openMediaPicker({
+      type: "image",
+      multiple: true,
+    });
+  
+    if (!media) return;
+  
+    handleImagesChange(
+      media.slice(0, remaining).map((item) => ({
+        uri: item.uri,
+        name: item.name,
+        type: item.mimeType || "image/jpeg",
+        size: item.size,
+      }))
+    );
+  };
 
   const {
     fileProgress,
@@ -421,44 +512,43 @@ export default function CreatePostPage() {
       );
     };
 
-  const handleSaveDraft =
-    async () => {
-      if (
-        !content.trim() &&
-        imageFiles.length === 0 &&
-        imageUrls.length === 0 &&
-        !video
-      ) {
-        showError(
-          "Nothing to save as draft",
-        );
-
+  const handleSaveDraft = async () => {
+    if (
+      !content.trim() &&
+      imageFiles.length === 0 &&
+      imageUrls.length === 0 &&
+      !video
+    ) {
+      showError("Nothing to save as draft");
+      return;
+    }
+  
+    prepareForManualDraft();
+  
+    try {
+      const saved = await saveDraft();
+  
+      if (!saved) {
+        showError("Draft is already being saved.");
         return;
       }
-
-      try {
-        await saveDraft();
-
-        setContent("");
-
-        clearMedia();
-
-        setUploadedMedia([]);
-
-        showSuccess(
-          "Draft saved",
-        );
-      } catch (error) {
-        console.error(
-          "Save draft failed:",
-          error,
-        );
-
-        showError(
-          "Could not save draft.",
-        );
-      }
-    };
+  
+      setContent("");
+      clearMedia();
+      setUploadedMedia([]);
+  
+      showSuccess("Draft saved");
+    } catch (error) {
+      console.error(
+        "Save draft failed:",
+        error
+      );
+  
+      showError("Could not save draft.");
+    } finally {
+      finishManualDraftSave();
+    }
+  };
 
   const getPostFiles =
     (): any[] => {
@@ -616,12 +706,32 @@ export default function CreatePostPage() {
 
         const jobId =
           createId();
-
+  
         const clientPostId =
-          createId();
+          createClientPostId();
 
         const ownerId =
           user.id;
+  
+        // Normalize native files before storing them in SQLite.
+        const normalizedFiles = await Promise.all(
+          files.map(async (file: any) => {
+            const normalized =
+              await normalizeNativeMediaFile(file);
+        
+            console.log(
+              "[CreatePost][FILE NORMALIZED]",
+              {
+                name: normalized.name,
+                uri: normalized.uri,
+                type: normalized.type,
+                size: normalized.size,
+              },
+            );
+        
+            return normalized;
+          }),
+        );
 
         console.log(
           "[CreatePost][6] IDs generated",
@@ -663,58 +773,31 @@ export default function CreatePostPage() {
               communityData?.tribe
                 ?.name || "",
 
-            media: files.map(
-              (file: any) => {
-                const fileName =
-                  file?.name ||
-                  file?.fileName ||
-                  `media-${createId()}`;
-
-                const fileType =
-                  file?.type ||
-                  file?.mimeType ||
-                  "";
-
-                const fileSize =
-                  file?.size ||
-                  file?.fileSize ||
-                  0;
-
-                return {
-                  media_key:
-                    createId(),
-
-                  file,
-
-                  file_name:
-                    fileName,
-
-                  file_type:
-                    fileType,
-
-                  file_size:
-                    fileSize,
-
-                  file_last_modified:
-                    file?.lastModified ||
-                    Date.now(),
-
-                  media_type:
-                    fileType.startsWith(
-                      "video/",
-                    )
-                      ? "video"
-                      : "image",
-
-                  status:
-                    "queued",
-
-                  progress: 0,
-
-                  uploaded_parts: [],
-                };
-              },
-            ),
+            media: normalizedFiles.map((file) => ({
+              media_key: createId(),
+            
+              file,
+            
+              file_name: file.name,
+            
+              file_type: file.type,
+            
+              file_size: file.size,
+            
+              file_last_modified:
+                file.lastModified || Date.now(),
+            
+              media_type:
+                file.type.startsWith("video/")
+                  ? "video"
+                  : "image",
+            
+              status: "queued",
+            
+              progress: 0,
+            
+              uploaded_parts: [],
+            })),
 
             status:
               "queued",
@@ -979,12 +1062,12 @@ export default function CreatePostPage() {
   }
 
   return (
-    <View className="flex-1 bg-gray-100 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-100 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 80,
+          paddingTop: 60,
           paddingBottom: 40,
         }}
         keyboardShouldPersistTaps="handled"
@@ -1132,89 +1215,100 @@ export default function CreatePostPage() {
 
             {/* IMAGES */}
 
-            {previewImages.length >
-              0 && (
-              <View className="mt-3 flex-row flex-wrap">
-                {previewImages.map(
-                  (
-                    file: any,
-                    idx: number,
-                  ) => {
-                    const source =
-                      getImageSource(
-                        file,
-                      );
+{previewImages.length > 0 && (
+<View className="mt-4 flex-row flex-wrap">
 
-                    return (
-                      <View
-                        key={idx}
-                        className="relative mb-2 mr-2"
-                        style={{
-                          width:
-                            "31%",
-                          aspectRatio: 1,
-                        }}
-                      >
-                        {source ? (
-                          <Image
-                            source={
-                              source
-                            }
-                            className="h-full w-full rounded-lg"
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View className="h-full w-full items-center justify-center rounded-lg bg-gray-200 dark:bg-gray-800">
-                            <Text className="text-xs text-gray-500">
-                              Preview unavailable
-                            </Text>
-                          </View>
-                        )}
+{previewImages.map(
+  (file: any, idx: number) => {
+    const source = getImageSource(file);
 
-                        <Pressable
-                          onPress={() => {
-                            if (
-                              imageFiles.length >
-                              0
-                            ) {
-                              removeImage(
-                                idx,
-                              );
-                            } else {
-                              setImageUrls(
-                                (
-                                  prev,
-                                ) =>
-                                  prev.filter(
-                                    (
-                                      _,
-                                      i,
-                                    ) =>
-                                      i !==
-                                      idx,
-                                  ),
-                              );
-                            }
-                          }}
-                          className="absolute right-1 top-1 h-6 w-6 items-center justify-center rounded-full bg-gray-800/80 active:opacity-70"
-                        >
-                          <Text className="text-base leading-none text-white">
-                            ×
-                          </Text>
-                        </Pressable>
+    return (
+      <View
+        key={`${file?.uri || file?.url || idx}-${idx}`}
+        className="relative mb-2 px-1"
+        style={{
+          width: "33.333333%",
+        }}
+      >
+        <View
+          className="relative w-full overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-800"
+          style={{
+            aspectRatio: 1,
+          }}
+        >
+          {source ? (
+            <Image
+              source={source}
+              className="h-full w-full"
+              resizeMode="cover"
+            />
+          ) : (
+            <View className="h-full w-full items-center justify-center">
+              <Text className="text-xs text-gray-500">
+                Preview unavailable
+              </Text>
+            </View>
+          )}
 
-                        {file &&
-                          typeof file !==
-                            "string" &&
-                          renderProgressBar(
-                            file,
-                          )}
-                      </View>
-                    );
-                  },
-                )}
-              </View>
-            )}
+          {/* REMOVE IMAGE */}
+
+          <Pressable
+            onPress={() => {
+              if (
+                typeof file !== "string" &&
+                file?.uri
+              ) {
+                const imageFileIndex =
+                  imageFiles.findIndex(
+                    (item: any) =>
+                      item?.uri === file.uri
+                  );
+
+                if (imageFileIndex !== -1) {
+                  removeImage(imageFileIndex);
+                  return;
+                }
+              }
+
+              if (typeof file === "string") {
+                setImageUrls((prev) =>
+                  prev.filter(
+                    (_, i) => i !== idx
+                  )
+                );
+                return;
+              }
+
+              const remoteIndex =
+                idx - imageFiles.length;
+
+              setImageUrls((prev) =>
+                prev.filter(
+                  (_, i) => i !== remoteIndex
+                )
+              );
+            }}
+            className="absolute right-2 top-2 h-7 w-7 items-center justify-center rounded-full bg-black/70"
+            hitSlop={5}
+          >
+            <Text className="text-base font-bold text-white">
+              ×
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* UPLOAD PROGRESS */}
+
+        {file &&
+          typeof file !== "string" &&
+          renderProgressBar(file)}
+      </View>
+    );
+  }
+)}
+
+  </View>
+)}
 
             {/* VIDEO */}
 
@@ -1266,26 +1360,13 @@ export default function CreatePostPage() {
 
             {/* MEDIA BUTTONS */}
 
-            <View className="mt-3 flex-row gap-3">
-              {previewImages.length <
-                15 && (
+            <View className="mt-6 flex-row gap-3">
+            
+              {/* ADD IMAGES */}
+            
+              {previewImages.length < 15 && (
                 <Pressable
-                  onPress={() => {
-                    if (
-                      video
-                    ) {
-                      return;
-                    }
-
-                    /*
-                     * usePostMedia is already the
-                     * native media-selection hook.
-                     * The hook handles the picker.
-                     */
-                    handleImagesChange(
-                      undefined as any,
-                    );
-                  }}
+                  onPress={handleAddImages}
                   disabled={!!video}
                   className={`flex-1 items-center justify-center rounded-lg border-2 border-dashed p-3 ${
                     video
@@ -1294,51 +1375,26 @@ export default function CreatePostPage() {
                   }`}
                 >
                   <Text className="text-center text-sm text-gray-500 dark:text-gray-400">
-                    {previewImages.length >
-                    0
-                      ? `Images ${previewImages.length}/15`
+                    {previewImages.length > 0
+                      ? `Add Images ${previewImages.length}/15`
                       : "Add Images"}
                   </Text>
                 </Pressable>
               )}
-
+            
+              {/* ADD VIDEO / REEL */}
+            
               <Pressable
-                onPress={() => {
-                  if (
-                    imageFiles.length >
-                      0 ||
-                    imageUrls.length >
-                      0
-                  ) {
-                    return;
-                  }
-
-                  if (
-                    !allowVideo &&
-                    !allowReel
-                  ) {
-                    return;
-                  }
-
-                  /*
-                   * usePostMedia is already the
-                   * native media-selection hook.
-                   */
-                  handleVideoChange(
-                    undefined as any,
-                  );
-                }}
+                onPress={handleAddVideo}
                 disabled={
-                  imageFiles.length >
-                    0 ||
-                  imageUrls.length >
-                    0 ||
-                  (!allowVideo &&
-                    !allowReel)
+                  imageFiles.length > 0 ||
+                  imageUrls.length > 0 ||
+                  (!allowVideo && !allowReel)
                 }
                 className={`flex-1 items-center justify-center rounded-lg border-2 border-dashed p-3 ${
-                  !allowVideo &&
-                  !allowReel
+                  imageFiles.length > 0 ||
+                  imageUrls.length > 0 ||
+                  (!allowVideo && !allowReel)
                     ? "opacity-50"
                     : "active:border-indigo-500"
                 }`}
@@ -1349,6 +1405,7 @@ export default function CreatePostPage() {
                     : "Add Video"}
                 </Text>
               </Pressable>
+            
             </View>
 
             {/* ACTIONS */}

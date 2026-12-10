@@ -197,6 +197,206 @@ def refresh_live_match(self, match_id):
 
     return result
 
+# ============================================================
+# LIVE MATCH DETAILS
+# ============================================================
+
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 2},
+)
+def refresh_live_match_events(self, match_id: int):
+
+    from sports.services.live import LiveMatchService
+
+    print(
+        f"[CELERY WORKER] STARTED events refresh | Match: {match_id}",
+        flush=True,
+    )
+
+    service = LiveMatchService()
+
+    events = service.get_live_events_fresh(match_id)
+
+    print(
+        f"[CELERY WORKER] COMPLETED events refresh | "
+        f"Match: {match_id} | Records: {len(events)}",
+        flush=True,
+    )
+
+    return {
+        "match_id": match_id,
+        "type": "events",
+        "records": len(events),
+        "refreshed_at": timezone.now().isoformat(),
+    }
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 2},
+)
+def refresh_live_match_statistics(self, match_id: int):
+
+    from sports.services.live import LiveMatchService
+
+    print(
+        f"[CELERY WORKER] STARTED statistics refresh | Match: {match_id}",
+        flush=True,
+    )
+
+    service = LiveMatchService()
+
+    statistics = service.get_live_statistics_fresh(match_id)
+
+    print(
+        f"[CELERY WORKER] COMPLETED statistics refresh | "
+        f"Match: {match_id} | Records: {len(statistics)}",
+        flush=True,
+    )
+
+    return {
+        "match_id": match_id,
+        "type": "statistics",
+        "records": len(statistics),
+        "refreshed_at": timezone.now().isoformat(),
+    }
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 2},
+)
+def refresh_live_match_lineups(self, match_id: int):
+
+    from sports.services.live import LiveMatchService
+
+    print(
+        f"[CELERY WORKER] STARTED lineups refresh | Match: {match_id}",
+        flush=True,
+    )
+
+    service = LiveMatchService()
+
+    lineups = service.get_live_lineups_fresh(match_id)
+
+    print(
+        f"[CELERY WORKER] COMPLETED lineups refresh | "
+        f"Match: {match_id} | Records: {len(lineups)}",
+        flush=True,
+    )
+
+    return {
+        "match_id": match_id,
+        "type": "lineups",
+        "records": len(lineups),
+        "refreshed_at": timezone.now().isoformat(),
+    }
+
+@shared_task(
+    bind=True,
+    autoretry_for=(),
+    max_retries=0,
+)
+def refresh_live_matches_global(self):
+    """
+    Globally refresh all live fixtures.
+
+    One provider request retrieves the live fixture collection.
+    Only active live-page viewers can trigger this refresh.
+    """
+
+    from sports.services.live import LiveMatchService
+    from sports.services.cache import SportsCache
+
+    # Do not refresh when nobody is watching.
+    if not SportsCache.is_global_live_monitor_active():
+        return {
+            "refreshed": False,
+            "reason": "no_active_monitor",
+        }
+
+    viewers = SportsCache.get_global_live_viewer_count()
+
+    if viewers <= 0:
+        return {
+            "refreshed": False,
+            "reason": "no_viewers",
+        }
+
+    # Check the refresh interval.
+    if not SportsCache.is_global_live_refresh_due():
+        return {
+            "refreshed": False,
+            "reason": "not_due",
+        }
+
+    # Acquire a single distributed global lock.
+    lock_token = (
+        SportsCache.acquire_global_live_refresh_lock()
+    )
+
+    if not lock_token:
+        return {
+            "refreshed": False,
+            "reason": "locked",
+        }
+
+    try:
+        # Recheck after acquiring the lock.
+        if SportsCache.get_global_live_viewer_count() <= 0:
+            return {
+                "refreshed": False,
+                "reason": "no_viewers",
+            }
+
+        if not SportsCache.is_global_live_refresh_due():
+            return {
+                "refreshed": False,
+                "reason": "not_due",
+            }
+
+        service = LiveMatchService()
+
+        if not service.provider.can_make_request(
+            priority="live"
+        ):
+            return {
+                "refreshed": False,
+                "reason": "quota",
+            }
+
+        matches = service.sync_live_matches()
+
+        # Record the refresh only after successful synchronization.
+        SportsCache.set_global_live_last_refresh()
+
+        return {
+            "refreshed": True,
+            "matches": len(matches),
+            "viewers": viewers,
+            "refreshed_at": timezone.now().isoformat(),
+        }
+
+    except Exception as exc:
+
+        return {
+            "refreshed": False,
+            "reason": "provider_or_sync_error",
+            "error": str(exc),
+        }
+
+    finally:
+        SportsCache.release_global_live_refresh_lock(
+            lock_token
+        )
+
 @shared_task(
     bind=True,
     autoretry_for=(Exception,),

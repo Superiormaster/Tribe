@@ -1,17 +1,20 @@
 // src/components/sports/SportsNewsList.tsx
 
-import React from "react";
 import AppLink from "@/components/AppLink";
+
+import {
+  Image,
+  Linking,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
+
 import {
   ArrowRight,
   Clock,
   Newspaper,
 } from "lucide-react-native";
-import {
-  Image,
-  Text,
-  View,
-} from "react-native";
 
 import type { SportsNews } from "@/utils/sports/types/sports";
 
@@ -49,8 +52,7 @@ function getTimeAgo(date?: string) {
     return "";
   }
 
-  const difference =
-    Date.now() - value.getTime();
+  const difference = Date.now() - value.getTime();
 
   const minutes = Math.floor(
     difference / (1000 * 60)
@@ -87,25 +89,22 @@ export default function SportsNewsList({
   showViewAll = true,
   viewAllHref = "/sports/news",
 }: SportsNewsListProps) {
-  const visibleNews = news.slice(0, limit);
+  const visibleNews =
+    limit > 0
+      ? news.slice(0, limit)
+      : news;
 
   return (
     <View className="w-full">
       {/* Header */}
-      <View className="mb-4 flex-row items-center justify-between">
+      <View className="mb-4 flex-row items-center justify-between gap-3">
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
             <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-              <Newspaper
-                size={16}
-                color="#4F46E5"
-              />
+              <Newspaper size={16} color="#4F46E5" />
             </View>
 
-            <Text
-              numberOfLines={1}
-              className="flex-1 text-lg font-bold text-gray-900 dark:text-white"
-            >
+            <Text className="text-lg font-bold text-gray-900 dark:text-white">
               {title}
             </Text>
           </View>
@@ -118,50 +117,46 @@ export default function SportsNewsList({
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="ml-3 flex-row items-center gap-1"
+            className="flex-row items-center gap-1"
           >
             <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
               View all
             </Text>
 
-            <ArrowRight
-              size={16}
-              color="#4F46E5"
-            />
+            <ArrowRight size={16} color="#4F46E5" />
           </AppLink>
         )}
       </View>
 
-      {/* Content */}
+      {/* News Content */}
       {loading ? (
         <LoadingState />
       ) : visibleNews.length === 0 ? (
         <EmptyState />
       ) : (
-        <View className="gap-4">
+        <View className="flex-row flex-wrap gap-4">
           {visibleNews.map((article) => (
-            <NewsCard
+            <View
               key={article.id}
-              article={article}
-            />
+              className="w-full"
+            >
+              <NewsCard article={article} />
+            </View>
           ))}
         </View>
       )}
 
-      {/* View all */}
+      {/* View All */}
       {showViewAll && (
         <AppLink
           href={viewAllHref}
-          className="mt-4 h-12 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+          className="mt-4 flex-row items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900"
         >
           <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
             View all sports news
           </Text>
 
-          <ArrowRight
-            size={16}
-            color="#4F46E5"
-          />
+          <ArrowRight size={16} color="#4F46E5" />
         </AppLink>
       )}
     </View>
@@ -173,13 +168,26 @@ function NewsCard({
 }: {
   article: SportsNews;
 }) {
+  const openArticle = async () => {
+    const url = article.superiorNewsUrl;
+
+    if (!url) return;
+
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      console.error("Unable to open sports news article:", error);
+    }
+  };
+
   return (
-    <AppLink
-      href={`/sports/news/${article.id}`}
-      className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
+    <Pressable
+      onPress={openArticle}
+      disabled={!article.superiorNewsUrl}
+      className="overflow-hidden rounded-2xl border border-gray-200 bg-white active:opacity-80 dark:border-gray-800 dark:bg-gray-900"
     >
       {/* Image */}
-      <View className="relative aspect-[16/9] overflow-hidden bg-gray-100 dark:bg-gray-800">
+      <View className="relative aspect-video overflow-hidden bg-gray-100 dark:bg-gray-800">
         {article.image ? (
           <Image
             source={{ uri: article.image }}
@@ -191,7 +199,7 @@ function NewsCard({
           <View className="h-full w-full items-center justify-center">
             <Newspaper
               size={40}
-              color="#D1D5DB"
+              color="#9CA3AF"
             />
           </View>
         )}
@@ -223,7 +231,7 @@ function NewsCard({
           </Text>
         )}
 
-        {/* Meta */}
+        {/* Footer */}
         <View className="mt-4 flex-row items-center justify-between gap-3">
           <View className="min-w-0 flex-1 flex-row items-center gap-2">
             {article.publishedAt && (
@@ -233,7 +241,10 @@ function NewsCard({
                   color="#6B7280"
                 />
 
-                <Text className="text-xs text-gray-500 dark:text-gray-400">
+                <Text
+                  numberOfLines={1}
+                  className="text-xs text-gray-500 dark:text-gray-400"
+                >
                   {getTimeAgo(article.publishedAt)}
                 </Text>
               </View>
@@ -246,7 +257,7 @@ function NewsCard({
           />
         </View>
       </View>
-    </AppLink>
+    </Pressable>
   );
 }
 
@@ -258,16 +269,14 @@ function LoadingState() {
           key={index}
           className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
         >
-          {/* Image skeleton */}
-          <View className="aspect-[16/9] bg-gray-200 dark:bg-gray-800" />
+          <View className="aspect-video bg-gray-200 dark:bg-gray-800" />
 
-          {/* Text skeleton */}
-          <View className="p-4">
+          <View className="gap-2 p-4">
             <View className="h-5 w-full rounded bg-gray-200 dark:bg-gray-800" />
 
-            <View className="mt-2 h-5 w-4/5 rounded bg-gray-200 dark:bg-gray-800" />
+            <View className="h-5 w-4/5 rounded bg-gray-200 dark:bg-gray-800" />
 
-            <View className="mt-4 h-3 w-1/2 rounded bg-gray-200 dark:bg-gray-800" />
+            <View className="mt-2 h-3 w-1/2 rounded bg-gray-200 dark:bg-gray-800" />
           </View>
         </View>
       ))}
@@ -280,10 +289,10 @@ function EmptyState() {
     <View className="items-center rounded-2xl border border-gray-200 bg-white px-6 py-12 dark:border-gray-800 dark:bg-gray-900">
       <Newspaper
         size={40}
-        color="#D1D5DB"
+        color="#9CA3AF"
       />
 
-      <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-gray-100">
+      <Text className="mt-3 font-semibold text-gray-900 dark:text-gray-100">
         No sports news yet
       </Text>
 

@@ -13,7 +13,13 @@ import {
   Text,
   View,
 } from "react-native";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
+import {
+  registerView,
+  completeView,
+  cancelView,
+} from "@/lib/useViewTracker";
 import {
   useLocalSearchParams,
 } from "expo-router";
@@ -81,14 +87,14 @@ type Post = {
 };
 
 function VideoMedia({
-  media,
+  mediaUri,
   startTime,
 }: {
-  media: MediaFile;
+  mediaUri: string;
   startTime: number;
 }) {
   const player = useVideoPlayer(
-    media.file_url,
+    mediaUri,
     (player) => {
       player.loop = false;
       player.muted = false;
@@ -451,39 +457,54 @@ export default function PostPage() {
   });
 
   useEffect(() => {
-    if (!post?.id) {
-      return;
-    }
-
-    const recordView =
-      async () => {
-        try {
-          await apiRequest(
-            `api/post/${post.id}/view/`,
-            {
-              method: "POST",
-            }
-          );
-        } catch (error) {
-          console.error(
-            "Failed to record view:",
-            error
-          );
-        }
-      };
-
-    setPost((prev) =>
-      prev
-        ? {
-            ...prev,
-            views_count:
-              (prev.views_count ||
-                0) + 1,
+    if (!post?.id) return;
+  
+    const currentPostId = post.id;
+  
+    // Prevent duplicate requests and respect the view cooldown.
+    if (!registerView(currentPostId)) return;
+  
+    let cancelled = false;
+  
+    const recordView = async () => {
+      try {
+        const response = await apiRequest(
+          `api/post/${currentPostId}/view/`,
+          {
+            method: "POST",
           }
-        : prev
-    );
-
+        );
+  
+        completeView(currentPostId);
+  
+        if (cancelled) return;
+  
+        setPost((prev) =>
+          prev
+            ? {
+                ...prev,
+                views_count:
+                  typeof response?.views_count === "number"
+                    ? response.views_count
+                    : (prev.views_count ?? 0) + 1,
+              }
+            : prev
+        );
+      } catch (error) {
+        cancelView(currentPostId);
+  
+        console.error(
+          "Failed to record post view:",
+          error
+        );
+      }
+    };
+  
     void recordView();
+  
+    return () => {
+      cancelled = true;
+    };
   }, [post?.id]);
 
   const fetchPost = async () => {
@@ -645,7 +666,7 @@ export default function PostPage() {
           avatarUrl={
             post.user.avatar
           }
-          size={12}
+          size={40}
         />
 
         <View className="ml-3 flex-1">
@@ -685,48 +706,93 @@ export default function PostPage() {
     if (!post) {
       return null;
     }
-
+  
     if (
-      !post.media_files?.length
+      !Array.isArray(post.media_files) ||
+      post.media_files.length === 0
     ) {
       return null;
     }
-
+  
     return (
       <View className="gap-4">
-        {post.media_files.map(
-          (
-            media,
-            index
-          ) => (
+        {post.media_files.map((media, index) => {
+          if (!media || typeof media !== "object") {
+            return null;
+          }
+  
+          const fileUri = normalizeImageUri(
+            media.file_url
+          );
+  
+          const thumbnailUri = normalizeImageUri(
+            media.thumbnail_url
+          );
+  
+          const isVideo =
+            media.media_type === "video";
+  
+          // VIDEO
+          if (isVideo) {
+            if (!fileUri) {
+              return (
+                <View
+                  key={index}
+                  className="w-full aspect-video items-center justify-center rounded-xl bg-gray-200 dark:bg-gray-700"
+                >
+                  <Text className="text-sm text-gray-500">
+                    Video unavailable
+                  </Text>
+                </View>
+              );
+            }
+  
+            return (
+              <View
+                key={index}
+                className="w-full overflow-hidden rounded-xl bg-gray-200 dark:bg-gray-700"
+              >
+                <VideoMedia
+                  mediaUri={fileUri}
+                  startTime={startTime}
+                />
+              </View>
+            );
+          }
+  
+          // IMAGE
+          const imageUri = fileUri || thumbnailUri;
+  
+          if (!imageUri) {
+            return (
+              <View
+                key={index}
+                className="w-full aspect-square items-center justify-center rounded-xl bg-gray-200 dark:bg-gray-700"
+              >
+                <Text className="text-sm text-gray-500">
+                  Image unavailable
+                </Text>
+              </View>
+            );
+          }
+  
+          return (
             <View
               key={index}
               className="w-full overflow-hidden rounded-xl bg-gray-200 dark:bg-gray-700"
             >
-              {media.media_type ===
-              "image" ? (
-                <Image
-                  source={{
-                    uri: media.file_url,
-                  }}
-                  resizeMode="cover"
-                  accessibilityLabel="Post media"
-                  style={{
-                    width: "100%",
-                    aspectRatio: 1,
-                  }}
-                />
-              ) : (
-                <VideoMedia
-                  media={media}
-                  startTime={
-                    startTime
-                  }
-                />
-              )}
+              <Image
+                source={{ uri: imageUri }}
+                resizeMode="cover"
+                accessibilityLabel="Post media"
+                style={{
+                  width: "100%",
+                  aspectRatio: 1,
+                }}
+              />
             </View>
-          )
-        )}
+          );
+        })}
       </View>
     );
   };
@@ -873,7 +939,7 @@ export default function PostPage() {
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{

@@ -7,8 +7,11 @@ import {
   ScrollView,
   Text,
   View,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
 } from "react-native";
 
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 import AppLink from "@/components/AppLink";
 import type { ConnectedUser } from "@/hooks/inbox/useConnectedUsers";
 import type { JoinedCommunity } from "@/hooks/communityInbox/useJoinedCommunities";
@@ -24,9 +27,14 @@ type Props = {
 
   connectionsRef?: React.RefObject<ScrollView | null>;
   communitiesRef?: React.RefObject<ScrollView | null>;
+  
+  onConnectionsScroll: (
+    event: NativeSyntheticEvent<NativeScrollEvent>
+  ) => void;
 
-  onConnectionsScroll: () => void;
-  onCommunitiesScroll: () => void;
+  onCommunitiesScroll: (
+    event: NativeSyntheticEvent<NativeScrollEvent>
+  ) => void;
 
   onClose: () => void;
 
@@ -112,7 +120,7 @@ export default function ConnectionsPanel({
           }}
         >
           {/* HEADER */}
-          <View className="mb-4 flex-row items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-800">
+          <View className="mb-4 mt-8 flex-row items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-800">
             <Text className="text-lg font-semibold text-gray-700 dark:text-gray-200">
               Discover More
             </Text>
@@ -150,38 +158,42 @@ export default function ConnectionsPanel({
                 </View>
               )}
 
-              {users.map((user) => (
-                <Pressable
-                  key={user.id}
-                  onPress={() => onOpenChat(user.id)}
-                  className="flex-row items-center gap-3 rounded-lg p-3 active:bg-gray-100 dark:active:bg-gray-800"
-                >
-                  {user.avatar ? (
-                    <Image
-                      source={{ uri: user.avatar }}
-                      accessibilityLabel={user.username}
-                      resizeMode="cover"
-                      className="h-11 w-11 rounded-full"
-                    />
-                  ) : (
-                    <View className="h-11 w-11 items-center justify-center rounded-full bg-gray-400">
-                      <Text className="font-bold text-white">
-                        {user.username
-                          .slice(0, 2)
-                          .toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
+              {users.map((user) => {
+                const avatarUri = normalizeImageUri(user.avatar);
 
-                  <Text
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    className="flex-1 text-gray-700 dark:text-gray-200"
+                return (
+                  <Pressable
+                    key={user.id}
+                    onPress={() => onOpenChat(user.id)}
+                    className="flex-row items-center gap-3 rounded-lg p-3 active:bg-gray-100 dark:active:bg-gray-800"
                   >
-                    {user.username}
-                  </Text>
-                </Pressable>
-              ))}
+                    {avatarUri ? (
+                      <Image
+                        source={{ uri: avatarUri }}
+                        accessibilityLabel={user.username}
+                        resizeMode="cover"
+                        className="h-11 w-11 rounded-full"
+                      />
+                    ) : (
+                      <View className="h-11 w-11 items-center justify-center rounded-full bg-gray-400">
+                        <Text className="font-bold text-white">
+                          {user.username
+                            .slice(0, 2)
+                            .toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+  
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      className="flex-1 text-gray-700 dark:text-gray-200"
+                    >
+                      {user.username}
+                    </Text>
+                  </Pressable>
+                )
+              })}
 
               {loadingUsers && (
                 <View className="py-4">
@@ -228,42 +240,40 @@ export default function ConnectionsPanel({
                   </View>
                 )}
 
-              {communities.map((community) => (
-                <Pressable
-                  key={community.id}
-                  onPress={() =>
-                    onOpenCommunity(community.id)
-                  }
-                  className="flex-row items-center gap-3 p-3 active:bg-gray-100 dark:active:bg-gray-800"
-                >
-                  {community.cover_image ? (
-                    <Image
-                      source={{
-                        uri: community.cover_image,
-                      }}
-                      accessibilityLabel={community.name}
-                      resizeMode="cover"
-                      className="h-11 w-11 rounded-full"
-                    />
-                  ) : (
-                    <View className="h-11 w-11 items-center justify-center rounded-full bg-gray-400">
-                      <Text className="font-bold text-white">
-                        {community.name
-                          .slice(0, 2)
-                          .toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-
-                  <Text
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    className="flex-1 text-gray-700 dark:text-gray-200"
+              {communities.map((community) => {
+                const coverUri = normalizeImageUri(community.cover_image);
+              
+                return (
+                  <Pressable
+                    key={community.id}
+                    onPress={() => onOpenCommunity(community.id)}
+                    className="flex-row items-center gap-3 p-3 active:bg-gray-100 dark:active:bg-gray-800"
                   >
-                    {community.name}
-                  </Text>
-                </Pressable>
-              ))}
+                    {coverUri ? (
+                      <Image
+                        source={{ uri: coverUri }}
+                        accessibilityLabel={community.name}
+                        resizeMode="cover"
+                        className="h-11 w-11 rounded-full"
+                      />
+                    ) : (
+                      <View className="h-11 w-11 items-center justify-center rounded-full bg-gray-400">
+                        <Text className="font-bold text-white">
+                          {community.name.slice(0, 2).toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+              
+                    <Text
+                      numberOfLines={1}
+                      ellipsizeMode="tail"
+                      className="flex-1 text-gray-700 dark:text-gray-200"
+                    >
+                      {community.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
 
               {loadingCommunities && (
                 <View className="py-4">

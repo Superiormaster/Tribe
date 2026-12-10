@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeviceEventEmitter } from "react-native";
 
 import {
@@ -11,42 +10,37 @@ import {
   storeRefreshToken,
 } from "@/lib/keyStore";
 
-export const switchAccount =
-  async (email: string) => {
-    await AsyncStorage.setItem(
-      "active_account",
-      email
+import { setActiveAccount } from "@/utils/accounts";
+
+import { updateSocketAccessToken } from "@/lib/globalSocket/updateSocketAccessToken";
+
+export const switchAccount = async (email: string) => {
+  const refresh = await getRefreshToken(email);
+
+  if (!refresh) {
+    throw new Error(
+      "No saved session found for this account. Please log in again."
     );
+  }
 
-    const refresh =
-      await getRefreshToken(email);
+  const res = await apiRequest("api/users/refresh/", {
+    method: "POST",
+    data: { refresh },
+  });
 
-    if (!refresh) {
-      DeviceEventEmitter.emit(
-        "auth-changed"
-      );
+  if (!res?.access) {
+    throw new Error("Unable to refresh this account's session.");
+  }
 
-      return;
-    }
+  setAccessToken(res.access);
 
-    const res = await apiRequest(
-      "api/users/refresh/",
-      {
-        method: "POST",
-        data: { refresh },
-      }
-    );
+  updateSocketAccessToken(res.access);
 
-    setAccessToken(res.access);
+  if (res.refresh) {
+    await storeRefreshToken(email, res.refresh);
+  }
 
-    if (res.refresh) {
-      await storeRefreshToken(
-        email,
-        res.refresh
-      );
-    }
+  await setActiveAccount(email);
 
-    DeviceEventEmitter.emit(
-      "auth-changed"
-    );
-  };
+  DeviceEventEmitter.emit("auth-changed");
+};

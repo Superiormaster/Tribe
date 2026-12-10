@@ -36,6 +36,8 @@ export default function BottomNavWrapper() {
     /^\/main\/messages\/chat\/\d+/.test(pathname) ||
     /^\/main\/reels\/\d+/.test(pathname) ||
     /^\/main\/reels/.test(pathname) ||
+    /^\/main\/coins/.test(pathname) ||
+    /^\/main\/referrals/.test(pathname) ||
     /^\/main\/monetization/.test(pathname) ||
     /^\/main\/dashboard/.test(pathname) ||
     /^\/main\/community\/\d+\/chat/.test(pathname) ||

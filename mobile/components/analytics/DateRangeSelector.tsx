@@ -15,7 +15,7 @@ export default function DateRangeSelector({
   onChange,
 }: DateRangeSelectorProps) {
   return (
-    <View className="rounded-3xl border border-indigo-300 bg-gray-200 p-4 dark:border-white/10 dark:bg-gray-900/70">
+    <View className="rounded-3xl border border-indigo-300 bg-white p-4 dark:border-white/10 dark:bg-gray-900/70">
       <View className="flex-row flex-wrap items-center justify-between gap-4">
         <View className="flex-row items-center gap-2">
           <CalendarDays
@@ -38,7 +38,7 @@ export default function DateRangeSelector({
                 onPress={() => onChange(range)}
                 className={`rounded-xl px-4 py-2 ${
                   active
-                    ? "bg-gray-300 shadow-lg dark:bg-gray-700"
+                    ? "bg-gray-200 shadow-lg dark:bg-gray-700"
                     : "bg-white/5"
                 }`}
               >

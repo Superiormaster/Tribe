@@ -1,395 +1,538 @@
 "use client";
 
-import {
-  BarChart3,
-  Target,
-} from "lucide-react";
+import { BarChart3 } from "lucide-react";
+import type { Match } from "@/utils/sports/types/sports";
 
-import type {
-  Match,
-  MatchStats as MatchStatistics,
-} from "@/utils/sports/types/sports";
+type AnyRecord = Record<string, any>;
 
-interface MatchStat {
+type StatValue = number | string | null;
+
+interface TeamStats {
+  team?: AnyRecord;
+  provider_data?: {
+    statistics?: Array<{
+      type?: string;
+      value?: StatValue;
+    }>;
+  };
+  [key: string]: any;
+}
+
+interface StatRow {
   label: string;
-  home: number | string;
-  away: number | string;
-  homePercentage?: number;
-  awayPercentage?: number;
+  home: StatValue;
+  away: StatValue;
+  isPercentage?: boolean;
 }
 
 interface MatchStatsProps {
   match: Match;
-  loading?: boolean;
-  title?: string;
 }
 
-export default function MatchStats({
-  match,
-  loading = false,
-  title = "Match Statistics",
-}: MatchStatsProps) {
-  if (loading) {
-    return <LoadingState />;
-  }
+const PROVIDER_BACKEND_MAP: Record<string, string[]> = {
+  "free kicks": ["free_kicks"],
+  "shots on goal": ["shots_on_target"],
+  "corner kicks": ["corners"],
+  "shots off goal": ["shots_off_target"],
+  "yellow cards": ["yellow_cards"],
+  "red cards": ["red_cards"],
+  "ball possession": ["possession"],
+  "blocked shots": ["shots_blocked", "blocked_shots"],
+  "total shots": ["shots_total", "total_shots"],
+};
 
-  const stats = buildStats(match.statistics);
+const BACKEND_ONLY_STATS: Array<{
+  label: string;
+  keys: string[];
+  percentage?: boolean;
+}> = [
+  { label: "Big Chances", keys: ["big_chances"] },
+  { label: "Big Chances Missed", keys: ["big_chances_missed"] },
+  { label: "Clearances", keys: ["clearances"] },
+  { label: "Crosses", keys: ["crosses"] },
+  { label: "Accurate Crosses", keys: ["crosses_accurate", "accurate_crosses"] },
+  { label: "Expected Goals", keys: ["expected_goals", "xg"] },
+  { label: "Fouls", keys: ["fouls"] },
+  { label: "Goalkeeper Saves", keys: ["goalkeeper_saves", "saves"] },
+  { label: "Interceptions", keys: ["interceptions"] },
+  { label: "Key Passes", keys: ["key_passes"] },
+  { label: "Pass Accuracy", keys: ["pass_accuracy"], percentage: true },
+  { label: "Accurate Passes", keys: ["accurate_passes"] },
+  { label: "Total Passes", keys: ["total_passes", "passes"] },
+  { label: "Penalties", keys: ["penalties"] },
+  { label: "Penalties Scored", keys: ["penalties_scored"] },
+  { label: "Shots Inside Box", keys: ["shots_inside_box"] },
+  { label: "Shots Outside Box", keys: ["shots_outside_box"] },
+  { label: "Tackles", keys: ["tackles"] },
+  { label: "Offsides", keys: ["offsides"] },
+];
 
-  if (stats.length === 0) {
-    return <EmptyState />;
-  }
+function asRecord(value: unknown): AnyRecord {
+  return value && typeof value === "object"
+    ? (value as AnyRecord)
+    : {};
+}
 
+function getTeam(match: AnyRecord, side: "home" | "away"): AnyRecord {
+  return asRecord(
+    match[`${side}Team`] ??
+      match[`${side}_team`] ??
+      match[side],
+  );
+}
+
+function getTeamName(team: AnyRecord, fallback: string): string {
   return (
-    <section className="w-full">
-      {/* Header */}
-      <div className="mb-5 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-          <BarChart3 className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-        </div>
-
-        <div>
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
-            {title}
-          </h2>
-
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Match performance comparison
-          </p>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
-        {/* Teams */}
-        <div className="grid grid-cols-3 items-center border-b border-gray-200 bg-gray-50 px-4 py-4 dark:border-gray-800 dark:bg-gray-800/50 sm:px-6">
-          <Team
-            name={match.homeTeam?.name ?? "Home"}
-            logo={match.homeTeam?.logo}
-            align="left"
-          />
-
-          <div className="flex justify-center">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 dark:bg-indigo-950/40">
-              <Target className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-            </div>
-          </div>
-
-          <Team
-            name={match.awayTeam?.name ?? "Away"}
-            logo={match.awayTeam?.logo}
-            align="right"
-          />
-        </div>
-
-        {/* Statistics */}
-        <div className="divide-y divide-gray-100 dark:divide-gray-800">
-          {stats.map((stat, index) => (
-            <StatRow
-              key={`${stat.label}-${index}`}
-              stat={stat}
-            />
-          ))}
-        </div>
-      </div>
-    </section>
+    team.name ??
+    team.team_name ??
+    team.short_name ??
+    fallback
   );
 }
 
-function buildStats(
-  statistics?: MatchStatistics
-): MatchStat[] {
-  if (!statistics) {
-    return [];
-  }
-
-  const stats: MatchStat[] = [];
-
-  addStat(
-    stats,
-    "Possession",
-    statistics.possession
+function getTeamLogo(team: AnyRecord): string | null {
+  return (
+    team.logo_url ??
+    team.logo ??
+    team.image ??
+    null
   );
-
-  addStat(
-    stats,
-    "Shots",
-    statistics.shots
-  );
-
-  addStat(
-    stats,
-    "Shots on target",
-    statistics.shotsOnTarget
-  );
-
-  addStat(
-    stats,
-    "Corners",
-    statistics.corners
-  );
-
-  addStat(
-    stats,
-    "Fouls",
-    statistics.fouls
-  );
-
-  addStat(
-    stats,
-    "Offsides",
-    statistics.offsides
-  );
-
-  addStat(
-    stats,
-    "Yellow cards",
-    statistics.yellowCards
-  );
-
-  addStat(
-    stats,
-    "Red cards",
-    statistics.redCards
-  );
-
-  return stats;
 }
 
-function addStat(
-  stats: MatchStat[],
+function getTeamIdentifiers(team: AnyRecord): string[] {
+  return [
+    team.id,
+    team.provider_id,
+    team.team_id,
+  ]
+    .filter((value) => value !== null && value !== undefined)
+    .map(String);
+}
+
+function getTeamStats(
+  stats: TeamStats[],
+  team: AnyRecord,
+  fallbackIndex: number,
+): TeamStats {
+  const identifiers = getTeamIdentifiers(team);
+
+  const matched = stats.find((item) => {
+    const statsTeam = asRecord(item.team);
+    const statsIdentifiers = getTeamIdentifiers({
+      ...statsTeam,
+      provider_id: item.provider_id ?? statsTeam.provider_id,
+    });
+
+    return identifiers.some((id) => statsIdentifiers.includes(id));
+  });
+
+  return matched ?? stats[fallbackIndex] ?? {};
+}
+
+function getProviderStatistics(
+  teamStats: TeamStats,
+): Array<{ type?: string; value?: StatValue }> {
+  const providerData = asRecord(teamStats.provider_data);
+
+  return Array.isArray(providerData.statistics)
+    ? providerData.statistics
+    : [];
+}
+
+function findProviderStat(
+  statistics: Array<{ type?: string; value?: StatValue }>,
   label: string,
-  value?: {
-    home: number;
-    away: number;
-  }
 ) {
-  if (!value) {
-    return;
+  return statistics.find(
+    (item) =>
+      item.type?.trim().toLowerCase() === label.trim().toLowerCase(),
+  );
+}
+
+function getBackendValue(
+  teamStats: TeamStats,
+  keys: string[],
+): StatValue {
+  for (const key of keys) {
+    const value = teamStats[key];
+
+    if (value !== null && value !== undefined) {
+      return value;
+    }
   }
 
-  stats.push({
-    label,
-    home: value.home,
-    away: value.away,
+  return null;
+}
+
+function parseNumber(value: StatValue): number | null {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+
+  const parsed = Number(value.replace("%", "").trim());
+
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatValue(
+  value: StatValue,
+  isPercentage = false,
+): string {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+
+  if (isPercentage) {
+    const number = parseNumber(value);
+    return number === null ? "—" : `${number}%`;
+  }
+
+  return String(value);
+}
+
+function getProviderRows(
+  homeStats: TeamStats,
+  awayStats: TeamStats,
+): StatRow[] {
+  const homeProviderStats = getProviderStatistics(homeStats);
+  const awayProviderStats = getProviderStatistics(awayStats);
+
+  // Preserve the provider's original statistic names and ordering.
+  const providerLabels = [
+    ...homeProviderStats.map((item) => item.type),
+    ...awayProviderStats.map((item) => item.type),
+  ].filter((label): label is string => Boolean(label?.trim()));
+
+  const uniqueLabels = Array.from(
+    new Map(
+      providerLabels.map((label) => [
+        label.trim().toLowerCase(),
+        label.trim(),
+      ]),
+    ).values(),
+  );
+
+  return uniqueLabels.map((label) => {
+    const normalizedLabel = label.toLowerCase();
+    const backendKeys =
+      PROVIDER_BACKEND_MAP[normalizedLabel] ?? [];
+
+    const homeProviderValue = findProviderStat(
+      homeProviderStats,
+      label,
+    )?.value;
+
+    const awayProviderValue = findProviderStat(
+      awayProviderStats,
+      label,
+    )?.value;
+
+    const homeBackendValue = getBackendValue(
+      homeStats,
+      backendKeys,
+    );
+
+    const awayBackendValue = getBackendValue(
+      awayStats,
+      backendKeys,
+    );
+
+    // Provider values take priority. Backend values are the fallback.
+    // Provider statistics always fall back to zero when both are missing.
+    const homeValue =
+      homeProviderValue !== null &&
+      homeProviderValue !== undefined
+        ? homeProviderValue
+        : homeBackendValue ?? 0;
+
+    const awayValue =
+      awayProviderValue !== null &&
+      awayProviderValue !== undefined
+        ? awayProviderValue
+        : awayBackendValue ?? 0;
+
+    return {
+      label,
+      home: homeValue,
+      away: awayValue,
+      isPercentage: normalizedLabel === "ball possession",
+    };
   });
 }
 
-function StatRow({
-  stat,
-}: {
-  stat: MatchStat;
-}) {
-  const homePercentage =
-    stat.homePercentage ??
-    calculatePercentage(
-      stat.home,
-      stat.away
-    );
+function getBackendOnlyRows(
+  homeStats: TeamStats,
+  awayStats: TeamStats,
+  existingLabels: Set<string>,
+): StatRow[] {
+  return BACKEND_ONLY_STATS.flatMap((stat) => {
+    const normalizedLabel = stat.label.toLowerCase();
 
-  const awayPercentage =
-    stat.awayPercentage ??
-    calculatePercentage(
-      stat.away,
-      stat.home
-    );
+    if (existingLabels.has(normalizedLabel)) {
+      return [];
+    }
+
+    const homeValue = getBackendValue(homeStats, stat.keys);
+    const awayValue = getBackendValue(awayStats, stat.keys);
+
+    // Do not display backend-only statistics when both teams have null.
+    if (homeValue === null && awayValue === null) {
+      return [];
+    }
+
+    return [
+      {
+        label: stat.label,
+        home: homeValue,
+        away: awayValue,
+        isPercentage: stat.percentage ?? false,
+      },
+    ];
+  });
+}
+
+function getLegacyRows(matchStats: AnyRecord): StatRow[] {
+  const legacyMappings: Array<{
+    label: string;
+    key: string;
+    percentage?: boolean;
+  }> = [
+    { label: "Ball Possession", key: "possession", percentage: true },
+    { label: "Total Shots", key: "shots" },
+    { label: "Shots on Goal", key: "shotsOnTarget" },
+    { label: "Corner Kicks", key: "corners" },
+    { label: "Fouls", key: "fouls" },
+    { label: "Offsides", key: "offsides" },
+    { label: "Yellow Cards", key: "yellowCards" },
+    { label: "Red Cards", key: "redCards" },
+  ];
+
+  return legacyMappings.flatMap((mapping) => {
+    const values = asRecord(matchStats[mapping.key]);
+    const home = values.home ?? null;
+    const away = values.away ?? null;
+
+    if (home === null && away === null) {
+      return [];
+    }
+
+    return [
+      {
+        label: mapping.label,
+        home,
+        away,
+        isPercentage: mapping.percentage ?? false,
+      },
+    ];
+  });
+}
+
+function buildStats(match: Match): StatRow[] {
+  const matchData = match as unknown as AnyRecord;
+  const rawStatistics = matchData.statistics;
+
+  // Support the previous normalized frontend response.
+  if (!Array.isArray(rawStatistics)) {
+    return getLegacyRows(asRecord(rawStatistics));
+  }
+
+  const teamStatistics = rawStatistics as TeamStats[];
+
+  if (teamStatistics.length === 0) {
+    return [];
+  }
+
+  const homeTeam = getTeam(matchData, "home");
+  const awayTeam = getTeam(matchData, "away");
+
+  const homeStats = getTeamStats(
+    teamStatistics,
+    homeTeam,
+    0,
+  );
+
+  const awayStats = getTeamStats(
+    teamStatistics,
+    awayTeam,
+    1,
+  );
+
+  const providerRows = getProviderRows(
+    homeStats,
+    awayStats,
+  );
+
+  const existingLabels = new Set(
+    providerRows.map((row) => row.label.toLowerCase()),
+  );
+
+  const backendRows = getBackendOnlyRows(
+    homeStats,
+    awayStats,
+    existingLabels,
+  );
+
+  return [...providerRows, ...backendRows];
+}
+
+function StatBar({
+  home,
+  away,
+  isPercentage,
+}: {
+  home: StatValue;
+  away: StatValue;
+  isPercentage?: boolean;
+}) {
+  const homeNumber = parseNumber(home);
+  const awayNumber = parseNumber(away);
+
+  if (homeNumber === null || awayNumber === null) {
+    return null;
+  }
+
+  let homeWidth = 0;
+  let awayWidth = 0;
+
+  if (isPercentage) {
+    homeWidth = Math.max(0, Math.min(100, homeNumber));
+    awayWidth = Math.max(0, Math.min(100, awayNumber));
+  } else {
+    const total = homeNumber + awayNumber;
+
+    if (total > 0) {
+      homeWidth = (homeNumber / total) * 100;
+      awayWidth = (awayNumber / total) * 100;
+    }
+  }
 
   return (
-    <div className="px-4 py-4 sm:px-6">
-      <div className="grid grid-cols-3 items-center">
-        <span className="text-left text-sm font-bold text-gray-900 dark:text-white">
-          {stat.home}
-        </span>
-
-        <span className="px-2 text-center text-xs font-medium text-gray-500 dark:text-gray-400">
-          {stat.label}
-        </span>
-
-        <span className="text-right text-sm font-bold text-gray-900 dark:text-white">
-          {stat.away}
-        </span>
+    <div className="flex items-center gap-1.5">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+        <div
+          className="ml-auto h-full rounded-full bg-blue-600"
+          style={{ width: `${homeWidth}%` }}
+        />
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <ProgressBar
-          percentage={homePercentage}
-          align="left"
-        />
-
-        <ProgressBar
-          percentage={awayPercentage}
-          align="right"
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+        <div
+          className="h-full rounded-full bg-rose-500"
+          style={{ width: `${awayWidth}%` }}
         />
       </div>
     </div>
   );
 }
 
-function ProgressBar({
-  percentage,
-  align,
-}: {
-  percentage: number;
-  align: "left" | "right";
-}) {
-  const safePercentage = Math.min(
-    100,
-    Math.max(0, percentage)
-  );
-
+function StatRowItem({ stat }: { stat: StatRow }) {
   return (
-    <div
-      className={`h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800 ${
-        align === "right"
-          ? "flex justify-end"
-          : ""
-      }`}
-    >
-      <div
-        className="h-full rounded-full bg-indigo-600 transition-all duration-500 dark:bg-indigo-500"
-        style={{
-          width: `${safePercentage}%`,
-        }}
+    <div className="space-y-2 py-3">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm">
+        <span className="text-left font-semibold text-slate-800 dark:text-slate-100">
+          {formatValue(stat.home, stat.isPercentage)}
+        </span>
+
+        <span className="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+          {stat.label}
+        </span>
+
+        <span className="text-right font-semibold text-slate-800 dark:text-slate-100">
+          {formatValue(stat.away, stat.isPercentage)}
+        </span>
+      </div>
+
+      <StatBar
+        home={stat.home}
+        away={stat.away}
+        isPercentage={stat.isPercentage}
       />
     </div>
   );
 }
 
-function Team({
-  name,
-  logo,
-  align,
-}: {
-  name: string;
-  logo?: string;
-  align: "left" | "right";
-}) {
+export default function MatchStats({ match }: MatchStatsProps) {
+  const matchData = match as unknown as AnyRecord;
+
+  const homeTeam = getTeam(matchData, "home");
+  const awayTeam = getTeam(matchData, "away");
+
+  const homeName = getTeamName(homeTeam, "Home");
+  const awayName = getTeamName(awayTeam, "Away");
+
+  const homeLogo = getTeamLogo(homeTeam);
+  const awayLogo = getTeamLogo(awayTeam);
+
+  const stats = buildStats(match);
+
   return (
-    <div
-      className={`flex min-w-0 items-center gap-2 ${
-        align === "right"
-          ? "justify-end"
-          : "justify-start"
-      }`}
-    >
-      {align === "left" && (
-        <TeamLogo
-          logo={logo}
-          name={name}
-        />
-      )}
-
-      <span className="max-w-[100px] truncate text-xs font-bold text-gray-900 dark:text-white sm:max-w-[160px] sm:text-sm">
-        {name}
-      </span>
-
-      {align === "right" && (
-        <TeamLogo
-          logo={logo}
-          name={name}
-        />
-      )}
-    </div>
-  );
-}
-
-function TeamLogo({
-  logo,
-  name,
-}: {
-  logo?: string;
-  name: string;
-}) {
-  return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white dark:bg-gray-900">
-      {logo ? (
-        <img
-          src={logo}
-          alt=""
-          className="h-full w-full object-contain"
-        />
-      ) : (
-        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-          {name.charAt(0)}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function calculatePercentage(
-  value: number | string,
-  otherValue: number | string
-) {
-  const current = Number(value);
-  const other = Number(otherValue);
-
-  if (
-    !Number.isFinite(current) ||
-    !Number.isFinite(other)
-  ) {
-    return 50;
-  }
-
-  const total = current + other;
-
-  if (total <= 0) {
-    return 50;
-  }
-
-  return (current / total) * 100;
-}
-
-function LoadingState() {
-  return (
-    <section className="w-full">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <div className="mb-5 flex items-center gap-2">
-        <div className="h-8 w-8 animate-pulse rounded-lg bg-gray-200 dark:bg-gray-800" />
+        <BarChart3 className="h-5 w-5 text-blue-600" />
 
-        <div className="space-y-2">
-          <div className="h-5 w-36 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-          <div className="h-3 w-48 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-        </div>
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          Match Statistics
+        </h2>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
-        <div className="h-20 animate-pulse bg-gray-100 dark:bg-gray-800" />
-
-        <div className="space-y-6 bg-white p-5 dark:bg-gray-900">
-          {Array.from({ length: 6 }).map(
-            (_, index) => (
-              <div key={index}>
-                <div className="mb-3 flex justify-between">
-                  <div className="h-4 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-3 w-20 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-4 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-800" />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="h-1.5 animate-pulse rounded-full bg-gray-200 dark:bg-gray-800" />
-                  <div className="h-1.5 animate-pulse rounded-full bg-gray-200 dark:bg-gray-800" />
-                </div>
-              </div>
-            )
+      <div className="mb-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <div className="flex min-w-0 flex-col items-center gap-2">
+          {homeLogo ? (
+            <img
+              src={homeLogo}
+              alt={homeName}
+              className="h-9 w-9 object-contain"
+            />
+          ) : (
+            <div className="h-9 w-9 rounded-full bg-slate-100 dark:bg-slate-800" />
           )}
+
+          <span className="max-w-full truncate text-center text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {homeName}
+          </span>
+        </div>
+
+        <span className="text-xs font-semibold text-slate-400">
+          VS
+        </span>
+
+        <div className="flex min-w-0 flex-col items-center gap-2">
+          {awayLogo ? (
+            <img
+              src={awayLogo}
+              alt={awayName}
+              className="h-9 w-9 object-contain"
+            />
+          ) : (
+            <div className="h-9 w-9 rounded-full bg-slate-100 dark:bg-slate-800" />
+          )}
+
+          <span className="max-w-full truncate text-center text-xs font-semibold text-slate-700 dark:text-slate-200">
+            {awayName}
+          </span>
         </div>
       </div>
-    </section>
-  );
-}
 
-function EmptyState() {
-  return (
-    <section className="w-full">
-      <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center dark:border-gray-800 dark:bg-gray-900">
-        <BarChart3 className="mx-auto h-10 w-10 text-gray-300 dark:text-gray-600" />
-
-        <h3 className="mt-3 font-semibold text-gray-900 dark:text-white">
-          No match statistics
-        </h3>
-
-        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          Match statistics will appear here when available.
-        </p>
-      </div>
+      {stats.length > 0 ? (
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          {stats.map((stat) => (
+            <StatRowItem
+              key={stat.label}
+              stat={stat}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="rounded-lg bg-slate-50 px-4 py-8 text-center dark:bg-slate-800/50">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Match statistics are not available yet.
+          </p>
+        </div>
+      )}
     </section>
   );
 }

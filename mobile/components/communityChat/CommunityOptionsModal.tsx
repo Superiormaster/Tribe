@@ -45,7 +45,7 @@ export default function CommunityOptionsModal({
         />
 
         {/* Menu */}
-        <View className="absolute right-2 top-9 mt-2 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#111b21]">
+        <View className="absolute right-2 top-40 mt-2 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-[#111b21]">
           {/* Community Info */}
           <Pressable
             onPress={onInfo}

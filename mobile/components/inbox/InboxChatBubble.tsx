@@ -19,6 +19,7 @@ import {
   Images,
   Mic,
   FileImage,
+  FileText,
   Sticker,
   AtSign,
 } from "lucide-react-native";
@@ -71,6 +72,9 @@ export default function InboxChatBubble({
 
       case "sticker":
         return <Sticker {...props} />;
+
+      case "file":
+        return <FileText {...props} />;
 
       default:
         return null;
@@ -179,56 +183,64 @@ export default function InboxChatBubble({
           })()
         ) : (
           <View className="min-w-0 flex-1 flex-row items-center">
-            {/* MESSAGE STATUS */}
+            {/* MESSAGE / CALL STATUS */}
             {preview.isMine && (
               <View className="mr-1 shrink-0 flex-row items-center">
-                {(() => {
-                  switch (preview.status) {
-                    case "pending":
-                    case "sending":
-                      return (
-                        <Clock3
-                          size={14}
-                          color="#9ca3af"
-                        />
-                      );
-
-                    case "sent":
-                      return (
-                        <Check
-                          size={14}
-                          color="#9ca3af"
-                        />
-                      );
-
-                    case "delivered":
-                      return (
-                        <CheckCheck
-                          size={14}
-                          color="#9ca3af"
-                        />
-                      );
-
-                    case "seen":
-                      return (
-                        <CheckCheck
-                          size={14}
-                          color="#818cf8"
-                        />
-                      );
-
-                    case "failed":
-                      return (
-                        <AlertCircle
-                          size={14}
-                          color="#ef4444"
-                        />
-                      );
-
-                    default:
-                      return null;
-                  }
-                })()}
+                {chat.last_item_type === "call" ||
+                chat.media_type === "call" ? (
+                  <Check
+                    size={14}
+                    color="#9ca3af"
+                  />
+                ) : (
+                  (() => {
+                    switch (preview.status) {
+                      case "pending":
+                      case "sending":
+                        return (
+                          <Clock3
+                            size={14}
+                            color="#9ca3af"
+                          />
+                        );
+            
+                      case "sent":
+                        return (
+                          <Check
+                            size={14}
+                            color="#9ca3af"
+                          />
+                        );
+            
+                      case "delivered":
+                        return (
+                          <CheckCheck
+                            size={14}
+                            color="#9ca3af"
+                          />
+                        );
+            
+                      case "seen":
+                        return (
+                          <CheckCheck
+                            size={14}
+                            color="#818cf8"
+                          />
+                        );
+            
+                      case "failed":
+                        return (
+                          <AlertCircle
+                            size={14}
+                            color="#ef4444"
+                          />
+                        );
+            
+                      default:
+                        return null;
+                    }
+                  })()
+                )}
               </View>
             )}
 
@@ -245,34 +257,31 @@ export default function InboxChatBubble({
 
             {/* MESSAGE */}
             <View className="min-w-0 flex-1 flex-row items-center">
+            
+              {/* SENDER NAME */}
+              <Text
+                numberOfLines={1}
+                className="mr-1 shrink-0 text-sm text-gray-500"
+              >
+                {senderName}:
+              </Text>
+            
+              {/* MEDIA ICON */}
+              {preview.previewIcon && (
+                <View className="mx-1 shrink-0">
+                  <PreviewIcon type={preview.previewIcon} />
+                </View>
+              )}
+            
+              {/* MESSAGE TEXT */}
               <Text
                 numberOfLines={1}
                 ellipsizeMode="tail"
-                className="flex-1 text-sm text-gray-500"
+                className="min-w-0 flex-1 text-sm text-gray-500"
               >
-                <Text className="mr-1">
-                  {senderName}:{" "}
-                </Text>
-
-                {/* MEDIA ICON */}
-                {preview.previewIcon && (
-                  <Text>
-                    {" "}
-                    {/* Keeps the inline preview visually separated */}
-                  </Text>
-                )}
-
-                {preview.previewIcon && (
-                  <View className="mr-1 inline-flex">
-                    <PreviewIcon
-                      type={preview.previewIcon}
-                    />
-                  </View>
-                )}
-
-                {/* TEXT */}
                 {preview.text}
               </Text>
+            
             </View>
           </View>
         )}

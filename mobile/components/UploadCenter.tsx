@@ -268,8 +268,14 @@ export default function UploadCenter() {
     ).length;
 
   return (
-    <View className="pointer-events-none absolute bottom-14 right-4 z-[9999] w-[calc(100%-2rem)] max-w-sm">
-      <View className="pointer-events-auto overflow-hidden rounded-2xl border border-black/10 bg-white text-gray-700 shadow-2xl dark:border-white/10 dark:bg-gray-950 dark:text-gray-200">
+    <View
+      pointerEvents="box-none"
+      className="absolute bottom-14 z-[9999] w-full max-w-sm"
+    >
+      <View
+        pointerEvents="auto"
+        className="overflow-hidden rounded-2xl border border-black/10 bg-white shadow-2xl dark:border-white/10 dark:bg-gray-950"
+      >
 
         <Pressable
           onPress={() =>
@@ -308,12 +314,6 @@ export default function UploadCenter() {
                   ? "1 post"
                   : `${activeJobs.length} posts`}
               </Text>
-
-              <Text className="text-xs text-gray-500">
-                {expanded
-                  ? "Hide"
-                  : "View"}
-              </Text>
             </View>
 
             <Text
@@ -331,6 +331,12 @@ export default function UploadCenter() {
             </Text>
           </View>
 
+          <Text className="text-xs text-gray-500">
+            {expanded
+              ? "Hide"
+              : "View"}
+          </Text>
+  
           {expanded ? (
             <ChevronDown
               size={16}

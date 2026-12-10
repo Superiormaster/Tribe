@@ -262,7 +262,7 @@ export default function Sidebar({ closeMenu }: SidebarProps) {
             onClick={closeMenu}
             className={`${navItem} ${
               isActive("/main/premium") &&
-              !isActive("/main/premium/cr")
+              !isActive("/main/premium/creator")
                 ? "bg-indigo-600 text-white"
                 : ""
             }`}
@@ -426,6 +426,21 @@ export default function Sidebar({ closeMenu }: SidebarProps) {
                 {inviteCount > 9 ? "9+" : inviteCount}
               </span>
             )}
+          </AppLink>
+
+          {/* Referrals */}
+          <AppLink
+            href="/main/referrals"
+            prefetch={false}
+            onClick={closeMenu}
+            className={`${navItem} ${
+              isActive("/main/referrals")
+                ? "bg-indigo-600 text-white"
+                : ""
+            }`}
+          >
+            <Users size={20} />
+            <span>Referrals</span>
           </AppLink>
 
           {/* Invite Friends */}

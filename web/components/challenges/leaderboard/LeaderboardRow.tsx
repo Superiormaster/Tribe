@@ -1,10 +1,11 @@
 "use client";
 
-import type { LeaderboardEntry } from "@/types/challenges";
+import type {
+  HeadToHeadSeasonLeaderboardEntry,
+} from "@/utils/types/challenges";
 
 interface LeaderboardRowProps {
-  entry: LeaderboardEntry;
-  isCurrentUser?: boolean;
+  entry: HeadToHeadSeasonLeaderboardEntry;
 }
 
 function formatTrbc(value: string) {
@@ -37,16 +38,23 @@ function getRankStyle(rank: number) {
 
 export default function LeaderboardRow({
   entry,
-  isCurrentUser = false,
 }: LeaderboardRowProps) {
+  const isCurrentUser = entry.is_current_user;
+
+  const displayName =
+    entry.user.display_name ||
+    entry.user.username ||
+    "Tribe Member";
+
   return (
     <div
-      className={`flex items-center gap-3 px-4 py-4 sm:px-5 ${
+      className={`flex items-center gap-3 px-4 py-4 transition sm:px-5 ${
         isCurrentUser
-          ? "bg-indigo-50/70 dark:bg-indigo-950/20"
-          : ""
+          ? "bg-indigo-50/80 ring-1 ring-inset ring-indigo-200 dark:bg-indigo-950/30 dark:ring-indigo-900"
+          : "hover:bg-gray-50 dark:hover:bg-gray-800/40"
       }`}
     >
+      {/* Rank */}
       <div
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${getRankStyle(
           entry.rank
@@ -55,28 +63,30 @@ export default function LeaderboardRow({
         {entry.rank}
       </div>
 
+      {/* Avatar */}
       <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
         {entry.user.avatar ? (
           <img
             src={entry.user.avatar}
-            alt={entry.user.display_name}
+            alt={displayName}
             className="h-full w-full object-cover"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-sm font-semibold text-gray-500 dark:text-gray-400">
-            {entry.user.display_name?.charAt(0).toUpperCase() || "U"}
+            {displayName.charAt(0).toUpperCase()}
           </div>
         )}
       </div>
 
+      {/* Player information */}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
-            {entry.user.display_name}
+            {displayName}
           </p>
 
           {isCurrentUser && (
-            <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
+            <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">
               You
             </span>
           )}
@@ -88,11 +98,20 @@ export default function LeaderboardRow({
 
         <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-500 dark:text-gray-400">
           <span>{entry.wins} wins</span>
-          <span>{entry.challenges_completed} completed</span>
+
+          <span>{entry.draws} draws</span>
+
+          <span>{entry.losses} losses</span>
+
+          <span>
+            {entry.challenges_completed} played
+          </span>
+
           <span>{entry.streak} streak</span>
         </div>
       </div>
 
+      {/* Points and TRBC */}
       <div className="shrink-0 text-right">
         <p className="text-sm font-bold text-gray-900 dark:text-white">
           {entry.points.toLocaleString()}

@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import InitializeProfileMediaUploadView, CompleteProfileMediaUploadView, InitializeMediaUploadView, CompleteMediaUploadView, AbortMultipartUploadView, CompleteMultipartMediaUploadView, CancelMultipartUploadView, ResumeMultipartUploadView, MediaUploadDebugView
+from .views import InitializeProfileMediaUploadView, CompleteProfileMediaUploadView, InitializeMediaUploadView, CompleteMediaUploadView, AbortMultipartUploadView, CompleteMultipartMediaUploadView, CancelMultipartUploadView, ResumeMultipartUploadView, MediaUploadDebugView, DocumentUploadView
 
 urlpatterns = [
 
@@ -13,6 +13,12 @@ urlpatterns = [
         "profile/complete/",
         CompleteProfileMediaUploadView.as_view(),
         name="profile-media-complete",
+    ),
+
+    path(
+        "documents/upload/",
+        DocumentUploadView.as_view(),
+        name="document-upload",
     ),
 
     path(

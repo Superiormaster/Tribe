@@ -1,17 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Pressable,
   Text,
   View,
+  Image,
 } from "react-native";
 import {
   useVideoPlayer,
   VideoView,
 } from "expo-video";
-import { Heart } from "lucide-react-native";
+import {
+  Heart,
+  RefreshCw,
+  ArrowLeft,
+} from "lucide-react-native";
 
 import ReelSpinner from "@/components/Spinner";
 import { useSmartPostView } from "@/lib/useSmartPostView";
+import { useSmartBoostView } from "@/lib/useSmartBoostView";
 import ReelActions from "./ReelActions";
 import ReelControls from "./ReelControls";
 import { useNetwork } from "@/components/networkConnection/NetworkContext";
@@ -30,6 +36,7 @@ interface ReelItemProps {
   reelsState: any;
   index: number;
   reels: any[];
+  isVisible: boolean;
 }
 
 export default function ReelItem({
@@ -38,15 +45,22 @@ export default function ReelItem({
   reelsState,
   index,
   reels,
+  isVisible,
 }: ReelItemProps) {
   const [progress, setProgress] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [showControls, setShowControls] = useState(false);
+  const [showTopBar, setShowTopBar] = useState(true);
+  const [showThumbnail, setShowThumbnail] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [loaded, setLoaded] = useState(
+    player.loadedVideos.current.has(reel.id)
+  );
 
   const { back } = useNavigation();
 
-  const {
-    isOnline,
-    serverReachable,
-  } = useNetwork();
+  const { isOnline } = useNetwork();
 
   const {
     showHeart,
@@ -56,27 +70,28 @@ export default function ReelItem({
   });
 
   const {
-    buffering,
     setBuffering,
     showSpinner,
   } = useReelBuffer();
 
   const reelVideoRef = useRef<any>(null);
 
-  const [playing, setPlaying] = useState(true);
-  const [showControls, setShowControls] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
-  const [loaded, setLoaded] = useState(
-    player.loadedVideos.current.has(reel.id)
-  );
-
   const controlsTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
 
-  const videoUri =
-    reel.media_files?.[0]?.file_url ?? "";
+  const topBarTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+
+  const videoMedia = reel.media_files?.find(
+    (media: any) =>
+      media.media_type === "video" &&
+      media.file_url
+  );
+  
+  const videoUri = videoMedia?.file_url ?? "";
+  const thumbnailUri = videoMedia?.thumbnail_url ?? null;
 
   const videoPlayer = useVideoPlayer(
     videoUri,
@@ -94,19 +109,10 @@ export default function ReelItem({
     (r: any) => r.id === reel.id
   );
 
-  const isActive =
-    player.activeId === reel.id;
-
-  const currentPreload =
-    reelIndex === currentIndex
-      ? "auto"
-      : reelIndex === currentIndex + 1
-        ? "metadata"
-        : "none";
+  const isActive = isVisible;
 
   /*
-   * Keep the native player available to the
-   * existing reel actions/controls.
+   * Register native player in shared player refs.
    */
   useEffect(() => {
     reelVideoRef.current = videoPlayer;
@@ -121,23 +127,16 @@ export default function ReelItem({
         player.videoRefs.current.get(reel.id) ===
         videoPlayer
       ) {
-        player.videoRefs.current.delete(
-          reel.id
-        );
+        player.videoRefs.current.delete(reel.id);
       }
     };
-  }, [reel.id, videoPlayer]);
+  }, [reel.id, videoPlayer, player.videoRefs]);
 
   /*
-   * Smart post view.
-   *
-   * The native video player is used as the
-   * reference instead of HTMLVideoElement.
+   * Smart post view tracking.
    */
-  useSmartPostView({
-    post: reel,
-    ref: reelVideoRef,
-    onViewed: (views) => {
+  const handleReelViewed = useCallback(
+    (views: number) => {
       reelsState.setReels((prev: any[]) =>
         prev.map((r: any) =>
           r.id === reel.id
@@ -149,10 +148,35 @@ export default function ReelItem({
         )
       );
     },
+    [reel.id, reelsState.setReels]
+  );
+  
+  useSmartPostView({
+    post: reel,
+    ref: reelVideoRef,
+    isVisible: isActive,
+    onViewed: handleReelViewed,
   });
 
   /*
-   * Post socket.
+   * Smart boost view tracking.
+   */
+  useSmartBoostView({
+    post: reel,
+    mode: "reel",
+    enabled: true,
+  
+    isVisible: isActive,
+    isPlaying: videoPlayer.playing,
+    isVideoReady: videoPlayer.status === "readyToPlay",
+    isVideoEnded: false,
+  
+    videoCurrentTime: videoPlayer.currentTime,
+    videoDuration: videoPlayer.duration,
+  });
+
+  /*
+   * Post socket updates.
    */
   usePostSocket({
     postId: reel.id,
@@ -164,12 +188,9 @@ export default function ReelItem({
             ? {
                 ...r,
                 likes_count: data.likes_count,
-                comments_count:
-                  data.comments_count,
-                shares_count:
-                  data.shares_count,
-                views_count:
-                  data.views_count,
+                comments_count: data.comments_count,
+                shares_count: data.shares_count,
+                views_count: data.views_count,
               }
             : r
         )
@@ -182,8 +203,7 @@ export default function ReelItem({
           r.id === data.post_id
             ? {
                 ...r,
-                comments_count:
-                  data.comments_count,
+                comments_count: data.comments_count,
               }
             : r
         )
@@ -196,8 +216,7 @@ export default function ReelItem({
           r.id === data.post_id
             ? {
                 ...r,
-                comments_count:
-                  data.comments_count,
+                comments_count: data.comments_count,
               }
             : r
         )
@@ -206,51 +225,56 @@ export default function ReelItem({
   });
 
   /*
-   * Keep player state synchronized with
-   * the active reel and mute state.
+   * Automatically play the currently visible reel.
+   * Pause and reset inactive reels.
    */
   useEffect(() => {
     if (!videoPlayer) return;
-
+  
     videoPlayer.muted = player.muted;
-
+  
     if (isActive) {
       try {
         videoPlayer.play();
         setPlaying(true);
-      } catch {
-        // Ignore autoplay failures.
+      } catch (error) {
+        console.error(
+          "Reel autoplay failed:",
+          reel.id,
+          error
+        );
       }
     } else {
       try {
         videoPlayer.pause();
-      } catch {
-        // Ignore pause failures.
+  
+        videoPlayer.muted = true;
+  
+        // Reset playback position using expo-video API.
+        videoPlayer.currentTime = 0;
+  
+        // Show the thumbnail while this reel is inactive.
+        setShowThumbnail(true);
+  
+      } catch (error) {
+        console.error(
+          "Reel pause failed:",
+          reel.id,
+          error
+        );
       }
-
+  
       setPlaying(false);
-
-      if (isOnline) {
-        try {
-          videoPlayer.currentTime = 0;
-        } catch {
-          // Ignore seek failures.
-        }
-      }
-
-      videoPlayer.muted = true;
     }
   }, [
-    player.activeId,
-    player.muted,
-    reel.id,
-    videoPlayer,
     isActive,
-    isOnline,
+    player.muted,
+    videoPlayer,
+    reel.id,
   ]);
 
   /*
-   * Monitor native video playback and progress.
+   * Monitor playback, loading and progress.
    */
   useEffect(() => {
     if (!videoPlayer) return;
@@ -265,10 +289,7 @@ export default function ReelItem({
       if (duration > 0) {
         const value = Math.min(
           100,
-          Math.max(
-            0,
-            (currentTime / duration) * 100
-          )
+          Math.max(0, (currentTime / duration) * 100)
         );
 
         player.progressRefs.current.set(
@@ -279,32 +300,22 @@ export default function ReelItem({
         setProgress(value);
       }
 
-      const isPlaying =
-        videoPlayer.playing === true;
+      setPlaying(videoPlayer.playing === true);
 
-      setPlaying(isPlaying);
-
-      if (
-        videoPlayer.status === "readyToPlay"
-      ) {
-        if (
-          !player.loadedVideos.current.has(
-            reel.id
-          )
-        ) {
-          player.loadedVideos.current.add(
-            reel.id
-          );
-
+      if (videoPlayer.status === "readyToPlay") {
+        if (!player.loadedVideos.current.has(reel.id)) {
+          player.loadedVideos.current.add(reel.id);
           setLoaded(true);
         }
-
+      
         setBuffering(false);
-      }
-
-      if (
-        videoPlayer.status === "loading"
-      ) {
+      
+        // Only remove the thumbnail when the active
+        // video is actually playing.
+        if (isActive && videoPlayer.playing) {
+          setShowThumbnail(false);
+        }
+      } else if (videoPlayer.status === "loading") {
         setBuffering(true);
       }
     }, 100);
@@ -314,48 +325,95 @@ export default function ReelItem({
     videoPlayer,
     reel.id,
     player,
+    isActive,
     setBuffering,
   ]);
 
   /*
-   * Tap handling.
+   * Show top navigation temporarily.
+   */
+  const showTopBarTemporarily = () => {
+    setShowTopBar(true);
+
+    if (topBarTimeoutRef.current) {
+      clearTimeout(topBarTimeoutRef.current);
+    }
+
+    topBarTimeoutRef.current = setTimeout(() => {
+      setShowTopBar(false);
+    }, 3000);
+  };
+
+  useEffect(() => {
+    showTopBarTemporarily();
+
+    return () => {
+      if (topBarTimeoutRef.current) {
+        clearTimeout(topBarTimeoutRef.current);
+      }
+    };
+  }, [reel.id]);
+
+  /*
+   * Reel tap handling.
    */
   const handleReelPress = () => {
     handleDoubleTap(reel);
 
+    showTopBarTemporarily();
+
     setShowControls(true);
 
     if (controlsTimeoutRef.current) {
-      clearTimeout(
-        controlsTimeoutRef.current
-      );
+      clearTimeout(controlsTimeoutRef.current);
     }
 
-    controlsTimeoutRef.current =
-      setTimeout(() => {
-        setShowControls(false);
-      }, 2500);
+    controlsTimeoutRef.current = setTimeout(() => {
+      setShowControls(false);
+    }, 2500);
   };
 
   useEffect(() => {
     return () => {
       if (controlsTimeoutRef.current) {
-        clearTimeout(
-          controlsTimeoutRef.current
-        );
+        clearTimeout(controlsTimeoutRef.current);
+      }
+
+      if (topBarTimeoutRef.current) {
+        clearTimeout(topBarTimeoutRef.current);
       }
     };
   }, []);
 
   const isOwner =
-    reel.user?.id ===
-    reelsState.currentUser?.id;
+    reel.user?.id === reelsState.currentUser?.id;
 
   return (
     <Pressable
       onPress={handleReelPress}
       className="relative w-full flex-1 overflow-hidden bg-black"
     >
+      {/* Video Thumbnail Background */}
+      {thumbnailUri && showThumbnail && (
+        <Image
+          source={{
+            uri: thumbnailUri,
+          }}
+          resizeMode="cover"
+          fadeDuration={0}
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            zIndex: 1,
+          }}
+        />
+      )}
+  
       {/* Video */}
       <VideoView
         player={videoPlayer}
@@ -370,27 +428,23 @@ export default function ReelItem({
         }}
       />
 
-      {/* Loading skeleton */}
+      {/* Loading Skeleton */}
       {!loaded && <ReelSkeleton />}
 
-      {/* Reel actions */}
+      {/* Reel Actions */}
       <ReelActions
         reel={reel}
         muted={player.muted}
         videoRefs={player.videoRefs}
-        handleBookmark={
-          reelsState.handleBookmark
-        }
+        handleBookmark={reelsState.handleBookmark}
         handleLike={reelsState.handleLike}
         setOpenCommentsPostId={
           reelsState.setOpenCommentsPostId
         }
-        onMenuClick={() =>
-          setMenuOpen(true)
-        }
+        onMenuClick={() => setMenuOpen(true)}
       />
 
-      {/* Playback controls */}
+      {/* Playback Controls */}
       <ReelControls
         show={showControls}
         video={videoPlayer}
@@ -398,12 +452,10 @@ export default function ReelItem({
         setPlaying={setPlaying}
       />
 
-      {/* Report modal */}
+      {/* Report Modal */}
       <ReelReportModal
         open={reportOpen}
-        onClose={() =>
-          setReportOpen(false)
-        }
+        onClose={() => setReportOpen(false)}
         onSubmit={(reason, details) =>
           reelsState.handleReport(
             reel.id,
@@ -416,36 +468,24 @@ export default function ReelItem({
       {/* Caption */}
       <ReelCaption
         reel={reel}
-        currentUser={
-          reelsState.currentUser
-        }
-        starredUsers={
-          reelsState.starredUsers
-        }
-        toggleStar={
-          reelsState.toggleStar
-        }
+        currentUser={reelsState.currentUser}
+        starredUsers={reelsState.starredUsers}
+        toggleStar={reelsState.toggleStar}
       />
 
-      {/* Menu */}
+      {/* Reel Menu */}
       <ReelMenu
         open={menuOpen}
         isOwner={isOwner}
         reelId={reel.id}
-        username={
-          reel.user?.username
-        }
-        onClose={() =>
-          setMenuOpen(false)
-        }
+        username={reel.user?.username}
+        onClose={() => setMenuOpen(false)}
         onReport={() => {
           setMenuOpen(false);
           setReportOpen(true);
         }}
         onMute={() =>
-          reelsState.handleMute(
-            reel.user.id
-          )
+          reelsState.handleMute(reel.user.id)
         }
         onBlock={() => {
           reelsState.handleBlock(
@@ -454,18 +494,14 @@ export default function ReelItem({
           );
         }}
         onDelete={() =>
-          reelsState.handleDelete(
-            reel.id
-          )
+          reelsState.handleDelete(reel.id)
         }
         onEdit={() =>
-          reelsState.handleEdit(
-            reel.id
-          )
+          reelsState.handleEdit(reel.id)
         }
       />
 
-      {/* Progress bar */}
+      {/* Progress Bar */}
       <View className="absolute bottom-0 left-0 right-0 z-40 h-1 bg-white/30">
         <View
           className="h-full bg-white"
@@ -475,53 +511,70 @@ export default function ReelItem({
         />
       </View>
 
-      {/* Back button */}
-      <View className="absolute left-3 top-4 z-50">
-        <Pressable
-          onPress={(e) => {
-            e.stopPropagation();
-            back();
-          }}
-          className="flex-row items-center rounded-full bg-black/40 px-3 py-2"
-        >
-          <Text className="mr-2 text-2xl text-white">
-            ←
-          </Text>
+      {/* Top Navigation */}
+      {showTopBar && (
+        <View className="absolute left-3 right-3 top-4 z-50 flex-row items-center justify-between">
+          {/* Back Button */}
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation();
+              back();
+            }}
+            className="flex-row items-center gap-3 rounded-full bg-black/40 px-3 py-2"
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <ArrowLeft
+              size={16}
+              color="#6B7280"
+            />
 
-          <Text className="text-sm font-medium text-white">
-            Entertainment Reels
-          </Text>
-        </Pressable>
-      </View>
+            <Text className="text-sm font-medium text-white">
+              Entertainment Reels
+            </Text>
+          </Pressable>
 
-      {/* Double-tap heart */}
+          {/* Refresh Button */}
+          <Pressable
+            onPress={(event) => {
+              event.stopPropagation();
+
+              if (!reelsState.refreshingFeed) {
+                void reelsState.refreshReels();
+              }
+            }}
+            disabled={reelsState.refreshingFeed}
+            accessibilityRole="button"
+            accessibilityLabel={
+              reelsState.refreshingFeed
+                ? "Refreshing reels"
+                : "Refresh reels"
+            }
+            className="h-11 w-11 items-center justify-center rounded-full bg-black/40"
+          >
+            <RefreshCw
+              size={18}
+              color="#FFFFFF"
+            />
+          </Pressable>
+        </View>
+      )}
+
+      {/* Double Tap Heart */}
       {showHeart[reel.id] && (
         <View className="absolute inset-0 z-50 items-center justify-center">
           <Heart
             size={80}
-            color="#ef4444"
-            fill="#ef4444"
+            color="#EF4444"
+            fill="#EF4444"
           />
         </View>
       )}
 
-      {/* Buffer spinner */}
-      {!loaded &&
-        showSpinner &&
-        isOnline && (
-          <View className="absolute inset-0 z-50 items-center justify-center">
-            <ReelSpinner
-              show={showSpinner}
-            />
-          </View>
-        )}
-
-      {/* Offline indicator */}
-      {!isOnline && (
-        <View className="absolute left-0 right-0 top-0 z-50 items-center bg-black/50 px-3 py-1">
-          <Text className="text-xs text-white">
-            You're offline
-          </Text>
+      {/* Buffer Spinner */}
+      {!loaded && showSpinner && isOnline && (
+        <View className="absolute inset-0 z-50 items-center justify-center">
+          <ReelSpinner show={showSpinner} />
         </View>
       )}
     </Pressable>

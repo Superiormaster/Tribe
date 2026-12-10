@@ -31,6 +31,12 @@ import {
 } from "@/utils/chat/isRenderableMessage";
 
 import {
+  fetchCallTimeline,
+  mergeConversationTimeline,
+  type CallTimelineItem,
+} from "@/utils/chat/callTimeline";
+
+import {
   saveMessages,
   getChatScroll,
   getLatestMessages,
@@ -83,12 +89,6 @@ type SendMessageInput = {
   mention_all?: boolean;
 };
 
-/*
- * React Native-safe client ID.
- *
- * We only need a unique client identifier here.
- * This avoids relying on browser crypto APIs.
- */
 const createClientId = () =>
   `${Date.now()}-${Math.random()
     .toString(36)
@@ -124,6 +124,11 @@ export function useChatMessages({
     initializing,
     setInitializing,
   ] = useState(true);
+  
+  const [
+    callEvents,
+    setCallEvents,
+  ] = useState<CallTimelineItem[]>([]);
 
   const [
     loadingMore,
@@ -150,8 +155,56 @@ export function useChatMessages({
   } = useNetwork();
 
   // =========================
+  // PRIVATE CALL TIMELINE
+  // =========================
+  
+  const refreshPrivateCalls = async () => {
+    if (
+      !chatId ||
+      !currentUser?.id
+    ) {
+      return false;
+    }
+  
+    try {
+      const calls = await fetchCallTimeline(
+        apiRequest,
+        `api/chats/${chatId}/timeline/?limit=100`
+      );
+  
+      setCallEvents((previous) => {
+        const callMap = new Map<number, CallTimelineItem>();
+  
+        previous.forEach((call) => {
+          callMap.set(Number(call.id), call);
+        });
+  
+        calls.forEach((call) => {
+          callMap.set(Number(call.id), call);
+        });
+  
+        return Array.from(callMap.values()).sort(
+          (a, b) =>
+            new Date(a.created_at).getTime() -
+            new Date(b.created_at).getTime()
+        );
+      });
+  
+      return true;
+    } catch (error) {
+      console.error(
+        "[useChatMessages] Failed to refresh calls:",
+        error
+      );
+  
+      return false;
+    }
+  };
+  
+  // =========================
   // INIT LOAD
   // =========================
+  
   useEffect(() => {
     if (
       !chatId ||
@@ -159,467 +212,483 @@ export function useChatMessages({
     ) {
       return;
     }
-
+  
     let cancelled = false;
-
+  
     const init = async () => {
+      // Always begin with the skeleton.
+      setInitializing(true);
+  
+      // Prevent data from the previous chat
+      // from appearing during initialization.
+      setMessages([]);
+      setCallEvents([]);
+  
       try {
-        const scroll =
-          await getChatScroll(
+        // ==================================
+        // 1. GET SAVED SCROLL POSITION
+        // ==================================
+  
+        const scroll = await getChatScroll(
+          chatId,
+          currentUser.id
+        );
+  
+        if (cancelled) return;
+  
+        // ==================================
+        // 2. LOAD CACHED MESSAGE WINDOW
+        // ==================================
+  
+        let cachedMessages: Message[] = [];
+  
+        if (scroll?.messageId != null) {
+          cachedMessages = await getMessagesWindow(
             chatId,
-            currentUser.id
+            currentUser.id,
+            Number(scroll.messageId),
+            25,
+            25
           );
-
-        if (cancelled) {
-          return;
-        }
-
-        let cachedMessages:
-          Message[] = [];
-
-        if (
-          scroll?.messageId != null
-        ) {
-          cachedMessages =
-            await getMessagesWindow(
-              chatId,
-              currentUser.id,
-              Number(
-                scroll.messageId
-              ),
-              25,
-              25
-            );
         } else {
-          cachedMessages =
-            await getLatestMessages(
-              chatId,
-              currentUser.id,
-              50
-            );
+          cachedMessages = await getLatestMessages(
+            chatId,
+            currentUser.id,
+            50
+          );
         }
-
-        if (cancelled) {
-          return;
-        }
-
-        if (
-          cachedMessages.length > 0
-        ) {
-          const sorted =
-            prepareMessages(
-              cachedMessages,
-              currentUser.id
-            );
-
-          setMessages(sorted);
-
-          setInitializing(false);
-        } else {
-          setInitializing(true);
-        }
-
+  
+        if (cancelled) return;
+  
+        console.log(
+          "🟢 [INIT] Cached message window:",
+          {
+            chatId,
+            anchor: scroll?.messageId ?? null,
+            count: cachedMessages.length,
+          }
+        );
+  
+        // ==================================
+        // 3. BUILD SERVER MESSAGE URL
+        // ==================================
+  
         const url =
           scroll?.messageId != null
             ? `api/chats/${chatId}/messages/window/?anchor=${scroll.messageId}&before=25&after=25`
             : `api/chats/${chatId}/messages/window/?before=25&after=25`;
-
-        const res =
-          await apiRequest(url);
-
-        if (cancelled) {
-          return;
-        }
-
-        const serverMessages:
-          Message[] =
-          Array.isArray(
-            res?.messages
-          )
-            ? res.messages
-            : [];
-
-        console.log(
-          "🔵 [INIT] SERVER REPLY DATA BACKEND:",
-          serverMessages.map(
-            (m: any) => ({
-              id: m.id,
-              client_id:
-                m.client_id,
-              text:
-                m.encrypted_text,
-              reply_to:
-                m.reply_to,
-              reply_to_id:
-                m.reply_to_id,
-            })
-          )
-        );
-
-        if (
-          serverMessages.length > 0
-        ) {
-          await saveMessages(
-            serverMessages,
-            currentUser.id
-          );
-        }
-
-        /*
-         * Existing debugging preserved.
-         */
-        const replyMessage =
-          serverMessages.find(
-            (m: any) =>
-              m.id === 49
-          );
-
-        if (replyMessage) {
-          console.log(
-            "🧪 [DIRECT TEST] Server message 49:",
-            {
-              id:
-                replyMessage.id,
-              client_id:
-                replyMessage.client_id,
-              reply_to:
-                replyMessage.reply_to,
-            }
-          );
-        }
-
-        await debugGetExactMessage(
-          chatId,
-          currentUser.id,
-          "private",
-          49
-        );
-
-        if (cancelled) {
-          return;
-        }
-
-        let freshCachedMessages:
-          Message[] = [];
-
-        if (
-          scroll?.messageId != null
-        ) {
-          freshCachedMessages =
-            await getMessagesWindow(
-              chatId,
-              currentUser.id,
-              Number(
-                scroll.messageId
-              ),
-              40,
-              40
+  
+        // ==================================
+        // 4. FETCH MESSAGES AND CALL HISTORY
+        //    TOGETHER
+        // ==================================
+  
+        let res: any = null;
+  
+        let initialCallEvents: CallTimelineItem[] = [];
+  
+        const results = await Promise.allSettled([
+          apiRequest(url),
+  
+          fetchCallTimeline(
+            apiRequest,
+            `api/chats/${chatId}/timeline/?limit=100`
+          ),
+        ]);
+  
+        if (cancelled) return;
+  
+        // ==================================
+        // 5. PROCESS SERVER MESSAGES
+        // ==================================
+  
+        if (results[0].status === "fulfilled") {
+          res = results[0].value;
+  
+          const serverMessages: Message[] =
+            Array.isArray(res?.messages)
+              ? res.messages
+              : [];
+  
+          if (serverMessages.length > 0) {
+            await saveMessages(
+              serverMessages,
+              currentUser.id
             );
-
-          await debugGetExactMessage(
-            chatId,
-            currentUser.id,
-            "private",
-            49
+          }
+  
+          // Existing debugging preserved.
+          const replyMessage = serverMessages.find(
+            (m: any) => m.id === 49
+          );
+  
+          if (replyMessage) {
+            console.log(
+              "🧪 [DIRECT TEST] Server message 49:",
+              {
+                id: replyMessage.id,
+                client_id: replyMessage.client_id,
+                reply_to: replyMessage.reply_to,
+              }
+            );
+          }
+        } else {
+          console.warn(
+            "[CHAT INIT] Server messages unavailable:",
+            results[0].reason
+          );
+        }
+  
+        // ==================================
+        // 6. PROCESS CALL HISTORY
+        // ==================================
+  
+        if (results[1].status === "fulfilled") {
+          initialCallEvents = results[1].value ?? [];
+  
+          console.log(
+            "🟢 [INIT] Call history loaded:",
+            initialCallEvents.length
           );
         } else {
-          freshCachedMessages =
-            await getLatestMessages(
-              chatId,
-              currentUser.id,
-              50
-            );
-
-          console.log(
-            "🟢 [INIT] AFTER DATABASE SAVE:",
-            freshCachedMessages.map(
-              (m: any) => ({
-                id: m.id,
-                client_id:
-                  m.client_id,
-                text:
-                  m.encrypted_text,
-                reply_to:
-                  m.reply_to,
-                reply_to_id:
-                  m.reply_to_id,
-              })
-            )
+          console.warn(
+            "[CHAT INIT] Call history unavailable:",
+            results[1].reason
           );
         }
-
-        if (
-          freshCachedMessages.length ===
-            0 &&
-          serverMessages.length > 0
-        ) {
-          freshCachedMessages =
-            serverMessages;
+  
+        if (cancelled) return;
+  
+        // ==================================
+        // 7. READ RECONCILED DATABASE WINDOW
+        // ==================================
+  
+        let freshCachedMessages: Message[] = [];
+  
+        if (scroll?.messageId != null) {
+          freshCachedMessages = await getMessagesWindow(
+            chatId,
+            currentUser.id,
+            Number(scroll.messageId),
+            40,
+            40
+          );
+        } else {
+          freshCachedMessages = await getLatestMessages(
+            chatId,
+            currentUser.id,
+            50
+          );
         }
-
-        const pendingMessages =
-          await getPendingMessages(
-            currentUser.id
-          );
-
-        const outboxMessages =
-          await getPendingOutbox(
-            currentUser.id
-          );
-
+  
+        if (cancelled) return;
+  
+        // If the database has no saved messages,
+        // use the server response as fallback.
+        if (freshCachedMessages.length === 0) {
+          if (results[0].status === "fulfilled") {
+            const serverMessages: Message[] =
+              Array.isArray(res?.messages)
+                ? res.messages
+                : [];
+  
+            freshCachedMessages = serverMessages;
+          } else {
+            freshCachedMessages = cachedMessages;
+          }
+        }
+  
+        console.log(
+          "🟢 [INIT] Reconciled database window:",
+          {
+            count: freshCachedMessages.length,
+            first: freshCachedMessages[0]?.id,
+            last:
+              freshCachedMessages[
+                freshCachedMessages.length - 1
+              ]?.id,
+          }
+        );
+  
+        // ==================================
+        // 8. LOAD PENDING MESSAGES
+        // ==================================
+  
+        const pendingMessages = await getPendingMessages(
+          currentUser.id
+        );
+  
+        const outboxMessages = await getPendingOutbox(
+          currentUser.id
+        );
+  
+        if (cancelled) return;
+  
         const pendingForChat = [
-          ...(Array.isArray(
-            pendingMessages
-          )
+          ...(Array.isArray(pendingMessages)
             ? pendingMessages
             : []),
-
-          ...(Array.isArray(
-            outboxMessages
-          )
+  
+          ...(Array.isArray(outboxMessages)
             ? outboxMessages
             : []),
         ].filter(
           (message: any) =>
-            Number(message.chat) ===
-            Number(chatId)
+            Number(message.chat) === Number(chatId)
         );
-
-        let combined =
-          mergeMessages(
-            freshCachedMessages,
-            pendingForChat,
-            currentUser.id
-          );
-
+  
+        // ==================================
+        // 9. MERGE MESSAGE SOURCES
+        // ==================================
+  
+        const combined = mergeMessages(
+          freshCachedMessages,
+          pendingForChat,
+          currentUser.id
+        );
+  
         console.log(
           "🚨 [DUPLICATE DEBUG] BEFORE MERGE",
           {
-            cached:
-              freshCachedMessages.map(
-                (m: any) => ({
-                  id: m.id,
-                  server_id:
-                    m.server_id,
-                  client_id:
-                    m.client_id,
-                  status:
-                    m.status,
-                })
-              ),
-
-            pending:
-              pendingForChat.map(
-                (m: any) => ({
-                  id: m.id,
-                  server_id:
-                    m.server_id,
-                  client_id:
-                    m.client_id,
-                  status:
-                    m.status,
-                })
-              ),
+            cached: freshCachedMessages.map(
+              (m: any) => ({
+                id: m.id,
+                server_id: m.server_id,
+                client_id: m.client_id,
+                status: m.status,
+              })
+            ),
+  
+            pending: pendingForChat.map(
+              (m: any) => ({
+                id: m.id,
+                server_id: m.server_id,
+                client_id: m.client_id,
+                status: m.status,
+              })
+            ),
           }
         );
-
+  
+        // ==================================
+        // 10. CHECK DUPLICATE CLIENT IDS
+        // ==================================
+  
         const debugAll = [
           ...freshCachedMessages,
           ...pendingForChat,
         ];
-
-        const debugClientIds =
-          new Map<
-            string,
-            any[]
-          >();
-
-        for (
-          const message of debugAll
-        ) {
-          if (
-            !message.client_id
-          ) {
-            continue;
-          }
-
+  
+        const debugClientIds = new Map<string, any[]>();
+  
+        for (const message of debugAll) {
+          if (!message.client_id) continue;
+  
           const list =
-            debugClientIds.get(
-              message.client_id
-            ) ?? [];
-
+            debugClientIds.get(message.client_id) ?? [];
+  
           list.push(message);
-
+  
           debugClientIds.set(
             message.client_id,
             list
           );
         }
-
-        const duplicateClientIds =
-          [
-            ...debugClientIds.entries(),
-          ].filter(
-            ([, list]) =>
-              list.length > 1
-          );
-
-        if (
-          duplicateClientIds.length
-        ) {
+  
+        const duplicateClientIds = [
+          ...debugClientIds.entries(),
+        ].filter(
+          ([, list]) => list.length > 1
+        );
+  
+        if (duplicateClientIds.length) {
           console.error(
             "🚨🚨 DUPLICATES BEFORE MERGE",
             duplicateClientIds.map(
-              ([
+              ([clientId, list]) => ({
                 clientId,
-                list,
-              ]) => ({
-                clientId,
-                messages:
-                  list,
+                messages: list,
               })
             )
           );
         }
-
-        let finalMessages =
-          prepareMessages(
-            combined,
-            currentUser.id
-          );
-
-        const finalKeys =
-          new Map<
-            string,
-            any[]
-          >();
-
-        for (
-          const message of
-            finalMessages
-        ) {
-          const key =
-            getMessageKey(
-              message
-            );
-
-          if (!key) {
-            continue;
-          }
-
-          const list =
-            finalKeys.get(
-              key
-            ) ?? [];
-
+  
+        // ==================================
+        // 11. PREPARE FINAL MESSAGE WINDOW
+        // ==================================
+  
+        let finalMessages = prepareMessages(
+          combined,
+          currentUser.id
+        );
+  
+        const finalKeys = new Map<string, any[]>();
+  
+        for (const message of finalMessages) {
+          const key = getMessageKey(message);
+  
+          if (!key) continue;
+  
+          const list = finalKeys.get(key) ?? [];
+  
           list.push(message);
-
-          finalKeys.set(
-            key,
-            list
-          );
+  
+          finalKeys.set(key, list);
         }
-
-        const duplicateFinalKeys =
-          [
-            ...finalKeys.entries(),
-          ].filter(
-            ([, list]) =>
-              list.length > 1
-          );
-
-        if (
-          duplicateFinalKeys.length
-        ) {
+  
+        const duplicateFinalKeys = [
+          ...finalKeys.entries(),
+        ].filter(
+          ([, list]) => list.length > 1
+        );
+  
+        if (duplicateFinalKeys.length) {
           console.error(
             "🚨🚨 DUPLICATES AFTER PREPARE",
             duplicateFinalKeys.map(
-              ([
+              ([key, list]) => ({
                 key,
-                list,
-              ]) => ({
-                key,
-                messages:
-                  list.map(
-                    (m: any) => ({
-                      id:
-                        m.id,
-                      server_id:
-                        m.server_id,
-                      client_id:
-                        m.client_id,
-                      status:
-                        m.status,
-                    })
-                  ),
+                messages: list.map((m: any) => ({
+                  id: m.id,
+                  server_id: m.server_id,
+                  client_id: m.client_id,
+                  status: m.status,
+                })),
               })
             )
           );
         }
-
+  
+        // ==================================
+        // 12. KEEP THE CORRECT MESSAGE WINDOW
+        // ==================================
+  
+        const serverMessages: Message[] =
+          Array.isArray(res?.messages)
+            ? res.messages
+            : [];
+  
         const anchorId =
           scroll?.messageId != null
-            ? Number(
-                scroll.messageId
-              )
+            ? Number(scroll.messageId)
             : serverMessages[
-                serverMessages.length -
-                  1
+                serverMessages.length - 1
               ]?.id;
-
-        if (
-          anchorId != null
-        ) {
-          finalMessages =
-            deleteMessagesOutsideWindow(
-              finalMessages,
-              anchorId,
-              40,
-              40
-            );
+  
+        if (anchorId != null) {
+          finalMessages = deleteMessagesOutsideWindow(
+            finalMessages,
+            anchorId,
+            40,
+            40
+          );
         }
-
-        if (cancelled) {
-          return;
-        }
-
-        setMessages(
-          finalMessages
-        );
-
+  
+        if (cancelled) return;
+  
+        // ==================================
+        // 13. COMMIT COMPLETE INITIAL STATE
+        // ==================================
+  
+        setMessages(finalMessages);
+  
+        setCallEvents(initialCallEvents);
+  
         setHasMore(
-          serverMessages.length > 0
+          res
             ? !!res.hasOlder
             : false
         );
-
+  
         setHasNewer(
-          serverMessages.length > 0
+          res
             ? !!res.hasNewer
             : false
         );
+  
+        console.log(
+          "✅ [CHAT INIT] Initial timeline prepared:",
+          {
+            messages: finalMessages.length,
+            calls: initialCallEvents.length,
+            hasMore: res ? !!res.hasOlder : false,
+            hasNewer: res ? !!res.hasNewer : false,
+          }
+        );
+  
       } catch (error) {
         console.error(
           "[useChatMessages] Failed to initialize chat:",
           error
         );
+  
       } finally {
         if (!cancelled) {
           setInitializing(false);
         }
       }
     };
-
+  
     init();
-
+  
     return () => {
       cancelled = true;
     };
+  
   }, [
     chatId,
     currentUser?.id,
   ]);
 
+  // =========================
+  // POLL PRIVATE CALL EVENTS
+  // =========================
+  
+  useEffect(() => {
+    if (
+      !chatId ||
+      !currentUser?.id ||
+      initializing
+    ) {
+      return;
+    }
+  
+    refreshPrivateCalls();
+  
+    const interval = setInterval(() => {
+      if (!canCommunicate) {
+        return;
+      }
+  
+      refreshPrivateCalls();
+    }, 15000);
+  
+    return () => {
+      clearInterval(interval);
+    };
+  }, [
+    chatId,
+    currentUser?.id,
+    canCommunicate,
+    initializing,
+  ]);
+  
+  const timelineItems =
+    mergeConversationTimeline(
+      messages,
+      callEvents
+    );
+  
+  const removeCallFromTimeline = (
+    callId: number
+  ) => {
+    setCallEvents((previous) =>
+      previous.filter(
+        (call) => Number(call.id) !== Number(callId)
+      )
+    );
+  };
+  
   // =========================
   // REFRESH NEWER
   // =========================
@@ -1948,27 +2017,20 @@ export function useChatMessages({
 
   return {
     messages,
-
     setMessages,
-
+    callEvents,
+    timelineItems,
+    refreshPrivateCalls,
+    removeCallFromTimeline,
     sendMessage,
-
     resendPendingMessage,
-
     retryFailedMessage,
-
     loadMore,
-
     loadNewer,
-
     hasMore,
-
     hasNewer,
-
     initializing,
-
     loadMessageWindow,
-
     reactToMessage,
   };
 }

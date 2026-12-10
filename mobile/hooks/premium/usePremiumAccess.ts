@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { getPremiumAccess } from "@/lib/premium/api";
 
@@ -42,7 +46,7 @@ export function usePremiumAccess(
       );
 
       setAccess(premiumId, result);
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message
@@ -64,7 +68,7 @@ export function usePremiumAccess(
       return;
     }
 
-    refresh();
+    void refresh();
   }, [premiumId, refresh]);
 
   return {

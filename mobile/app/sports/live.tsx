@@ -7,15 +7,13 @@ import {
   Tv,
 } from "lucide-react-native";
 import {
-  useMemo,
+  Fragment,
+  useCallback,
   useEffect,
+  useMemo,
 } from "react";
 import {
-  startLiveMonitor,
-  heartbeatLiveMonitor,
-} from "@/lib/sports/api";
-import {
-  Image,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
@@ -23,108 +21,50 @@ import {
 } from "react-native";
 
 import SportsHeader from "@/components/sports/SportsHeader";
-import SportsSidebar from "@/components/sports/SportsSidebar";
 import SportsAd from "@/components/sports/SportsAd";
 import LiveMatchCard from "@/components/sports/LiveMatchCard";
 
 import { useLiveMatches } from "@/hooks/sports/useLiveMatches";
+import { useLiveClock } from "@/hooks/sports/useLiveClock";
 
 export default function LivePage() {
   const {
     matches,
     loading: isLoading,
+    loadingMore,
+    hasMore,
     error,
+    loadMore,
     refetch,
-  } = useLiveMatches();
-  
-  const liveMatchIds = useMemo(() => {
-    return (matches ?? [])
-      .filter((match: any) => match.is_live)
-      .map(
-        (match: any) =>
-          match.provider_id ?? match.id
-      )
-      .filter(Boolean)
-      .map(String)
-      .sort();
-  }, [matches]);
-  
-  const liveMatchIdsKey = liveMatchIds.join(",");
-  
-  useEffect(() => {
-    if (liveMatchIds.length === 0) {
-      return;
-    }
-  
-    let cancelled = false;
-  
-    const startMonitors = async () => {
-      for (const matchId of liveMatchIds) {
-        if (cancelled) return;
-  
-        try {
-          await startLiveMonitor(matchId);
-        } catch (error) {
-          if (!cancelled) {
-            console.error(
-              `Failed to start live monitor for ${matchId}:`,
-              error
-            );
-          }
-        }
-      }
-    };
-  
-    const sendHeartbeats = async () => {
-      for (const matchId of liveMatchIds) {
-        if (cancelled) return;
-  
-        try {
-          await heartbeatLiveMonitor(matchId);
-        } catch (error) {
-          if (!cancelled) {
-            console.error(
-              `Live monitor heartbeat failed for ${matchId}:`,
-              error
-            );
-          }
-        }
-      }
-    };
-  
-    startMonitors();
-  
-    const heartbeat = setInterval(
-      sendHeartbeats,
-      60_000
-    );
-  
-    return () => {
-      cancelled = true;
-      clearInterval(heartbeat);
-    };
-  }, [liveMatchIdsKey]);
-  
-  useEffect(() => {
-    const interval = setInterval(() => {
-      refetch?.();
-    }, 30_000);
-  
-    return () => {
-      clearInterval(interval);
-    };
-  }, [refetch]);
+  } = useLiveMatches({
+    enabled: true,
+    autoRefresh: true,
+  });
 
   const liveMatches = useMemo(() => {
     return matches ?? [];
   }, [matches]);
 
-  const handleRefresh = () => {
-    refetch?.();
-  };
+  const now = useLiveClock();
+
+  const handleRefresh = useCallback(() => {
+    void refetch?.();
+  }, [refetch]);
+
+  const handleLoadMore = useCallback(() => {
+    if (
+      loadingMore ||
+      isLoading ||
+      !hasMore
+    ) {
+      return;
+    }
+
+    void loadMore();
+  }, [loadingMore, isLoading, hasMore, loadMore]);
 
   return (
-    <View className="min-h-screen flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
       <SportsHeader
         title="Live Matches"
         subtitle="Follow football matches happening right now"
@@ -134,92 +74,164 @@ export default function LivePage() {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingVertical: 20,
+          paddingTop: 20,
+          paddingBottom: 112,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="w-full">
+        {/* Top navigation */}
+        <View className="mb-5 flex-row items-center justify-between">
+          <AppLink
+            href="/sports"
+            className="flex-row items-center gap-2"
+          >
+            <ArrowLeft
+              size={16}
+              color="#6b7280"
+            />
 
-          {/* Top navigation */}
-          <View className="mb-5 flex-row items-center justify-between">
+            <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
+              Sports home
+            </Text>
+          </AppLink>
 
-            <Pressable
-              onPress={handleRefresh}
-              disabled={isLoading}
-              className={`h-9 flex-row items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 dark:border-gray-800 dark:bg-gray-900 ${
-                isLoading ? "opacity-60" : ""
-              }`}
-            >
+          <Pressable
+            onPress={handleRefresh}
+            disabled={isLoading}
+            className={`h-9 flex-row items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 dark:border-gray-800 dark:bg-gray-900 ${
+              isLoading ? "opacity-60" : ""
+            }`}
+          >
+            {isLoading ? (
+              <ActivityIndicator
+                size="small"
+                color="#6366f1"
+              />
+            ) : (
               <RefreshCw
                 size={14}
-                color={
-                  isLoading
-                    ? "#9ca3af"
-                    : "#6b7280"
-                }
+                color="#6b7280"
               />
+            )}
 
-              <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
-                Refresh
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Hero */}
-          <LiveHero count={liveMatches.length} />
-
-          {/* Top ad */}
-          <View className="my-6">
-            <SportsAd />
-          </View>
-
-          {/* Content */}
-          {isLoading ? (
-            <LoadingState />
-          ) : error ? (
-            <ErrorState onRetry={handleRefresh} />
-          ) : liveMatches.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <>
-              <View className="mb-5 flex-row items-center justify-between gap-3">
-                <View className="min-w-0 flex-1">
-                  <Text className="text-lg font-extrabold text-gray-900 dark:text-white">
-                    Matches happening now
-                  </Text>
-
-                  <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    Live scores and match status
-                  </Text>
-                </View>
-
-                <View className="flex-row items-center gap-2 rounded-full bg-red-50 px-3 py-1.5 dark:bg-red-950/30">
-                  <View className="h-1.5 w-1.5 rounded-full bg-red-500" />
-
-                  <Text className="text-[10px] font-black uppercase tracking-wide text-red-600 dark:text-red-400">
-                    Live
-                  </Text>
-                </View>
-              </View>
-
-              <View className="gap-4">
-                {liveMatches.map(
-                  (match: any) => (
-                    <LiveMatchCard
-                      key={match.id}
-                      match={match}
-                    />
-                  )
-                )}
-              </View>
-
-              {/* Bottom ad */}
-              <View className="mt-8">
-                <SportsAd />
-              </View>
-            </>
-          )}
+            <Text className="text-xs font-bold text-gray-500 dark:text-gray-400">
+              Refresh
+            </Text>
+          </Pressable>
         </View>
+
+        {/* Hero */}
+        <LiveHero count={liveMatches.length} />
+
+        {/* Top ad */}
+        <View className="my-6">
+          <SportsAd />
+        </View>
+
+        {/* Content */}
+        {isLoading ? (
+          <LoadingState />
+        ) : error ? (
+          <ErrorState onRetry={handleRefresh} />
+        ) : liveMatches.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <>
+            <View className="mb-5 flex-row items-center justify-between gap-3">
+              <View className="min-w-0 flex-1">
+                <Text className="text-lg font-extrabold text-gray-900 dark:text-white">
+                  Matches happening now
+                </Text>
+
+                <Text className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Live scores and match status
+                </Text>
+              </View>
+
+              <View className="flex-row items-center gap-2 rounded-full bg-red-50 px-3 py-1.5 dark:bg-red-950/30">
+                <View className="h-1.5 w-1.5 rounded-full bg-red-500" />
+
+                <Text className="text-[10px] font-black uppercase tracking-wide text-red-600 dark:text-red-400">
+                  Live
+                </Text>
+              </View>
+            </View>
+
+            {/* Live matches and ad placements */}
+            <View className="gap-4">
+              {liveMatches.map(
+                (match: any, index: number) => {
+                  const isEveryFourthMatch =
+                    (index + 1) % 4 === 0;
+
+                  const isNotLastMatch =
+                    index + 1 < liveMatches.length;
+
+                  return (
+                    <Fragment key={`match-${match.id}`}>
+                      <LiveMatchCard
+                        match={match}
+                        now={now}
+                      />
+
+                      {isEveryFourthMatch &&
+                        isNotLastMatch && (
+                          <View className="py-2">
+                            <SportsAd />
+                          </View>
+                        )}
+                    </Fragment>
+                  );
+                }
+              )}
+            </View>
+
+            {/* Load more */}
+            {hasMore && (
+              <View className="mt-6 items-center">
+                <Pressable
+                  onPress={handleLoadMore}
+                  disabled={loadingMore}
+                  className={`flex-row items-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-3 dark:border-gray-800 dark:bg-gray-900 ${
+                    loadingMore ? "opacity-60" : ""
+                  }`}
+                >
+                  {loadingMore && (
+                    <ActivityIndicator
+                      size="small"
+                      color="#6366f1"
+                    />
+                  )}
+
+                  {!loadingMore && (
+                    <RefreshCw
+                      size={14}
+                      color="#6366f1"
+                    />
+                  )}
+
+                  <Text className="text-xs font-bold text-gray-700 dark:text-gray-300">
+                    {loadingMore
+                      ? "Loading more matches..."
+                      : "Load more matches"}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+            {/* End of list */}
+            {!hasMore && liveMatches.length > 0 && (
+              <Text className="mt-6 text-center text-xs text-gray-400">
+                You have reached the end of the live matches.
+              </Text>
+            )}
+
+            {/* Bottom ad */}
+            <View className="mt-8">
+              <SportsAd />
+            </View>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -232,7 +244,6 @@ function LiveHero({
 }) {
   return (
     <View className="relative overflow-hidden rounded-3xl border border-indigo-100 bg-white p-5 dark:border-indigo-950/50 dark:bg-gray-900">
-      {/* Decorative background */}
       <View className="absolute -right-16 -top-20 h-48 w-48 rounded-full bg-indigo-100/70 dark:bg-indigo-950/30" />
 
       <View className="relative flex-col justify-between gap-6">
@@ -321,36 +332,34 @@ function EmptyState() {
 function LoadingState() {
   return (
     <View className="gap-4">
-      {Array.from({ length: 4 }).map(
-        (_, index) => (
-          <View
-            key={index}
-            className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
-          >
-            <View className="mb-5 flex-row items-center justify-between">
-              <View className="h-5 w-20 rounded-full bg-gray-200 dark:bg-gray-800" />
+      {Array.from({ length: 4 }).map((_, index) => (
+        <View
+          key={index}
+          className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900"
+        >
+          <View className="mb-5 flex-row items-center justify-between">
+            <View className="h-5 w-20 rounded-full bg-gray-200 dark:bg-gray-800" />
 
-              <View className="h-4 w-16 rounded bg-gray-100 dark:bg-gray-800" />
+            <View className="h-4 w-16 rounded bg-gray-100 dark:bg-gray-800" />
+          </View>
+
+          <View className="flex-row items-center gap-4">
+            <View className="flex-1 items-end gap-2">
+              <View className="h-4 w-28 rounded bg-gray-200 dark:bg-gray-800" />
+
+              <View className="h-3 w-16 rounded bg-gray-100 dark:bg-gray-800" />
             </View>
 
-            <View className="flex-row items-center gap-4">
-              <View className="flex-1 items-end gap-2">
-                <View className="h-4 w-28 rounded bg-gray-200 dark:bg-gray-800" />
+            <View className="h-8 w-14 rounded bg-gray-200 dark:bg-gray-800" />
 
-                <View className="h-3 w-16 rounded bg-gray-100 dark:bg-gray-800" />
-              </View>
+            <View className="flex-1 gap-2">
+              <View className="h-4 w-28 rounded bg-gray-200 dark:bg-gray-800" />
 
-              <View className="h-8 w-14 rounded bg-gray-200 dark:bg-gray-800" />
-
-              <View className="flex-1 gap-2">
-                <View className="h-4 w-28 rounded bg-gray-200 dark:bg-gray-800" />
-
-                <View className="h-3 w-16 rounded bg-gray-100 dark:bg-gray-800" />
-              </View>
+              <View className="h-3 w-16 rounded bg-gray-100 dark:bg-gray-800" />
             </View>
           </View>
-        )
-      )}
+        </View>
+      ))}
     </View>
   );
 }

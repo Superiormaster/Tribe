@@ -3,7 +3,7 @@ import type {
   PayoutStatus,
 } from "@/utils/monetization/types/monetization";
 
-interface PayoutApiResponse {
+export interface PayoutApiResponse {
   id: string | number;
   amount: string | number;
   currency: Payout["currency"];
@@ -79,13 +79,19 @@ function normalizeBankAccount(
 ): Payout["bankAccount"] {
   if (!account) return null;
 
+  const id = Number(account.id);
+
+  if (!Number.isFinite(id)) {
+    return null;
+  }
+
   return {
-    id: String(account.id),
-    bankName: account.bank_name,
-    accountName: account.account_name,
-    accountNumber: account.account_number ?? "",
-    isDefault: false,
-    verified: account.verified ?? false,
+    id,
+    bank_name: account.bank_name,
+    account_name: account.account_name,
+    account_number: account.account_number ?? "",
+    is_verified: account.verified ?? false,
+    is_default: false,
   };
 }
 

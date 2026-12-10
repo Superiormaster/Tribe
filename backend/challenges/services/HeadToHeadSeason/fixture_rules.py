@@ -210,3 +210,91 @@ class HeadToHeadSeasonFixtureRules:
             "player_one_score": player_one_score,
             "player_two_score": player_two_score,
         }
+
+    @classmethod
+    def determine_incomplete_result(
+        cls,
+        *,
+        player_one_round_wins,
+        player_two_round_wins,
+        player_one_round_draws=0,
+        player_two_round_draws=0,
+        player_one_score=Decimal("0"),
+        player_two_score=Decimal("0"),
+    ):
+        """
+        Determine the fixture outcome when the gameplay deadline
+        expires before all three rounds are completed.
+    
+        Only completed rounds count.
+    
+        More completed-round wins = fixture win.
+        Equal completed-round wins = fixture draw.
+        """
+    
+        values = (
+            player_one_round_wins,
+            player_two_round_wins,
+            player_one_round_draws,
+            player_two_round_draws,
+        )
+    
+        if any(
+            not isinstance(value, int) or value < 0
+            for value in values
+        ):
+            raise ValueError(
+                "Round statistics must be non-negative integers."
+            )
+    
+        resolved_rounds = (
+            player_one_round_wins
+            + player_two_round_wins
+            + player_one_round_draws
+        )
+    
+        if (
+            player_one_round_draws
+            != player_two_round_draws
+        ):
+            raise ValueError(
+                "Both players must have the same number of drawn rounds."
+            )
+    
+        if not 1 <= resolved_rounds < cls.TOTAL_ROUNDS:
+            raise ValueError(
+                "An incomplete fixture must have one or two "
+                "completed rounds."
+            )
+    
+        player_one_score = Decimal(str(player_one_score))
+        player_two_score = Decimal(str(player_two_score))
+    
+        if player_one_round_wins > player_two_round_wins:
+            return cls._result(
+                result=cls.RESULT_PLAYER_ONE_WIN,
+                player_one_points=cls.POINT_WIN,
+                player_two_points=cls.POINT_LOSS,
+                winner="player_one",
+                player_one_score=player_one_score,
+                player_two_score=player_two_score,
+            )
+    
+        if player_two_round_wins > player_one_round_wins:
+            return cls._result(
+                result=cls.RESULT_PLAYER_TWO_WIN,
+                player_one_points=cls.POINT_LOSS,
+                player_two_points=cls.POINT_WIN,
+                winner="player_two",
+                player_one_score=player_one_score,
+                player_two_score=player_two_score,
+            )
+    
+        return cls._result(
+            result=cls.RESULT_DRAW,
+            player_one_points=cls.POINT_DRAW,
+            player_two_points=cls.POINT_DRAW,
+            winner=None,
+            player_one_score=player_one_score,
+            player_two_score=player_two_score,
+        )

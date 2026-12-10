@@ -1,12 +1,8 @@
-import React from "react";
+import { Coins } from "lucide-react-native";
 import {
   Text,
   View,
 } from "react-native";
-
-import {
-  Coins,
-} from "lucide-react-native";
 
 import TribeCoinPackageCard from "@/components/coins/TribeCoinPackageCard";
 
@@ -21,7 +17,7 @@ interface TribeCoinPackageGridProps {
 
 function PackageSkeleton() {
   return (
-    <View className="mb-3 rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/[0.07] dark:bg-[#111111]">
+    <View className="w-full rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/[0.07] dark:bg-[#111111]">
       <View className="h-11 w-11 rounded-xl bg-gray-200 dark:bg-white/[0.07]" />
 
       <View className="mt-4 h-6 w-24 rounded-lg bg-gray-200 dark:bg-white/[0.07]" />
@@ -42,12 +38,14 @@ export default function TribeCoinPackageGrid({
   onSelect,
 }: TribeCoinPackageGridProps) {
   return (
-    <View className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/[0.07] dark:bg-[#111111]">
-      <View className="flex-row items-start">
-        <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 dark:bg-indigo-400/10">
+    <View className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/[0.07] dark:bg-[#111111]">
+      {/* HEADER */}
+
+      <View className="flex-row items-start gap-3">
+        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 dark:bg-indigo-400/10">
           <Coins
             size={19}
-            color="#6366f1"
+            color="#818cf8"
           />
         </View>
 
@@ -62,44 +60,51 @@ export default function TribeCoinPackageGrid({
         </View>
       </View>
 
+      {/* PACKAGES */}
+
       <View className="mt-5">
         {loading ? (
-          <View>
-            <PackageSkeleton />
-            <PackageSkeleton />
-            <PackageSkeleton />
-            <PackageSkeleton />
-            <PackageSkeleton />
+          <View className="flex-row flex-wrap gap-3">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <View
+                key={index}
+                className="w-full"
+              >
+                <PackageSkeleton />
+              </View>
+            ))}
           </View>
         ) : packages.length === 0 ? (
-          <View className="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-5 py-8 dark:border-white/[0.1] dark:bg-white/[0.025]">
-            <View className="items-center">
-              <Coins
-                size={24}
-                color="#9ca3af"
-              />
+          <View className="items-center rounded-xl border border-dashed border-gray-300 bg-gray-50 px-5 py-8 dark:border-white/[0.1] dark:bg-white/[0.025]">
+            <Coins
+              size={24}
+              color="#9ca3af"
+            />
 
-              <Text className="mt-3 text-sm font-medium text-gray-700 dark:text-white/70">
-                No packages available
-              </Text>
+            <Text className="mt-3 text-sm font-medium text-gray-700 dark:text-white/70">
+              No packages available
+            </Text>
 
-              <Text className="mt-1 text-center text-xs leading-5 text-gray-500 dark:text-white/35">
-                Tribe Coin packages are currently unavailable.
-                Please try again later.
-              </Text>
-            </View>
+            <Text className="mt-1 text-center text-xs text-gray-500 dark:text-white/35">
+              Tribe Coin packages are currently unavailable.
+              Please try again later.
+            </Text>
           </View>
         ) : (
-          <View>
+          <View className="flex-row flex-wrap gap-3">
             {packages.map((coinPackage) => (
-              <TribeCoinPackageCard
+              <View
                 key={coinPackage.id}
-                package={coinPackage}
-                selected={
-                  selectedPackage?.id === coinPackage.id
-                }
-                onSelect={() => onSelect(coinPackage)}
-              />
+                className="w-full"
+              >
+                <TribeCoinPackageCard
+                  package={coinPackage}
+                  selected={
+                    selectedPackage?.id === coinPackage.id
+                  }
+                  onSelect={() => onSelect(coinPackage)}
+                />
+              </View>
             ))}
           </View>
         )}

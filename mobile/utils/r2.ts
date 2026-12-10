@@ -83,33 +83,101 @@ export async function uploadProfileMedia({
     getNativeFile(file);
 
   const fileSize =
-    file.size ??
-    nativeFile.size ??
-    0;
+    Number(file.size) > 0
+      ? Number(file.size)
+      : Number(nativeFile.size) > 0
+        ? Number(nativeFile.size)
+        : 0;
+  
+  if (!fileSize) {
+    throw new Error(
+      "Could not determine the selected image size."
+    );
+  }
 
-  const fileType =
-    file.type ||
-    nativeFile.type ||
-    "application/octet-stream";
+  const validImageTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+  ];
+  
+  const fileType = validImageTypes.includes(
+    nativeFile.type?.toLowerCase()
+      ? nativeFile.type.toLowerCase()
+      : ""
+  )
+    ? nativeFile.type.toLowerCase()
+    : validImageTypes.includes(
+        file.type?.toLowerCase()
+          ? file.type.toLowerCase()
+          : ""
+      )
+      ? (file.type ?? "").toLowerCase()
+      : "application/octet-stream";
 
-  const init =
-    await apiRequest(
+  void uploadDebug({
+    event: "[PROFILE R2] BEFORE INITIALIZE",
+  
+    data: {
+      mediaType,
+      fileName: file.name,
+      fileSize,
+      fileType,
+      nativeFileSize: nativeFile.size,
+      nativeFileType: nativeFile.type,
+      uri: file.uri,
+    },
+  });
+  
+  let init: any;
+
+  try {
+    init = await apiRequest(
       "api/media/profile/init/",
       {
         method: "POST",
-
         data: {
-          media_type:
-            mediaType,
-
-          content_type:
-            fileType,
-
-          size:
-            fileSize,
+          media_type: mediaType,
+          content_type: fileType,
+          size: fileSize,
         },
       }
     );
+  } catch (error: any) {
+    const responseData =
+      error?.response?.data;
+  
+    console.error(
+      "[PROFILE R2] INITIALIZATION FAILED",
+      {
+        status: error?.response?.status,
+        responseData,
+        message: error?.message,
+        mediaType,
+        fileType,
+        fileSize,
+        nativeFileType: nativeFile.type,
+        nativeFileSize: nativeFile.size,
+      }
+    );
+  
+    void uploadDebug({
+      event: "[PROFILE R2] INITIALIZATION FAILED",
+      level: "error",
+      data: {
+        status: error?.response?.status,
+        responseData,
+        message: error?.message,
+        mediaType,
+        fileType,
+        fileSize,
+        nativeFileType: nativeFile.type,
+        nativeFileSize: nativeFile.size,
+      },
+    });
+  
+    throw error;
+  }
 
   if (!init?.upload_url) {
     throw new Error(

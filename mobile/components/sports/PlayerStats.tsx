@@ -1,7 +1,13 @@
 // src/components/sports/PlayerStats.tsx
 
-import React from "react";
+import {
+  Image,
+  Text,
+  View,
+} from "react-native";
+
 import AppLink from "@/components/AppLink";
+
 import {
   ArrowRight,
   BarChart3,
@@ -9,11 +15,6 @@ import {
   Shield,
   Trophy,
 } from "lucide-react-native";
-import {
-  Image,
-  Text,
-  View,
-} from "react-native";
 
 import type { PlayerStats as PlayerStatsType } from "@/utils/sports/types/sports";
 
@@ -39,17 +40,14 @@ export default function PlayerStats({
   return (
     <View className="w-full">
       {/* Header */}
-      <View className="mb-4 flex-row items-center justify-between">
-        <View className="flex-1">
+      <View className="mb-4 flex-row items-center justify-between gap-3">
+        <View className="min-w-0 flex-1">
           <View className="flex-row items-center gap-2">
-            <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950/30">
-              <BarChart3
-                size={16}
-                color="#4f46e5"
-              />
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-950">
+              <BarChart3 size={16} color="#4F46E5" />
             </View>
 
-            <Text className="text-lg font-bold text-gray-900 dark:text-white">
+            <Text className="text-lg font-bold text-gray-900 dark:text-white sm:text-xl">
               {title}
             </Text>
           </View>
@@ -62,21 +60,18 @@ export default function PlayerStats({
         {showViewAll && (
           <AppLink
             href={viewAllHref}
-            className="ml-3 flex-row items-center gap-1"
+            className="flex-row items-center gap-1"
           >
             <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
               View all
             </Text>
 
-            <ArrowRight
-              size={16}
-              color="#4f46e5"
-            />
+            <ArrowRight size={16} color="#4F46E5" />
           </AppLink>
         )}
       </View>
 
-      {/* Players */}
+      {/* Player list */}
       <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         {loading ? (
           <LoadingState />
@@ -88,7 +83,7 @@ export default function PlayerStats({
               <View
                 key={player.player.id}
                 className={
-                  index < visiblePlayers.length - 1
+                  index !== visiblePlayers.length - 1
                     ? "border-b border-gray-200 dark:border-gray-800"
                     : ""
                 }
@@ -113,10 +108,7 @@ export default function PlayerStats({
             View all players
           </Text>
 
-          <ArrowRight
-            size={16}
-            color="#4f46e5"
-          />
+          <ArrowRight size={16} color="#4F46E5" />
         </AppLink>
       )}
     </View>
@@ -142,11 +134,7 @@ function PlayerRow({
         {position <= 3 ? (
           <Trophy
             size={16}
-            color={
-              position === 1
-                ? "#4f46e5"
-                : "#9ca3af"
-            }
+            color={position === 1 ? "#4F46E5" : "#9CA3AF"}
           />
         ) : (
           <Text className="text-sm font-bold text-gray-400 dark:text-gray-500">
@@ -157,9 +145,9 @@ function PlayerRow({
 
       {/* Avatar */}
       <View className="h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-        {stats.photo ? (
+        {stats.photo_url ? (
           <Image
-            source={{ uri: stats.photo }}
+            source={{ uri: stats.photo_url }}
             accessibilityLabel={stats.name}
             resizeMode="cover"
             className="h-full w-full"
@@ -174,41 +162,32 @@ function PlayerRow({
       {/* Player */}
       <View className="min-w-0 flex-1">
         <Text
-          numberOfLines={1}
           className="text-sm font-bold text-gray-900 dark:text-white"
+          numberOfLines={1}
         >
           {stats.name}
         </Text>
 
-        <View className="mt-0.5 flex-row items-center gap-2">
-          {stats.position && (
-            <Text className="text-xs text-gray-500 dark:text-gray-400">
-              {stats.position}
-            </Text>
-          )}
-        </View>
+        {stats.position ? (
+          <Text
+            className="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
+            numberOfLines={1}
+          >
+            {stats.position}
+          </Text>
+        ) : null}
       </View>
 
       {/* Desktop-style stats */}
-      <View className="hidden flex-row items-center gap-5">
+      <View className="hidden flex-row items-center gap-5 sm:flex">
         <Stat
-          icon={
-            <Goal
-              size={14}
-              color="#4f46e5"
-            />
-          }
+          icon={<Goal size={14} />}
           label="Goals"
           value={player.goals ?? 0}
         />
 
         <Stat
-          icon={
-            <Shield
-              size={14}
-              color="#4f46e5"
-            />
-          }
+          icon={<Shield size={14} />}
           label="Assists"
           value={player.assists ?? 0}
         />
@@ -228,7 +207,7 @@ function PlayerRow({
       </View>
 
       {/* Mobile goals */}
-      <View className="items-end">
+      <View className="items-end sm:hidden">
         <Text className="text-sm font-bold text-gray-900 dark:text-white">
           {player.goals ?? 0}
         </Text>
@@ -240,7 +219,7 @@ function PlayerRow({
 
       <ArrowRight
         size={16}
-        color="#d1d5db"
+        color="#9CA3AF"
       />
     </AppLink>
   );
@@ -257,8 +236,10 @@ function Stat({
 }) {
   return (
     <View className="min-w-[42px] items-center">
-      <View className="flex-row items-center gap-1">
-        {icon}
+      <View className="flex-row items-center justify-center gap-1">
+        <View className="text-indigo-600 dark:text-indigo-400">
+          {icon}
+        </View>
 
         <Text className="text-sm font-bold text-gray-900 dark:text-white">
           {value}
@@ -278,30 +259,23 @@ function LoadingState() {
       {Array.from({ length: 5 }).map((_, index) => (
         <View
           key={index}
-          className={
-            index < 4
-              ? "flex-row items-center gap-3 border-b border-gray-200 p-4 dark:border-gray-800"
-              : "flex-row items-center gap-3 p-4"
-          }
+          className={`flex-row items-center gap-3 p-4 ${
+            index !== 4
+              ? "border-b border-gray-200 dark:border-gray-800"
+              : ""
+          }`}
         >
-          {/* Position */}
           <View className="h-8 w-8 rounded bg-gray-200 dark:bg-gray-800" />
 
-          {/* Avatar */}
           <View className="h-11 w-11 rounded-full bg-gray-200 dark:bg-gray-800" />
 
-          {/* Player */}
-          <View className="flex-1">
+          <View className="flex-1 gap-2">
             <View className="h-4 w-32 rounded bg-gray-200 dark:bg-gray-800" />
 
-            <View className="mt-2 h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
+            <View className="h-3 w-20 rounded bg-gray-200 dark:bg-gray-800" />
           </View>
 
-          {/* Goals */}
           <View className="h-5 w-10 rounded bg-gray-200 dark:bg-gray-800" />
-
-          {/* Arrow */}
-          <View className="h-4 w-4 rounded bg-gray-200 dark:bg-gray-800" />
         </View>
       ))}
     </View>
@@ -311,10 +285,7 @@ function LoadingState() {
 function EmptyState() {
   return (
     <View className="items-center px-6 py-12">
-      <BarChart3
-        size={40}
-        color="#d1d5db"
-      />
+      <BarChart3 size={40} color="#9CA3AF" />
 
       <Text className="mt-3 text-center font-semibold text-gray-900 dark:text-gray-100">
         No player statistics

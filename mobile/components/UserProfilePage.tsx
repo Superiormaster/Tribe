@@ -1,8 +1,10 @@
-import {
-useState,
-useEffect,
-useMemo,
-useContext,
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useContext,
+  useCallback,
+  useRef,
 } from "react";
 import {
 Alert,
@@ -13,9 +15,13 @@ Pressable,
 ScrollView,
 Text,
 View,
+Modal,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
+import {
+  useMediaPicker,
+} from "@/components/media/GlobalMediaPickerContext";
 import Svg, {
 Circle,
 } from "react-native-svg";
@@ -153,6 +159,8 @@ user: currentUser,
 setUser,
 } = useContext(UserContext)!;
 
+const { openMediaPicker } = useMediaPicker();
+
 const usernameParam = params.username;
 
 const username =
@@ -201,6 +209,12 @@ useState<Profile | null>(null);
 
 const [posts, setPosts] =
 useState<Post[]>([]);
+
+const [avatarPreview, setAvatarPreview] =
+  useState<string | null>(null);
+
+const [coverPreview, setCoverPreview] =
+  useState<string | null>(null);
 
 const [isMyProfile, setIsMyProfile] =
 useState(false);
@@ -416,6 +430,7 @@ useEffect(() => {
       const data = await apiRequest(
         "api/wallets/premium/subscription/"
       );
+      console.log("Premium", data)
 
       setHasPremium(data?.has_premium === true);
     } catch (error) {
@@ -522,14 +537,6 @@ return () => {
 
 }, []);
 
-/*
-
-* ---
-* FILTER
-* ---
-
-*/
-
 const filteredPosts = useMemo(() => {
 return orderedPosts.filter((post) => {
 const media =
@@ -573,13 +580,82 @@ filteredPosts.filter(
 (p) => !p.profile_pinned
 );
 
-/*
+const [visiblePostIds, setVisiblePostIds] =
+  useState<Set<number>>(new Set());
 
-* ---
-* PIN / UNPIN
-* ---
+const postLayoutsRef = useRef(
+  new Map<number, { y: number; height: number }>()
+);
 
-*/
+const scrollYRef = useRef(0);
+const viewportHeightRef = useRef(0);
+const postsSectionYRef = useRef(0);
+
+const updateVisiblePosts = useCallback(() => {
+  const viewportTop = scrollYRef.current;
+
+  const viewportBottom =
+    viewportTop + viewportHeightRef.current;
+
+  const nextVisible = new Set<number>();
+
+  postLayoutsRef.current.forEach(
+    ({ y, height }, postId) => {
+      const top = postsSectionYRef.current + y;
+      const bottom = top + height;
+
+      const visibleHeight = Math.max(
+        0,
+        Math.min(bottom, viewportBottom) -
+          Math.max(top, viewportTop)
+      );
+
+      const visiblePercent =
+        height > 0
+          ? (visibleHeight / height) * 100
+          : 0;
+
+      if (visiblePercent >= 60) {
+        nextVisible.add(postId);
+      }
+    }
+  );
+
+  setVisiblePostIds((previous) => {
+    if (
+      previous.size === nextVisible.size &&
+      [...previous].every((id) =>
+        nextVisible.has(id)
+      )
+    ) {
+      return previous;
+    }
+
+    return nextVisible;
+  });
+}, []);
+
+const handleProfilePostLayout = useCallback(
+  (postId: number, y: number, height: number) => {
+    if (!postId || height <= 0) return;
+
+    postLayoutsRef.current.set(postId, {
+      y,
+      height,
+    });
+
+    updateVisiblePosts();
+  },
+  [updateVisiblePosts]
+);
+
+const handlePostsSectionLayout = useCallback(
+  (y: number) => {
+    postsSectionYRef.current = y;
+    updateVisiblePosts();
+  },
+  [updateVisiblePosts]
+);
 
 const handleTogglePin = async (
 postId: number
@@ -668,17 +744,6 @@ try {
 }
 
 };
-
-/*
-
-* ---
-* NATIVE PIN REORDER
-* 
-* SortablePinnedPost calls this when the drag
-* operation finishes.
-* ---
-
-*/
 
 const handleDragEnd = async (
 activeId: number,
@@ -1019,18 +1084,28 @@ return {
 
 */
 
-const fetchProfile =
-async () => {
-try {
-const data =
-await apiRequest(
-"api/users/profile/${username}/"
-);
+const fetchProfile = async (
+  isActive: () => boolean = () => true
+) => {
+  try {
+    const data = await apiRequest(
+      `api/users/profile/${encodeURIComponent(username)}/`
+    );
+
+    if (!isActive()) {
+      return {
+        is_private: false,
+        profile: null,
+        is_me: false,
+      };
+    }
 
     console.log(
       "PROFILE API RESPONSE:",
       data
     );
+
+    // Keep the rest of your existing function here.
 
     setIsPrivate(
       data?.is_private ||
@@ -1241,144 +1316,122 @@ try {
 };
 
 useEffect(() => {
-if (!username) {
-return;
-}
+  if (!username) return;
 
-let cancelled = false;
+  let cancelled = false;
 
-const load = async () => {
-  setLoading(true);
+  const isActive = () => !cancelled;
 
-  try {
-    const profileResult =
-      await fetchProfile();
+  const load = async () => {
+    if (!isActive()) return;
 
-    if (cancelled) {
-      return;
+    setLoading(true);
+
+    try {
+      const profileResult =
+        await fetchProfile(isActive);
+
+      if (!isActive()) return;
+
+      await fetchPosts(
+        undefined,
+        profileResult.is_me
+      );
+
+    } catch (error) {
+      if (isActive()) {
+        console.error(
+          "Profile loading failed:",
+          error
+        );
+      }
+    } finally {
+      if (isActive()) {
+        setLoading(false);
+      }
     }
+  };
 
-    await fetchPosts(
-      undefined,
-      profileResult.is_me
-    );
-  } finally {
-    if (!cancelled) {
-      setLoading(false);
-    }
-  }
-};
+  load();
 
-load();
-
-return () => {
-  cancelled = true;
-};
+  return () => {
+    cancelled = true;
+  };
 
 }, [username]);
 
 const pickImage = async () => {
-const permission =
-await ImagePicker.requestMediaLibraryPermissionsAsync();
+  try {
+    const media = await openMediaPicker({
+      type: "image",
+    });
 
-if (
-  !permission.granted
-) {
-  Alert.alert(
-    "Permission required",
-    "Please allow Tribe to access your photos."
-  );
-
-  return null;
-}
-
-const result =
-  await ImagePicker.launchImageLibraryAsync(
-    {
-      mediaTypes:
-        ["images"],
-      allowsEditing: false,
-      quality: 1,
+    if (!media?.uri) {
+      return null;
     }
-  );
 
-if (
-  result.canceled ||
-  !result.assets?.length
-) {
-  return null;
-}
+    return {
+      uri: media.uri,
 
-const asset =
-  result.assets[0];
+      name:
+        media.name ||
+        `tribe-image-${Date.now()}.jpg`,
 
-return {
-  uri: asset.uri,
-  name:
-    asset.fileName ||
-    `tribe-image-${Date.now()}.jpg`,
-  type:
-    asset.mimeType ||
-    "image/jpeg",
-  size:
-    asset.fileSize || 0,
-  lastModified:
-    Date.now(),
+      type:
+        media.type || "image/jpeg",
+
+      // Do not force size to zero.
+      size: media.size,
+
+      lastModified: Date.now(),
+    };
+
+  } catch (error) {
+    console.error(
+      "Image selection failed:",
+      error
+    );
+
+    return null;
+  }
 };
 
-};
-
-const handleChangeAvatar =
-async () => {
-if (avatarUploading) {
-Alert.alert(
-"Upload in progress",
-"Please wait for the current upload to finish."
-);
-
+const handleChangeAvatar = async () => {
+  if (avatarUploading) {
+    Alert.alert(
+      "Upload in progress",
+      "Please wait for the current upload to finish."
+    );
     return;
   }
 
-  const file =
-    await pickImage();
+  const file = await pickImage();
 
-  if (!file) {
-    return;
-  }
+  if (!file) return;
 
-  const previousAvatar =
-    profile?.avatar || "";
+  const previousAvatar = profile?.avatar || "";
 
-  setAvatarUploading(
-    true
-  );
+  // Show selected image immediately.
+  setAvatarPreview(file.uri);
 
+  setAvatarUploading(true);
   setAvatarProgress(0);
   setAvatarSuccess(false);
 
   try {
-    const completed =
-      await uploadProfileMedia(
-        {
-          file,
-          mediaType:
-            "avatar",
+    const completed = await uploadProfileMedia({
+      file,
+      mediaType: "avatar",
+      onProgress: setAvatarProgress,
+    });
 
-          onProgress:
-            setAvatarProgress,
-        }
-      );
-
-    if (
-      !completed?.original_url
-    ) {
+    if (!completed?.original_url) {
       throw new Error(
         "Avatar upload completed but no URL was returned."
       );
     }
 
-    const uploadedUrl =
-      completed.original_url;
+    const uploadedUrl = completed.original_url;
 
     await apiRequest(
       "api/users/me/",
@@ -1391,32 +1444,27 @@ Alert.alert(
       }
     );
 
-    setProfile(
-      (prev) =>
-        prev
-          ? {
-              ...prev,
-              avatar:
-                uploadedUrl,
-            }
-          : prev
+    // Backend completion already updates the user's avatar.
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            avatar: uploadedUrl,
+          }
+        : prev
     );
 
-    setUser(
-      (prev: any) => ({
-        ...prev,
-        avatar:
-          uploadedUrl,
-      })
-    );
+    setUser((prev: any) => ({
+      ...prev,
+      avatar: uploadedUrl,
+    }));
 
-    setAvatarProgress(
-      100
-    );
+    // Remove temporary preview.
+    // The permanent server image now takes over.
+    setAvatarPreview(null);
 
-    setAvatarSuccess(
-      true
-    );
+    setAvatarProgress(100);
+    setAvatarSuccess(true);
 
     Alert.alert(
       "Success",
@@ -1424,54 +1472,34 @@ Alert.alert(
     );
 
     setTimeout(() => {
-      setAvatarSuccess(
-        false
-      );
-
-      setAvatarUploading(
-        false
-      );
-
-      setAvatarProgress(
-        0
-      );
+      setAvatarSuccess(false);
+      setAvatarUploading(false);
+      setAvatarProgress(0);
     }, 700);
+
   } catch (err) {
-    console.error(
-      "Avatar upload failed:",
-      err
+    console.error("Avatar upload failed:", err);
+
+    // Restore previous image.
+    setAvatarPreview(null);
+
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            avatar: previousAvatar,
+          }
+        : prev
     );
 
-    setProfile(
-      (prev) =>
-        prev
-          ? {
-              ...prev,
-              avatar:
-                previousAvatar,
-            }
-          : prev
-    );
+    setUser((prev: any) => ({
+      ...prev,
+      avatar: previousAvatar,
+    }));
 
-    setUser(
-      (prev: any) => ({
-        ...prev,
-        avatar:
-          previousAvatar,
-      })
-    );
-
-    setAvatarUploading(
-      false
-    );
-
-    setAvatarProgress(
-      0
-    );
-
-    setAvatarSuccess(
-      false
-    );
+    setAvatarUploading(false);
+    setAvatarProgress(0);
+    setAvatarSuccess(false);
 
     Alert.alert(
       "Upload failed",
@@ -1482,95 +1510,70 @@ Alert.alert(
   }
 };
 
-const handleChangeCover =
-async () => {
-if (coverUploading) {
-Alert.alert(
-"Upload in progress",
-"Please wait for the current upload to finish."
-);
-
+const handleChangeCover = async () => {
+  if (coverUploading) {
+    Alert.alert(
+      "Upload in progress",
+      "Please wait for the current upload to finish."
+    );
     return;
   }
 
-  const file =
-    await pickImage();
+  const file = await pickImage();
 
-  if (!file) {
-    return;
-  }
+  if (!file) return;
 
-  const previousCover =
-    profile?.cover_photo || "";
+  const previousCover = profile?.cover_photo || "";
 
-  setCoverUploading(
-    true
-  );
+  // Show selected image immediately.
+  setCoverPreview(file.uri);
 
+  setCoverUploading(true);
   setCoverProgress(0);
   setCoverSuccess(false);
 
   try {
-    const completed =
-      await uploadProfileMedia(
-        {
-          file,
-          mediaType:
-            "cover",
+    const completed = await uploadProfileMedia({
+      file,
+      mediaType: "cover",
+      onProgress: setCoverProgress,
+    });
 
-          onProgress:
-            setCoverProgress,
-        }
-      );
-
-    if (
-      !completed?.original_url
-    ) {
+    if (!completed?.original_url) {
       throw new Error(
         "Cover upload completed but no URL was returned."
       );
     }
 
-    const uploadedUrl =
-      completed.original_url;
+    const uploadedUrl = completed.original_url;
 
-    await apiRequest(
-      "api/users/me/",
-      {
-        method: "PATCH",
-        data: {
-          cover_photo:
-            uploadedUrl,
-        },
-      }
+    await apiRequest("api/users/me/", {
+      method: "PATCH",
+      data: {
+        cover_photo: uploadedUrl,
+      },
+    });
+
+    // Backend completion already updates the user's cover.
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            cover_photo: uploadedUrl,
+          }
+        : prev
     );
 
-    setProfile(
-      (prev) =>
-        prev
-          ? {
-              ...prev,
-              cover_photo:
-                uploadedUrl,
-            }
-          : prev
-    );
+    setUser((prev: any) => ({
+      ...prev,
+      cover_photo: uploadedUrl,
+    }));
 
-    setUser(
-      (prev: any) => ({
-        ...prev,
-        cover_photo:
-          uploadedUrl,
-      })
-    );
+    // Remove temporary preview.
+    setCoverPreview(null);
 
-    setCoverProgress(
-      100
-    );
-
-    setCoverSuccess(
-      true
-    );
+    setCoverProgress(100);
+    setCoverSuccess(true);
 
     Alert.alert(
       "Success",
@@ -1578,54 +1581,34 @@ Alert.alert(
     );
 
     setTimeout(() => {
-      setCoverSuccess(
-        false
-      );
-
-      setCoverUploading(
-        false
-      );
-
-      setCoverProgress(
-        0
-      );
+      setCoverSuccess(false);
+      setCoverUploading(false);
+      setCoverProgress(0);
     }, 700);
+
   } catch (err) {
-    console.error(
-      "Cover upload failed:",
-      err
+    console.error("Cover upload failed:", err);
+
+    // Restore previous image.
+    setCoverPreview(null);
+
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            cover_photo: previousCover,
+          }
+        : prev
     );
 
-    setProfile(
-      (prev) =>
-        prev
-          ? {
-              ...prev,
-              cover_photo:
-                previousCover,
-            }
-          : prev
-    );
+    setUser((prev: any) => ({
+      ...prev,
+      cover_photo: previousCover,
+    }));
 
-    setUser(
-      (prev: any) => ({
-        ...prev,
-        cover_photo:
-          previousCover,
-      })
-    );
-
-    setCoverUploading(
-      false
-    );
-
-    setCoverProgress(
-      0
-    );
-
-    setCoverSuccess(
-      false
-    );
+    setCoverUploading(false);
+    setCoverProgress(0);
+    setCoverSuccess(false);
 
     Alert.alert(
       "Upload failed",
@@ -1722,7 +1705,7 @@ postId: number
 switch (action) {
 case "edit":
 push(
-"/main/create-post?edit=true&postId=${postId}"
+`/main/create-post?edit=true&postId=${postId}`
 );
 break;
 
@@ -1945,778 +1928,796 @@ return (
 );
 }
 
-return (
-<ScrollView
-className="flex-1 bg-gray-50 dark:bg-gray-950"
-contentContainerClassName="mx-auto w-full max-w-3xl px-4 pb-10 pt-16"
-showsVerticalScrollIndicator={false}
->
-{/* Cover Photo */}
-<View className="relative h-40 overflow-hidden rounded-lg border border-gray-300 dark:border-gray-600">
-{profile?.cover_photo ? (
-<RNImage
-source={{
-uri: profile.cover_photo,
-}}
-resizeMode="cover"
-className="h-full w-full"
-/>
-) : (
-<View className="flex-1 items-center justify-center">
-<Text className="text-sm text-gray-400 dark:text-gray-500">
-Tribe Cover Photo
-</Text>
-</View>
-)}
-
-    {isMyProfile && (
-      <Pressable
-        disabled={
-          coverUploading
-        }
-        onPress={
-          handleChangeCover
-        }
-        className="absolute bottom-2 right-2 h-9 w-9 items-center justify-center rounded-full bg-indigo-600 active:bg-indigo-700"
-      >
-        <Camera
-          size={17}
-          color="#ffffff"
-        />
-      </Pressable>
-    )}
-
-    {coverUploading && (
-      <View className="absolute bottom-0 left-0 h-1.5 w-full bg-gray-300/40">
-        <View
-          className="h-full rounded-r-full bg-indigo-600"
-          style={{
-            width: `${coverProgress}%`,
-          }}
-        />
-      </View>
-    )}
-
-    {coverSuccess && (
-      <View className="absolute inset-0 items-center justify-center bg-black/20">
-        <View className="h-12 w-12 items-center justify-center rounded-full bg-green-500">
-          <Text className="text-2xl font-bold text-white">
-            ✓
-          </Text>
-        </View>
-      </View>
-    )}
-  </View>
-
-  {/* Profile Info */}
-  <View className="mt-4 gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-gray-900">
-    <View className="flex-row items-center gap-4">
-      {/* Avatar */}
-      <View className="relative h-24 w-24">
-        {(avatarUploading ||
-          avatarSuccess) && (
-          <Svg
-            width={96}
-            height={96}
-            viewBox="0 0 100 100"
-            className="absolute inset-0"
-          >
-            <Circle
-              cx="50"
-              cy="50"
-              r="46"
-              stroke="#E5E7EB"
-              strokeWidth="4"
-              fill="none"
-            />
-
-            <Circle
-              cx="50"
-              cy="50"
-              r="46"
-              stroke={
-                avatarSuccess
-                  ? "#22C55E"
-                  : "#4F46E5"
-              }
-              strokeWidth="4"
-              fill="none"
-              strokeLinecap="round"
-              strokeDasharray="289"
-              strokeDashoffset={
-                avatarSuccess
-                  ? 0
-                  : 289 -
-                    (289 *
-                      avatarProgress) /
-                      100
-              }
-              transform="rotate(-90 50 50)"
-            />
-          </Svg>
-        )}
-
-        {profile?.avatar ? (
+  return (
+    <ScrollView
+      className="flex-1 bg-gray-50 dark:bg-gray-900"
+      contentContainerClassName="mx-auto w-full max-w-3xl px-4 pb-10 pt-8"
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onLayout={(event) => {
+        viewportHeightRef.current =
+          event.nativeEvent.layout.height;
+    
+        updateVisiblePosts();
+      }}
+      onScroll={(event) => {
+        scrollYRef.current =
+          event.nativeEvent.contentOffset.y;
+    
+        updateVisiblePosts();
+      }}
+    >
+      {/* Cover Photo */}
+      <View className="relative h-40 overflow-hidden rounded-lg border border-gray-300 dark:border-gray-600">
+        {coverPreview || normalizeImageUri(profile?.cover_photo) ? (
           <RNImage
             source={{
-              uri: profile.avatar,
+              uri:
+                coverPreview ||
+                normalizeImageUri(profile?.cover_photo)!,
             }}
             resizeMode="cover"
-            className="h-24 w-24 rounded-full"
+            className="h-full w-full"
           />
         ) : (
-          <View className="h-24 w-24 items-center justify-center rounded-full bg-gray-400">
-            <Text className="text-xl font-bold text-white">
-              {username
-                .slice(0, 2)
-                .toUpperCase()}
+          <View className="flex-1 items-center justify-center">
+            <Text className="text-sm text-gray-400 dark:text-gray-500">
+              Tribe Cover Photo
             </Text>
           </View>
         )}
-
-        {avatarUploading && (
-          <View className="absolute inset-0 items-center justify-center">
-            <View className="rounded-full bg-black/60 px-2 py-1">
-              <Text className="text-xs font-bold text-white">
-                {avatarProgress}%
-              </Text>
-            </View>
+    
+        {isMyProfile && (
+          <Pressable
+            disabled={
+              coverUploading
+            }
+            onPress={
+              handleChangeCover
+            }
+            className="absolute bottom-2 right-2 h-9 w-9 items-center justify-center rounded-full bg-indigo-600 active:bg-indigo-700"
+          >
+            <Camera
+              size={17}
+              color="#ffffff"
+            />
+          </Pressable>
+        )}
+    
+        {coverUploading && (
+          <View className="absolute bottom-0 left-0 h-1.5 w-full bg-gray-300/40">
+            <View
+              className="h-full rounded-r-full bg-indigo-600"
+              style={{
+                width: `${coverProgress}%`,
+              }}
+            />
           </View>
         )}
-
-        {avatarSuccess && (
-          <View className="absolute inset-0 items-center justify-center">
-            <View className="h-10 w-10 items-center justify-center rounded-full bg-green-500">
-              <Text className="text-xl font-bold text-white">
+    
+        {coverSuccess && (
+          <View className="absolute inset-0 items-center justify-center bg-black/20">
+            <View className="h-12 w-12 items-center justify-center rounded-full bg-green-500">
+              <Text className="text-2xl font-bold text-white">
                 ✓
               </Text>
             </View>
           </View>
         )}
-
-        {isMyProfile && (
-          <Pressable
-            disabled={
-              avatarUploading
-            }
-            onPress={
-              handleChangeAvatar
-            }
-            className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full bg-indigo-600 active:bg-indigo-700"
+      </View>
+    
+      {/* Profile Info */}
+      <View className="mt-4 gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-gray-900">
+        <View className="flex-row items-center gap-4">
+      
+          {/* Avatar with centred image and surrounding upload ring */}
+          <View
+            className="relative items-center justify-center"
+            style={{
+              width: 104,
+              height: 104,
+            }}
           >
-            <Camera
-              size={15}
-              color="#ffffff"
-            />
-          </Pressable>
-        )}
-      </View>
-
-      {/* Profile Details */}
-      <View className="min-w-0 flex-1 gap-1">
-        <View className="flex items-center gap-2">
-          <Text className="text-xl font-medium text-gray-800 dark:text-gray-200">
-            {profile?.full_name}
-          </Text>
-        
-          {hasPremium && (
-            <Text
-              title="Tribe Premium"
-              aria-label="Tribe Premium"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm"
-            >
-              <Crown className="h-3.5 w-3.5" />
-            </Text>
-          )}
-        </View>
-
-        <Text className="text-xs font-bold text-gray-800 dark:text-gray-200">
-          @{name}
-        </Text>
-
-        {profile?.bio ? (
-          <Text className="text-sm text-gray-500 dark:text-gray-400">
-            {profile.bio}
-          </Text>
-        ) : null}
-
-        <View className="mt-2 flex-row">
-          <View className="flex-1">
-            <Text className="text-sm text-gray-500 dark:text-gray-400">
-              <Text className="font-semibold text-gray-800 dark:text-gray-200">
-                {profile?.posts}
-              </Text>{" "}
-              Posts
-            </Text>
-          </View>
-
-          {isMyProfile ? (
-            <AppLink
-              prefetch={false}
-              href="/main/stars/received"
-              className="flex-1 flex-row items-center gap-1"
-            >
-              <Star
-                size={16}
-                color="#FACC15"
+            {/* Centre avatar image */}
+            {avatarPreview || normalizeImageUri(profile?.avatar) ? (
+              <RNImage
+                source={{
+                  uri:
+                    avatarPreview ||
+                    normalizeImageUri(profile?.avatar)!,
+                }}
+                resizeMode="cover"
+                style={{
+                  position: "absolute",
+                  width: 84,
+                  height: 84,
+                  borderRadius: 42,
+                  top: 10,
+                  left: 10,
+                }}
               />
-
-              <Text className="text-sm text-gray-500 dark:text-gray-400">
-                <Text className="font-semibold text-gray-800 dark:text-gray-200">
-                  {formatCount(
-                    profile?.stars ??
-                      0
-                  )}
-                </Text>{" "}
-                Stars
-              </Text>
-            </AppLink>
-          ) : (
-            <View className="flex-1 flex-row items-center gap-1">
-              <Star
-                size={16}
-                color="#FACC15"
-              />
-
-              <Text className="text-sm text-gray-500 dark:text-gray-400">
-                <Text className="font-semibold text-gray-800 dark:text-gray-200">
-                  {formatCount(
-                    profile?.stars ??
-                      0
-                  )}
-                </Text>{" "}
-                Stars
-              </Text>
-            </View>
-          )}
-
-          {isMyProfile ? (
-            <AppLink
-              prefetch={false}
-              href="/main/stars/sent"
-              className="flex-1"
-            >
-              <Text className="text-sm text-gray-500 dark:text-gray-400">
-                <Text className="font-semibold text-gray-800 dark:text-gray-200">
-                  {formatCount(
-                    profile?.starredBy ??
-                      0
-                  )}
-                </Text>{" "}
-                Starred
-              </Text>
-            </AppLink>
-          ) : (
-            <View className="flex-1">
-              <Text className="text-sm text-gray-500 dark:text-gray-400">
-                <Text className="font-semibold text-gray-800 dark:text-gray-200">
-                  {formatCount(
-                    profile?.starredBy ??
-                      0
-                  )}
-                </Text>{" "}
-                Starred
-              </Text>
-            </View>
-          )}
-  
-          {/* Reputation */}
-          <View className="flex-1">
-            <Text className="text-sm text-gray-500 dark:text-gray-400">
-              <Text className="font-semibold text-gray-800 dark:text-gray-200">
-                {formatCount(profile?.reputation_score ?? 0)}
-              </Text>{" "}
-              Reputation
-            </Text>
-        
-            {profile?.reputation_level_name ? (
-              <Text className="mt-0.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                {profile.reputation_level_name}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      </View>
-    </View>
-
-    {/* Website */}
-    {websiteUrl && (
-      <Pressable
-        onPress={() =>
-          Linking.openURL(
-            websiteUrl
-          )
-        }
-      >
-        <Text className="text-indigo-600">
-          {websiteHost}
-        </Text>
-      </Pressable>
-    )}
-
-    {/* Actions */}
-    <View className="flex-row gap-3">
-      {isMyProfile && (
-        <Pressable
-          onPress={
-            handleEditProfile
-          }
-          className="rounded-lg border border-indigo-600 px-4 py-2"
-        >
-          <Text className="text-indigo-600">
-            Edit Profile
-          </Text>
-        </Pressable>
-      )}
-
-      {!relationship.is_me && (
-        <>
-          {relationship.is_connected && (
-            <Pressable
-              onPress={
-                handleOpenChat
-              }
-              className="items-center justify-center rounded-lg bg-indigo-600 px-4 py-2"
-            >
-              <Send
-                size={18}
-                color="#ffffff"
-              />
-            </Pressable>
-          )}
-
-          {!relationship.is_connected &&
-            relationship.request_sent && (
-              <View className="rounded-lg bg-gray-500 px-4 py-2">
-                <Text className="text-white">
-                  Request Sent
+            ) : (
+              <View
+                className="items-center justify-center rounded-full bg-gray-400"
+                style={{
+                  position: "absolute",
+                  width: 84,
+                  height: 84,
+                  top: 10,
+                  left: 10,
+                }}
+              >
+                <Text className="text-xl font-bold text-white">
+                  {username.slice(0, 2).toUpperCase() || "??"}
                 </Text>
               </View>
             )}
-
-          {!relationship.is_connected &&
-            !relationship.request_sent && (
-              <Pressable
-                onPress={
-                  handleConnect
-                }
-                className="rounded-lg bg-indigo-600 px-4 py-2 active:bg-indigo-700"
+          
+            {/* Circular upload progress surrounding image */}
+            {(avatarUploading || avatarSuccess) && (
+              <Svg
+                width={104}
+                height={104}
+                viewBox="0 0 100 100"
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  zIndex: 5,
+                }}
               >
-                <Text className="text-white">
-                  Connect
-                </Text>
+                {/* Background ring */}
+                <Circle
+                  cx="50"
+                  cy="50"
+                  r="47"
+                  stroke="#D1D5DB"
+                  strokeWidth="4"
+                  fill="none"
+                />
+          
+                {/* Progress ring */}
+                <Circle
+                  cx="50"
+                  cy="50"
+                  r="47"
+                  stroke={
+                    avatarSuccess
+                      ? "#22C55E"
+                      : "#4F46E5"
+                  }
+                  strokeWidth="4"
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeDasharray="295.3"
+                  strokeDashoffset={
+                    avatarSuccess
+                      ? 0
+                      : 295.3 -
+                        (295.3 * avatarProgress) / 100
+                  }
+                  transform="rotate(-90 50 50)"
+                />
+              </Svg>
+            )}
+          
+            {/* Percentage centred over image */}
+            {avatarUploading && (
+              <View
+                className="absolute inset-0 items-center justify-center"
+                pointerEvents="none"
+                style={{
+                  zIndex: 10,
+                }}
+              >
+                <View className="rounded-full bg-black/65 px-3 py-1">
+                  <Text className="text-xs font-bold text-white">
+                    {avatarProgress}%
+                  </Text>
+                </View>
+              </View>
+            )}
+          
+            {/* Success indicator */}
+            {avatarSuccess && (
+              <View
+                className="absolute inset-0 items-center justify-center"
+                pointerEvents="none"
+                style={{
+                  zIndex: 10,
+                }}
+              >
+                <View className="h-10 w-10 items-center justify-center rounded-full bg-green-500">
+                  <Text className="text-xl font-bold text-white">
+                    ✓
+                  </Text>
+                </View>
+              </View>
+            )}
+          
+            {/* Camera button */}
+            {isMyProfile && (
+              <Pressable
+                disabled={avatarUploading}
+                onPress={handleChangeAvatar}
+                className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full bg-indigo-600 active:bg-indigo-700"
+                style={{
+                  zIndex: 20,
+                }}
+              >
+                <Camera
+                  size={15}
+                  color="#ffffff"
+                />
               </Pressable>
             )}
-
-          <Pressable
-            onPress={() => {
-              if (
-                relationship.is_star
-              ) {
-                setShowUnstarModal(
-                  true
-                );
-              } else {
-                handleStar();
-              }
-            }}
-            className={`rounded-lg px-4 py-2 ${
-              relationship.is_star
-                ? "bg-yellow-500"
-                : "bg-indigo-600"
-            }`}
-          >
-            <Text className="text-white">
-              {relationship.is_star
-                ? "⭐"
-                : "Star"}
+          </View>
+      
+          {/* Profile Details */}
+          <View className="min-w-0 flex-1 gap-1">
+      
+            {/* Full Name + Premium Crown */}
+            <View className="flex-row items-center gap-2">
+              <Text
+                numberOfLines={2}
+                className="shrink text-xl font-medium text-gray-800 dark:text-gray-200"
+              >
+                {profile?.full_name}
+              </Text>
+      
+              {hasPremium && (
+                <View className="items-center justify-center">
+                  <Crown
+                    size={19}
+                    color="#4F46E5"
+                    strokeWidth={2.5}
+                  />
+                </View>
+              )}
+            </View>
+      
+            {/* Username */}
+            <Text className="text-xs font-bold text-gray-800 dark:text-gray-200">
+              @{name}
             </Text>
-          </Pressable>
-        </>
-      )}
-    </View>
-  </View>
-
-  {/* Filter Tabs */}
-  <View className="mt-4 flex-row justify-center gap-4 rounded-2xl bg-white p-2 shadow-sm dark:bg-gray-900">
-    <Pressable
-      className={`rounded-lg p-2 ${
-        filter === "all"
-          ? "bg-indigo-600"
-          : ""
-      }`}
-      onPress={() =>
-        setFilter("all")
-      }
-    >
-      <Home
-        size={20}
-        color={
-          filter === "all"
-            ? "#ffffff"
-            : "#6B7280"
-        }
-      />
-    </Pressable>
-
-    <Pressable
-      className={`rounded-lg p-2 ${
-        filter === "images"
-          ? "bg-indigo-600"
-          : ""
-      }`}
-      onPress={() =>
-        setFilter("images")
-      }
-    >
-      <ImageIcon
-        size={20}
-        color={
-          filter === "images"
-            ? "#ffffff"
-            : "#6B7280"
-        }
-      />
-    </Pressable>
-
-    <Pressable
-      className={`rounded-lg p-2 ${
-        filter === "videos"
-          ? "bg-indigo-600"
-          : ""
-      }`}
-      onPress={() =>
-        setFilter("videos")
-      }
-    >
-      <Video
-        size={20}
-        color={
-          filter === "videos"
-            ? "#ffffff"
-            : "#6B7280"
-        }
-      />
-    </Pressable>
-
-    {hasPremium && (
-      <AppLink
-        href={`/main/premium/creator/public/${username}/premium`}
-        className="p-2 rounded-lg text-yellow-500 hover:bg-yellow-50 dark:hover:bg-gray-800 transition"
-        title="Premium products"
-        aria-label="Premium products"
-      >
-        <Crown className="w-5 h-5" />
-      </AppLink>
-    )}
-  </View>
-
-  {/* Posts */}
-  {isPrivate &&
-  !isMyProfile ? (
-    <View className="items-center justify-center py-16">
-      <Text className="text-5xl">
-        🔒
-      </Text>
-
-      <Text className="mt-4 text-xl font-bold text-gray-900 dark:text-gray-100">
-        This profile is private
-      </Text>
-
-      <Text className="mt-2 text-center text-gray-500 dark:text-gray-400">
-        You need permission to view this user's posts.
-      </Text>
-    </View>
-  ) : (
-    <View className="mt-4 gap-4">
-      {/* PINNED POSTS */}
-      {pinnedPosts.map(
-        (post) => (
-          <SortablePinnedPost
-            key={post.id}
-            post={post}
-            onDragEnd={
-              handleDragEnd
-            }
-          >
-            {post.content_type ===
-            "short_video" ? (
-              <ReelCard
-                post={post}
-              />
-            ) : (
-              <PostCard
-                post={post}
-                videoRef={
-                  videoRef
-                }
-                currentUser={
-                  currentUser
-                }
-                isMyProfile={
-                  isMyProfile
-                }
-                handlePostAction={
-                  handlePostAction
-                }
-                showManageButtons={
-                  isMyProfile
-                }
-                hideStarButton={
-                  true
-                }
-                showJoinButton={
-                  false
-                }
-                onToggleProfilePin={
-                  handleTogglePin
-                }
-                isPinnedDraggable={
-                  true
-                }
-                canEdit={true}
-                canRepost={true}
-                canDelete={true}
-                onDelete={(
-                  id: number
-                ) => {
-                  setPosts(
-                    (prev) =>
-                      prev.filter(
-                        (p) =>
-                          p.id !==
-                          id
-                      )
-                  );
-                }}
-                onViewed={() => {
-                  setPosts(
-                    (prev) =>
-                      prev.map(
-                        (p) =>
-                          p.id ===
-                          post.id
-                            ? {
-                                ...p,
-                                views_count:
-                                  (p.views_count ||
-                                    0) +
-                                  1,
-                              }
-                            : p
-                      )
-                  );
-                }}
-              />
-            )}
-          </SortablePinnedPost>
-        )
-      )}
-
-      {/* NORMAL POSTS */}
-      {normalPosts.length ===
-      0 ? (
-        <Text className="mt-4 text-center text-gray-500 dark:text-gray-400">
-          No posts yet.
-        </Text>
-      ) : (
-        normalPosts.map(
-          (item) => {
-            if (!item) {
-              return null;
-            }
-
-            if (
-              item.type ===
-              "repost"
-            ) {
-              return (
-                <RepostCard
-                  key={`repost-${item.id}`}
-                  repost={item}
-                  currentUser={
-                    currentUser
-                  }
-                  handlePostAction={
-                    handlePostAction
-                  }
-                  starredUserIds={
-                    starredUserIds
-                  }
-                  hideStarButton={
-                    true
-                  }
-                />
-              );
-            }
-
-            if (
-              item.content_type ===
-              "short_video"
-            ) {
-              return (
-                <ReelCard
-                  key={item.id}
-                  post={item}
-                />
-              );
-            }
-
-            return (
-              <PostCard
-                key={item.id}
-                post={item}
-                videoRef={
-                  videoRef
-                }
-                currentUser={
-                  currentUser
-                }
-                isMyProfile={
-                  isMyProfile
-                }
-                handlePostAction={
-                  handlePostAction
-                }
-                showManageButtons={
-                  isMyProfile
-                }
-                canEdit={true}
-                canRepost={true}
-                canDelete={true}
-                hideStarButton={
-                  true
-                }
-                showJoinButton={
-                  false
-                }
-                showPinnedLabel={
-                  false
-                }
-                isPinnedDraggable={
-                  false
-                }
-                onToggleProfilePin={
-                  handleTogglePin
-                }
-                onDelete={(
-                  id: number
-                ) => {
-                  setPosts(
-                    (prev) =>
-                      prev.filter(
-                        (p) =>
-                          p.id !==
-                          id
-                      )
-                  );
-                }}
-                onViewed={() => {
-                  setPosts(
-                    (prev) =>
-                      prev.map(
-                        (p) =>
-                          p.id ===
-                          item.id
-                            ? {
-                                ...p,
-                                views_count:
-                                  (p.views_count ||
-                                    0) +
-                                  1,
-                              }
-                            : p
-                      )
-                  );
-                }}
-              />
-            );
-          }
-        )
-      )}
-    </View>
-  )}
-
-  {/* Unstar Modal */}
-  {showUnstarModal && (
-    <View className="absolute inset-0 z-50 items-center justify-center bg-black/50">
-      <View className="w-80 rounded-xl bg-indigo-200 p-6 dark:bg-indigo-700">
-        <Text className="mb-4 text-center text-lg font-semibold text-gray-700 dark:text-gray-300">
-          Unstar this user?
-        </Text>
-
-        <View className="flex-row justify-center gap-4">
+      
+            {/* Bio */}
+            {profile?.bio ? (
+              <Text className="text-sm text-gray-500 dark:text-gray-400">
+                {profile.bio}
+              </Text>
+            ) : null}
+      
+            {/* Profile Statistics */}
+            <View className="mt-2 flex-row">
+              <View className="flex-1">
+                <Text className="text-sm text-gray-500 dark:text-gray-400">
+                  <Text className="font-semibold text-gray-800 dark:text-gray-200">
+                    {profile?.posts}
+                  </Text>{" "}
+                  Posts
+                </Text>
+              </View>
+    
+              {isMyProfile ? (
+                <AppLink
+                  prefetch={false}
+                  href="/main/stars/received"
+                  className="flex-1 flex-row items-center gap-1"
+                >
+                  <Star
+                    size={16}
+                    color="#FACC15"
+                  />
+    
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    <Text className="font-semibold text-gray-800 dark:text-gray-200">
+                      {formatCount(
+                        profile?.stars ??
+                          0
+                      )}
+                    </Text>{" "}
+                    Stars
+                  </Text>
+                </AppLink>
+              ) : (
+                <View className="flex-1 flex-row items-center gap-1">
+                  <Star
+                    size={16}
+                    color="#FACC15"
+                  />
+    
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    <Text className="font-semibold text-gray-800 dark:text-gray-200">
+                      {formatCount(
+                        profile?.stars ??
+                          0
+                      )}
+                    </Text>{" "}
+                    Stars
+                  </Text>
+                </View>
+              )}
+    
+              {isMyProfile ? (
+                <AppLink
+                  prefetch={false}
+                  href="/main/stars/sent"
+                  className="flex-1 ml-3"
+                >
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    <Text className="font-semibold text-gray-800 dark:text-gray-200">
+                      {formatCount(
+                        profile?.starredBy ??
+                          0
+                      )}
+                    </Text>{" "}
+                    Starred
+                  </Text>
+                </AppLink>
+              ) : (
+                <View className="flex-1 ml-3">
+                  <Text className="text-sm text-gray-500 dark:text-gray-400">
+                    <Text className="font-semibold text-gray-800 dark:text-gray-200">
+                      {formatCount(
+                        profile?.starredBy ??
+                          0
+                      )}
+                    </Text>{" "}
+                    Starred
+                  </Text>
+                </View>
+              )}
+              </View>
+            </View>
+          </View>
+    
+        {/* Website */}
+        {websiteUrl && (
           <Pressable
             onPress={() =>
-              setShowUnstarModal(
-                false
+              Linking.openURL(
+                websiteUrl
               )
             }
-            className="rounded-lg bg-gray-300 px-4 py-2"
           >
-            <Text className="text-gray-700">
-              Cancel
+            <Text className="text-indigo-600">
+              {websiteHost}
             </Text>
           </Pressable>
-
-          <Pressable
-            onPress={async () => {
-              await handleStar();
-
-              setShowUnstarModal(
-                false
-              );
-            }}
-            className="rounded-lg bg-red-500 px-4 py-2"
-          >
-            <Text className="text-white">
-              Unstar
-            </Text>
-          </Pressable>
+        )}
+    
+        {/* Actions */}
+        <View className="flex-row gap-3">
+          {isMyProfile && (
+            <Pressable
+              onPress={
+                handleEditProfile
+              }
+              className="rounded-lg border border-indigo-600 px-4 py-2"
+            >
+              <Text className="text-indigo-600">
+                Edit Profile
+              </Text>
+            </Pressable>
+          )}
+    
+          {!relationship.is_me && (
+            <>
+              {relationship.is_connected && (
+                <Pressable
+                  onPress={
+                    handleOpenChat
+                  }
+                  className="items-center justify-center rounded-lg bg-indigo-600 px-4 py-2"
+                >
+                  <Send
+                    size={18}
+                    color="#ffffff"
+                  />
+                </Pressable>
+              )}
+    
+              {!relationship.is_connected &&
+                relationship.request_sent && (
+                  <View className="rounded-lg bg-gray-500 px-4 py-2">
+                    <Text className="text-white">
+                      Request Sent
+                    </Text>
+                  </View>
+                )}
+    
+              {!relationship.is_connected &&
+                !relationship.request_sent && (
+                  <Pressable
+                    onPress={
+                      handleConnect
+                    }
+                    className="rounded-lg bg-indigo-600 px-4 py-2 active:bg-indigo-700"
+                  >
+                    <Text className="text-white">
+                      Connect
+                    </Text>
+                  </Pressable>
+                )}
+    
+              <Pressable
+                onPress={() => {
+                  if (
+                    relationship.is_star
+                  ) {
+                    setShowUnstarModal(
+                      true
+                    );
+                  } else {
+                    handleStar();
+                  }
+                }}
+                className={`rounded-lg px-4 py-2 ${
+                  relationship.is_star
+                    ? "bg-yellow-500"
+                    : "bg-indigo-600"
+                }`}
+              >
+                <Text className="text-white">
+                  {relationship.is_star
+                    ? "⭐"
+                    : "Star"}
+                </Text>
+              </Pressable>
+            </>
+          )}
         </View>
       </View>
-    </View>
-  )}
-
-  {/* Pagination */}
-  <View className="items-center py-4">
-    {nextPage &&
-      !isPrivate && (
+      
+      <View className="mt-4 flex-row justify-center gap-4 rounded-2xl bg-white p-2 shadow-sm dark:bg-gray-900">
         <Pressable
-          disabled={
-            loadingMore
+          className={`rounded-lg p-2 ${
+            filter === "all"
+              ? "bg-indigo-600"
+              : ""
+          }`}
+          onPress={() =>
+            setFilter("all")
           }
-          onPress={
-            loadNextPage
-          }
-          className="rounded-lg bg-indigo-600 px-5 py-2 disabled:opacity-50"
         >
-          <Text className="text-white">
-            {loadingMore
-              ? "Loading..."
-              : "Load more"}
-          </Text>
+          <Home
+            size={20}
+            color={
+              filter === "all"
+                ? "#ffffff"
+                : "#6B7280"
+            }
+          />
         </Pressable>
-      )}
-
-    {!loadingMore &&
-      !nextPage &&
-      filteredPosts.length >
-        0 && (
-        <Text className="py-6 text-center text-xs text-gray-400">
-          You've reached the end.
-        </Text>
-      )}
-
-    {loadingMore && (
-      <View className="py-6">
-        <View className="h-6 w-6 items-center justify-center">
-          <View className="h-6 w-6 rounded-full border-2 border-indigo-600 border-t-transparent" />
-        </View>
+    
+        <Pressable
+          className={`rounded-lg p-2 ${
+            filter === "images"
+              ? "bg-indigo-600"
+              : ""
+          }`}
+          onPress={() =>
+            setFilter("images")
+          }
+        >
+          <ImageIcon
+            size={20}
+            color={
+              filter === "images"
+                ? "#ffffff"
+                : "#6B7280"
+            }
+          />
+        </Pressable>
+    
+        <Pressable
+          className={`rounded-lg p-2 ${
+            filter === "videos"
+              ? "bg-indigo-600"
+              : ""
+          }`}
+          onPress={() =>
+            setFilter("videos")
+          }
+        >
+          <Video
+            size={20}
+            color={
+              filter === "videos"
+                ? "#ffffff"
+                : "#6B7280"
+            }
+          />
+        </Pressable>
+    
+        {hasPremium && (
+          <AppLink
+            href={`/main/premium/creator/public/${username}/premium`}
+            className="p-2 rounded-lg text-yellow-500 hover:bg-yellow-50 dark:hover:bg-gray-800 transition"
+            title="Premium products"
+            aria-label="Premium products"
+          >
+            <Crown
+              className="w-5 h-5"
+              color="#4F46E5"
+              strokeWidth={2.5}
+            />
+          </AppLink>
+        )}
       </View>
-    )}
-  </View>
-</ScrollView>
+    
+      {/* Posts */}
+      {isPrivate &&
+      !isMyProfile ? (
+        <View className="items-center justify-center py-16">
+          <Text className="text-5xl">
+            🔒
+          </Text>
+    
+          <Text className="mt-4 text-xl font-bold text-gray-900 dark:text-gray-100">
+            This profile is private
+          </Text>
+    
+          <Text className="mt-2 text-center text-gray-500 dark:text-gray-400">
+            You need permission to view this user's posts.
+          </Text>
+        </View>
+      ) : (
+        <View
+          className="mt-4 gap-4"
+          onLayout={(event) => {
+            handlePostsSectionLayout(
+              event.nativeEvent.layout.y
+            );
+          }}
+        >
+          {/* PINNED POSTS */}
+          {pinnedPosts.map(
+            (post) => (
+              <SortablePinnedPost
+                key={post.id}
+                post={post}
+                onDragEnd={handleDragEnd}
+              >
+                <View
+                  onLayout={(event) => {
+                    const { y, height } = event.nativeEvent.layout;
+              
+                    handleProfilePostLayout(
+                      post.id,
+                      y,
+                      height
+                    );
+                  }}
+                >
+                  {post.content_type === "short_video" ? (
+                    <ReelCard post={post} />
+                  ) : (
+                    <PostCard
+                      post={post}
+                      isVisible={visiblePostIds.has(Number(post.id))}
+                      videoRef={videoRef}
+                      currentUser={currentUser}
+                      isMyProfile={isMyProfile}
+                      handlePostAction={handlePostAction}
+                      showManageButtons={isMyProfile}
+                      hideStarButton
+                      showJoinButton={false}
+                      onToggleProfilePin={handleTogglePin}
+                      isPinnedDraggable
+                      canEdit
+                      canRepost
+                      canDelete
+                      onDelete={(id: number) => {
+                        setPosts((prev) =>
+                          prev.filter((p) => p.id !== id)
+                        );
+                      }}
+                      onViewed={(views) => {
+                        setPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === post.id
+                              ? {
+                                  ...p,
+                                  views_count: views,
+                                }
+                              : p
+                          )
+                        );
+                      }}
+                    />
+                  )}
+                </View>
+              </SortablePinnedPost>
+            )
+          )}
+    
+          {/* NORMAL POSTS */}
+          {normalPosts.length ===
+          0 ? (
+            <Text className="mt-4 text-center text-gray-500 dark:text-gray-400">
+              No posts yet.
+            </Text>
+          ) : (
+            normalPosts.map(
+              (item) => {
+                if (!item) {
+                  return null;
+                }
+    
+                if (
+                  item.type ===
+                  "repost"
+                ) {
+                  return (
+                    <RepostCard
+                      key={`repost-${item.id}`}
+                      repost={item}
+                      currentUser={
+                        currentUser
+                      }
+                      handlePostAction={
+                        handlePostAction
+                      }
+                      starredUserIds={
+                        starredUserIds
+                      }
+                      hideStarButton={
+                        true
+                      }
+                    />
+                  );
+                }
+    
+                if (
+                  item.content_type ===
+                  "short_video"
+                ) {
+                  return (
+                    <ReelCard
+                      key={item.id}
+                      post={item}
+                    />
+                  );
+                }
+    
+                return (
+                  <View
+                    key={`post-${item.id}`}
+                    onLayout={(event) => {
+                      const { y, height } = event.nativeEvent.layout;
+                
+                      handleProfilePostLayout(
+                        item.id,
+                        y,
+                        height
+                      );
+                    }}
+                  >
+                    <PostCard
+                      post={item}
+                      isVisible={visiblePostIds.has(Number(item.id))}
+                      videoRef={videoRef}
+                      currentUser={currentUser}
+                      isMyProfile={isMyProfile}
+                      handlePostAction={handlePostAction}
+                      showManageButtons={isMyProfile}
+                      canEdit
+                      canRepost
+                      canDelete
+                      hideStarButton
+                      showJoinButton={false}
+                      showPinnedLabel={false}
+                      isPinnedDraggable={false}
+                      onToggleProfilePin={handleTogglePin}
+                      onDelete={(id: number) => {
+                        setPosts((prev) =>
+                          prev.filter((p) => p.id !== id)
+                        );
+                      }}
+                      onViewed={(views) => {
+                        setPosts((prev) =>
+                          prev.map((p) =>
+                            p.id === item.id
+                              ? {
+                                  ...p,
+                                  views_count: views,
+                                }
+                              : p
+                          )
+                        );
+                      }}
+                    />
+                  </View>
+                );
+              }
+            )
+          )}
+        </View>
+      )}
+    
+      {/* Unstar Modal */}
+      <Modal
+        visible={showUnstarModal}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setShowUnstarModal(false)}
+      >
+        <View className="flex-1 items-center justify-center bg-black/60 px-6">
+          <View className="w-full max-w-sm rounded-2xl bg-indigo-200 p-6 dark:bg-indigo-800">  
+            <Text className="mb-6 text-center text-lg font-semibold text-gray-800 dark:text-gray-100">
+              Unstar this user?
+            </Text>
+    
+            <View className="flex-row justify-center gap-4">
+          
+              <Pressable
+                onPress={() => setShowUnstarModal(false)}
+                className="rounded-lg bg-gray-300 px-6 py-3"
+              >
+                <Text className="font-medium text-gray-700">
+                  Cancel
+                </Text>
+              </Pressable>
+          
+              <Pressable
+                onPress={async () => {
+                  await handleStar();
+                  setShowUnstarModal(false);
+                }}
+                className="rounded-lg bg-red-500 px-6 py-3"
+              >
+                <Text className="font-semibold text-white">
+                  Unstar
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
-);
+      {/* Pagination */}
+      <View className="items-center py-4">
+        {nextPage &&
+          !isPrivate && (
+            <Pressable
+              disabled={
+                loadingMore
+              }
+              onPress={
+                loadNextPage
+              }
+              className="rounded-lg bg-indigo-600 px-5 py-2 disabled:opacity-50"
+            >
+              <Text className="text-white">
+                {loadingMore
+                  ? "Loading..."
+                  : "Load more"}
+              </Text>
+            </Pressable>
+          )}
+    
+        {!loadingMore &&
+          !nextPage &&
+          filteredPosts.length >
+            0 && (
+            <Text className="py-6 text-center text-xs text-gray-400">
+              You've reached the end.
+            </Text>
+          )}
+    
+        {loadingMore && (
+          <View className="py-6">
+            <View className="h-6 w-6 items-center justify-center">
+              <View className="h-6 w-6 rounded-full border-2 border-indigo-600 border-t-transparent" />
+            </View>
+          </View>
+        )}
+      </View>
+    </ScrollView>
+  
+  );
 }

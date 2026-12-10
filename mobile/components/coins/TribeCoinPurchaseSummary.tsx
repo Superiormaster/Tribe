@@ -1,10 +1,3 @@
-import React from "react";
-import {
-  Pressable,
-  Text,
-  View,
-} from "react-native";
-
 import {
   ArrowRight,
   CheckCircle2,
@@ -12,6 +5,13 @@ import {
   CreditCard,
   Loader2,
 } from "lucide-react-native";
+
+import {
+  ActivityIndicator,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 
 import type {
   MonetizationCurrency,
@@ -45,8 +45,7 @@ export default function TribeCoinPurchaseSummary({
   error,
   onPurchase,
 }: TribeCoinPurchaseSummaryProps) {
-  const currencySymbol =
-    CURRENCY_SYMBOLS[paymentCurrency];
+  const currencySymbol = CURRENCY_SYMBOLS[paymentCurrency];
 
   const formattedCoins = Number(
     coinPackage.coins
@@ -65,13 +64,12 @@ export default function TribeCoinPurchaseSummary({
       : null;
 
   return (
-    <View className="rounded-2xl border border-indigo-200 bg-white p-4 dark:border-indigo-400/10 dark:bg-[#111111]">
-      <View className="flex-row items-start">
-        <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 dark:bg-indigo-400/10">
-          <CreditCard
-            size={19}
-            color="#6366f1"
-          />
+    <View className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm dark:border-indigo-400/10 dark:bg-[#111111]">
+      {/* HEADER */}
+
+      <View className="flex-row items-start gap-3">
+        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 dark:bg-indigo-400/10">
+          <CreditCard size={19} color="#818cf8" />
         </View>
 
         <View className="flex-1">
@@ -80,24 +78,23 @@ export default function TribeCoinPurchaseSummary({
           </Text>
 
           <Text className="mt-1 text-xs leading-5 text-gray-500 dark:text-white/40">
-            Review your purchase before continuing
-            to payment.
+            Review your purchase before continuing to payment.
           </Text>
         </View>
       </View>
 
+      {/* PURCHASE DETAILS */}
+
       <View className="mt-5 overflow-hidden rounded-xl border border-gray-200 dark:border-white/[0.07]">
-        {/* TRBC amount */}
-        <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
-          <View className="flex-row items-center">
-            <View className="mr-3 h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/10 dark:bg-indigo-400/10">
-              <Coins
-                size={17}
-                color="#6366f1"
-              />
+        {/* TRBC AMOUNT */}
+
+        <View className="flex-row items-center justify-between gap-4 border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
+          <View className="flex-1 flex-row items-center gap-3">
+            <View className="h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/10 dark:bg-indigo-400/10">
+              <Coins size={17} color="#818cf8" />
             </View>
 
-            <View>
+            <View className="flex-1">
               <Text className="text-xs text-gray-500 dark:text-white/40">
                 Tribe Coins
               </Text>
@@ -110,12 +107,13 @@ export default function TribeCoinPurchaseSummary({
 
           <CheckCircle2
             size={18}
-            color="#6366f1"
+            color="#818cf8"
           />
         </View>
 
-        {/* Payment currency */}
-        <View className="flex-row items-center justify-between border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
+        {/* PAYMENT CURRENCY */}
+
+        <View className="flex-row items-center justify-between gap-4 border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
           <View>
             <Text className="text-xs text-gray-500 dark:text-white/40">
               Payment currency
@@ -133,14 +131,15 @@ export default function TribeCoinPurchaseSummary({
           </View>
         </View>
 
-        {/* Amount */}
+        {/* PAYMENT AMOUNT */}
+
         <View className="bg-gray-50 px-4 py-4 dark:bg-white/[0.025]">
           <Text className="text-xs text-gray-500 dark:text-white/40">
             You will pay
           </Text>
 
           {formattedPaymentAmount ? (
-            <Text className="mt-1 text-xl font-bold text-gray-900 dark:text-white">
+            <Text className="mt-1 text-xl font-bold tracking-tight text-gray-900 dark:text-white">
               {currencySymbol}
               {formattedPaymentAmount}
             </Text>
@@ -152,6 +151,8 @@ export default function TribeCoinPurchaseSummary({
         </View>
       </View>
 
+      {/* ERROR */}
+
       {error ? (
         <View className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-3">
           <Text className="text-xs leading-5 text-red-600 dark:text-red-400">
@@ -160,23 +161,26 @@ export default function TribeCoinPurchaseSummary({
         </View>
       ) : null}
 
+      {/* PURCHASE BUTTON */}
+
       <Pressable
         onPress={onPurchase}
         disabled={purchasing}
         accessibilityRole="button"
-        accessibilityState={{
-          disabled: purchasing,
-        }}
-        className="mt-4 flex-row items-center justify-center rounded-xl bg-indigo-600 px-4 py-3.5 active:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500 dark:active:bg-indigo-600"
+        accessibilityState={{ disabled: purchasing, busy: purchasing }}
+        className={[
+          "mt-4 min-h-[52px] flex-row items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3.5 dark:bg-indigo-500",
+          purchasing ? "opacity-60" : "active:bg-indigo-700 dark:active:bg-indigo-600",
+        ].join(" ")}
       >
         {purchasing ? (
           <>
-            <Loader2
-              size={17}
+            <ActivityIndicator
+              size="small"
               color="#ffffff"
             />
 
-            <Text className="ml-2 text-sm font-semibold text-white">
+            <Text className="text-sm font-semibold text-white">
               Preparing payment...
             </Text>
           </>
@@ -189,17 +193,16 @@ export default function TribeCoinPurchaseSummary({
             <ArrowRight
               size={17}
               color="#ffffff"
-              style={{
-                marginLeft: 8,
-              }}
             />
           </>
         )}
       </Pressable>
 
+      {/* FOOTER */}
+
       <Text className="mt-3 text-center text-[10px] leading-4 text-gray-400 dark:text-white/25">
-        You will be redirected to Flutterwave to
-        securely complete your payment.
+        You will be redirected to Flutterwave to securely
+        complete your payment.
       </Text>
     </View>
   );

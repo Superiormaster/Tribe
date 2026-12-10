@@ -14,6 +14,8 @@ import {
   Text,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
+import { tigerHead } from "@/assets";
+import type { GestureResponderHandlers } from "react-native";
 
 import ForwardDrawer from "@/components/chat/ForwardDrawer";
 import ChatHeader from "@/components/chat/ChatHeader";
@@ -21,6 +23,7 @@ import {
   useGlobalSocketContext,
 } from "@/components/GlobalSocketProvider";
 import ReportMessage from "@/components/Com-Pri-Chat/ReportMessage";
+import PrivateChatBackground from "@/components/Com-Pri-Chat/PrivateChatBackground";
 import MuteModal from "@/components/chat/MuteModal";
 import ChatOptionsModal from "@/components/chat/ChatOptionsModal";
 import ChatBody from "@/components/chat/ChatBody";
@@ -62,11 +65,10 @@ import type {
 } from "@/components/MessageBubbles";
 import VoiceRecorderUI from "@/components/VoiceRecorder";
 import { useNetwork } from "@/components/networkConnection/NetworkContext";
-import { useCallManager } from "@/lib/useCallManager";
-import { getLivekitToken, startCall } from "@/lib/calls";
-import CallUI from "@/components/CallUI";
+import useCall from "@/hooks/calls/useCall";
 import ChatInput from "@/components/ChatInput";
 import { useNavigation } from "@/utils/useNavigation";
+import CameraCaptureModal from "@/components/CameraCaptureModal";
 import {
   Message,
   ReplyMessage,
@@ -100,6 +102,9 @@ export default function ChatPage() {
 
   const [showReportModal, setShowReportModal] =
     useState(false);
+  
+  const [showCamera, setShowCamera] =
+  useState(false);
 
   const currentUser = useMemo(
     () => ({
@@ -164,12 +169,66 @@ export default function ChatPage() {
 
   const [page, setPage] =
     useState(1);
+  
+  const [emojiReactionMessageId, setEmojiReactionMessageId] =
+    useState<string | null>(null);
+  
+  const handleOpenDrawer = (
+    mode: "plus" | "emoji" | "gif" | "stickers",
+    reactionMessageId?: string | null
+  ) => {
+    setEmojiReactionMessageId(
+      reactionMessageId ?? null
+    );
+  
+    setDrawerMode(mode);
+    setShowDrawer(true);
+  };
 
   const [replyingTo, setReplyingTo] =
     useState<ReplyMessage | null>(
       null
     );
 
+  const {
+    startCall,
+    isLoading: isCallLoading,
+  } = useCall();
+  
+  const [startingCall, setStartingCall] =
+    useState(false);
+  
+  const handleStartCall = async (
+    callType: "audio" | "video"
+  ) => {
+    if (!chatIdNum || startingCall || isCallLoading) {
+      return;
+    }
+  
+    try {
+      setStartingCall(true);
+  
+      await startCall(
+        chatIdNum,
+        callType,
+        "private"
+      );
+  
+    } catch (error: any) {
+      console.error(
+        "[ChatPage] Unable to start call:",
+        error
+      );
+  
+      Alert.alert(
+        "Call failed",
+        error?.message || "Unable to start this call. Please try again."
+      );
+    } finally {
+      setStartingCall(false);
+    }
+  };
+  
   /*
    * Keep the same behavior as the web
    * version when the route is invalid.
@@ -283,6 +342,79 @@ export default function ChatPage() {
       presence,
     ]);
 
+  const replyingToWithSender = useMemo<ReplyMessage | null>(() => {
+    if (!replyingTo) {
+      return null;
+    }
+  
+    const senderId =
+      replyingTo.sender ??
+      replyingTo.sender_info?.id;
+  
+    // Preserve existing sender information,
+    // while ensuring the role is always valid.
+    const existingSenderInfo =
+      replyingTo.sender_info
+        ? {
+            ...replyingTo.sender_info,
+            role: replyingTo.sender_info.role ?? "member",
+          }
+        : undefined;
+  
+    // Original message was sent by the other participant.
+    if (
+      senderId != null &&
+      chatUser?.id != null &&
+      String(senderId) === String(chatUser.id)
+    ) {
+      return {
+        ...replyingTo,
+  
+        sender_username:
+          replyingTo.sender_username?.trim()
+            ? replyingTo.sender_username
+            : chatUser.username,
+  
+        sender_info: {
+          id: chatUser.id,
+          username: chatUser.username,
+          avatar:
+            chatUser.avatar ??
+            existingSenderInfo?.avatar,
+          role: chatUser.role ?? "member",
+        },
+      };
+    }
+  
+    // Original message was sent by the current user.
+    if (
+      senderId != null &&
+      currentUser.id != null &&
+      String(senderId) === String(currentUser.id)
+    ) {
+      return {
+        ...replyingTo,
+  
+        sender_username:
+          replyingTo.sender_username?.trim()
+            ? replyingTo.sender_username
+            : currentUser.username,
+  
+        sender_info: existingSenderInfo,
+      };
+    }
+  
+    return {
+      ...replyingTo,
+      sender_info: existingSenderInfo,
+    };
+  
+  }, [
+    replyingTo,
+    chatUser,
+    currentUser,
+  ]);
+  
   const messagingBlocked =
     chatUser?.is_message_blocked ||
     chatUser?.blocked_me;
@@ -377,13 +509,6 @@ export default function ChatPage() {
     };
 
   const {
-    callState,
-    connectRoom,
-    disconnect,
-    setCallState,
-  } = useCallManager();
-
-  const {
     input,
     setInput,
     drafts,
@@ -422,6 +547,10 @@ export default function ChatPage() {
     retryFailedMessage,
     reactToMessage,
     loadMore,
+    callEvents,
+    timelineItems,
+    removeCallFromTimeline,
+    refreshPrivateCalls,
     loadNewer,
     hasMore,
     hasNewer,
@@ -490,15 +619,6 @@ export default function ChatPage() {
     handleDelivered,
   ]);
 
-  /*
-   * Native replacement for:
-   *
-   * document.visibilityState
-   * document.visibilitychange
-   *
-   * AppState gives us the equivalent
-   * foreground/background state.
-   */
   useEffect(() => {
     const socket =
       socketRef.current;
@@ -727,33 +847,41 @@ export default function ChatPage() {
     setSelectedFiles,
     setReplyingTo,
   });
-
-  const handleStartCall =
-    async () => {
-      const roomId =
-        String(chatIdNum);
-
-      const call =
-        await startCall(
-          roomId,
-          "audio"
-        );
-
-      const {
-        token,
-        url,
-      } =
-        await getLivekitToken(
-          roomId
-        );
-
-      await connectRoom(
-        url,
-        token
+  
+  const addSelectedFiles = (
+    incoming: any | any[]
+  ) => {
+    const items = Array.isArray(incoming)
+      ? incoming
+      : [incoming];
+  
+    setSelectedFiles((prev) => {
+      const existingUris = new Set(
+        prev.map((file) => file.uri)
       );
-    };
+  
+      const uniqueItems = items.filter(
+        (file) =>
+          file?.uri &&
+          !existingUris.has(file.uri)
+      );
+  
+      return [...prev, ...uniqueItems];
+    });
+  };
+  
+  const handleCameraCapture = (file: any) => {
+    if (!file?.uri) return;
+  
+    addSelectedFiles(file);
+  
+    setShowCamera(false);
+  };
 
   const {
+    selected,
+    selectedCalls,
+    selectedMessagesOnly,
     getSelectedMessages,
     canDeleteForEveryone,
     handleDeleteForMe,
@@ -765,6 +893,8 @@ export default function ChatPage() {
     messages,
     setMessages,
     selectedMessages,
+    timelineItems,
+    removeCallFromTimeline,
     currentUser,
     clearSelection,
     closeDeleteModal:
@@ -832,8 +962,22 @@ export default function ChatPage() {
     isRecording,
   });
 
+  if (showCamera) {
+    return (
+      <CameraCaptureModal
+        onClose={() => setShowCamera(false)}
+        onCapture={handleCameraCapture}
+      />
+    );
+  }
+  
   return (
-    <View className="flex-1 overflow-hidden bg-gray-300 dark:bg-[#0b141a]">
+    <PrivateChatBackground
+      tigerImage={tigerHead}
+    >
+      {/* Existing private chat UI */}
+    
+      <View className="flex-1">
       {/* VOICE LOCKED UI */}
       {voice.voiceState ===
         "locked" && (
@@ -846,9 +990,6 @@ export default function ChatPage() {
           drag={voice.drag}
           isLocked={
             voice.isLocked
-          }
-          previewBlob={
-            previewBlob
           }
           onCancel={
             voice.handleCancelVoice
@@ -863,13 +1004,6 @@ export default function ChatPage() {
         />
       )}
 
-      {/* CALL UI */}
-      <CallUI
-        callState={callState}
-        onAccept={() => {}}
-        onReject={disconnect}
-      />
-
       {/* HEADER */}
       <View className="shrink-0">
         <ChatHeader
@@ -880,34 +1014,8 @@ export default function ChatPage() {
           formatLastSeen={
             formatLastSeen
           }
-          onAudioCall={async () => {
-            const {
-              token,
-              url,
-            } =
-              await getLivekitToken(
-                String(chatIdNum)
-              );
-
-            await connectRoom(
-              url,
-              token
-            );
-          }}
-          onVideoCall={async () => {
-            const {
-              token,
-              url,
-            } =
-              await getLivekitToken(
-                String(chatIdNum)
-              );
-
-            await connectRoom(
-              url,
-              token
-            );
-          }}
+          onAudioCall={() => handleStartCall("audio")}
+          onVideoCall={() => handleStartCall("video")}
           isMuted={isMuted}
           mutedUntil={
             mutedUntil
@@ -932,6 +1040,7 @@ export default function ChatPage() {
           closeReactionPicker={
             closeReactionPicker
           }
+          timelineItems={timelineItems}
           currentUser={
             currentUser
           }
@@ -945,6 +1054,7 @@ export default function ChatPage() {
           setDrawerMode={
             setDrawerMode
           }
+          onOpenDrawer={handleOpenDrawer}
 
           page={page}
           hasMore={hasMore}
@@ -1040,22 +1150,19 @@ export default function ChatPage() {
             saveDraftLocal={
               saveDraftLocal
             }
+            setShowCamera={setShowCamera}
             onSend={
               handleSendMessage
             }
-            onFileSelect={(
-              file: any
-            ) => {
-              setSelectedFiles(
-                (prev) => [
-                  ...prev,
-                  file,
-                ]
-              );
-
-              handleFileSelect(
-                file
-              );
+            currentUserId={currentUser.id ?? ""}
+            currentUsername={currentUser.username}
+            onFileSelect={(file: any) => {
+              setSelectedFiles((prev) => [
+                ...prev,
+                file,
+              ]);
+            
+              handleFileSelect(file);
             }}
             files={files}
             selectedFiles={
@@ -1079,12 +1186,21 @@ export default function ChatPage() {
             drawerMode={
               drawerMode
             }
+            setEmojiReactionMessageId={
+              setEmojiReactionMessageId
+            }
+            emojiReactionMessageId={
+              emojiReactionMessageId
+            }
+            onReactionEmojiSelect={
+              reactToMessage
+            }
             setDrawerMode={
               setDrawerMode
             }
             disabled={false}
             replyingTo={
-              replyingTo
+              replyingToWithSender
             }
             onCancelReply={() =>
               setReplyingTo(
@@ -1107,6 +1223,7 @@ export default function ChatPage() {
             voiceState={
               voice.voiceState
             }
+            panHandlers={voice.panHandlers}
             onMicStart={
               voice.handleStart
             }
@@ -1208,11 +1325,7 @@ export default function ChatPage() {
           );
         }}
         onDelete={() => {
-          messageBodyRef.current?.closeReactionPicker();
-
-          setShowDeleteModal(
-            true
-          );
+          setShowDeleteModal(true);
         }}
       />
 
@@ -1283,16 +1396,18 @@ export default function ChatPage() {
         canDeleteForEveryone={
           canDeleteForEveryone
         }
-        onClose={() => {
-          messageBodyRef.current?.closeReactionPicker();
-
-          setShowDeleteModal(
-            false
-          );
-        }}
-        onDeleteForMe={
-          handleDeleteForMe
+        itemType={
+          selectedCalls.length > 0 &&
+          selectedMessagesOnly.length > 0
+            ? "mixed"
+            : selectedCalls.length > 0
+            ? "call"
+            : "message"
         }
+        onClose={() => {
+          setShowDeleteModal(false);
+        }}
+        onDeleteForMe={handleDeleteForMe}
         onDeleteForEveryone={
           handleDeleteForEveryone
         }
@@ -1357,11 +1472,14 @@ export default function ChatPage() {
               null
             )
           }
-          onReply={
-            previewState.onReply
-          }
+          onReply={(message) => {
+            if (!message) return;
+          
+            setReplyingTo(message as ReplyMessage);
+          }}
         />
       )}
-    </View>
+      </View>
+    </PrivateChatBackground>
   );
 }

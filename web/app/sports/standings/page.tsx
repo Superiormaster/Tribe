@@ -279,14 +279,13 @@ return (
             {selectedCompetition && (
               <section className="mb-6 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900">
                 <div className="flex items-center gap-3">
-                  {"logo" in selectedCompetition &&
-                    selectedCompetition.logo && (
-                      <img
-                        src={selectedCompetition.logo}
-                        alt=""
-                        className="h-12 w-12 object-contain"
-                      />
-                    )}
+                  {selectedCompetition.logo_url && (
+                    <img
+                      src={selectedCompetition.logo_url}
+                      alt={selectedCompetition.name}
+                      className="h-6 w-6 object-contain"
+                    />
+                  )}
 
                   <div>
                     <h2 className="text-lg font-semibold text-gray-900 dark:text-white">

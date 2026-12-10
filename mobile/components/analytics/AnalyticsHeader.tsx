@@ -36,7 +36,7 @@ export default function AnalyticsHeader({
         rounded-3xl
         border
         border-indigo-500
-        bg-gray-300
+        bg-white
         dark:border-white/10
         dark:bg-gray-900/70
       "
@@ -45,7 +45,7 @@ export default function AnalyticsHeader({
 
         {/* Title */}
 
-        <View className="min-w-0 flex-1">
+        <View className="min-w-0 flex">
           <Text
             className="
               text-2xl

@@ -1,6 +1,7 @@
 import React from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import InboxChatBubble from "./InboxChatBubble";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 
 interface Props {
   chat: any;
@@ -19,6 +20,8 @@ export default function RecentInboxItem({
   bind,
   currentUserId,
 }: Props) {
+  const avatarUri = normalizeImageUri(chat.avatar);
+  
   return (
     <Pressable
       {...bind}
@@ -28,9 +31,9 @@ export default function RecentInboxItem({
           : "bg-transparent dark:bg-transparent"
       }`}
     >
-      {chat.avatar ? (
+      {avatarUri ? (
         <Image
-          source={{ uri: chat.avatar }}
+          source={{ uri: avatarUri }}
           accessibilityLabel={chat.username}
           resizeMode="cover"
           className="h-12 w-12 shrink-0 rounded-full"

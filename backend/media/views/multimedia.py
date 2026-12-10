@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from project.celery import app as celery_app
 from rest_framework.views import APIView
 from rest_framework.response import Response
+import math
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
 
@@ -70,20 +71,17 @@ class InitializeMediaUploadView(APIView):
         # ----------------------------------------------------
 
         if duration is not None:
-
             try:
                 duration = float(duration)
-
-                if duration < 0:
+        
+                if not math.isfinite(duration) or duration < 0:
                     raise ValueError
-
+        
             except (TypeError, ValueError):
-
                 return Response(
                     {"detail": "Invalid duration."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
         else:
             duration = None
 
@@ -210,68 +208,27 @@ class CompleteMediaUploadView(APIView):
             )
         
         except Exception as exc:
-        
+
             print(
                 "=== R2 OBJECT VERIFY FAILED ===",
+                {
+                    "media_id": asset.media_id,
+                    "object_key": asset.object_key,
+                    "error_type": type(exc).__name__,
+                    "error": repr(exc),
+                },
                 flush=True,
             )
-        
-            print(
-                "MEDIA ID:",
-                asset.media_id,
-                flush=True,
-            )
-        
-            print(
-                "OBJECT KEY:",
-                asset.object_key,
-                flush=True,
-            )
-        
-            print(
-                "BUCKET:",
-                R2_BUCKET_NAME,
-                flush=True,
-            )
-        
-            print(
-                "R2 ENDPOINT:",
-                R2_ENDPOINT_URL,
-                flush=True,
-            )
-        
-            print(
-                "ERROR TYPE:",
-                type(exc).__name__,
-                flush=True,
-            )
-        
-            print(
-                "ERROR:",
-                repr(exc),
-                flush=True,
-            )
-        
-            print(
-              "=== R2 VERIFY ERROR ===",
-              {
-                  "media_id": asset.media_id,
-                  "object_key": asset.object_key,
-                  "error_type": type(exc).__name__,
-                  "error": repr(exc),
-              },
-              flush=True,
-            )
-        
+
             return Response(
                 {
-                    "detail":
-                        "Uploaded file was not found.",
-        
-                    "error":
-                        str(exc),
+                    "detail": (
+                        "Could not verify the uploaded file "
+                        "with Cloudflare R2."
+                    ),
+                    "error_type": type(exc).__name__,
                 },
-                status=status.HTTP_400_BAD_REQUEST,
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         size = metadata.get(
@@ -417,6 +374,24 @@ class CompleteMultipartMediaUploadView(APIView):
         parts = request.data.get(
             "parts"
         )
+  
+        duration = request.data.get("duration")
+
+        if duration is not None:
+            try:
+                duration = float(duration)
+        
+                if not math.isfinite(duration) or duration <= 0:
+                    raise ValueError
+        
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Invalid duration."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        
+            if asset.media_type == "audio":
+                asset.duration = duration
 
         if not media_id:
 
@@ -625,12 +600,24 @@ class CompleteMultipartMediaUploadView(APIView):
 
             for part in uploaded_parts
         }
-
+  
+        uploaded_sizes = {
+            int(part["part_number"]): int(part["size"])
+            for part in uploaded_parts
+        }
+  
         for part in clean_parts:
-
-            number = part[
-                "part_number"
-            ]
+            number = part["part_number"]
+        
+            if uploaded_sizes.get(number, 0) <= 0:
+                return Response(
+                    {
+                        "detail": f"Part {number} is empty.",
+                        "part_number": number,
+                        "uploaded_size": uploaded_sizes.get(number, 0),
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             received_etag = (
                 str(

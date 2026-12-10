@@ -12,14 +12,16 @@ export default function CommunityInfoPage() {
   const id = Array.isArray(params?.id)
     ? params.id[0]
     : params?.id;
+  
+  const communityId = Number(id);
 
-  if (!id) {
+  if (!communityId) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-900">
         <ActivityIndicator size="small" color="#4f46e5" />
       </View>
     );
   }
 
-  return <CommunityInfo communityId={id} />;
+  return <CommunityInfo communityId={communityId} />;
 }

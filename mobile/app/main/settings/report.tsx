@@ -79,8 +79,8 @@ export default function ReportPage() {
   ];
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
-      <View className="w-full max-w-2xl self-center px-4 pt-20">
+    <View className="flex-1 bg-white dark:bg-gray-900">
+      <View className="w-full max-w-2xl self-center px-4 pt-7">
         <Text className="text-2xl font-bold text-gray-700 dark:text-gray-400">
           Report a Problem
         </Text>

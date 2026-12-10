@@ -18,3 +18,4 @@ from .create_chat import *
 from .delete_chat import *
 from .delete_message import *
 from .community_moderation import *
+from .cron_views import *

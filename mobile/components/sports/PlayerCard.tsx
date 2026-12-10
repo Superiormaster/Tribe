@@ -1,36 +1,77 @@
-// src/components/sports/PlayerCard.tsx
-
-import React from "react";
 import AppLink from "@/components/AppLink";
+
 import {
   ArrowRight,
   Goal,
   Shield,
   Trophy,
 } from "lucide-react-native";
+
 import {
   Image,
   Text,
   View,
 } from "react-native";
 
-import type { PlayerStats as PlayerStatsType } from "@/utils/sports/types/sports";
+import type { ReactNode } from "react";
+
+import type {
+  PlayerCardStats as PlayerStatsType,
+} from "@/utils/sports/types/sports";
 
 interface PlayerCardProps {
   player: PlayerStatsType;
   href?: string;
   className?: string;
+
+  // Supports the new leaderboard response.
+  stats?: {
+    goals?: number | null;
+    assists?: number | null;
+    appearances?: number | null;
+    rating?: string | number | null;
+  };
 }
 
 export default function PlayerCard({
   player,
   href,
   className = "",
+  stats: leaderboardStats,
 }: PlayerCardProps) {
-  const profile = player.player;
+  // Existing pages continue using player.statistics[0].
+  const existingStats = player.statistics?.[0];
+
+  // New leaderboard pages can supply statistics separately.
+  const goals =
+    leaderboardStats?.goals ??
+    existingStats?.goals ??
+    0;
+
+  const assists =
+    leaderboardStats?.assists ??
+    existingStats?.assists ??
+    0;
+
+  const appearances =
+    leaderboardStats?.appearances ??
+    existingStats?.appearances ??
+    0;
+
+  const ratingValue =
+    leaderboardStats?.rating ??
+    existingStats?.rating;
+
+  const rating =
+    ratingValue !== null && ratingValue !== undefined
+      ? Number(ratingValue)
+      : null;
+
+  const validRating =
+    rating !== null && Number.isFinite(rating);
 
   const playerHref =
-    href ?? `/sports/players/${profile.id}`;
+    href ?? `/sports/players/${player.id}`;
 
   return (
     <AppLink
@@ -38,45 +79,44 @@ export default function PlayerCard({
       className={`overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${className}`}
     >
       {/* Player image */}
-      <View className="relative h-48 w-full overflow-hidden bg-gray-100 dark:bg-gray-800">
-        {profile.photo ? (
+      <View className="relative aspect-[4/3] overflow-hidden bg-gray-100 dark:bg-gray-800">
+        {player.photo_url ? (
           <Image
-            source={{ uri: profile.photo }}
-            accessibilityLabel={profile.name}
+            source={{ uri: player.photo_url }}
+            accessibilityLabel={player.name}
             resizeMode="cover"
             className="h-full w-full"
           />
         ) : (
           <View className="h-full w-full items-center justify-center bg-gray-100 dark:bg-gray-800">
             <Text className="text-5xl font-black text-indigo-600 dark:text-indigo-400">
-              {profile.name.charAt(0)}
+              {player.name?.charAt(0) ?? "?"}
             </Text>
           </View>
         )}
 
         {/* Position */}
-        {profile.position && (
+        {player.position && (
           <View className="absolute left-3 top-3 rounded-full bg-indigo-600 px-2.5 py-1">
             <Text className="text-[10px] font-bold uppercase tracking-wide text-white">
-              {profile.position}
+              {player.position}
             </Text>
           </View>
         )}
 
         {/* Rating */}
-        {player.rating !== undefined &&
-          player.rating !== null && (
-            <View className="absolute right-3 top-3 flex-row items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 dark:bg-gray-900/95">
-              <Trophy
-                size={12}
-                color="#4f46e5"
-              />
+        {validRating && (
+          <View className="absolute right-3 top-3 flex-row items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 dark:bg-gray-900/95">
+            <Trophy
+              size={12}
+              color="#6366f1"
+            />
 
-              <Text className="text-xs font-bold text-gray-900 dark:text-white">
-                {Number(player.rating).toFixed(1)}
-              </Text>
-            </View>
-          )}
+            <Text className="text-xs font-bold text-gray-900 dark:text-white">
+              {rating.toFixed(1)}
+            </Text>
+          </View>
+        )}
       </View>
 
       {/* Content */}
@@ -85,49 +125,56 @@ export default function PlayerCard({
           numberOfLines={1}
           className="text-base font-bold text-gray-900 dark:text-white"
         >
-          {profile.name}
+          {player.name}
         </Text>
+
+        {player.nationality && (
+          <Text
+            numberOfLines={1}
+            className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+          >
+            {player.nationality}
+          </Text>
+        )}
 
         {/* Stats */}
         <View className="mt-4 flex-row rounded-xl bg-gray-50 py-3 dark:bg-gray-800/70">
-          <View className="flex-1 border-r border-gray-200 dark:border-gray-700">
-            <Stat
-              icon={
-                <Goal
-                  size={14}
-                  color="#4f46e5"
-                />
-              }
-              value={player.goals ?? 0}
-              label="Goals"
-            />
-          </View>
+          <Stat
+            icon={
+              <Goal
+                size={14}
+                color="#6366f1"
+              />
+            }
+            value={goals}
+            label="Goals"
+          />
 
-          <View className="flex-1 border-r border-gray-200 dark:border-gray-700">
-            <Stat
-              icon={
-                <Shield
-                  size={14}
-                  color="#4f46e5"
-                />
-              }
-              value={player.assists ?? 0}
-              label="Assists"
-            />
-          </View>
+          <View className="w-px bg-gray-200 dark:bg-gray-700" />
 
-          <View className="flex-1">
-            <Stat
-              icon={
-                <Trophy
-                  size={14}
-                  color="#4f46e5"
-                />
-              }
-              value={player.appearances ?? 0}
-              label="Apps"
-            />
-          </View>
+          <Stat
+            icon={
+              <Shield
+                size={14}
+                color="#6366f1"
+              />
+            }
+            value={assists}
+            label="Assists"
+          />
+
+          <View className="w-px bg-gray-200 dark:bg-gray-700" />
+
+          <Stat
+            icon={
+              <Trophy
+                size={14}
+                color="#6366f1"
+              />
+            }
+            value={appearances}
+            label="Apps"
+          />
         </View>
 
         {/* View profile */}
@@ -138,7 +185,7 @@ export default function PlayerCard({
 
           <ArrowRight
             size={16}
-            color="#4f46e5"
+            color="#6366f1"
           />
         </View>
       </View>
@@ -151,17 +198,17 @@ function Stat({
   value,
   label,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   value: number;
   label: string;
 }) {
   return (
-    <View className="items-center justify-center">
+    <View className="flex-1 items-center justify-center">
       <View className="flex-row items-center gap-1">
         {icon}
 
         <Text className="text-sm font-bold text-gray-900 dark:text-white">
-          {value}
+          {Number(value) || 0}
         </Text>
       </View>
 

@@ -10,8 +10,11 @@ from .models import (
     ChatReadState,
     ChatParticipant,
     MessageMention,
+    Call,
+    CallParticipant,
+    VoiceRoom,
 )
-from media.models import MediaAsset
+from media.models import MediaAsset, DocumentAsset
 from django.contrib.auth import get_user_model
 from users.utils import get_user_avatar
 
@@ -56,6 +59,26 @@ class MediaAssetSerializer(serializers.ModelSerializer):
             "height",
             "duration",
             "status",
+        ]
+
+class DocumentAssetSerializer(serializers.ModelSerializer):
+
+    url = serializers.CharField(
+        read_only=True
+    )
+
+    class Meta:
+        model = DocumentAsset
+        fields = [
+            "document_id",
+            "original_name",
+            "extension",
+            "content_type",
+            "document_type",
+            "size",
+            "status",
+            "url",
+            "created_at",
         ]
 
 class MessageReactionSerializer(serializers.ModelSerializer):
@@ -209,6 +232,18 @@ class BaseMessageSerializer(serializers.ModelSerializer):
         required=False,
         default=list,
     )
+    
+    document_ids = serializers.ListField(
+        child=serializers.CharField(),
+        write_only=True,
+        required=False,
+        default=list,
+    )
+
+    documents = DocumentAssetSerializer(
+        many=True,
+        read_only=True,
+    )
 
     media_url = serializers.ListField(
         child=serializers.URLField(),
@@ -292,6 +327,8 @@ class BaseMessageSerializer(serializers.ModelSerializer):
 
             "mentions",
             "mention_user_ids",
+            "document_ids",
+            "documents",
             "mention_all",
 
             "reactions",
@@ -404,6 +441,22 @@ class BaseMessageSerializer(serializers.ModelSerializer):
         attrs["media_asset_ids"] = media_asset_ids
         attrs["media_url"] = media_url
 
+        document_ids = attrs.get(
+            "document_ids",
+            []
+        )
+  
+        if document_ids is None:
+            document_ids = []
+  
+        document_ids = [
+            str(document_id).strip()
+            for document_id in document_ids
+            if str(document_id).strip()
+        ]
+
+        attrs["document_ids"] = document_ids
+
         has_text = (
             isinstance(encrypted_text, str)
             and encrypted_text.strip()
@@ -416,7 +469,7 @@ class BaseMessageSerializer(serializers.ModelSerializer):
 
         has_uploaded_media = (
             media_source == "upload"
-            and bool(media_asset_ids)
+            and bool(media_asset_ids or document_ids)
         )
 
         has_external_media = (
@@ -436,17 +489,45 @@ class BaseMessageSerializer(serializers.ModelSerializer):
 
         if media_source == "upload":
 
-            if not media_asset_ids:
-                raise serializers.ValidationError({
-                    "media_asset_ids":
-                        "Uploaded media requires media_asset_ids."
-                })
-
-            if media_url:
-                raise serializers.ValidationError({
-                    "media_url":
-                        "Uploaded media must not use media_url."
-                })
+          if not media_asset_ids and not document_ids:
+              raise serializers.ValidationError({
+                  "media_asset_ids":
+                      "Uploaded messages require media assets or documents."
+              })
+      
+          if media_url:
+              raise serializers.ValidationError({
+                  "media_url":
+                      "Uploaded media must not use media_url."
+              })
+      
+          # Validate uploaded media ownership.
+          if media_asset_ids:
+              valid_assets = MediaAsset.objects.filter(
+                  media_id__in=media_asset_ids,
+                  user=self.context["request"].user,
+                  status="ready",
+              ).count()
+      
+              if valid_assets != len(media_asset_ids):
+                  raise serializers.ValidationError({
+                      "media_asset_ids":
+                          "One or more media assets are invalid or unavailable."
+                  })
+      
+          # Validate document ownership and upload status.
+          if document_ids:
+              valid_documents = DocumentAsset.objects.filter(
+                  document_id__in=document_ids,
+                  user=self.context["request"].user,
+                  status="ready",
+              ).count()
+      
+              if valid_documents != len(document_ids):
+                  raise serializers.ValidationError({
+                      "document_ids":
+                          "One or more documents are invalid or unavailable."
+                  })
 
         elif media_source == "external":
 
@@ -486,24 +567,50 @@ class BaseMessageSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        validated_data.pop(
-            "media_asset_ids",
-            None,
-        )
 
+        media_asset_ids = validated_data.pop(
+            "media_asset_ids",
+            []
+        )
+    
+        document_ids = validated_data.pop(
+            "document_ids",
+            []
+        )
+    
         validated_data.pop(
             "media_url",
             None,
         )
-
-        validated_data.pop(
+    
+        mention_user_ids = validated_data.pop(
             "mention_user_ids",
-            None,
+            []
         )
-
-        return Message.objects.create(
+    
+        message = Message.objects.create(
             **validated_data,
         )
+    
+        if media_asset_ids:
+            assets = MediaAsset.objects.filter(
+                media_id__in=media_asset_ids,
+                user=message.sender,
+                status="ready",
+            )
+    
+            message.media_assets.set(assets)
+    
+        if document_ids:
+            documents = DocumentAsset.objects.filter(
+                document_id__in=document_ids,
+                user=message.sender,
+                status="ready",
+            )
+    
+            message.documents.set(documents)
+    
+        return message
 
 class PrivateMessageSerializer(BaseMessageSerializer):
     status = serializers.SerializerMethodField()
@@ -730,6 +837,203 @@ class ChatSerializer(serializers.ModelSerializer):
           if other
           else None
       )
+
+# =========================================================
+# USER SUMMARY
+# =========================================================
+
+class CallUserSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    avatar = serializers.SerializerMethodField()
+
+    def get_avatar(self, obj):
+        return get_user_avatar(obj)
+
+
+# =========================================================
+# CALL PARTICIPANT
+# =========================================================
+
+class CallParticipantSerializer(serializers.ModelSerializer):
+
+    user = CallUserSerializer(read_only=True)
+
+    class Meta:
+        model = CallParticipant
+
+        fields = [
+            "id",
+            "user",
+            "status",
+            "invited_at",
+            "answered_at",
+            "joined_at",
+            "left_at",
+            "mic_on",
+            "camera_on",
+        ]
+
+        read_only_fields = fields
+
+
+# =========================================================
+# CALL
+# =========================================================
+
+class CallSerializer(serializers.ModelSerializer):
+
+    initiator = CallUserSerializer(read_only=True)
+    
+    ended_by = CallUserSerializer(read_only=True)
+    
+    participants = CallParticipantSerializer(
+        many=True,
+        read_only=True,
+    )
+    
+    is_active = serializers.BooleanField(read_only=True)
+    
+    community = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Call
+    
+        fields = [
+            "id",
+            "chat",
+            "initiator",
+            "room_id",
+            "call_type",
+            "call_scope",
+            "status",
+            "end_reason",
+            "started_at",
+            "ended_at",
+            "ringing_expires_at",
+            "duration",
+            "ended_by",
+            "created_at",
+            "updated_at",
+            "is_active",
+            "participants",
+            "community",
+        ]
+    
+        read_only_fields = fields
+    
+    def get_community(self, obj):
+        """
+        Return community information for community calls.
+        Private calls and calls without a linked community return null.
+        """
+    
+        if not obj.chat_id:
+            return None
+    
+        chat = obj.chat
+    
+        if not chat or not chat.community_id:
+            return None
+    
+        community = chat.community
+    
+        # Prefer the new MediaAsset system.
+        cover_image_url = None
+    
+        cover_asset = getattr(
+            community,
+            "cover_image_asset",
+            None,
+        )
+    
+        if cover_asset:
+            original_url = cover_asset.original_url
+    
+            if isinstance(original_url, list):
+                cover_image_url = (
+                    original_url[0]
+                    if original_url
+                    else None
+                )
+            elif original_url:
+                cover_image_url = original_url
+    
+        # Fall back to the legacy community image.
+        if not cover_image_url:
+            cover_image_url = getattr(
+                community,
+                "cover_image",
+                None,
+            )
+    
+        return {
+            "id": community.id,
+            "name": community.name,
+            "cover_image_url": cover_image_url,
+        }
+
+
+# =========================================================
+# INITIATE CALL
+# =========================================================
+
+class InitiateCallSerializer(serializers.Serializer):
+
+    chat_id = serializers.IntegerField(
+        min_value=1,
+    )
+
+    call_type = serializers.ChoiceField(
+        choices=Call.CALL_TYPE,
+    )
+
+    call_scope = serializers.ChoiceField(
+        choices=Call.CALL_SCOPE,
+        required=False,
+    )
+
+
+# =========================================================
+# CALL ID
+# =========================================================
+
+class CallActionSerializer(serializers.Serializer):
+
+    call_id = serializers.IntegerField(
+        min_value=1,
+    )
+
+
+# =========================================================
+# MEDIA STATE
+# =========================================================
+
+class CallMediaStateSerializer(serializers.Serializer):
+
+    mic_on = serializers.BooleanField(
+        required=False,
+    )
+
+    camera_on = serializers.BooleanField(
+        required=False,
+    )
+
+
+# =========================================================
+# REMOVE PARTICIPANT
+# =========================================================
+
+class RemoveCallParticipantSerializer(serializers.Serializer):
+
+    user_id = serializers.IntegerField(
+        min_value=1,
+    )
+
+
+# =========================================================
+# VOICE ROOM
+# =========================================================
 
 class VoiceRoomSerializer(serializers.ModelSerializer):
 

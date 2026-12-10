@@ -247,6 +247,7 @@ def send_push_notification(
             send_to_device(
                 token=device.token,
                 notification=payload,
+                recipient_id=user.id,
             )
 
             delivery.status = "sent"

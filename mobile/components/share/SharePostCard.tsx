@@ -10,6 +10,7 @@ import {
 } from "react-native";
 
 import AppLink from "@/components/AppLink";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 import {
   Share2,
   AlarmClock,
@@ -100,6 +101,10 @@ export default function ShareCard({
 
   const shareUserId =
     Number(share?.user?.id);
+  
+  const shareAvatarUri = normalizeImageUri(
+    share?.user?.avatar
+  );
 
   const isOwnProfile =
     currentUserId === shareUserId;
@@ -241,7 +246,7 @@ export default function ShareCard({
   return (
     <>
       <View
-        className={`relative bg-white dark:bg-gray-900 border-b-4 border-gray-600 p-2 ${
+        className={`relative bg-white dark:bg-gray-900 border-b-4 border-gray-600 p-2 my-4 ${
           canBulkSelect && isSelected
             ? "border-2 border-blue-500 rounded-xl"
             : ""
@@ -259,13 +264,11 @@ export default function ShareCard({
             }}
             className="mr-2"
           >
-            {share.user.avatar ? (
+            {shareAvatarUri ? (
               <Image
-                source={{
-                  uri: share.user.avatar,
-                }}
+                source={{ uri: shareAvatarUri }}
                 accessibilityLabel={
-                  share.user.username
+                  share?.user?.username || "User avatar"
                 }
                 className="w-10 h-10 rounded-full border-2 border-gray-400 dark:border-white"
                 resizeMode="cover"
@@ -273,9 +276,9 @@ export default function ShareCard({
             ) : (
               <View className="w-10 h-10 rounded-full bg-gray-400 items-center justify-center border-2 border-gray-400 dark:border-white">
                 <Text className="text-white font-bold">
-                  {share.user.username
+                  {share?.user?.username
                     ?.slice(0, 2)
-                    .toUpperCase()}
+                    .toUpperCase() || "??"}
                 </Text>
               </View>
             )}
@@ -432,13 +435,13 @@ export default function ShareCard({
         >
           {/* SHARE TEXT */}
           {share.share_text && (
-            <Text className="text-gray-800 dark:text-gray-200 mb-2">
+            <Text className="text-gray-800 dark:text-gray-200 mb-4">
               {share.share_text}
             </Text>
           )}
 
           {/* ORIGINAL POST */}
-          <View className="border border-gray-300 dark:border-gray-700 rounded-2xl overflow-hidden">
+          <View className="border border-gray-300 dark:border-gray-700 p-3 rounded-2xl overflow-hidden">
             {share.post && (
               <PostCard
                 post={share.post}

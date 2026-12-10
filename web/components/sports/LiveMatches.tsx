@@ -8,7 +8,6 @@ import {
   CircleDot,
   Radio,
 } from "lucide-react";
-import { useEffect, useState } from "react";
 import {
   getLiveElapsed,
 } from "@/utils/sports/liveTime";
@@ -134,7 +133,7 @@ function LiveMatchRow({
           </span>
 
           <span className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-            {match.competition.shortName ||
+            {match.competition.short_name ||
               match.competition.name}
           </span>
         </div>
@@ -142,7 +141,7 @@ function LiveMatchRow({
         <div className="min-w-0 flex-1">
           <TeamRow
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo_url}
+            logo={match.homeTeam.logo_url ?? undefined}
             score={homeScore}
           />
 
@@ -150,7 +149,7 @@ function LiveMatchRow({
 
           <TeamRow
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo_url}
+            logo={match.awayTeam.logo_url ?? undefined}
             score={awayScore}
           />
         </div>

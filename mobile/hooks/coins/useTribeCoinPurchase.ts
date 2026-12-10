@@ -4,6 +4,8 @@ import {
   useState,
 } from "react";
 
+import { Linking } from "react-native";
+
 import {
   createTribeCoinPurchase,
   getTribeCoinPackages,
@@ -18,7 +20,6 @@ import type {
   TribeCoinPurchaseVerifyResponse,
 } from "@/utils/monetization/types/monetization";
 
-
 interface UseTribeCoinPurchaseOptions {
   paymentCurrency?: MonetizationCurrency;
 
@@ -28,7 +29,6 @@ interface UseTribeCoinPurchaseOptions {
     response: TribeCoinPurchaseVerifyResponse
   ) => void;
 }
-
 
 interface UseTribeCoinPurchaseReturn {
   packages: TribeCoinPurchasePackage[];
@@ -65,7 +65,6 @@ interface UseTribeCoinPurchaseReturn {
 
   resetErrors: () => void;
 }
-
 
 export function useTribeCoinPurchase(
   options: UseTribeCoinPurchaseOptions
@@ -107,7 +106,6 @@ export function useTribeCoinPurchase(
       null
     );
 
-
   const loadPackages = useCallback(
     async () => {
       setLoadingPackages(true);
@@ -120,7 +118,7 @@ export function useTribeCoinPurchase(
         setPackages(
           response.packages
         );
-      } catch (err) {
+      } catch (err: unknown) {
         setError(
           err instanceof Error
             ? err.message
@@ -132,7 +130,6 @@ export function useTribeCoinPurchase(
     },
     []
   );
-
 
   const purchase = useCallback(
     async (
@@ -174,12 +171,13 @@ export function useTribeCoinPurchase(
          */
 
         if (response.checkout_url) {
-          window.location.href =
-            response.checkout_url;
+          await Linking.openURL(
+            response.checkout_url
+          );
         }
 
         return response;
-      } catch (err) {
+      } catch (err: unknown) {
         setPurchaseError(
           err instanceof Error
             ? err.message
@@ -196,7 +194,6 @@ export function useTribeCoinPurchase(
       redirectUrl,
     ]
   );
-
 
   const verifyPurchase = useCallback(
     async (
@@ -252,7 +249,7 @@ export function useTribeCoinPurchase(
         }
 
         return response;
-      } catch (err) {
+      } catch (err: unknown) {
         setVerificationError(
           err instanceof Error
             ? err.message
@@ -270,7 +267,6 @@ export function useTribeCoinPurchase(
     ]
   );
 
-
   const resetErrors = useCallback(
     () => {
       setError(null);
@@ -280,11 +276,9 @@ export function useTribeCoinPurchase(
     []
   );
 
-
   useEffect(() => {
-    loadPackages();
+    void loadPackages();
   }, [loadPackages]);
-
 
   return {
     packages,
@@ -314,3 +308,5 @@ export function useTribeCoinPurchase(
     resetErrors,
   };
 }
+
+export default useTribeCoinPurchase;

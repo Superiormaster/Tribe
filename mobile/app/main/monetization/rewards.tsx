@@ -8,6 +8,7 @@ import {
   Wallet,
 } from "lucide-react-native";
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
@@ -80,7 +81,6 @@ export default function MonetizationRewardsPage() {
   } = useTribeCoins();
 
   const {
-    dashboard,
     loading: monetizationLoading,
     refresh: refreshMonetization,
     currency,
@@ -116,10 +116,9 @@ export default function MonetizationRewardsPage() {
     );
   }, [audienceRewards]);
 
-  const currentCoinBalance =
-    Number(
-      balance?.reward_balance ?? 0
-    );
+  const currentCoinBalance = Number(
+    balance?.reward_balance ?? 0
+  );
 
   async function refresh() {
     await Promise.all([
@@ -136,17 +135,13 @@ export default function MonetizationRewardsPage() {
       showsVerticalScrollIndicator={false}
     >
       <View className="mx-auto w-full max-w-5xl">
-
         {/* Header */}
         <View className="mb-6">
           <Pressable
             onPress={back}
             className="mb-4 flex-row items-center gap-1.5"
           >
-            <ArrowLeft
-              size={14}
-              color="#6B7280"
-            />
+            <ArrowLeft size={14} color="#6B7280" />
 
             <Text className="text-xs font-medium text-gray-600 dark:text-white/45">
               Back
@@ -157,7 +152,7 @@ export default function MonetizationRewardsPage() {
             Creator Monetization
           </Text>
 
-          <Text className="mt-1 text-xl font-semibold text-gray-700 dark:text-white sm:text-2xl">
+          <Text className="mt-1 text-xl font-semibold text-gray-700 dark:text-white">
             Rewards
           </Text>
 
@@ -170,16 +165,12 @@ export default function MonetizationRewardsPage() {
 
         {/* Reward type explanation */}
         <View className="gap-3 sm:flex-row">
-
           {/* TRBC */}
           <View className="flex-1 rounded-2xl border border-indigo-400/10 bg-indigo-500/[0.06] p-5">
             <View className="flex-row items-start justify-between">
               <View>
                 <View className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-400/10">
-                  <Coins
-                    size={20}
-                    color="#A5B4FC"
-                  />
+                  <Coins size={20} color="#A5B4FC" />
                 </View>
 
                 <Text className="mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-300">
@@ -201,9 +192,7 @@ export default function MonetizationRewardsPage() {
             <Text className="mt-5 text-2xl font-semibold text-gray-700 dark:text-white">
               {loading
                 ? "—"
-                : `${formatCoins(
-                    currentCoinBalance
-                  )} TRBC`}
+                : `${formatCoins(currentCoinBalance)} TRBC`}
             </Text>
 
             <Text className="mt-1 text-[11px] text-gray-500 dark:text-white/25">
@@ -216,10 +205,7 @@ export default function MonetizationRewardsPage() {
             <View className="flex-row items-start justify-between">
               <View>
                 <View className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-                  <Wallet
-                    size={20}
-                    color="#FFD84D"
-                  />
+                  <Wallet size={20} color="#FFD84D" />
                 </View>
 
                 <Text className="mt-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#FFD84D]">
@@ -241,10 +227,7 @@ export default function MonetizationRewardsPage() {
             <Text className="mt-5 text-2xl font-semibold text-gray-700 dark:text-white">
               {loading
                 ? "—"
-                : formatMoney(
-                    totalMoneyRewarded,
-                    currency
-                  )}
+                : formatMoney(totalMoneyRewarded, currency)}
             </Text>
 
             <Text className="mt-1 text-[11px] text-gray-500 dark:text-white/25">
@@ -257,10 +240,7 @@ export default function MonetizationRewardsPage() {
         <View className="mt-5 rounded-2xl border border-white/[0.06] bg-gray-300 p-5 dark:bg-white/[0.025]">
           <View className="flex-row items-start gap-3">
             <View className="h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.05]">
-              <Info
-                size={16}
-                color="#9CA3AF"
-              />
+              <Info size={16} color="#9CA3AF" />
             </View>
 
             <View className="min-w-0 flex-1">
@@ -281,7 +261,7 @@ export default function MonetizationRewardsPage() {
                 </Text>
 
                 <Text className="text-xs font-semibold text-indigo-400 dark:text-indigo-300">
-                   {conversionRate
+                  {conversionRate
                     ? `1 TRBC = ${formatConversionRate(
                         conversionRate.rate,
                         currency
@@ -311,15 +291,17 @@ export default function MonetizationRewardsPage() {
             disabled={loading}
             className="ml-3 flex-row items-center gap-2 rounded-xl border border-white/[0.07] px-3 py-2"
           >
-            <RefreshCw
-              size={14}
-              color={loading ? "#6B7280" : "#9CA3AF"}
-            />
+            {loading ? (
+              <ActivityIndicator
+                size="small"
+                color="#9CA3AF"
+              />
+            ) : (
+              <RefreshCw size={14} color="#9CA3AF" />
+            )}
 
             <Text className="text-[11px] font-medium text-gray-600 dark:text-white/50">
-              {loading
-                ? "Refreshing..."
-                : "Refresh"}
+              {loading ? "Refreshing..." : "Refresh"}
             </Text>
           </Pressable>
         </View>
@@ -331,9 +313,7 @@ export default function MonetizationRewardsPage() {
             loading={audienceRewardsLoading}
             currency={currency}
             onViewAll={() => {
-              push(
-                "/main/monetization/transactions"
-              );
+              push("/main/monetization/transactions");
             }}
           />
         </View>
@@ -342,10 +322,7 @@ export default function MonetizationRewardsPage() {
         <View className="mt-5">
           <View className="mb-3 flex-row items-center gap-3">
             <View className="h-9 w-9 items-center justify-center rounded-xl bg-indigo-400/10">
-              <Gift
-                size={16}
-                color="#A5B4FC"
-              />
+              <Gift size={16} color="#A5B4FC" />
             </View>
 
             <View>
@@ -355,9 +332,7 @@ export default function MonetizationRewardsPage() {
 
               <Text className="mt-1 text-[11px] text-gray-600 dark:text-white/30">
                 {coinRewards.length} recorded TRBC reward
-                {coinRewards.length === 1
-                  ? ""
-                  : "s"}
+                {coinRewards.length === 1 ? "" : "s"}
               </Text>
             </View>
           </View>
@@ -371,7 +346,6 @@ export default function MonetizationRewardsPage() {
 
         {/* Summary */}
         <View className="mt-5 gap-3 sm:flex-row">
-
           <View className="flex-1 rounded-2xl border border-white/[0.05] bg-white/[0.02] p-5">
             <Text className="text-[10px] font-semibold uppercase tracking-[0.14em] text-gray-500 dark:text-white/25">
               Loaded TRBC rewards
@@ -380,9 +354,7 @@ export default function MonetizationRewardsPage() {
             <Text className="mt-3 text-xl font-semibold text-indigo-400">
               {loading
                 ? "—"
-                : `${formatCoins(
-                    totalCoinsRewarded
-                  )} TRBC`}
+                : `${formatCoins(totalCoinsRewarded)} TRBC`}
             </Text>
 
             <Text className="mt-1 text-[10px] text-gray-500 dark:text-white/20">
@@ -399,10 +371,7 @@ export default function MonetizationRewardsPage() {
             <Text className="mt-3 text-xl font-semibold text-[#FFD84D]">
               {loading
                 ? "—"
-                : formatMoney(
-                    totalMoneyRewarded,
-                    currency
-                  )}
+                : formatMoney(totalMoneyRewarded, currency)}
             </Text>
 
             <Text className="mt-1 text-[10px] text-gray-500 dark:text-white/20">

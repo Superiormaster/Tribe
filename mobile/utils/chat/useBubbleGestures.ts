@@ -1,6 +1,20 @@
-'use client';
+import {
+  useCallback,
+  useMemo,
+  useState,
+} from "react";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  Gesture,
+} from "react-native-gesture-handler";
+
+import {
+  useSharedValue,
+} from "react-native-reanimated";
+
+import {
+  runOnJS,
+} from "react-native-worklets";
 
 type Props = {
   id: string;
@@ -22,104 +36,101 @@ type Props = {
 export default function useBubbleGestures({
   id,
   msg,
-
   isCurrentUser,
   isMediaMessage,
-
   selectedMessages,
   toggleSelectMessage,
-
   setReplyingTo,
   setActiveReaction,
-
   openPreview,
 }: Props) {
-
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
 
-  const isDraggingRef = useRef(false);
-  const hasMoved = useRef(false);
-  const didLongPress = useRef(false);
-
-  const startX = useRef(0);
-
-  const longPressTimer =
-    useRef<NodeJS.Timeout | null>(null);
-
-  const touchStartX = useRef(0);
-  const touchStartY = useRef(0);
-  const movedDuringTouch = useRef(false);
+  // Keep the actual drag distance on the UI thread.
+  const dragXValue = useSharedValue(0);
 
   const MAX_DRAG = 120;
   const TRIGGER = 60;
-  
-  const canReply =
-  !(
+
+  const canReply = !(
     isCurrentUser &&
     ["pending", "sending", "uploading", "failed"].includes(
       msg.status ?? ""
     )
   );
 
-  useEffect(() => {
+  // These functions execute on the JS thread.
+  const handleLongPress = useCallback(() => {
+    setActiveReaction(id);
+    toggleSelectMessage(id);
+  }, [
+    id,
+    setActiveReaction,
+    toggleSelectMessage,
+  ]);
 
-    const reset = () => {
-      setDragging(false);
-      setDragX(0);
-    };
+  const handleTap = useCallback(() => {
+    if (selectedMessages.size > 0) {
+      toggleSelectMessage(id);
+      return;
+    }
 
-    window.addEventListener("pointerup", reset);
-    window.addEventListener("pointercancel", reset);
+    if (isMediaMessage) {
+      openPreview();
+    }
+  }, [
+    id,
+    selectedMessages,
+    toggleSelectMessage,
+    isMediaMessage,
+    openPreview,
+  ]);
 
-    return () => {
-      window.removeEventListener("pointerup", reset);
-      window.removeEventListener("pointercancel", reset);
-    };
-
+  const updateDrag = useCallback((value: number) => {
+    setDragX(value);
   }, []);
 
-  return {
+  const startDragging = useCallback(() => {
+    setDragging(true);
+  }, []);
 
-    dragX,
-    dragging,
-    TRIGGER,
-    canReply,
+  const finishDragging = useCallback(
+    (finalDrag: number) => {
+      setDragging(false);
+      setDragX(0);
 
-    bindBubble: {
+      if (
+        finalDrag > TRIGGER &&
+        canReply
+      ) {
+        setReplyingTo(msg);
+      }
+    },
+    [
+      canReply,
+      msg,
+      setReplyingTo,
+    ]
+  );
 
-      onClick: (e: React.MouseEvent) => {
-        e.stopPropagation();
+  const gesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .enabled(canReply)
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-15, 15])
 
-        if (selectedMessages.size > 0) {
-          toggleSelectMessage(id);
-        }
-      },
+      .onBegin(() => {
+        runOnJS(startDragging)();
+      })
 
-      onPointerDown: (e: React.PointerEvent) => {
-        if (!canReply) return;
-  
-        setDragging(true);
-        startX.current = e.clientX;
-        hasMoved.current = false;
-      },
-
-      onPointerMove: (e: React.PointerEvent) => {
-
-        if (!canReply || !dragging) return;
-
-        const delta = e.clientX - startX.current;
-
-        if (Math.abs(delta) > 8) {
-          hasMoved.current = true;
-        }
-
-        if (!hasMoved.current) return;
-
-        isDraggingRef.current = true;
+      .onUpdate((event) => {
+        const delta = event.translationX;
 
         let raw = 0;
 
+        // Own messages: swipe left.
+        // Other messages: swipe right.
         if (isCurrentUser) {
           if (delta < 0) {
             raw = Math.abs(delta);
@@ -130,128 +141,64 @@ export default function useBubbleGestures({
           }
         }
 
-        if (raw > 0) {
+        let resisted = 0;
 
-          const resisted = Math.min(
+        if (raw > 0) {
+          resisted = Math.min(
             MAX_DRAG,
             raw * 0.6 + Math.pow(raw, 0.7)
           );
-
-          setDragX(resisted);
-
         }
 
-      },
+        // Keep gesture calculations on the UI thread.
+        dragXValue.value = resisted;
 
-      onPointerUp: () => {
+        // React state updates must run on JS.
+        runOnJS(updateDrag)(resisted);
+      })
 
-        const wasSwipe = hasMoved.current;
+      .onFinalize(() => {
+        const finalDrag = dragXValue.value;
 
-        setDragging(false);
+        dragXValue.value = 0;
 
-        const wasDrag = dragX > 10;
+        runOnJS(finishDragging)(finalDrag);
+      });
 
-        if (
-          !wasSwipe &&
-          !didLongPress.current &&
-          isMediaMessage
-        ) {
-          openPreview();
-        }
+    const longPress = Gesture.LongPress()
+      .minDuration(500)
+      .maxDistance(10)
+      .onStart(() => {
+        runOnJS(handleLongPress)();
+      });
 
-        setTimeout(() => {
-          isDraggingRef.current = false;
-        }, 0);
+    const tap = Gesture.Tap()
+      .maxDuration(250)
+      .onEnd(() => {
+        runOnJS(handleTap)();
+      });
 
-        if (dragX > TRIGGER && canReply) {
-          setReplyingTo(msg);
-        }
+    return Gesture.Race(
+      pan,
+      longPress,
+      tap
+    );
+  }, [
+    canReply,
+    isCurrentUser,
+    dragXValue,
+    startDragging,
+    updateDrag,
+    finishDragging,
+    handleLongPress,
+    handleTap,
+  ]);
 
-        requestAnimationFrame(() => {
-          setDragX(0);
-        });
-
-      },
-
-      onPointerCancel: () => {
-        setDragging(false);
-        setDragX(0);
-      },
-
-      onTouchStart: (e: React.TouchEvent) => {
-
-        didLongPress.current = false;
-
-        const touch = e.touches[0];
-
-        touchStartX.current = touch.clientX;
-        touchStartY.current = touch.clientY;
-        movedDuringTouch.current = false;
-
-        longPressTimer.current = setTimeout(() => {
-
-          if (!movedDuringTouch.current) {
-
-            didLongPress.current = true;
-
-            setActiveReaction(id);
-            toggleSelectMessage(id);
-
-          }
-
-        }, 500);
-
-      },
-
-      onTouchMove: (e: React.TouchEvent) => {
-
-        const touch = e.touches[0];
-
-        const dx = Math.abs(
-          touch.clientX - touchStartX.current
-        );
-
-        const dy = Math.abs(
-          touch.clientY - touchStartY.current
-        );
-
-        if (dx > 5 || dy > 5) {
-
-          movedDuringTouch.current = true;
-
-          if (longPressTimer.current) {
-            clearTimeout(longPressTimer.current);
-            longPressTimer.current = null;
-          }
-
-        }
-
-      },
-
-      onTouchEnd: () => {
-
-        if (longPressTimer.current) {
-          clearTimeout(longPressTimer.current);
-          longPressTimer.current = null;
-        }
-
-        setTimeout(() => {
-          didLongPress.current = false;
-        }, 100);
-
-      },
-
-      onTouchCancel: () => {
-
-        if (longPressTimer.current) {
-          clearTimeout(longPressTimer.current);
-          longPressTimer.current = null;
-        }
-
-      },
-
-    },
-
+  return {
+    dragX,
+    dragging,
+    TRIGGER,
+    canReply,
+    gesture,
   };
-
 }

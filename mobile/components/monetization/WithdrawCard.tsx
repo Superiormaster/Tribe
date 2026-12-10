@@ -1,3 +1,19 @@
+// src/components/monetization/WithdrawCard.tsx
+
+import {
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
 import {
   AlertCircle,
   ArrowRight,
@@ -5,18 +21,9 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
-  Loader2,
   LockKeyhole,
   Wallet,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
 
 import { formatCurrency } from "@/utils/monetization/formatCurrency";
 
@@ -37,7 +44,10 @@ interface WithdrawCardProps {
   error?: string | null;
   success?: string | null;
 
-  onWithdraw?: (amount: number) => void;
+  onWithdraw?: (
+    amount: number,
+    bankAccountId: number
+  ) => void;
   onAddBankAccount?: () => void;
   onSelectBankAccount?: (
     account: BankAccount
@@ -61,15 +71,15 @@ function maskAccountNumber(
 }
 
 function getBankName(account: BankAccount) {
-  return account.bankName || "Bank account";
+  return account.bank_name || "Bank account";
 }
 
 function getAccountName(account: BankAccount) {
-  return account.accountName || "";
+  return account.account_name || "";
 }
 
 function getAccountNumber(account: BankAccount) {
-  return account.accountNumber || "";
+  return account.account_number || "";
 }
 
 export default function WithdrawCard({
@@ -88,8 +98,7 @@ export default function WithdrawCard({
   className = "",
 }: WithdrawCardProps) {
   const [amount, setAmount] = useState("");
-  const [accountOpen, setAccountOpen] =
-    useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const selectedAccount =
     selectedBankAccount ??
@@ -160,23 +169,26 @@ export default function WithdrawCard({
   };
 
   const handleWithdraw = () => {
-    if (!canWithdraw || !onWithdraw) {
+    if (
+      !canWithdraw ||
+      !onWithdraw ||
+      !selectedAccount
+    ) {
       return;
     }
 
-    onWithdraw(numericAmount);
+    onWithdraw(
+      numericAmount,
+      selectedAccount.id
+    );
   };
 
   return (
     <View
-      className={[
-        "relative w-full overflow-hidden",
-        "rounded-2xl border border-white/[0.08]",
-        "bg-[#121212]",
-        className,
-      ].join(" ")}
+      className={`relative w-full overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-white/[0.08] dark:bg-[#121212] ${className}`}
     >
       {/* Tribe accent */}
+
       <View
         pointerEvents="none"
         className="absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#FFD84D]/[0.06]"
@@ -184,30 +196,34 @@ export default function WithdrawCard({
 
       <View className="relative">
         {/* Header */}
-        <View className="flex-row items-start justify-between gap-4 border-b border-white/[0.07] px-4 py-4">
-          <View className="flex-row items-center gap-3">
-            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
-              <Wallet size={20} color="#FFD84D" />
+
+        <View className="flex-row items-start justify-between gap-4 border-b border-gray-200 px-4 py-4 dark:border-white/[0.07]">
+          <View className="min-w-0 flex-1 flex-row items-center gap-3">
+            <View className="h-10 w-10 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
+              <Wallet
+                size={20}
+                color="#CA8A04"
+              />
             </View>
 
-            <View className="flex-1">
-              <Text className="text-base font-semibold text-white">
+            <View className="min-w-0 flex-1">
+              <Text className="text-base font-semibold text-gray-800 dark:text-white">
                 Withdraw earnings
               </Text>
 
-              <Text className="mt-1 text-xs text-white/40">
+              <Text className="mt-1 text-xs text-gray-500 dark:text-white/40">
                 Transfer your available Tribe earnings
               </Text>
             </View>
           </View>
 
-          <View className="hidden flex-row items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5">
+          <View className="hidden flex-row items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1.5 dark:bg-white/[0.04]">
             <LockKeyhole
               size={14}
-              color="rgba(255,255,255,0.30)"
+              color="#9CA3AF"
             />
 
-            <Text className="text-[10px] font-medium text-white/35">
+            <Text className="text-[10px] font-medium text-gray-500 dark:text-white/35">
               Secure payout
             </Text>
           </View>
@@ -215,14 +231,15 @@ export default function WithdrawCard({
 
         <View className="p-4">
           {/* Balance */}
-          <View className="rounded-2xl border border-[#FFD84D]/10 bg-[#FFD84D]/[0.04] p-4">
+
+          <View className="rounded-2xl border border-yellow-200 bg-yellow-50 p-4 dark:border-[#FFD84D]/10 dark:bg-[#FFD84D]/[0.04]">
             <View className="flex-row items-center justify-between gap-4">
               <View className="flex-1">
-                <Text className="text-xs text-white/40">
+                <Text className="text-xs text-gray-500 dark:text-white/40">
                   Available balance
                 </Text>
 
-                <Text className="mt-1.5 text-2xl font-bold tracking-tight text-white">
+                <Text className="mt-1.5 text-2xl font-bold tracking-tight text-gray-800 dark:text-white">
                   {formatCurrency(
                     availableBalance,
                     currency
@@ -230,19 +247,72 @@ export default function WithdrawCard({
                 </Text>
               </View>
 
-              <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+              <View className="h-10 w-10 items-center justify-center rounded-xl bg-yellow-100 dark:bg-[#FFD84D]/10">
                 <CreditCard
                   size={20}
-                  color="#FFD84D"
+                  color="#CA8A04"
                 />
               </View>
             </View>
           </View>
 
+          {/* Withdrawal notices */}
+
+          <View className="mt-3 gap-3">
+            {/* Processing notice */}
+
+            <View className="flex-row items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-400/15 dark:bg-blue-400/[0.05]">
+              <View className="mt-0.5 h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-400/10">
+                <LockKeyhole
+                  size={16}
+                  color="#2563EB"
+                />
+              </View>
+
+              <View className="min-w-0 flex-1">
+                <Text className="text-xs font-semibold text-blue-800 dark:text-blue-200">
+                  Withdrawal processing: up to 7 days
+                </Text>
+
+                <Text className="mt-1 text-[11px] leading-5 text-blue-700 dark:text-blue-200/70">
+                  Tribe will respond to your withdrawal request within seven days.
+                  Requests are reviewed before processing. Submitting a request
+                  does not guarantee immediate payment or mean the funds have
+                  already reached your bank account.
+                </Text>
+              </View>
+            </View>
+
+            {/* Exchange rate notice */}
+
+            <View className="flex-row items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-400/15 dark:bg-amber-400/[0.04]">
+              <View className="mt-0.5 h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-400/10">
+                <CreditCard
+                  size={16}
+                  color="#B45309"
+                />
+              </View>
+
+              <View className="min-w-0 flex-1">
+                <Text className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                  Exchange-rate notice
+                </Text>
+
+                <Text className="mt-1 text-[11px] leading-5 text-amber-700 dark:text-amber-200/70">
+                  Your displayed available balance may change when the applicable
+                  exchange rate changes. If currency conversion applies to your
+                  payout, the final amount received may differ from the estimate
+                  shown when you submit your request.
+                </Text>
+              </View>
+            </View>
+          </View>
+
           {/* Amount */}
+
           <View className="mt-5">
             <View className="mb-2 flex-row items-center justify-between gap-3">
-              <Text className="text-xs font-medium text-white/55">
+              <Text className="text-xs font-medium text-gray-600 dark:text-white/55">
                 Withdrawal amount
               </Text>
 
@@ -252,16 +322,14 @@ export default function WithdrawCard({
                   availableBalance <= 0 ||
                   submitting
                 }
-                className="active:opacity-70"
+                className="py-1"
               >
                 <Text
-                  className={[
-                    "text-[11px] font-semibold text-[#FFD84D]",
-                    availableBalance <= 0 ||
-                    submitting
-                      ? "opacity-30"
-                      : "",
-                  ].join(" ")}
+                  className={`text-[11px] font-semibold ${
+                    availableBalance <= 0 || submitting
+                      ? "text-gray-400 opacity-40"
+                      : "text-yellow-600 dark:text-[#FFD84D]"
+                  }`}
                 >
                   Max
                 </Text>
@@ -269,15 +337,13 @@ export default function WithdrawCard({
             </View>
 
             <View
-              className={[
-                "h-14 flex-row items-center rounded-xl",
-                "border bg-white/[0.025]",
+              className={`h-14 flex-row items-center rounded-xl border bg-gray-50 dark:bg-white/[0.025] ${
                 amountError
-                  ? "border-red-400/30"
-                  : "border-white/[0.08]",
-              ].join(" ")}
+                  ? "border-red-300 dark:border-red-400/30"
+                  : "border-gray-200 dark:border-white/[0.08]"
+              }`}
             >
-              <Text className="pl-4 text-sm font-semibold text-white/40">
+              <Text className="pl-4 text-sm font-semibold text-gray-400 dark:text-white/40">
                 {currency}
               </Text>
 
@@ -285,29 +351,30 @@ export default function WithdrawCard({
                 value={amount}
                 onChangeText={handleAmountChange}
                 placeholder="0.00"
-                placeholderTextColor="rgba(255,255,255,0.15)"
                 keyboardType="decimal-pad"
-                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect={false}
                 editable={!loading && !submitting}
-                className="h-full min-w-0 flex-1 px-3 text-lg font-semibold text-white"
+                placeholderTextColor="#9CA3AF"
+                className="h-full min-w-0 flex-1 px-3 text-lg font-semibold text-gray-800 dark:text-white"
               />
             </View>
 
-            <View className="mt-2 flex-row items-start justify-between gap-3">
-              <View className="min-h-4 flex-1">
+            <View className="mt-2 min-h-5 flex-row items-start justify-between gap-3">
+              <View className="min-w-0 flex-1">
                 {amountError ? (
                   <View className="flex-row items-center gap-1.5">
                     <AlertCircle
                       size={14}
-                      color="#F87171"
+                      color="#EF4444"
                     />
 
-                    <Text className="flex-1 text-[11px] text-red-400">
+                    <Text className="flex-1 text-[11px] text-red-500 dark:text-red-400">
                       {amountError}
                     </Text>
                   </View>
                 ) : (
-                  <Text className="text-[11px] text-white/30">
+                  <Text className="text-[11px] text-gray-400 dark:text-white/30">
                     Minimum withdrawal:{" "}
                     {formatCurrency(
                       minimumWithdrawal,
@@ -317,48 +384,40 @@ export default function WithdrawCard({
                 )}
               </View>
 
-              {numericAmount > 0 &&
-                !amountError && (
-                  <Text className="text-[11px] text-white/30">
-                    Remaining:{" "}
-                    {formatCurrency(
-                      Math.max(
-                        0,
-                        availableBalance -
-                          numericAmount
-                      ),
-                      currency
-                    )}
-                  </Text>
-                )}
+              {numericAmount > 0 && !amountError ? (
+                <Text className="text-right text-[11px] text-gray-400 dark:text-white/30">
+                  Remaining:{" "}
+                  {formatCurrency(
+                    Math.max(
+                      0,
+                      availableBalance - numericAmount
+                    ),
+                    currency
+                  )}
+                </Text>
+              ) : null}
             </View>
           </View>
 
           {/* Bank account */}
+
           <View className="mt-5">
             <View className="mb-2 flex-row items-center justify-between gap-3">
-              <Text className="text-xs font-medium text-white/55">
+              <Text className="text-xs font-medium text-gray-600 dark:text-white/55">
                 Payout account
               </Text>
 
-              {onAddBankAccount && (
+              {onAddBankAccount ? (
                 <Pressable
                   onPress={onAddBankAccount}
                   disabled={submitting}
-                  className="active:opacity-70"
+                  className="py-1"
                 >
-                  <Text
-                    className={[
-                      "text-[11px] font-semibold text-[#FFD84D]",
-                      submitting
-                        ? "opacity-30"
-                        : "",
-                    ].join(" ")}
-                  >
+                  <Text className="text-[11px] font-semibold text-yellow-600 dark:text-[#FFD84D]">
                     Add account
                   </Text>
                 </Pressable>
-              )}
+              ) : null}
             </View>
 
             {bankAccounts.length === 0 ? (
@@ -368,103 +427,76 @@ export default function WithdrawCard({
                   !onAddBankAccount ||
                   submitting
                 }
-                className={[
-                  "w-full flex-row items-center gap-3 rounded-xl",
-                  "border border-dashed border-white/[0.12]",
-                  "bg-white/[0.02] p-4",
-                  "active:border-[#FFD84D]/25 active:bg-[#FFD84D]/[0.03]",
-                  !onAddBankAccount ||
-                  submitting
-                    ? "opacity-50"
-                    : "",
-                ].join(" ")}
+                className="flex-row items-center gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 dark:border-white/[0.12] dark:bg-white/[0.02]"
               >
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-white/[0.05]">
+                <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gray-100 dark:bg-white/[0.05]">
                   <Building2
                     size={16}
-                    color="rgba(255,255,255,0.40)"
+                    color="#9CA3AF"
                   />
                 </View>
 
                 <View className="min-w-0 flex-1">
-                  <Text className="text-sm font-medium text-white">
+                  <Text className="text-sm font-medium text-gray-800 dark:text-white">
                     Add a bank account
                   </Text>
 
-                  <Text className="mt-1 text-xs text-white/35">
-                    Add your payout details to
-                    withdraw your earnings.
+                  <Text className="mt-1 text-xs text-gray-500 dark:text-white/35">
+                    Add your payout details to withdraw
+                    your earnings.
                   </Text>
                 </View>
 
                 <ArrowRight
                   size={16}
-                  color="rgba(255,255,255,0.25)"
+                  color="#9CA3AF"
                 />
               </Pressable>
             ) : (
               <View className="relative">
+                {/* Selected account */}
+
                 <Pressable
                   onPress={() =>
-                    setAccountOpen(
-                      (value) => !value
-                    )
+                    setAccountOpen((value) => !value)
                   }
                   disabled={submitting}
-                  className={[
-                    "w-full flex-row items-center gap-3 rounded-xl",
-                    "border border-white/[0.08]",
-                    "bg-white/[0.025] p-3.5",
-                    "active:border-[#FFD84D]/25",
-                    submitting
-                      ? "opacity-60"
-                      : "",
-                  ].join(" ")}
+                  className="flex-row items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.025]"
                 >
-                  <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFD84D]/10">
+                  <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-yellow-50 dark:bg-[#FFD84D]/10">
                     <Building2
                       size={16}
-                      color="#FFD84D"
+                      color="#CA8A04"
                     />
                   </View>
 
                   <View className="min-w-0 flex-1">
                     <Text
                       numberOfLines={1}
-                      className="text-sm font-medium text-white"
+                      className="text-sm font-medium text-gray-800 dark:text-white"
                     >
                       {selectedAccount
-                        ? getBankName(
-                            selectedAccount
-                          )
+                        ? getBankName(selectedAccount)
                         : "Select bank account"}
                     </Text>
 
-                    {selectedAccount && (
+                    {selectedAccount ? (
                       <Text
                         numberOfLines={1}
-                        className="mt-1 text-xs text-white/35"
+                        className="mt-1 text-xs text-gray-500 dark:text-white/35"
                       >
-                        {getAccountName(
-                          selectedAccount
-                        )}
-                        {getAccountName(
-                          selectedAccount
-                        )
+                        {getAccountName(selectedAccount)}
+                        {getAccountName(selectedAccount)
                           ? " • "
                           : ""}
                         {maskAccountNumber(
-                          getAccountNumber(
-                            selectedAccount
-                          )
+                          getAccountNumber(selectedAccount)
                         )}
                       </Text>
-                    )}
+                    ) : null}
                   </View>
 
-                  <ChevronDown
-                    size={16}
-                    color="rgba(255,255,255,0.30)"
+                  <View
                     style={{
                       transform: [
                         {
@@ -474,126 +506,132 @@ export default function WithdrawCard({
                         },
                       ],
                     }}
-                  />
+                  >
+                    <ChevronDown
+                      size={16}
+                      color="#9CA3AF"
+                    />
+                  </View>
                 </Pressable>
 
-                {accountOpen && (
-                  <View className="absolute left-0 right-0 top-14 z-20 overflow-hidden rounded-xl border border-white/[0.08] bg-[#171717] p-1.5">
-                    {bankAccounts.map(
-                      (account) => {
+                {/* Account dropdown */}
+
+                {accountOpen ? (
+                  <View className="mt-2 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-white/[0.08] dark:bg-[#171717]">
+                    <ScrollView
+                      nestedScrollEnabled
+                      keyboardShouldPersistTaps="handled"
+                      style={{ maxHeight: 192 }}
+                    >
+                      {bankAccounts.map((account) => {
                         const selected =
-                          selectedAccount?.id ===
-                          account.id;
+                          selectedAccount?.id === account.id;
+
+                        const bankName =
+                          account.bank_name || "Bank";
+
+                        const lastFour =
+                          account.account_number?.slice(-4) || "";
 
                         return (
                           <Pressable
                             key={account.id}
                             onPress={() => {
-                              onSelectBankAccount?.(
-                                account
-                              );
+                              onSelectBankAccount?.(account);
                               setAccountOpen(false);
                             }}
-                            className={[
-                              "w-full flex-row items-center gap-3 rounded-lg p-3",
+                            className={`flex-row items-center gap-3 rounded-lg p-3 ${
                               selected
-                                ? "bg-[#FFD84D]/10"
-                                : "active:bg-white/[0.05]",
-                            ].join(" ")}
+                                ? "bg-yellow-50 dark:bg-[#FFD84D]/10"
+                                : "bg-transparent"
+                            }`}
                           >
-                            <View className="h-9 w-9 items-center justify-center rounded-lg bg-white/[0.05]">
+                            <View className="h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 dark:bg-white/[0.05]">
                               <Building2
                                 size={16}
-                                color="rgba(255,255,255,0.50)"
+                                color="#9CA3AF"
                               />
                             </View>
 
                             <View className="min-w-0 flex-1">
                               <Text
                                 numberOfLines={1}
-                                className="text-xs font-medium text-white"
+                                className="text-sm font-semibold text-gray-800 dark:text-white"
                               >
-                                {getBankName(
-                                  account
-                                )}
+                                {bankName}
                               </Text>
 
                               <Text
                                 numberOfLines={1}
-                                className="mt-1 text-[11px] text-white/30"
+                                className="mt-1 text-xs text-gray-500 dark:text-white/40"
                               >
-                                {getAccountName(
-                                  account
-                                )}
-                                {getAccountName(
-                                  account
-                                )
-                                  ? " • "
-                                  : ""}
-                                {maskAccountNumber(
-                                  getAccountNumber(
-                                    account
-                                  )
-                                )}
+                                {getAccountName(account) ||
+                                  "Account holder"}
+                              </Text>
+
+                              <Text className="mt-1 text-[11px] text-gray-500 dark:text-white/30">
+                                •••• {lastFour}
                               </Text>
                             </View>
 
-                            {selected && (
+                            {selected ? (
                               <CheckCircle2
                                 size={16}
-                                color="#FFD84D"
+                                color="#CA8A04"
                               />
-                            )}
+                            ) : null}
                           </Pressable>
                         );
-                      }
-                    )}
+                      })}
+                    </ScrollView>
                   </View>
-                )}
+                ) : null}
               </View>
             )}
           </View>
 
-          {/* Error */}
-          {error && (
-            <View className="mt-4 flex-row items-start gap-2.5 rounded-xl border border-red-400/10 bg-red-400/[0.05] p-3">
+          {/* Error message */}
+
+          {error ? (
+            <View className="mt-4 flex-row items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-400/10 dark:bg-red-400/[0.05]">
               <AlertCircle
                 size={16}
-                color="#F87171"
+                color="#EF4444"
+                style={{ marginTop: 2 }}
               />
 
-              <Text className="flex-1 text-xs leading-5 text-red-300">
+              <Text className="flex-1 text-xs leading-5 text-red-600 dark:text-red-300">
                 {error}
               </Text>
             </View>
-          )}
+          ) : null}
 
-          {/* Success */}
-          {success && (
-            <View className="mt-4 flex-row items-start gap-2.5 rounded-xl border border-emerald-400/10 bg-emerald-400/[0.05] p-3">
+          {/* Success message */}
+
+          {success ? (
+            <View className="mt-4 flex-row items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 dark:border-emerald-400/10 dark:bg-emerald-400/[0.05]">
               <CheckCircle2
                 size={16}
-                color="#34D399"
+                color="#059669"
+                style={{ marginTop: 2 }}
               />
 
-              <Text className="flex-1 text-xs leading-5 text-emerald-300">
+              <Text className="flex-1 text-xs leading-5 text-emerald-600 dark:text-emerald-300">
                 {success}
               </Text>
             </View>
-          )}
+          ) : null}
 
           {/* Submit */}
+
           <Pressable
             onPress={handleWithdraw}
             disabled={!canWithdraw}
-            accessibilityRole="button"
-            accessibilityLabel="Withdraw earnings"
-            className={[
-              "mt-5 h-12 w-full flex-row items-center justify-center gap-2 rounded-xl",
+            className={`mt-5 h-12 flex-row items-center justify-center gap-2 rounded-xl ${
               canWithdraw
-                ? "bg-[#FFD84D] active:bg-[#FFE066]"
-                : "bg-white/[0.06] opacity-50",
-            ].join(" ")}
+                ? "bg-[#FFD84D]"
+                : "bg-gray-100 dark:bg-white/[0.06]"
+            }`}
           >
             {submitting ? (
               <>
@@ -608,36 +646,44 @@ export default function WithdrawCard({
               </>
             ) : (
               <>
-                <Text className="text-sm font-semibold text-black">
+                <Text
+                  className={`text-sm font-semibold ${
+                    canWithdraw
+                      ? "text-black"
+                      : "text-gray-400 dark:text-white/25"
+                  }`}
+                >
                   Withdraw
-                  {numericAmount > 0 &&
-                    !amountError && (
-                      <>
-                        {" "}
-                        {formatCurrency(
-                          numericAmount,
-                          currency
-                        )}
-                      </>
-                    )}
+                  {numericAmount > 0 && !amountError
+                    ? ` ${formatCurrency(
+                        numericAmount,
+                        currency
+                      )}`
+                    : ""}
                 </Text>
 
                 <ArrowRight
                   size={16}
-                  color="#000000"
+                  color={
+                    canWithdraw
+                      ? "#000000"
+                      : "#9CA3AF"
+                  }
                 />
               </>
             )}
           </Pressable>
 
           {/* Security note */}
+
           <View className="mt-4 flex-row items-start gap-2">
             <LockKeyhole
               size={12}
-              color="rgba(255,255,255,0.25)"
+              color="#9CA3AF"
+              style={{ marginTop: 2 }}
             />
 
-            <Text className="flex-1 text-[10px] leading-4 text-white/25">
+            <Text className="flex-1 text-[10px] leading-4 text-gray-400 dark:text-white/25">
               Withdrawals are processed securely. Make
               sure your payout account details are
               correct before confirming.

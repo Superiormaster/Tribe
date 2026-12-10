@@ -80,7 +80,7 @@ export default function PayoutsPage() {
       (account) =>
         String(account.id) === String(selectedBankId)
     ) ??
-    bankAccounts?.find((account) => account.isDefault) ??
+    bankAccounts?.find((account) => account.is_default) ??
     bankAccounts?.[0] ??
     null;
 
@@ -101,7 +101,8 @@ export default function PayoutsPage() {
 
     const result = await submitWithdrawal({
       amount,
-      bankAccountId: String(selectedBankAccount.id),
+      bankAccountId: selectedBankAccount.id,
+      currency: "NGN",
     });
 
     if (result) {

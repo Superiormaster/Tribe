@@ -123,11 +123,11 @@ export default function BookmarksPage() {
   };
 
   return (
-    <View className="flex-1 bg-gray-200 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-200 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingTop: 56,
+          paddingTop: 8,
           paddingBottom: 96,
         }}
         showsVerticalScrollIndicator={false}
@@ -198,7 +198,7 @@ export default function BookmarksPage() {
                 return (
                   <View
                     key={`share-${item.id}`}
-                    className="relative mb-4 w-full max-w-full overflow-hidden"
+                    className="relative mb-2 w-full max-w-full overflow-hidden"
                   >
                     <ShareCard
                       share={share}
@@ -228,7 +228,7 @@ export default function BookmarksPage() {
                 return (
                   <View
                     key={`repost-${item.id}`}
-                    className="relative mb-4 w-full max-w-full overflow-hidden"
+                    className="relative mb-2 w-full max-w-full overflow-hidden"
                   >
                     <RepostCard
                       repost={repost}
@@ -256,7 +256,7 @@ export default function BookmarksPage() {
                 return (
                   <View
                     key={`reel-${item.id}`}
-                    className="relative mb-4 w-full max-w-full overflow-hidden"
+                    className="relative mb-2 w-full max-w-full overflow-hidden"
                   >
                     <ReelCard
                       post={post}
@@ -273,7 +273,7 @@ export default function BookmarksPage() {
               return (
                 <View
                   key={`post-${item.id}`}
-                  className="relative mb-4 w-full max-w-full overflow-hidden"
+                  className="relative mb-2 w-full max-w-full overflow-hidden"
                 >
                   <PostCard
                     post={post}

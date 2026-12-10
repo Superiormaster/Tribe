@@ -65,27 +65,33 @@ export default function LiveMatchCard({
         {/* Header */}
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {showCompetition &&
-              match.competition && (
-                <div className="flex min-w-0 items-center gap-1.5">
-                  {match.competition.logo_url ? (
-                    <img
-                      src={match.competition.logo_url}
-                      alt=""
-                      className="h-4 w-4 shrink-0 object-contain"
-                    />
-                  ) : (
-                    <Trophy className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+            {showCompetition && match.competition && (
+              <div className="flex min-w-0 items-center gap-1.5">
+                {match.competition.logo_url ? (
+                  <img
+                    src={match.competition.logo_url}
+                    alt=""
+                    className="h-4 w-4 shrink-0 object-contain"
+                  />
+                ) : (
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                )}
+        
+                <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">
+                  {match.competition.short_name ||
+                    match.competition.name}
+                </span>
+        
+                {match.competition.country?.name &&
+                  match.competition.country.name !== "World" && (
+                    <span className="shrink-0 text-xs font-medium text-gray-400 dark:text-gray-500">
+                      · {match.competition.country.name}
+                    </span>
                   )}
-
-                  <span className="truncate text-xs font-bold text-gray-500 dark:text-gray-400">
-                    {match.competition.shortName ||
-                      match.competition.name}
-                  </span>
-                </div>
-              )}
+              </div>
+            )}
           </div>
-
+        
           {/* LIVE badge */}
           <div className="flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-extrabold uppercase text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400">
             <CircleDot className="h-3 w-3 animate-pulse" />
@@ -97,7 +103,7 @@ export default function LiveMatchCard({
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <Team
             name={match.homeTeam.name}
-            logo={match.homeTeam.logo_url}
+            logo={match.homeTeam.logo_url ?? undefined}
             score={homeScore}
             align="right"
             compact={compact}
@@ -125,7 +131,7 @@ export default function LiveMatchCard({
 
           <Team
             name={match.awayTeam.name}
-            logo={match.awayTeam.logo_url}
+            logo={match.awayTeam.logo_url ?? undefined}
             score={awayScore}
             align="left"
             compact={compact}
@@ -133,9 +139,9 @@ export default function LiveMatchCard({
         </div>
 
         {/* Venue */}
-        {showVenue && match.venue && (
+        {showVenue && match.venue_name && (
           <div className="mt-4 border-t border-gray-100 pt-3 text-center text-[11px] text-gray-400 dark:border-gray-800 dark:text-gray-500">
-            {match.venue}
+            {match.venue_name}
           </div>
         )}
 

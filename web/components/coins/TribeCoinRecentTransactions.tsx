@@ -50,6 +50,9 @@ function getTransactionIcon(transaction: TribeCoinTransaction) {
   switch (transaction.transaction_type) {
     case "reward":
       return <Gift size={17} />;
+  
+    case "earnings":
+      return <Gift size={17} />;
 
     case "purchase":
       return <ShoppingBag size={17} />;

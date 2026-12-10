@@ -6,5 +6,9 @@ module.exports = function (api) {
       "babel-preset-expo",
       "nativewind/babel",
     ],
+
+    plugins: [
+      "./babel-plugins/trace-images",
+    ],
   };
 };

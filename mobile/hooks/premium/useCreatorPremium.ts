@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import {
   getPremium,
@@ -34,17 +38,13 @@ export function useCreatorPremium(
   const [premium, setPremium] =
     useState<CreatorPremium | null>(null);
 
-  const [loading, setLoading] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const [saving, setSaving] =
-    useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const [publishing, setPublishing] =
-    useState(false);
+  const [publishing, setPublishing] = useState(false);
 
-  const [error, setError] =
-    useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!premiumId) {
@@ -56,11 +56,10 @@ export function useCreatorPremium(
     setError(null);
 
     try {
-      const result =
-        await getPremium(premiumId);
+      const result = await getPremium(premiumId);
 
       setPremium(result);
-    } catch (err) {
+    } catch (err: unknown) {
       const message =
         err instanceof Error
           ? err.message
@@ -84,16 +83,15 @@ export function useCreatorPremium(
       setError(null);
 
       try {
-        const result =
-          await updateCreatorPremium(
-            premiumId,
-            data
-          );
+        const result = await updateCreatorPremium(
+          premiumId,
+          data
+        );
 
         setPremium(result);
 
         return result;
-      } catch (err) {
+      } catch (err: unknown) {
         const message =
           err instanceof Error
             ? err.message
@@ -119,15 +117,14 @@ export function useCreatorPremium(
       setError(null);
 
       try {
-        const result =
-          await publishCreatorPremium(
-            premiumId
-          );
+        const result = await publishCreatorPremium(
+          premiumId
+        );
 
         setPremium(result);
 
         return result;
-      } catch (err) {
+      } catch (err: unknown) {
         const message =
           err instanceof Error
             ? err.message
@@ -144,7 +141,7 @@ export function useCreatorPremium(
   );
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   return {

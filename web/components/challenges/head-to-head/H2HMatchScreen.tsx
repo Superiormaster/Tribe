@@ -1,15 +1,17 @@
 "use client";
 
 import {
-useCallback,
-useEffect,
-useMemo,
-useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
 } from "react";
 
 import { AlertCircle, Loader2 } from "lucide-react";
 
 import { useHeadToHead } from "@/hooks/challenges/useHeadToHead";
+import H2HWaitingRoom from "./H2HWaitingRoom";
 
 import type {
   HeadToHeadGameType,
@@ -192,95 +194,128 @@ export default function H2HMatchScreen({
   onContinue,
 }: H2HMatchScreenProps) {
   const {
-  match,
-  loading,
-  submitting,
-  error,
-  start,
-  submitAction,
-  heartbeat,
-  refetch,
+    match,
+    loading,
+    submitting,
+    error,
+    start,
+    submitAction,
+    heartbeat,
+    refetch,
   } = useHeadToHead({
-  matchId,
-  enabled: true,
+    matchId,
+    enabled: true,
   });
   
   const [actionError, setActionError] =
     useState<string | null>(null);
   
+  const expiredRoundRef = useRef<number | null>(null);
+  
+  const [isOpponentOnline, setIsOpponentOnline] =
+  useState(opponentOnline ?? false);
+  
   const activeRound = useMemo(() => {
-  if (!match) {
-  return null;
-  }
-  
-  const rounds =
-    (match.rounds ?? []) as HeadToHeadRoundWithGameState[];
-  
-  if (match.current_round != null) {
-    const current = rounds.find(
-      (round) =>
-        round.round_number === match.current_round
-    );
-  
-    if (current && current.status === "active") {
-      return current;
+    if (!match) {
+      return null;
     }
-  }
-  
-  return (
-    rounds.find(
-      (round) => round.status === "active"
-    ) ?? null
-  );
+    
+    const rounds =
+      (match.rounds ?? []) as HeadToHeadRoundWithGameState[];
+    
+    if (match.current_round != null) {
+      const current = rounds.find(
+        (round) =>
+          round.round_number === match.current_round
+      );
+    
+      if (current && current.status === "active") {
+        return current;
+      }
+    }
+    
+    return (
+      rounds.find(
+        (round) => round.status === "active"
+      ) ?? null
+    );
   
   }, [match]);
   
+  useEffect(() => {
+    setIsOpponentOnline(opponentOnline ?? false);
+  }, [opponentOnline]);
+  
   const sendHeartbeat = useCallback(async () => {
-  try {
-  await heartbeat();
-  } catch {
-  // Presence failure must not interrupt gameplay.
-  }
-  }, [heartbeat]);
+    try {
+      const data = await heartbeat();
+  
+      if (!data.match) {
+        setIsOpponentOnline(false);
+        await refetch();
+        return;
+      }
+  
+      setIsOpponentOnline(
+        data.match.opponent.online
+      );
+  
+      if (
+        [
+          "completed",
+          "expired",
+          "cancelled",
+        ].includes(data.match.status)
+      ) {
+        await refetch();
+      }
+  
+    } catch {
+      // Presence failure must not interrupt gameplay.
+    }
+  }, [heartbeat, refetch]);
   
   useEffect(() => {
-  if (!match || match.status !== "active") {
-  return;
-  }
-  
-  void sendHeartbeat();
-  
-  const interval = window.setInterval(() => {
+    if (
+      !match ||
+      !["active", "live"].includes(match.status)
+    ) {
+      return;
+    }
+    
     void sendHeartbeat();
-  }, 10000);
-  
-  return () => window.clearInterval(interval);
+    
+    const interval = window.setInterval(() => {
+      void sendHeartbeat();
+    }, 10000);
+    
+    return () => window.clearInterval(interval);
   
   }, [match?.status, sendHeartbeat]);
   
   const handleStart = async () => {
-  setActionError(null);
-  
-  try {
-    await start();
-    await refetch();
-  } catch (err) {
-    setActionError(
-      err instanceof Error
-        ? err.message
-        : "Unable to start this match."
-    );
-  }
+    setActionError(null);
+    
+    try {
+      await start();
+      await refetch();
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Unable to start this match."
+      );
+    }
   
   };
 
-    const sendGameAction = useCallback(
-    async (
+  const sendGameAction = useCallback(
+  async (
     action: string,
     value: unknown
-    ) => {
+  ) => {
     if (!activeRound) {
-    throw new Error("There is no active round.");
+      throw new Error("There is no active round.");
     }
     
     setActionError(null);
@@ -299,22 +334,53 @@ export default function H2HMatchScreen({
         requestId
       );
     } catch (err) {
-    const message =
-    err instanceof Error
-    ? err.message
-    : "Your action could not be submitted.";
-    
-    setActionError(message);
-    
-    throw err;
+      const message =
+        err instanceof Error
+        ? err.message
+        : "Your action could not be submitted.";
+      
+      setActionError(message);
+      
+      throw err;
     }
-    },
+  },
     [
     activeRound,
     matchId,
     submitAction,
     ]
-    );
+  );
+  
+  const handleRoundExpire = useCallback(async () => {
+    if (!activeRound) {
+      return;
+    }
+  
+    // Prevent repeated expiration requests for the same round.
+    if (expiredRoundRef.current === activeRound.id) {
+      return;
+    }
+  
+    expiredRoundRef.current = activeRound.id;
+  
+    try {
+      // Ask the backend to process the expired round.
+      await heartbeat();
+    } catch {
+      // Continue to refresh even if heartbeat fails.
+    }
+  
+    try {
+      // Retrieve the authoritative match and round state.
+      await refetch();
+    } catch {
+      // The existing heartbeat will retry synchronization.
+    }
+  }, [
+    activeRound?.id,
+    heartbeat,
+    refetch,
+  ]);
   
   /*
   
@@ -333,55 +399,36 @@ export default function H2HMatchScreen({
     [sendGameAction]
     );
   
-  /*
-  
-  * SHIFT
-  * 
-  * This uses action = "choose" and value = { choice: "A" }.
-  * 
-  * IMPORTANT:
-  * The Shift backend's validate_action() must accept
-  * this exact action name and payload. If its contract
-  * differs, change this mapping to match the backend.
-    */
-    const handleShiftSubmit = useCallback(
+  const handleShiftSubmit = useCallback(
     async (choice: ShiftChoice) => {
-    return sendGameAction("choose", {
-    choice,
-    });
+      return sendGameAction("select", {
+        choice,
+      });
     },
     [sendGameAction]
-    );
+  );
   
-  /*
-  
-  * SIGNAL
-  * 
-  * The Signal component sends either:
-  * solve:  { answer: string }
-  * signal: { signal_id: number }
-    */
-    const handleSignalAction = useCallback(
+  const handleSignalAction = useCallback(
     async (
-    action: SignalAction["action"],
-    value: SignalAction["value"]
+      action: SignalAction["action"],
+      value: SignalAction["value"]
     ) => {
-    return sendGameAction(action, value);
+      return sendGameAction(action, value);
     },
     [sendGameAction]
-    );
+  );
   
   if (loading && !match) {
-  return <LoadingState />;
+    return <LoadingState />;
   }
   
   if (error && !match) {
-  return (
-  <ErrorState
-  message={error}
-  onRetry={() => void refetch()}
-  />
-  );
+    return (
+      <ErrorState
+        message={error}
+        onRetry={() => void refetch()}
+      />
+    );
   }
   
   if (!match) {
@@ -398,10 +445,7 @@ export default function H2HMatchScreen({
     match.status === "expired" ||
     match.status === "cancelled";
   
-  const isPending =
-    match.status === "pending" ||
-    match.status === "waiting" ||
-    match.status === "ready";
+  const isPending = match.status === "pending";
   
   const resolvedPlayerOneName =
     match.player_one_name ||
@@ -432,6 +476,26 @@ export default function H2HMatchScreen({
 
   const gameState =
     activeRound?.game_state ?? null;
+  
+  const currentPlayerProgress =
+    currentUserId != null
+      ? activeRound?.round_progress?.players[
+          String(currentUserId)
+        ]
+      : undefined;
+  
+  const isWaitingForOpponent = Boolean(
+    currentPlayerProgress?.waiting
+  );
+  
+  const isPlayerOne =
+    currentUserId != null
+      ? Number(match.player_one) === currentUserId
+      : true;
+  
+  const resolvedOpponentName = isPlayerOne
+    ? resolvedPlayerTwoName
+    : resolvedPlayerOneName;
   
   const renderGame = () => {
     if (!activeRound) {
@@ -500,10 +564,10 @@ export default function H2HMatchScreen({
     <main className="min-h-screen bg-gray-50 px-3 py-4 text-gray-900 dark:bg-gray-900 dark:text-white sm:px-5 sm:py-6">
       <div className="mx-auto w-full max-w-5xl space-y-3 sm:space-y-4">
         <H2HMatchHeader
-        match={match}
-        gameType={activeGameType}
-        opponentOnline={opponentOnline}
-        onBack={onBack}
+          match={match}
+          gameType={activeGameType}
+          opponentOnline={isOpponentOnline}
+          onBack={onBack}
         />
     
         <H2HScoreboard
@@ -519,7 +583,7 @@ export default function H2HMatchScreen({
             match.player_two_username ?? ""
           }
           playerTwoAvatarUrl={resolvedPlayerTwoAvatar}
-          opponentOnline={opponentOnline}
+          opponentOnline={isOpponentOnline}
         />
     
         {isPending && (
@@ -547,14 +611,29 @@ export default function H2HMatchScreen({
           </section>
         )}
     
-        {!isPending && !isCompleted && activeRound && (
-          <H2HRound
-            round={activeRound}
-            gameType={activeGameType}
-            durationSeconds={roundDurationSeconds}
-            game={renderGame()}
-          />
-        )}
+        {!isPending &&
+          !isCompleted &&
+          activeRound &&
+          isWaitingForOpponent && (
+            <H2HWaitingRoom
+              opponentName={resolvedOpponentName}
+              opponentOnline={isOpponentOnline}
+              roundNumber={activeRound.round_number}
+              roundType={activeRound.round_type}
+            />
+          )}
+        
+        {!isPending &&
+          !isCompleted &&
+          activeRound &&
+          !isWaitingForOpponent && (
+            <H2HRound
+              round={activeRound}
+              gameType={activeGameType}
+              onExpire={handleRoundExpire}
+              game={renderGame()}
+            />
+          )}
     
         {!isPending && !isCompleted && !activeRound && (
           <section className="rounded-3xl border border-gray-200 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">

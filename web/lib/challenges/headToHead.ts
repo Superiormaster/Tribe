@@ -4,7 +4,6 @@ import type {
   HeadToHeadActionResult,
   HeadToHeadHeartbeatResponse,
   HeadToHeadMatch,
-  HeadToHeadRoom,
   HeadToHeadGameType,
 } from "@/utils/types/challenges";
 
@@ -12,7 +11,7 @@ import type {
 export interface HeadToHeadRoomsResponse {
   challenge_id: number;
   game_type: HeadToHeadGameType;
-  rooms: HeadToHeadRoom[];
+  rooms: any[];
 }
 
 
@@ -100,8 +99,14 @@ export async function joinHeadToHead(
  * challengeId identifies the Challenge.
  * entryFee is chosen by the creator.
  */
- export interface CreateHeadToHeadPayload {
+ export type HeadToHeadDifficulty =
+  | "easy"
+  | "medium"
+  | "hard";
+
+export interface CreateHeadToHeadPayload {
   game_type: HeadToHeadGameType;
+  difficulty: HeadToHeadDifficulty;
   entry_fee: string | number;
   duration_seconds: 180 | 300;
 }

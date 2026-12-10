@@ -111,6 +111,7 @@ function normalizeStatus(
   switch (value) {
     case "scheduled":
     case "upcoming":
+    case "tbd":
     case "not_started":
     case "notstarted":
     case "fixture":
@@ -122,11 +123,14 @@ function normalizeStatus(
     case "playing":
     case "first_half":
     case "second_half":
+    case "extra_time":
+    case "penalty":
       return "live";
 
     case "halftime":
     case "half_time":
     case "ht":
+    case "break":
       return "halftime";
 
     case "finished":

@@ -34,11 +34,11 @@ FOOTBALL_PARTICIPATION_MODES = {
 FOOTBALL_REWARD_LIMITS = {
     # Minimum and maximum participant entry amount.
     "min_entry": Decimal("10"),
-    "max_entry": Decimal("100"),
+    "max_entry": Decimal("1000"),
 
     # Minimum and maximum total TRBC reward.
     "min_reward": Decimal("10"),
-    "max_reward": Decimal("200"),
+    "max_reward": Decimal("2000"),
 
     # Maximum combined reward multiplier.
     "max_multiplier": Decimal("2.0"),

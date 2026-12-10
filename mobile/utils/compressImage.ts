@@ -1,69 +1,116 @@
-// utils/media/compressImage.ts
-
 import {
   manipulateAsync,
   SaveFormat,
 } from "expo-image-manipulator";
 
-import { File } from "expo-file-system";
+import {
+  normalizeNativeMediaFile,
+  type NativeMediaFile,
+} from "@/utils/chat/nativeMediaFile";
 
-export type NativeImageFile = {
-  uri: string;
-  name?: string;
-  type?: string;
-  size?: number;
+export type {
+  NativeMediaFile as NativeImageFile,
 };
 
 export async function compressImage(
-  file: NativeImageFile,
+  file: NativeMediaFile,
   maxSizeMB: number
-): Promise<NativeImageFile> {
-  const maxBytes = maxSizeMB * 1024 * 1024;
+): Promise<NativeMediaFile> {
+  const maxBytes =
+    maxSizeMB * 1024 * 1024;
 
-  // Don't compress files already below the limit.
+  const normalized =
+    await normalizeNativeMediaFile(file);
+
   if (
-    typeof file.size === "number" &&
-    file.size <= maxBytes
+    normalized.size <= maxBytes
   ) {
-    return file;
+    return normalized;
   }
 
   try {
-    const result = await manipulateAsync(
-      file.uri,
-      [
-        {
-          resize: {
-            width: 1920,
-          },
-        },
-      ],
+    console.log(
+      "🖼️ [IMAGE COMPRESSION] START",
       {
-        compress: 0.85,
-        format: SaveFormat.WEBP,
+        name: normalized.name,
+        size: normalized.size,
+        sizeMB: (
+          normalized.size /
+          1024 /
+          1024
+        ).toFixed(2),
       }
     );
 
-    const compressedFile = new File(result.uri);
+    const result =
+      await manipulateAsync(
+        normalized.uri,
+        [
+          {
+            resize: {
+              width: 1920,
+            },
+          },
+        ],
+        {
+          compress: 0.85,
+          format: SaveFormat.WEBP,
+        }
+      );
 
-    const compressedSize = compressedFile.size;
+    const compressed =
+      await normalizeNativeMediaFile({
+        uri: result.uri,
 
-    return {
-      uri: result.uri,
-      name: (file.name ?? "image").replace(
-        /\.[^/.]+$/,
-        ".webp"
-      ),
-      type: "image/webp",
-      size: compressedSize,
-    };
+        name:
+          normalized.name.replace(
+            /\.[^/.]+$/,
+            ".webp"
+          ),
+
+        type: "image/webp",
+
+        size: 0,
+
+        lastModified:
+          Date.now(),
+      });
+
+    console.log(
+      "🖼️ [IMAGE COMPRESSION] COMPLETE",
+      {
+        originalSize:
+          normalized.size,
+
+        compressedSize:
+          compressed.size,
+
+        originalMB:
+          (
+            normalized.size /
+            1024 /
+            1024
+          ).toFixed(2),
+
+        compressedMB:
+          (
+            compressed.size /
+            1024 /
+            1024
+          ).toFixed(2),
+      }
+    );
+
+    return compressed;
 
   } catch (error) {
     console.error(
-      "Image compression failed:",
+      "[IMAGE COMPRESSION] Failed:",
       error
     );
 
-    return file;
+    // Preserve the original media if
+    // compression fails.
+    return normalized;
   }
 }

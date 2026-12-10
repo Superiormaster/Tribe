@@ -24,11 +24,7 @@ export default function PremiumPlanFeatures({
 
   return (
     <View
-      className={`
-        rounded-2xl border border-gray-200 bg-white p-5
-        dark:border-gray-800 dark:bg-gray-900
-        ${className}
-      `}
+      className={`rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 ${className}`}
     >
       <Text className="text-base font-bold text-gray-900 dark:text-white">
         {title}
@@ -47,8 +43,8 @@ export default function PremiumPlanFeatures({
             >
               <View className="mt-0.5 h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-900/50">
                 <Check
-                  size={13}
-                  color="#4f46e5"
+                  size={14}
+                  color="#4338CA"
                   strokeWidth={2.5}
                 />
               </View>

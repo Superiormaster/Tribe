@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ChallengeStatus } from "@/types/challenges";
+import type { ChallengeStatus } from "@/utils/types/challenges";
 
 interface ChallengeCountdownProps {
   startsAt: string;

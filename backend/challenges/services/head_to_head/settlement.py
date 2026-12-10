@@ -25,6 +25,12 @@ from .solo_rules import HeadToHeadSoloRules
 ZERO = Decimal("0")
 MIN_ROUNDS_FOR_TIMEOUT_RESULT = 2
 
+def is_practice_match(match):
+    return (
+        (match.metadata or {}).get("practice_mode")
+        is True
+    )
+
 def _complete_challenge(*, match, now=None):
     """
     Mark the challenge associated with a settled public
@@ -161,42 +167,51 @@ def _determine_solo_result(
 # =========================================================
 
 @transaction.atomic
-def update_head_to_head_stats(*, match):
+def update_head_to_head_stats(*, match, allow_no_winner=False):
     """
     Update all-time Solo Head-to-Head statistics.
-
-    Only completed matches with a winner are supported
-    by this statistics implementation.
-
-    Draw and no-winner statistics need their own explicit
-    policy before being recorded here.
+    
+    Normal winner:
+        Winner receives a win.
+        Opponent receives a loss.
+    
+    Timed-out match without a winner:
+        Both players receive a loss when
+        allow_no_winner=True.
+    
+    Draws are not recorded by this function.
     """
-
+    
     match = (
         HeadToHeadMatch.objects
         .select_for_update()
         .get(id=match.id)
     )
-
+    
+    if is_practice_match(match):
+        raise ValueError(
+            "Practice matches cannot update competitive statistics."
+        )
+    
     if match.status != HeadToHeadMatch.STATUS_COMPLETED:
         raise ValueError(
             "Only completed Head-to-Head matches "
             "can update stats."
         )
-
+    
     if not match.player_one_id or not match.player_two_id:
         raise ValueError(
             "A completed Head-to-Head match must "
             "have two players."
         )
-
-    if match.winner_id is None:
+    
+    if match.winner_id is None and not allow_no_winner:
         raise ValueError(
             "Winner statistics require a match winner."
         )
-
+    
     now = timezone.now()
-
+    
     stats_one, _ = (
         ChallengeStats.objects
         .select_for_update()
@@ -205,7 +220,7 @@ def update_head_to_head_stats(*, match):
             game_type=ChallengeStats.GAME_HEAD_TO_HEAD,
         )
     )
-
+    
     stats_two, _ = (
         ChallengeStats.objects
         .select_for_update()
@@ -214,7 +229,7 @@ def update_head_to_head_stats(*, match):
             game_type=ChallengeStats.GAME_HEAD_TO_HEAD,
         )
     )
-
+    
     for stats, user_id, score in (
         (
             stats_one,
@@ -230,21 +245,27 @@ def update_head_to_head_stats(*, match):
         stats.total_challenges += 1
         stats.completed_challenges += 1
         stats.total_points += score
-
-        if match.winner_id == user_id:
+    
+        if match.winner_id is None:
+            # Timed-out match without a winner:
+            # both participants receive a loss.
+            stats.losses += 1
+            stats.current_streak = 0
+    
+        elif match.winner_id == user_id:
             stats.wins += 1
             stats.total_trbc_won += match.entry_fee * 2
             stats.current_streak += 1
-
+    
             if stats.current_streak > stats.best_streak:
                 stats.best_streak = stats.current_streak
-
+    
         else:
             stats.losses += 1
             stats.current_streak = 0
-
+    
         stats.last_challenge_at = now
-
+    
         stats.save(
             update_fields=[
                 "total_challenges",
@@ -260,7 +281,7 @@ def update_head_to_head_stats(*, match):
                 "updated_at",
             ]
         )
-
+    
     return stats_one, stats_two
 
 
@@ -363,6 +384,11 @@ class HeadToHeadSettlement:
         if match.settled_at:
             return match
 
+        if is_practice_match(match):
+          raise ValueError(
+              "Practice matches cannot receive TRBC rewards."
+          )
+  
         if match.status != HeadToHeadMatch.STATUS_LIVE:
             raise ValueError(
                 "Only a live, unsettled match can be settled."
@@ -483,6 +509,11 @@ class HeadToHeadSettlement:
 
         if match.settled_at:
             return match
+
+        if is_practice_match(match):
+            raise ValueError(
+                "Practice matches cannot receive TRBC refunds."
+            )
 
         if match.status != HeadToHeadMatch.STATUS_LIVE:
             raise ValueError(
@@ -630,6 +661,11 @@ class HeadToHeadSettlement:
         if match.settled_at:
             return match
 
+        if is_practice_match(match):
+            raise ValueError(
+                "Practice matches cannot use competitive settlement."
+            )
+  
         if match.status != HeadToHeadMatch.STATUS_LIVE:
             raise ValueError(
                 "Only a live, unsettled match can be closed."
@@ -713,6 +749,39 @@ def settle_round(*, round_id):
     return round_obj
 
 
+def _sync_match_scores(*, match, completed_rounds):
+    """
+    Aggregate scores from completed rounds into the match.
+
+    Only completed rounds contribute to final match points.
+    """
+
+    match.player_one_score = sum(
+        (
+            round_obj.player_one_score or ZERO
+            for round_obj in completed_rounds
+        ),
+        ZERO,
+    )
+
+    match.player_two_score = sum(
+        (
+            round_obj.player_two_score or ZERO
+            for round_obj in completed_rounds
+        ),
+        ZERO,
+    )
+
+    match.save(
+        update_fields=[
+            "player_one_score",
+            "player_two_score",
+            "updated_at",
+        ]
+    )
+
+    return match
+
 # =========================================================
 # FINAL SOLO MATCH SETTLEMENT
 # =========================================================
@@ -750,6 +819,11 @@ def settle_match(*, match_id, timed_out=False):
     if match.settled_at:
         return match
 
+    if is_practice_match(match):
+        raise ValueError(
+            "Practice matches cannot enter competitive settlement."
+        )
+
     if match.status != HeadToHeadMatch.STATUS_LIVE:
         raise ValueError(
             "Only a live, unsettled Solo match can be settled."
@@ -771,6 +845,11 @@ def settle_match(*, match_id, timed_out=False):
         for round_obj in rounds
         if round_obj.status == HeadToHeadRound.STATUS_COMPLETED
     ]
+
+    _sync_match_scores(
+        match=match,
+        completed_rounds=completed_rounds,
+    )
 
     active_rounds = [
         round_obj
@@ -834,6 +913,15 @@ def settle_match(*, match_id, timed_out=False):
 
     # Timeout with no winner:
     # close the match without a refund or prize payout.
-    return HeadToHeadSettlement.settle_timeout_without_winner(
+    match = HeadToHeadSettlement.settle_timeout_without_winner(
         match=match,
     )
+    
+    # Both players receive a loss because the timed-out
+    # match did not produce a valid winner.
+    update_head_to_head_stats(
+        match=match,
+        allow_no_winner=True,
+    )
+    
+    return match

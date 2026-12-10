@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   Text,
   View,
 } from "react-native";
 
 import { useNavigation } from "@/utils/useNavigation";
+import { useLocalSearchParams } from "expo-router";
 
 import PremiumHeader from "@/components/premium/PremiumHeader";
 import CreatorPremiumForm from "@/components/premium/CreatorPremiumForm";
@@ -22,23 +22,33 @@ import type {
   PremiumType,
 } from "@/lib/premium/types";
 
-interface EditCreatorPremiumScreenProps {
-  premiumId: string;
-}
 
-export default function EditCreatorPremiumScreen({
-  premiumId,
-}: EditCreatorPremiumScreenProps) {
-  const navigation = useNavigation();
+export default function EditCreatorPremiumPage() {
+  const { push } = useNavigation();
 
-  const [premium, setPremium] = useState<CreatorPremium | null>(null);
+  const { premiumId: premiumIdParam } =
+    useLocalSearchParams<{
+      premiumId: string;
+    }>();
+
+  const premiumId = Number(premiumIdParam);
+
+  const [premium, setPremium] =
+    useState<CreatorPremium | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const isDark = false;
+  const [error, setError] =
+    useState<string | null>(null);
 
   useEffect(() => {
+    if (!premiumId || Number.isNaN(premiumId)) {
+      setError("Invalid premium product.");
+      setLoading(false);
+      return;
+    }
+
     loadPremium();
   }, [premiumId]);
 
@@ -47,11 +57,14 @@ export default function EditCreatorPremiumScreen({
       setLoading(true);
       setError(null);
 
-      const data = await getPremium(Number(premiumId));
+      const data = await getPremium(premiumId);
+
       setPremium(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err?.message || "Unable to load this premium content."
+        err instanceof Error
+          ? err.message
+          : "Unable to load this premium content."
       );
     } finally {
       setLoading(false);
@@ -65,11 +78,14 @@ export default function EditCreatorPremiumScreen({
     price: string;
     currency: string;
     cover_image?: string;
+    cover_media_id?: number | null;
+    video_media_id?: number | null;
   }) {
     if (!premium || submitting) return;
 
     try {
       setSubmitting(true);
+      setError(null);
 
       const updated = await updateCreatorPremium(
         premium.id,
@@ -78,25 +94,24 @@ export default function EditCreatorPremiumScreen({
 
       setPremium(updated);
 
-      Alert.alert(
-        "Changes saved",
-        "Your premium content has been updated.",
-        [
-          {
-            text: "Continue",
-            onPress: () => {
-              navigation.navigate(
-                `/premium/creator/${premium.id}`
-              );
-            },
-          },
-        ]
+      push(
+        `/main/premium/creator/${premium.id}`
       );
-    } catch (err: any) {
-      Alert.alert(
-        "Unable to save changes",
-        err?.message ||
-          "Something went wrong. Please try again."
+    } catch (err: unknown) {
+      const message =
+        typeof err === "object" && err !== null
+          ? (
+              err as {
+                message?: string;
+                detail?: string;
+              }
+            )
+          : null;
+
+      setError(
+        message?.message ||
+          message?.detail ||
+          "Something went wrong while saving your changes."
       );
     } finally {
       setSubmitting(false);
@@ -105,22 +120,13 @@ export default function EditCreatorPremiumScreen({
 
   if (loading) {
     return (
-      <View
-        className={
-          isDark
-            ? "flex-1 items-center justify-center bg-gray-950"
-            : "flex-1 items-center justify-center bg-white"
-        }
-      >
-        <ActivityIndicator size="large" />
+      <View className="flex-1 items-center justify-center bg-white dark:bg-gray-900">
+        <ActivityIndicator
+          size="large"
+          color="#2563EB"
+        />
 
-        <Text
-          className={
-            isDark
-              ? "mt-3 text-sm text-gray-400"
-              : "mt-3 text-sm text-gray-600"
-          }
-        >
+        <Text className="mt-3 text-sm text-gray-600 dark:text-gray-400">
           Loading premium...
         </Text>
       </View>
@@ -129,78 +135,67 @@ export default function EditCreatorPremiumScreen({
 
   if (error || !premium) {
     return (
-      <View
-        className={
-          isDark
-            ? "flex-1 bg-gray-950"
-            : "flex-1 bg-white"
-        }
-      >
-        <PremiumHeader
-          title="Edit Premium"
-          showBack
-          onBack={() =>
-            navigation.navigate("/premium/creator")
-          }
-        />
-
-        <View className="flex-1 items-center justify-center px-6">
-          <Text
-            className={
-              isDark
-                ? "text-center text-base text-red-400"
-                : "text-center text-base text-red-600"
+      <ScrollView className="flex-1 bg-white dark:bg-gray-900">
+        <View className="w-full max-w-4xl self-center px-4 py-6">
+          <PremiumHeader
+            title="Edit Premium"
+            showBack
+            onBack={() =>
+              push("/main/premium/creator")
             }
-          >
-            {error || "Premium content not found."}
-          </Text>
+          />
+
+          <View className="mt-10 items-center">
+            <Text className="text-center text-sm text-red-600 dark:text-red-400">
+              {error || "Premium content not found."}
+            </Text>
+          </View>
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
   return (
-    <View
-      className={
-        isDark
-          ? "flex-1 bg-gray-950"
-          : "flex-1 bg-white"
-      }
-    >
-      <PremiumHeader
-        title="Edit Premium"
-        subtitle="Update your premium product details."
-        showBack
-        onBack={() =>
-          navigation.navigate(
-            `/premium/creator/${premium.id}`
-          )
-        }
-      />
-
+    <View className="mb-12 flex-1 bg-white dark:bg-gray-900">
       <ScrollView
-        className={
-          isDark
-            ? "flex-1 bg-gray-950"
-            : "flex-1 bg-white"
-        }
-        contentContainerStyle={{
-          padding: 16,
-          paddingBottom: 40,
-        }}
-        keyboardShouldPersistTaps="handled"
+        className="flex-1"
+        contentContainerClassName="px-4 py-6"
+        showsVerticalScrollIndicator={false}
       >
-        <CreatorPremiumForm
-          premium={premium}
-          loading={loading}
-          submitting={submitting}
-          onSubmit={handleSubmit}
-          onCancel={() =>
-            navigation.navigate(
-              `/premium/creator/${premium.id}`
-            )
-          }
-        />
+        <View className="w-full max-w-4xl self-center">
+          <PremiumHeader
+            title="Edit Premium"
+            subtitle="Update your premium product details."
+            showBack
+            onBack={() =>
+              push(
+                `/main/premium/creator/${premium.id}`
+              )
+            }
+          />
+
+          <View className="mt-6">
+            {error && (
+              <View className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-900/50 dark:bg-red-950/30">
+                <Text className="text-sm text-red-700 dark:text-red-400">
+                  {error}
+                </Text>
+              </View>
+            )}
+
+            <CreatorPremiumForm
+              premium={premium}
+              loading={loading}
+              submitting={submitting}
+              onSubmit={handleSubmit}
+              onCancel={() =>
+                push(
+                  `/main/premium/creator/${premium.id}`
+                )
+              }
+            />
+          </View>
+        </View>
       </ScrollView>
     </View>
   );

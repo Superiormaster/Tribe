@@ -8,6 +8,9 @@ from django.utils import timezone
 import hashlib
 import secrets
 from datetime import timedelta
+from decimal import Decimal
+
+ZERO = Decimal("0.00000000")
 
 class User(AbstractUser):
 
@@ -83,8 +86,10 @@ class User(AbstractUser):
 
     verified = models.BooleanField(default=False)
 
-    reputation_score = models.IntegerField(
-        default=0,
+    reputation_score = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=ZERO,
         db_index=True,
     )
     reputation_updated_at = models.DateTimeField(
@@ -357,7 +362,10 @@ class ReputationEvent(models.Model):
         choices=EVENT_TYPES,
     )
 
-    points = models.IntegerField()
+    points = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+    )
 
     post_id = models.PositiveIntegerField(
         null=True,

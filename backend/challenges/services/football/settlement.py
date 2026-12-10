@@ -320,7 +320,7 @@ def _credit_football_reward(
     }
     
     # 8. Credit the user's earned TRBC wallet balance.
-      wallet_result = credit_tribe_coin_earnings(
+    wallet_result = credit_tribe_coin_earnings(
         user=locked_entry.user,
         amount=reward_amount,
         source=TribeCoinTransaction.SOURCE_CHALLENGE,

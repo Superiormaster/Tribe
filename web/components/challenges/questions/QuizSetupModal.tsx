@@ -8,6 +8,7 @@ interface QuizSetupModalProps {
   type: QuizType | null;
   open: boolean;
   loading?: boolean;
+  error?: string | null;
   onClose: () => void;
   onCreate: (data: {
     difficulty: "easy" | "medium" | "hard";
@@ -20,6 +21,7 @@ export default function QuizSetupModal({
   type,
   open,
   loading = false,
+  error = null,
   onClose,
   onCreate,
 }: QuizSetupModalProps) {
@@ -178,6 +180,28 @@ export default function QuizSetupModal({
             )}
           </div>
 
+          {/* Generation error */}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4"
+            >
+              <div className="flex items-start gap-3">
+                <span className="text-lg">⚠️</span>
+          
+                <div>
+                  <p className="text-sm font-semibold text-amber-400">
+                    Quiz temporarily unavailable
+                  </p>
+          
+                  <p className="mt-1 text-xs leading-5 text-amber-300/80">
+                    {error}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+  
           {/* Action */}
           <button
             type="button"

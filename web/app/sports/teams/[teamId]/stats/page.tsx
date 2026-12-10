@@ -178,21 +178,21 @@ standing?.played,
 );
 
 const wins = getNumber(
-stats,
-["wins", "won"],
-standing?.won,
+  stats,
+  ["wins", "won"],
+  standing?.wins,
 );
 
 const draws = getNumber(
-stats,
-["draws", "draw"],
-standing?.draw,
+  stats,
+  ["draws", "draw"],
+  standing?.draws,
 );
 
 const losses = getNumber(
-stats,
-["losses", "lost"],
-standing?.lost,
+  stats,
+  ["losses", "lost"],
+  standing?.losses,
 );
 
 const goalsFor = getNumber(
@@ -409,8 +409,8 @@ subtitle="Performance, results and season statistics"
                   </p>
 
                   <p className="mt-2 text-3xl font-black text-gray-900 dark:text-white">
-                    {standing?.position
-                      ? `#${standing.position}`
+                    {standing?.rank
+                      ? `#${standing.rank}`
                       : "—"}
                   </p>
 

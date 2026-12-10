@@ -9,10 +9,6 @@ import {
   Tv,
 } from "lucide-react";
 import { useMemo, useEffect } from "react";
-import {
-  startLiveMonitor,
-  heartbeatLiveMonitor,
-} from "@/lib/sports/api";
 import SportsHeader from "@/components/sports/SportsHeader";
 import SportsSidebar from "@/components/sports/SportsSidebar";
 import SportsMobileNav from "@/components/sports/SportsMobileNav";
@@ -31,86 +27,14 @@ export default function LivePage() {
     error,
     loadMore,
     refetch,
-  } = useLiveMatches();
+  } = useLiveMatches({
+    enabled: true,
+    autoRefresh: true,
+  });
 
   const liveMatches = useMemo(() => {
     return matches ?? [];
   }, [matches]);
-  
-  const liveMatchIds = useMemo(() => {
-    return (matches ?? [])
-      .filter((match: any) => match.is_live)
-      .map((match: any) => match.id)
-      .filter(Boolean)
-      .map(String)
-      .sort();
-  }, [matches]);
-  
-  const liveMatchIdsKey = liveMatchIds.join(",");
-  
-  useEffect(() => {
-    if (liveMatchIds.length === 0) {
-      return;
-    }
-  
-    let cancelled = false;
-  
-    const startMonitors = async () => {
-      for (const matchId of liveMatchIds) {
-        if (cancelled) return;
-  
-        try {
-          await startLiveMonitor(matchId);
-        } catch (error) {
-          if (!cancelled) {
-            console.error(
-              `Failed to start live monitor for ${matchId}:`,
-              error
-            );
-          }
-        }
-      }
-    };
-  
-    const sendHeartbeats = async () => {
-      for (const matchId of liveMatchIds) {
-        if (cancelled) return;
-  
-        try {
-          await heartbeatLiveMonitor(matchId);
-        } catch (error) {
-          if (!cancelled) {
-            console.error(
-              `Live monitor heartbeat failed for ${matchId}:`,
-              error
-            );
-          }
-        }
-      }
-    };
-  
-    startMonitors();
-  
-    const heartbeat = setInterval(
-      sendHeartbeats,
-      60_000
-    );
-  
-    return () => {
-      cancelled = true;
-      clearInterval(heartbeat);
-    };
-  }, [liveMatchIdsKey]);
-  
-  useEffect(() => {
-    const interval = setInterval(() => {
-      refetch?.();
-    }, 30_000);
-  
-    return () => {
-      clearInterval(interval);
-    };
-  }, [refetch]);
   
   const now = useLiveClock();
   

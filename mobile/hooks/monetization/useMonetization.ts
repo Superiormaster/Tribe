@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { getMonetizationOverview } from "@/utils/monetization/services/monetization";
+import {
+  getMonetizationOverview,
+} from "@/utils/monetization/services/monetization";
 
-import type { CurrencyCode } from "@/utils/monetization/formatCurrency";
+import type {
+  CurrencyCode,
+} from "@/utils/monetization/formatCurrency";
 
 import type {
   MonetizationDashboardResponse,
   MonetizationDashboard,
+  MonetizationStatus,
   Wallet,
   RevenueSource,
   RevenueChartResponse,
@@ -19,6 +24,7 @@ import type {
 interface UseMonetizationReturn {
   dashboard: MonetizationDashboard | null;
   wallet: Wallet | null;
+  monetization: MonetizationStatus | null;
 
   revenueSources: RevenueSource[];
   chart: RevenueChartResponse | null;
@@ -42,6 +48,9 @@ interface UseMonetizationReturn {
 export function useMonetization(): UseMonetizationReturn {
   const [dashboard, setDashboard] =
     useState<MonetizationDashboard | null>(null);
+
+  const [monetization, setMonetization] =
+    useState<MonetizationStatus | null>(null);
 
   const [wallet, setWallet] =
     useState<Wallet | null>(null);
@@ -100,6 +109,10 @@ export function useMonetization(): UseMonetizationReturn {
           response.dashboard
         );
 
+        setMonetization(
+          response.monetization ?? null
+        );
+
         setWallet(
           response.wallet
         );
@@ -133,7 +146,7 @@ export function useMonetization(): UseMonetizationReturn {
             response.dashboard.currency as CurrencyCode
           );
         }
-      } catch (err) {
+      } catch (err: unknown) {
         const message =
           err instanceof Error
             ? err.message
@@ -193,6 +206,7 @@ export function useMonetization(): UseMonetizationReturn {
   return {
     dashboard,
     wallet,
+    monetization,
 
     revenueSources,
     chart,

@@ -15,11 +15,11 @@ import SettingsItem from "@/components/settings/SettingsItem";
 
 export default function PrivacyPage() {
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingTop: 80,
+          paddingTop: 20,
           paddingBottom: 40,
         }}
         showsVerticalScrollIndicator={false}
@@ -102,14 +102,14 @@ export default function PrivacyPage() {
                 icon={<Shield size={20} color="#6b7280" />}
                 title="Privacy Policy"
                 description="Learn how Tribe handles your data."
-                href="/main/privacy-policy/"
+                href="/privacy-policy/"
               />
 
               <SettingsItem
                 icon={<FileText size={20} color="#6b7280" />}
                 title="Terms & Conditions"
                 description="Read Tribe's terms of service."
-                href="/main/terms/"
+                href="/terms/"
               />
 
               {/*

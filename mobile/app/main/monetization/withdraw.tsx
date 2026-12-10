@@ -29,10 +29,29 @@ import type {
 
 function maskAccountNumber(value?: string | null) {
   if (!value) return "••••••••";
+
   const number = String(value);
+
   return number.length <= 4
     ? number
     : `•••• ${number.slice(-4)}`;
+}
+
+function getBankAccountDetails(account: BankAccount) {
+  // Supports both native camelCase and backend snake_case fields.
+  const data = account as BankAccount & {
+    bank_name?: string;
+    account_name?: string;
+    account_number?: string;
+    is_default?: boolean;
+  };
+
+  return {
+    bankName: data.bankName ?? data.bank_name ?? "Bank account",
+    accountName: data.accountName ?? data.account_name ?? "",
+    accountNumber: data.accountNumber ?? data.account_number ?? "",
+    isDefault: data.isDefault ?? data.is_default ?? false,
+  };
 }
 
 function getPayoutStatus(status?: string) {
@@ -40,27 +59,36 @@ function getPayoutStatus(status?: string) {
     case "completed":
       return {
         label: "Completed",
-        style: "bg-emerald-500/15 text-emerald-400",
+        textClass: "text-emerald-400",
+        backgroundClass: "bg-emerald-500/15",
       };
+
     case "failed":
       return {
         label: "Failed",
-        style: "bg-red-500/15 text-red-400",
+        textClass: "text-red-400",
+        backgroundClass: "bg-red-500/15",
       };
+
     case "cancelled":
       return {
         label: "Cancelled",
-        style: "bg-white/10 text-white/50",
+        textClass: "text-white/50",
+        backgroundClass: "bg-white/10",
       };
+
     case "processing":
       return {
         label: "Processing",
-        style: "bg-blue-500/15 text-blue-400",
+        textClass: "text-blue-400",
+        backgroundClass: "bg-blue-500/15",
       };
+
     default:
       return {
         label: "Pending",
-        style: "bg-amber-500/15 text-amber-400",
+        textClass: "text-amber-400",
+        backgroundClass: "bg-amber-500/15",
       };
   }
 }
@@ -89,7 +117,6 @@ export default function PayoutsScreen() {
     success: withdrawalSuccess,
     error: withdrawalSubmitError,
     submitWithdrawal,
-    reset: resetWithdrawal,
   } = useWithdraw();
 
   const {
@@ -130,7 +157,8 @@ export default function PayoutsScreen() {
         String(account.id) === String(selectedBankId)
     ) ??
     bankAccounts?.find(
-      (account: BankAccount) => account.isDefault
+      (account: BankAccount) =>
+        getBankAccountDetails(account).isDefault
     ) ??
     bankAccounts?.[0] ??
     null;
@@ -191,13 +219,16 @@ export default function PayoutsScreen() {
 
     const result = await submitWithdrawal({
       amount: numericAmount,
-      bankAccountId: String(selectedBankAccount.id),
+      bankAccountId: selectedBankAccount.id,
+      currency: "NGN",
     });
 
     if (result) {
       setAmount("");
-      resetWithdrawal();
+      setBankPickerOpen(false);
+
       await refresh();
+
       Alert.alert(
         "Withdrawal submitted",
         "Your withdrawal request was submitted successfully."
@@ -206,7 +237,7 @@ export default function PayoutsScreen() {
   };
 
   const setMaxAmount = () => {
-    if (availableBalance > 0) {
+    if (availableBalance > 0 && !busy) {
       setAmount(Number(availableBalance).toFixed(2));
     }
   };
@@ -225,11 +256,13 @@ export default function PayoutsScreen() {
         }
         keyboardShouldPersistTaps="handled"
       >
-        {/* Header */}
+        {/* Page header */}
         <View className="mb-6 flex-row items-center justify-between">
           <View className="flex-1 flex-row items-center">
             <Pressable
               onPress={back}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
               className="mr-3 h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]"
             >
               <Text className="text-xl text-white">‹</Text>
@@ -239,6 +272,7 @@ export default function PayoutsScreen() {
               <Text className="text-xl font-bold text-white">
                 Payouts
               </Text>
+
               <Text className="mt-1 text-xs text-white/40">
                 Manage withdrawals and payout history.
               </Text>
@@ -248,21 +282,27 @@ export default function PayoutsScreen() {
           <Pressable
             onPress={() => void refresh()}
             disabled={busy}
+            accessibilityRole="button"
             className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2"
           >
-            <Text className="text-xs font-semibold text-[#FFD84D]">
-              Refresh
-            </Text>
+            {busy ? (
+              <ActivityIndicator color="#FFD84D" size="small" />
+            ) : (
+              <Text className="text-xs font-semibold text-[#FFD84D]">
+                Refresh
+              </Text>
+            )}
           </Pressable>
         </View>
 
-        {/* Wallet card */}
+        {/* Wallet summary */}
         <View className="mb-5 overflow-hidden rounded-2xl border border-[#FFD84D]/20 bg-[#121212] p-5">
           <View className="flex-row items-center justify-between">
             <View>
               <Text className="text-xs font-medium uppercase tracking-wide text-white/40">
                 Tribe wallet
               </Text>
+
               <Text className="mt-1 text-sm font-medium text-white">
                 Creator earnings
               </Text>
@@ -278,6 +318,7 @@ export default function PayoutsScreen() {
           <Text className="mt-6 text-xs text-white/40">
             Available balance
           </Text>
+
           <Text className="mt-1 text-3xl font-bold text-white">
             {formatCurrency(availableBalance, currency)}
           </Text>
@@ -287,6 +328,7 @@ export default function PayoutsScreen() {
               <Text className="text-[10px] font-medium uppercase tracking-wide text-white/35">
                 Pending
               </Text>
+
               <Text className="mt-2 text-sm font-semibold text-white">
                 {formatCurrency(pendingBalance, currency)}
               </Text>
@@ -296,6 +338,7 @@ export default function PayoutsScreen() {
               <Text className="text-[10px] font-medium uppercase tracking-wide text-white/35">
                 Total earned
               </Text>
+
               <Text className="mt-2 text-sm font-semibold text-white">
                 {formatCurrency(totalEarnings, currency)}
               </Text>
@@ -306,6 +349,7 @@ export default function PayoutsScreen() {
             onPress={() =>
               push("/main/monetization/transactions")
             }
+            accessibilityRole="button"
             className="mt-4 items-center rounded-xl border border-white/10 bg-white/[0.03] py-3"
           >
             <Text className="text-xs font-semibold text-white/70">
@@ -314,11 +358,12 @@ export default function PayoutsScreen() {
           </Pressable>
         </View>
 
-        {/* Withdraw card */}
+        {/* Withdrawal form */}
         <View className="mb-5 rounded-2xl border border-white/[0.08] bg-[#121212] p-4">
           <Text className="text-base font-semibold text-white">
             Withdraw earnings
           </Text>
+
           <Text className="mt-1 text-xs leading-5 text-white/40">
             Transfer your available earnings to your payout account.
           </Text>
@@ -327,12 +372,13 @@ export default function PayoutsScreen() {
             <Text className="text-xs text-white/40">
               Available to withdraw
             </Text>
+
             <Text className="mt-1 text-2xl font-bold text-white">
               {formatCurrency(availableBalance, currency)}
             </Text>
           </View>
 
-          {/* Amount input */}
+          {/* Withdrawal amount */}
           <View className="mt-5">
             <View className="mb-2 flex-row items-center justify-between">
               <Text className="text-xs font-medium text-white/60">
@@ -357,7 +403,7 @@ export default function PayoutsScreen() {
               <TextInput
                 value={amount}
                 onChangeText={(value) => {
-                  if (/^\\d*\\.?\\d{0,2}$/.test(value)) {
+                  if (/^\d*\.?\d{0,2}$/.test(value)) {
                     setAmount(value);
                   }
                 }}
@@ -394,19 +440,30 @@ export default function PayoutsScreen() {
                     setBankPickerOpen((value) => !value)
                   }
                   disabled={busy}
+                  accessibilityRole="button"
                   className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
                 >
                   <Text className="text-sm font-semibold text-white">
-                    {selectedBankAccount?.bankName ??
-                      "Select bank account"}
+                    {selectedBankAccount
+                      ? getBankAccountDetails(selectedBankAccount).bankName
+                      : "Select bank account"}
                   </Text>
+
                   <Text className="mt-1 text-xs text-white/40">
-                    {selectedBankAccount?.accountName ?? ""}
-                    {selectedBankAccount?.accountName ? " • " : ""}
+                    {selectedBankAccount
+                      ? getBankAccountDetails(selectedBankAccount).accountName
+                      : ""}
+                    {selectedBankAccount &&
+                    getBankAccountDetails(selectedBankAccount).accountName
+                      ? " • "
+                      : ""}
                     {maskAccountNumber(
-                      selectedBankAccount?.accountNumber
+                      selectedBankAccount
+                        ? getBankAccountDetails(selectedBankAccount).accountNumber
+                        : ""
                     )}
                   </Text>
+
                   <Text className="mt-2 text-[10px] font-semibold text-[#FFD84D]">
                     {bankPickerOpen
                       ? "Close account list"
@@ -416,30 +473,38 @@ export default function PayoutsScreen() {
 
                 {bankPickerOpen && (
                   <View className="mt-2 rounded-xl border border-white/10 bg-[#181818] p-2">
-                    {bankAccounts.map((account: BankAccount) => (
-                      <Pressable
-                        key={String(account.id)}
-                        onPress={() => {
-                          setSelectedBankId(String(account.id));
-                          setBankPickerOpen(false);
-                        }}
-                        className="rounded-lg p-3"
-                      >
-                        <Text className="text-sm font-medium text-white">
-                          {account.bankName}
-                        </Text>
-                        <Text className="mt-1 text-xs text-white/40">
-                          {account.accountName} •{" "}
-                          {maskAccountNumber(account.accountNumber)}
-                        </Text>
-                        {String(account.id) ===
-                          String(selectedBankAccount?.id) && (
-                          <Text className="mt-1 text-[10px] font-semibold text-[#FFD84D]">
-                            Selected
+                    {bankAccounts.map((account: BankAccount) => {
+                      const details = getBankAccountDetails(account);
+                      const isSelected =
+                        String(account.id) ===
+                        String(selectedBankAccount?.id);
+
+                      return (
+                        <Pressable
+                          key={String(account.id)}
+                          onPress={() => {
+                            setSelectedBankId(String(account.id));
+                            setBankPickerOpen(false);
+                          }}
+                          className="rounded-lg p-3"
+                        >
+                          <Text className="text-sm font-medium text-white">
+                            {details.bankName}
                           </Text>
-                        )}
-                      </Pressable>
-                    ))}
+
+                          <Text className="mt-1 text-xs text-white/40">
+                            {details.accountName} •{" "}
+                            {maskAccountNumber(details.accountNumber)}
+                          </Text>
+
+                          {isSelected && (
+                            <Text className="mt-1 text-[10px] font-semibold text-[#FFD84D]">
+                              Selected
+                            </Text>
+                          )}
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 )}
               </>
@@ -448,9 +513,11 @@ export default function PayoutsScreen() {
                 <Text className="text-sm font-medium text-white">
                   No bank account added
                 </Text>
+
                 <Text className="mt-1 text-xs leading-5 text-white/40">
                   Add a payout account before submitting a withdrawal.
                 </Text>
+
                 <Pressable
                   onPress={() =>
                     push("/main/monetization/settings")
@@ -465,7 +532,7 @@ export default function PayoutsScreen() {
             )}
           </View>
 
-          {/* Errors and success */}
+          {/* Withdrawal errors */}
           {(withdrawalSubmitError ||
             withdrawalError ||
             walletError) && (
@@ -476,12 +543,14 @@ export default function PayoutsScreen() {
             </Text>
           )}
 
+          {/* Withdrawal success */}
           {withdrawalSuccess && (
             <Text className="mt-4 text-xs leading-5 text-emerald-400">
-              Withdrawal submitted successfully.
+              Your withdrawal request was submitted.
             </Text>
           )}
 
+          {/* Submit withdrawal */}
           <Pressable
             onPress={() => void handleWithdraw()}
             disabled={
@@ -490,6 +559,7 @@ export default function PayoutsScreen() {
               numericAmount <= 0 ||
               !!amountError
             }
+            accessibilityRole="button"
             className={`mt-5 h-12 flex-row items-center justify-center rounded-xl ${
               busy ||
               !selectedBankAccount ||
@@ -502,6 +572,7 @@ export default function PayoutsScreen() {
             {withdrawing || walletWithdrawing ? (
               <>
                 <ActivityIndicator color="#FFD84D" />
+
                 <Text className="ml-2 text-sm font-semibold text-white">
                   Processing withdrawal...
                 </Text>
@@ -533,23 +604,26 @@ export default function PayoutsScreen() {
         {/* Payout history */}
         <View className="rounded-2xl border border-white/[0.08] bg-[#121212] p-4">
           <View className="mb-4 flex-row items-center justify-between">
-            <View>
+            <View className="flex-1">
               <Text className="text-base font-semibold text-white">
                 Payout history
               </Text>
+
               <Text className="mt-1 text-xs text-white/40">
-                Your recent withdrawal requests.
+                Review your withdrawal requests and payout statuses.
               </Text>
             </View>
 
             <Text className="rounded-lg bg-white/[0.05] px-2.5 py-1.5 text-[11px] text-white/50">
-              {payoutCount}
+              {payoutCount}{" "}
+              {payoutCount === 1 ? "payout" : "payouts"}
             </Text>
           </View>
 
           {payoutsLoading ? (
             <View className="items-center py-8">
               <ActivityIndicator color="#FFD84D" />
+
               <Text className="mt-3 text-xs text-white/40">
                 Loading payouts...
               </Text>
@@ -559,6 +633,7 @@ export default function PayoutsScreen() {
               <Text className="text-xs leading-5 text-red-300">
                 {payoutsError}
               </Text>
+
               <Pressable
                 onPress={() => void refreshPayouts()}
                 className="mt-3 self-start rounded-lg bg-white/[0.06] px-3 py-2"
@@ -573,6 +648,7 @@ export default function PayoutsScreen() {
               <Text className="text-sm font-medium text-white/70">
                 No payouts yet
               </Text>
+
               <Text className="mt-2 text-center text-xs leading-5 text-white/35">
                 Your withdrawal history will appear here after you submit a request.
               </Text>
@@ -583,27 +659,45 @@ export default function PayoutsScreen() {
                 const status = getPayoutStatus(payout.status);
 
                 return (
-                  <View
+                  <Pressable
                     key={String(payout.id ?? payout.reference)}
+                    onPress={() =>
+                      push(
+                        `/main/monetization/payouts/${encodeURIComponent(
+                          String(payout.id)
+                        )}`
+                      )
+                    }
                     className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-4"
                   >
                     <View className="flex-row items-start justify-between">
                       <View className="flex-1 pr-3">
                         <Text className="text-sm font-semibold text-white">
                           {formatCurrency(
-                            Number(payout.amount ?? payout.sourceAmount ?? 0),
+                            Number(
+                              payout.amount ??
+                              payout.sourceAmount ??
+                              0
+                            ),
                             payout.currency ?? currency
                           )}
                         </Text>
+
                         <Text className="mt-1 text-xs text-white/40">
                           {payout.createdAt
-                            ? new Date(payout.createdAt).toLocaleDateString()
+                            ? new Date(
+                                payout.createdAt
+                              ).toLocaleDateString()
                             : "Payout request"}
                         </Text>
                       </View>
 
-                      <View className="rounded-lg bg-white/[0.05] px-2.5 py-1.5">
-                        <Text className="text-[10px] font-semibold text-white/65">
+                      <View
+                        className={`rounded-lg px-2.5 py-1.5 ${status.backgroundClass}`}
+                      >
+                        <Text
+                          className={`text-[10px] font-semibold ${status.textClass}`}
+                        >
                           {status.label}
                         </Text>
                       </View>
@@ -614,16 +708,24 @@ export default function PayoutsScreen() {
                         Reference: {payout.reference}
                       </Text>
                     )}
-                  </View>
+
+                    <Text className="mt-3 text-[10px] font-semibold text-[#FFD84D]">
+                      View payout details →
+                    </Text>
+                  </Pressable>
                 );
               })}
             </View>
           )}
         </View>
 
-        <Text className="mt-4 text-center text-[10px] leading-4 text-white/30">
-          Payout processing times may vary. A submitted request does not
-          necessarily mean the funds have reached your bank account.
+        {/* Payout notice */}
+        <Text className="mt-4 text-center text-[10px] leading-5 text-white/30">
+          Tribe will respond to withdrawal requests within seven days.
+          Requests are reviewed before processing, and the response
+          deadline is not a guarantee of bank settlement within that
+          period. Where currency conversion applies, the final payout
+          amount may change with the applicable exchange rate.
         </Text>
       </ScrollView>
     </View>

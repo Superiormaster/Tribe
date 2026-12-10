@@ -10,7 +10,10 @@ import {
   View,
 } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
-import { GoogleSignin } from "@react-native-google-signin/google-signin";
+import {
+  GoogleSignin,
+  isSuccessResponse,
+} from "@react-native-google-signin/google-signin";
 
 import { apiRequest, setAccessToken } from "@/utils/api";
 import { UserContext } from "@/components/UserContext";
@@ -84,80 +87,112 @@ export default function LoginPage() {
   }, []);
 
   async function handleGoogleLogin() {
-    if (authLoading) return;
-
+    if (authLoading || loading) return;
+  
     setAuthLoading(true);
     setError("");
-
+  
     try {
+      // Clear the previous Google Sign-In session.
+      // This allows the user to select another Google account.
+      try {
+        await GoogleSignin.signOut();
+      } catch (signOutError) {
+        console.log(
+          "No previous Google session to clear:",
+          signOutError
+        );
+      }
+  
       await GoogleSignin.hasPlayServices({
         showPlayServicesUpdateDialog: true,
       });
-
+  
+      // Open Google account selection.
       const googleResult = await GoogleSignin.signIn();
-
-      const idToken =
-        googleResult?.data?.idToken ??
-        googleResult?.idToken;
-
-      if (!idToken) {
-        throw new Error("Google authentication token was not received.");
+      
+      if (!isSuccessResponse(googleResult)) {
+        return;
       }
-
-      const res = await apiRequest("api/users/google-login/", {
-        method: "POST",
-        data: {
-          token: idToken,
-        },
-      });
-
-      const { access, refresh, user } = res;
-
+      
+      const idToken = googleResult.data.idToken;
+      
+      if (!idToken) {
+        throw new Error(
+          "Google authentication token was not received."
+        );
+      }
+  
+      const res = await apiRequest(
+        "api/users/google-login/",
+        {
+          method: "POST",
+          data: {
+            token: idToken,
+          },
+        }
+      );
+  
+      const {
+        access,
+        refresh,
+        user,
+      } = res;
+  
       await storeRefreshToken(user.email, refresh);
-      
+  
       setAccessToken(access);
-      
+  
       updateSocketAccessToken(access);
-      
+  
       await setActiveAccount(user.email);
-
+  
       if (remember) {
         await saveAccount(user, "google");
       }
-      
-      const profile = await apiRequest("api/users/me/", {
-        method: "GET",
-      });
-      
+  
+      const profile = await apiRequest(
+        "api/users/me/",
+        {
+          method: "GET",
+        }
+      );
+  
       setUser(profile);
-      
-      console.log("After login setUser", profile);
-      
+  
       setAuthFailed(false);
-      
+  
       await saveCachedUser(profile);
-      
+  
       try {
         await handleOnboardingRedirect(push);
-      } catch (e) {
-        console.error(e);
+      } catch (error) {
+        console.error(
+          "Onboarding redirect failed:",
+          error
+        );
       }
+  
     } catch (err: any) {
-      console.error(err);
-
-      const message =
+      console.error("Google login error:", err);
+  
+      const errorMessage =
         err?.message ||
         err?.detail ||
         "Google login failed.";
-
+  
       if (
-        message.toLowerCase().includes("cancel") ||
-        message.toLowerCase().includes("cancelled")
+        errorMessage.toLowerCase().includes("cancel") ||
+        errorMessage.toLowerCase().includes("cancelled")
       ) {
         return;
       }
-
-      Alert.alert("Google login failed", message);
+  
+      Alert.alert(
+        "Google login failed",
+        errorMessage
+      );
+  
     } finally {
       setAuthLoading(false);
     }
@@ -340,7 +375,7 @@ export default function LoginPage() {
                 }
               />
 
-              <Text className="ml-2 text-sm text-gray-600 dark:text-gray-300">
+              <Text className="mr-2 text-sm text-gray-600 dark:text-gray-300">
                 Remember me
               </Text>
             </Pressable>

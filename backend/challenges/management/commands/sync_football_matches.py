@@ -41,23 +41,6 @@ class Command(BaseCommand):
             )
         )
 
-        # Step 1: Synchronize matches from your provider.
-        try:
-            sync_result = self.sync_provider_matches(
-                dry_run=dry_run,
-            )
-        except Exception as exc:
-            logger.exception(
-                "Football provider synchronization failed."
-            )
-            raise CommandError(
-                f"Provider synchronization failed: {exc}"
-            ) from exc
-
-        self.stdout.write(
-            f"Provider synchronization result: {sync_result}"
-        )
-
         # Step 2: Find challenges associated with football
         # predictions. Process each challenge independently.
         predictions = (
@@ -126,21 +109,4 @@ class Command(BaseCommand):
                 f"Skipped: {skipped}; "
                 f"Failed: {failed}."
             )
-        )
-
-    def sync_provider_matches(self, *, dry_run=False):
-        """
-        Connect this method to the existing football-provider
-        synchronization service.
-
-        This method must update your local Match records with
-        the provider's latest statuses and scores before challenge
-        status synchronization runs.
-
-        Replace this placeholder with your existing provider
-        synchronization call.
-        """
-        raise NotImplementedError(
-            "Connect sync_provider_matches() to the existing "
-            "football-provider synchronization service."
         )

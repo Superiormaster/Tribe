@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import {
   getTribeCoinBalance,
@@ -9,6 +13,10 @@ import {
   getTribeCoinRewards,
   spendTribeCoins,
 } from "@/utils/monetization/services/monetization";
+
+import {
+  TRANSACTIONS_PAGE_SIZE,
+} from "@/utils/monetization/constants/monetization";
 
 import type {
   TribeCoinBalance,
@@ -19,9 +27,19 @@ import type {
 
 interface UseTribeCoinsReturn {
   balance: TribeCoinBalance | null;
+
   transactions: TribeCoinTransaction[];
   rewards: TribeCoinTransaction[];
   conversionRates: CoinConversionRate[];
+
+  transactionsPage: number;
+  transactionsCount: number;
+  transactionsPageSize: number;
+  transactionsTotalPages: number;
+  transactionsHasNext: boolean;
+  transactionsHasPrevious: boolean;
+
+  setTransactionsPage: (page: number) => void;
 
   loading: boolean;
   spending: boolean;
@@ -51,6 +69,18 @@ export function useTribeCoins(): UseTribeCoinsReturn {
   const [conversionRates, setConversionRates] =
     useState<CoinConversionRate[]>([]);
 
+  const [transactionsPage, setTransactionsPageState] =
+    useState(1);
+
+  const [transactionsCount, setTransactionsCount] =
+    useState(0);
+
+  const [transactionsHasNext, setTransactionsHasNext] =
+    useState(false);
+
+  const [transactionsHasPrevious, setTransactionsHasPrevious] =
+    useState(false);
+
   const [loading, setLoading] =
     useState(true);
 
@@ -63,37 +93,98 @@ export function useTribeCoins(): UseTribeCoinsReturn {
   const [spendError, setSpendError] =
     useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const transactionsTotalPages = Math.ceil(
+    transactionsCount / TRANSACTIONS_PAGE_SIZE
+  );
 
-    try {
-      const [
-        balanceData,
-        transactionsData,
-        conversionData,
-        rewardsData,
-      ] = await Promise.all([
-        getTribeCoinBalance(),
-        getTribeCoinTransactions(),
-        getTribeCoinConversionRates(),
-        getTribeCoinRewards(),
-      ]);
+  const load = useCallback(
+    async (page = transactionsPage) => {
+      setLoading(true);
+      setError(null);
 
-      setBalance(balanceData);
-      setTransactions(transactionsData);
-      setConversionRates(conversionData);
-      setRewards(rewardsData);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load Tribe Coins."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      try {
+        const [
+          balanceData,
+          transactionsData,
+          conversionData,
+          rewardsData,
+        ] = await Promise.all([
+          getTribeCoinBalance(),
+
+          getTribeCoinTransactions(
+            page,
+            TRANSACTIONS_PAGE_SIZE,
+          ),
+
+          getTribeCoinConversionRates(),
+
+          getTribeCoinRewards(),
+        ]);
+
+        setBalance(balanceData);
+
+        setTransactions(
+          transactionsData.results
+        );
+
+        setTransactionsCount(
+          transactionsData.count
+        );
+
+        setTransactionsHasNext(
+          Boolean(transactionsData.next)
+        );
+
+        setTransactionsHasPrevious(
+          Boolean(transactionsData.previous)
+        );
+
+        setTransactionsPageState(page);
+
+        setConversionRates(conversionData);
+        setRewards(rewardsData);
+
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load Tribe Coins."
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [transactionsPage]
+  );
+
+  const setTransactionsPage = useCallback(
+    (page: number) => {
+      if (
+        !Number.isSafeInteger(page) ||
+        page < 1
+      ) {
+        return;
+      }
+
+      if (
+        transactionsTotalPages > 0 &&
+        page > transactionsTotalPages
+      ) {
+        return;
+      }
+
+      if (page === transactionsPage) {
+        return;
+      }
+
+      void load(page);
+    },
+    [
+      load,
+      transactionsPage,
+      transactionsTotalPages,
+    ]
+  );
 
   const spend = useCallback(
     async (
@@ -109,6 +200,7 @@ export function useTribeCoins(): UseTribeCoinsReturn {
         await load();
 
         return response.transactions;
+
       } catch (err) {
         const message =
           err instanceof Error
@@ -118,6 +210,7 @@ export function useTribeCoins(): UseTribeCoinsReturn {
         setSpendError(message);
 
         return null;
+
       } finally {
         setSpending(false);
       }
@@ -130,14 +223,24 @@ export function useTribeCoins(): UseTribeCoinsReturn {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load(1);
+  }, []);
 
   return {
     balance,
+
     transactions,
     rewards,
     conversionRates,
+
+    transactionsPage,
+    transactionsCount,
+    transactionsPageSize: TRANSACTIONS_PAGE_SIZE,
+    transactionsTotalPages,
+    transactionsHasNext,
+    transactionsHasPrevious,
+
+    setTransactionsPage,
 
     loading,
     spending,
@@ -145,7 +248,7 @@ export function useTribeCoins(): UseTribeCoinsReturn {
     error,
     spendError,
 
-    refresh: load,
+    refresh: () => load(),
 
     spend,
     resetSpendError,

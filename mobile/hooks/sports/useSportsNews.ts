@@ -1,6 +1,8 @@
-"use client";
-
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 
 import { getSportsNews } from "@/lib/sports/api";
 
@@ -74,7 +76,7 @@ export function useSportsNews(
   ]);
 
   useEffect(() => {
-    loadNews();
+    void loadNews();
   }, [loadNews]);
 
   return {

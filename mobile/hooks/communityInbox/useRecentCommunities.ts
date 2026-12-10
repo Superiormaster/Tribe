@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { apiRequest } from "@/utils/api";
+import type { MessageStatus } from "@/utils/chat/messageContract";
 
 import {
   sortInbox,
@@ -35,6 +36,7 @@ export type CommunityChat = {
 
   is_muted?: boolean;
   chat_type: "community";
+  status?: MessageStatus;
 };
 
 export function useCommunityRecentChats() {
@@ -88,19 +90,16 @@ export function useCommunityRecentChats() {
             res
           );
 
-          const merged =
-            res.results.map(
-              (
-                chat: CommunityChat
-              ) => ({
+          const merged: CommunityChat[] =
+            (res.results as CommunityChat[]).map(
+              (chat) => ({
                 ...chat,
-                chat_type:
-                  "community" as const,
+                chat_type: "community",
               })
             );
 
-          const sorted =
-            sortInbox(merged);
+          const sorted: CommunityChat[] =
+            sortInbox(merged) as CommunityChat[];
 
           setRecentChats(
             (prev) => {

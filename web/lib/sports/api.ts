@@ -367,13 +367,11 @@ export async function getSportsDashboard(): Promise<{
   );
 }
 
-export async function startLiveMonitor(
-  matchId: string | number
-): Promise<void> {
+export async function startGlobalLiveMonitor(): Promise<void> {
   const viewerId = getAnonymousViewerId();
 
   await sportsApi.post(
-    `/matches/${matchId}/live/monitor/`,
+    "/matches/live/monitor/",
     undefined,
     {
       headers: {
@@ -383,17 +381,151 @@ export async function startLiveMonitor(
   );
 }
 
-export async function heartbeatLiveMonitor(
-  matchId: string | number
-): Promise<void> {
+export async function heartbeatGlobalLiveMonitor(): Promise<void> {
   const viewerId = getAnonymousViewerId();
 
   await sportsApi.post(
-    `/matches/${matchId}/live/heartbeat/`,
+    "/matches/live/heartbeat/",
     undefined,
     {
       headers: {
         "X-Viewer-ID": viewerId,
+      },
+    }
+  );
+}
+
+export async function stopGlobalLiveMonitor(): Promise<void> {
+  const viewerId = getAnonymousViewerId();
+
+  await sportsApi.post(
+    "/matches/live/stop/",
+    undefined,
+    {
+      headers: {
+        "X-Viewer-ID": viewerId,
+      },
+    }
+  );
+}
+
+export async function getMatchEvents(
+  matchId: string | number
+) {
+  return request<{
+    count: number;
+    results: Match["events"];
+  }>(
+    `/matches/${matchId}/events/`,
+    {
+      cache: "no-store",
+    }
+  );
+}
+
+export async function getMatchStatistics(
+  matchId: string | number
+) {
+  return request<{
+    count: number;
+    results: any[];
+  }>(
+    `/matches/${matchId}/stats/`,
+    {
+      cache: "no-store",
+    }
+  );
+}
+
+export async function getMatchLineups(
+  matchId: string | number
+) {
+  return request<{
+    count: number;
+    results: Match["lineups"];
+  }>(
+    `/matches/${matchId}/lineups/`,
+    {
+      cache: "no-store",
+    }
+  );
+}
+
+export type MatchDetailCategory =
+  | "events"
+  | "statistics"
+  | "lineups";
+
+function getDetailEndpoint(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  return `/matches/${matchId}/details/${category}/monitor/`;
+}
+
+export async function registerMatchDetailViewer(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  console.log("[MATCH MONITOR] Starting registration", {
+    matchId,
+    category,
+    viewerId: getAnonymousViewerId(),
+  });
+
+  try {
+    const response = await sportsApi.post(
+      getDetailEndpoint(matchId, category),
+      { action: "register" },
+      {
+        headers: {
+          "X-Viewer-ID": getAnonymousViewerId(),
+        },
+      }
+    );
+
+    console.log(
+      "[MATCH MONITOR] Registration successful",
+      response
+    );
+
+    return response;
+
+  } catch (error) {
+    console.error(
+      "[MATCH MONITOR] Registration failed",
+      error
+    );
+
+    throw error;
+  }
+}
+
+export async function heartbeatMatchDetailViewer(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  return sportsApi.post(
+    getDetailEndpoint(matchId, category),
+    { action: "heartbeat" },
+    {
+      headers: {
+        "X-Viewer-ID": getAnonymousViewerId(),
+      },
+    }
+  );
+}
+
+export async function stopMatchDetailViewer(
+  matchId: string | number,
+  category: MatchDetailCategory
+) {
+  return sportsApi.post(
+    getDetailEndpoint(matchId, category),
+    { action: "stop" },
+    {
+      headers: {
+        "X-Viewer-ID": getAnonymousViewerId(),
       },
     }
   );

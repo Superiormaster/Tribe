@@ -1,9 +1,9 @@
 "use client";
 
-import type { ChallengeStats } from "@/types/challenges";
+import type { ChallengeStatsSummary } from "@/utils/types/challenges";
 
 type WinRateCardProps = {
-  stats: ChallengeStats;
+  stats: ChallengeStatsSummary;
 };
 
 export default function WinRateCard({ stats }: WinRateCardProps) {

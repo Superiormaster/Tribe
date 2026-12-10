@@ -441,29 +441,47 @@ export function useReels(reelId?: number) {
     setRefreshingFeed(true);
   
     try {
-      const res = await apiRequest(
+      // Step 1: Rebuild the backend reels cache.
+      await apiRequest(
         "api/post/refresh_reels/",
         {
           method: "POST",
         }
       );
   
-      const normalized: ReelFeedItem[] = (res.results || [])
+      // Step 2: Fetch reels from the rebuilt cache.
+      const feedRes = await apiRequest(
+        `api/post/reels/?page=1&page_size=${PAGE_SIZE}`
+      );
+  
+      // Step 3: Normalize the actual feed response.
+      const normalized: ReelFeedItem[] = (feedRes.results || [])
         .map(normalizeFeedItem)
         .filter(
           (item: ReelFeedItem | null): item is ReelFeedItem =>
             item !== null
         );
   
+      // Step 4: Update the feed.
       setReels(normalized);
       setPage(1);
-      setHasNext(Boolean(res.next));
+      setHasNext(Boolean(feedRes.next));
       hasReelsRef.current = normalized.length > 0;
   
-      toast.success("Reels refreshed");
+      toast.success(
+        normalized.length > 0
+          ? "Reels refreshed"
+          : "No reels available right now"
+      );
+  
     } catch (error) {
-      console.error("[useReels] Failed to refresh reels:", error);
+      console.error(
+        "[useReels] Failed to refresh reels:",
+        error
+      );
+  
       toast.error("Couldn't refresh reels. Please try again.");
+  
     } finally {
       refreshingRef.current = false;
       setRefreshingFeed(false);

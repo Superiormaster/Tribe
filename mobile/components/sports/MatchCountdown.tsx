@@ -1,12 +1,14 @@
 // src/components/sports/MatchCountdown.tsx
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
 import {
   CalendarDays,
   Clock,
   Timer,
   Trophy,
 } from "lucide-react-native";
+
 import {
   Image,
   Text,
@@ -49,21 +51,25 @@ export default function MatchCountdown({
     [matchDate]
   );
 
+  const completedRef = useRef(false);
+
   const [time, setTime] = useState<TimeRemaining>(() =>
     calculateTimeRemaining(targetTime)
   );
 
   useEffect(() => {
     const update = () => {
-      const remaining =
-        calculateTimeRemaining(targetTime);
+      const remaining = calculateTimeRemaining(targetTime);
 
       setTime(remaining);
 
-      if (remaining.completed) {
+      if (remaining.completed && !completedRef.current) {
+        completedRef.current = true;
         onComplete?.();
       }
     };
+
+    completedRef.current = false;
 
     update();
 
@@ -74,11 +80,13 @@ export default function MatchCountdown({
     };
   }, [targetTime, onComplete]);
 
+  const normalizedStatus = status?.trim().toLowerCase();
+
   const isUpcoming =
-    !status ||
-    status === "scheduled" ||
-    status === "upcoming" ||
-    status === "not_started";
+    !normalizedStatus ||
+    normalizedStatus === "scheduled" ||
+    normalizedStatus === "upcoming" ||
+    normalizedStatus === "not_started";
 
   if (!isUpcoming || time.completed) {
     return null;
@@ -86,33 +94,33 @@ export default function MatchCountdown({
 
   return (
     <View
-      className={[
-        "relative overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
-        className,
-      ].join(" ")}
+      className={`relative overflow-hidden rounded-3xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900 ${className}`}
     >
       {/* Decorative background */}
       <View className="absolute -right-20 -top-20 h-48 w-48 rounded-full bg-indigo-600/10" />
 
       <View className="absolute -bottom-24 -left-16 h-48 w-48 rounded-full bg-gray-200/40 dark:bg-gray-800/40" />
 
-      <View className="relative px-5 py-6">
+      <View className="relative px-5 py-6 sm:px-8 sm:py-8">
         {/* Competition */}
         {competitionName && (
           <View className="mb-5 flex-row items-center justify-center gap-2">
             <Trophy
               size={16}
-              color="#4f46e5"
+              color="#6366f1"
             />
 
-            <Text className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            <Text
+              numberOfLines={1}
+              className="text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+            >
               {competitionName}
             </Text>
           </View>
         )}
 
         {/* Match teams */}
-        <View className="flex-row items-center gap-3">
+        <View className="flex-row items-center gap-3 sm:gap-6">
           <Team
             name={homeTeamName}
             logo={homeTeamLogo}
@@ -137,7 +145,7 @@ export default function MatchCountdown({
           <View className="mb-3 flex-row items-center justify-center gap-2">
             <Timer
               size={16}
-              color="#4f46e5"
+              color="#6366f1"
             />
 
             <Text className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -145,7 +153,7 @@ export default function MatchCountdown({
             </Text>
           </View>
 
-          <View className="flex-row gap-2">
+          <View className="flex-row gap-2 sm:mx-auto sm:max-w-md sm:gap-3">
             <CountdownBox
               value={time.days}
               label="Days"
@@ -173,7 +181,7 @@ export default function MatchCountdown({
           <View className="flex-row items-center gap-1.5">
             <CalendarDays
               size={14}
-              color="#4f46e5"
+              color="#6366f1"
             />
 
             <Text className="text-xs text-gray-500 dark:text-gray-400">
@@ -184,7 +192,7 @@ export default function MatchCountdown({
           <View className="flex-row items-center gap-1.5">
             <Clock
               size={14}
-              color="#4f46e5"
+              color="#6366f1"
             />
 
             <Text className="text-xs text-gray-500 dark:text-gray-400">
@@ -206,76 +214,49 @@ function Team({
   logo?: string;
   align: "left" | "right";
 }) {
-  const isRight = align === "right";
-
   return (
     <View
-      className={[
-        "min-w-0 flex-1 flex-row items-center gap-3",
-        isRight
+      className={`min-w-0 flex-1 flex-row items-center gap-3 ${
+        align === "right"
           ? "justify-end"
-          : "justify-start",
-      ].join(" ")}
+          : "justify-start"
+      }`}
     >
-      {isRight ? (
-        <>
-          <View className="min-w-0 flex-1 items-end">
-            <Text
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              className="text-right text-sm font-bold text-gray-900 dark:text-white"
-            >
-              {name}
-            </Text>
-          </View>
-
-          <TeamLogo
-            name={name}
-            logo={logo}
-          />
-        </>
-      ) : (
-        <>
-          <TeamLogo
-            name={name}
-            logo={logo}
-          />
-
-          <View className="min-w-0 flex-1 items-start">
-            <Text
-              numberOfLines={1}
-              ellipsizeMode="tail"
-              className="text-left text-sm font-bold text-gray-900 dark:text-white"
-            >
-              {name}
-            </Text>
-          </View>
-        </>
+      {align === "right" && (
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            className="text-right text-sm font-bold text-gray-900 dark:text-white sm:text-base"
+          >
+            {name}
+          </Text>
+        </View>
       )}
-    </View>
-  );
-}
 
-function TeamLogo({
-  name,
-  logo,
-}: {
-  name: string;
-  logo?: string;
-}) {
-  return (
-    <View className="h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-2 shadow-sm dark:border-gray-700 dark:bg-gray-800">
-      {logo ? (
-        <Image
-          source={{ uri: logo }}
-          accessibilityLabel={name}
-          resizeMode="contain"
-          className="h-full w-full"
-        />
-      ) : (
-        <Text className="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">
-          {name.charAt(0)}
-        </Text>
+      <View className="h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-50 p-2 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        {logo ? (
+          <Image
+            source={{ uri: logo }}
+            accessibilityLabel={name}
+            resizeMode="contain"
+            className="h-full w-full"
+          />
+        ) : (
+          <Text className="text-sm font-extrabold text-indigo-600 dark:text-indigo-400">
+            {name.charAt(0)}
+          </Text>
+        )}
+      </View>
+
+      {align === "left" && (
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            className="text-left text-sm font-bold text-gray-900 dark:text-white sm:text-base"
+          >
+            {name}
+          </Text>
+        </View>
       )}
     </View>
   );
@@ -289,12 +270,12 @@ function CountdownBox({
   label: string;
 }) {
   return (
-    <View className="min-w-0 flex-1 items-center rounded-xl border border-gray-200 bg-gray-50 px-2 py-3 dark:border-gray-700 dark:bg-gray-800/70">
-      <Text className="text-xl font-extrabold text-gray-900 dark:text-white">
+    <View className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-gray-50 px-2 py-3 dark:border-gray-700 dark:bg-gray-800/70">
+      <Text className="text-center text-xl font-extrabold text-gray-900 dark:text-white sm:text-2xl">
         {String(value).padStart(2, "0")}
       </Text>
 
-      <Text className="mt-1 text-[10px] font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500">
+      <Text className="mt-1 text-center text-[10px] font-bold uppercase tracking-wide text-gray-400 dark:text-gray-500">
         {label}
       </Text>
     </View>
@@ -319,17 +300,14 @@ function calculateTimeRemaining(
     };
   }
 
-  const totalSeconds = Math.floor(
-    difference / 1000
-  );
+  const totalSeconds = Math.floor(difference / 1000);
 
   const days = Math.floor(
     totalSeconds / (60 * 60 * 24)
   );
 
   const hours = Math.floor(
-    (totalSeconds % (60 * 60 * 24)) /
-      (60 * 60)
+    (totalSeconds % (60 * 60 * 24)) / (60 * 60)
   );
 
   const minutes = Math.floor(
@@ -347,16 +325,14 @@ function calculateTimeRemaining(
   };
 }
 
-function formatMatchDate(
-  value: string | Date
-) {
+function formatMatchDate(value: string | Date) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return "";
   }
 
-  return date.toLocaleDateString("en-NG", {
+  return date.toLocaleDateString(undefined, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -364,16 +340,14 @@ function formatMatchDate(
   });
 }
 
-function formatMatchTime(
-  value: string | Date
-) {
+function formatMatchTime(value: string | Date) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return "";
   }
 
-  return date.toLocaleTimeString("en-NG", {
+  return date.toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
   });

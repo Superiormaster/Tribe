@@ -90,6 +90,18 @@ class Chat(models.Model):
             ],
         ).exists()
 
+    class Meta:
+      constraints = [
+          models.UniqueConstraint(
+              fields=["community"],
+              condition=models.Q(
+                  chat_type="community",
+                  community__isnull=False,
+              ),
+              name="unique_community_chat",
+          ),
+      ]
+
 class ChatParticipant(models.Model):
     ROLE = (
         ("member", "Member"),

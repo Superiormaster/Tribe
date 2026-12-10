@@ -1,93 +1,107 @@
-export function restoreFiles(files: any[] = []) {
-  return files.map((f) => {
-    if (f instanceof File) {
-      if (!(f as any).preview) {
-        (f as any).preview =
-          URL.createObjectURL(f);
+import type { LocalFile } from "@/utils/chat/messageContract";
+import type { NativeMediaFile } from "@/utils/chat/nativeMediaFile";
+
+import { getMediaType } from "@/utils/chat/getMediaType";
+
+type RestoredLocalFile = LocalFile & {
+  mediaType?: NativeMediaFile["mediaType"];
+};
+
+export function restoreFiles(
+  files: unknown[] = []
+): RestoredLocalFile[] {
+  return files
+    .filter(
+      (file): file is Record<string, any> =>
+        typeof file === "object" && file !== null
+    )
+    .map((file, index): RestoredLocalFile | null => {
+      const blob =
+        typeof file.blob === "object" && file.blob !== null
+          ? file.blob
+          : {};
+
+      const uri =
+        file.uri ||
+        file.preview ||
+        file.media_url ||
+        blob.uri ||
+        blob.preview ||
+        blob.media_url;
+
+      if (typeof uri !== "string" || !uri.trim()) {
+        console.warn("[restoreFiles] Missing media URI:", file);
+        return null;
       }
-  
-      if (!(f as any).mediaType) {
-        (f as any).mediaType =
-          f.type.startsWith("video/")
-            ? "video"
-            : f.type.startsWith("image/")
-              ? "image"
-              : f.type.startsWith("audio/")
-                ? "audio"
-                : undefined;
-      }
 
-      return f;
-    }
-  
-    console.log(
-      "[restoreFiles input]",
-      files
-    );
+      const type =
+        file.type ||
+        file.mimeType ||
+        blob.type ||
+        blob.mimeType ||
+        "application/octet-stream";
 
-    const blob =
-      f?.blob instanceof Blob
-        ? f.blob
-        : null;
+      const name =
+        file.name ||
+        blob.name ||
+        `media-${Date.now()}-${index}`;
 
-    if (!blob) {
-      return f;
-    }
-
-    const type =
-      f.type ||
-      blob.type ||
-      "application/octet-stream";
-
-    const file = new File(
-      [blob],
-      f.name || "file",
-      {
+      const detectedMediaType = getMediaType({
+        name,
         type,
-
-        lastModified:
-          f.lastModified ??
-          Date.now(),
-      }
-    );
-
-    (file as any).preview =
-      URL.createObjectURL(file);
-
-    (file as any).media_url =
-      f.media_url ?? null;
-
-    (file as any).thumbnail =
-      f.thumbnail ?? null;
-
-    (file as any).duration =
-      f.duration ?? null;
+        mimeType: type,
+        uri,
+      });
   
-    (file as any).mediaType =
-      type.startsWith("video/")
-        ? "video"
-        : type.startsWith("image/")
-          ? "image"
-          : type.startsWith("audio/")
-            ? "audio"
+      const mediaType:
+        NativeMediaFile["mediaType"] =
+          detectedMediaType === "image" ||
+          detectedMediaType === "video" ||
+          detectedMediaType === "audio" ||
+          detectedMediaType === "file"
+            ? detectedMediaType
             : undefined;
 
-    console.log(
-      "[restoreFiles output]",
-      {
-        name: file.name,
-        type: file.type,
+      const size =
+        typeof file.size === "number" && Number.isFinite(file.size)
+          ? file.size
+          : typeof blob.size === "number" && Number.isFinite(blob.size)
+            ? blob.size
+            : 0;
+
+      const mediaUrl =
+        file.media_url ?? blob.media_url ?? undefined;
+
+      const thumbnail =
+        file.thumbnail ?? blob.thumbnail ?? undefined;
+
+      return {
+        uri,
+        name,
+        type,
+        size,
+
         preview:
-          (file as any).preview,
-        thumbnail:
-          (file as any).thumbnail,
-        duration:
-          (file as any).duration,
+          file.preview ||
+          blob.preview ||
+          uri,
+
         media_url:
-          (file as any).media_url,
-      }
+          typeof mediaUrl === "string" ? mediaUrl : undefined,
+
+        thumbnail:
+          typeof thumbnail === "string" ? thumbnail : undefined,
+
+        duration:
+          typeof (file.duration ?? blob.duration) === "number"
+            ? (file.duration ?? blob.duration)
+            : undefined,
+
+        mediaType,
+      };
+    })
+    .filter(
+      (file): file is RestoredLocalFile =>
+        file !== null
     );
-  
-    return file;
-  });
 }

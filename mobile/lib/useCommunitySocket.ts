@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -78,12 +79,30 @@ export function useCommunitySocket(
       >()
     );
 
+  const setHandlersRef = useRef<
+    ((handlers: CommunityHandlers) => void) | null
+  >(null);
+  
+  const setHandlers = useCallback(
+    (handlers: CommunityHandlers) => {
+      setHandlersRef.current?.(handlers);
+    },
+    []
+  );
+  
   useEffect(() => {
     if (
       !communityId ||
       !currentUser?.id
     ) {
       setSocketReady(false);
+      return;
+    }
+
+    if (!socketRef) {
+      console.error(
+        "❌ COMMUNITY SOCKET: socketRef was not provided"
+      );
       return;
     }
 
@@ -666,24 +685,7 @@ export function useCommunitySocket(
         };
     };
 
-    if (socket) {
-      setCommunityHandlers({
-        setMessages:
-          (() => {
-            return () => {};
-          }) as any,
-
-        setTypingUsers:
-          (() => {
-            return () => {};
-          }) as any,
-
-        setOnlineCount:
-          (() => {
-            return () => {};
-          }) as any,
-      });
-    }
+    setHandlersRef.current = setCommunityHandlers;
 
     return () => {
       mountedRef.current =
@@ -747,6 +749,7 @@ export function useCommunitySocket(
       );
 
       typingTimeouts.current.clear();
+      setHandlersRef.current = null;
 
       setSocketReady(false);
 
@@ -860,5 +863,6 @@ export function useCommunitySocket(
     socketRef,
     pinMessage,
     socketReady,
+    setHandlers,
   };
 }

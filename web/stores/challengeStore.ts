@@ -242,9 +242,8 @@ export const useChallengeStore = create<ChallengeStore>((set) => ({
           ...state.footballPredictions,
 
           [predictionId]: {
-            predictionId,
-
             ...existing,
+            predictionId,
 
             ...prediction,
           },

@@ -1,3 +1,5 @@
+import type { HeadToHeadGameType } from "./challenge";
+
 export type HeadToHeadSeasonStatus =
   | "draft"
   | "open"
@@ -8,11 +10,6 @@ export type HeadToHeadSeasonStatus =
 export type HeadToHeadSeasonFormat =
   | "round_robin"
   | "swiss";
-
-export type HeadToHeadGameType =
-  | "signal"
-  | "memory"
-  | "shift";
 
 export type HeadToHeadSeason = {
   id: number;
@@ -35,6 +32,7 @@ export type HeadToHeadSeason = {
 
   entry_fee: string;
   reward_pool: string;
+  initial_reward_pool?: string;
 
   matches_per_day: number;
   fixture_timezone: string;
@@ -43,7 +41,27 @@ export type HeadToHeadSeason = {
   allow_direct_challenges: boolean;
   one_match_per_opponent: boolean;
 
-  metadata: Record<string, unknown>;
+  difficulty?: string;
+
+  completed_at?: string | null;
+
+  completion?: Record<string, unknown>;
+
+  timeout_notice?: {
+    type: string;
+    title: string;
+    message: string;
+    played_matches: boolean;
+    points_finalized: boolean;
+    reward_eligible: boolean;
+    rewards_paid: boolean;
+  } | null;
+
+  reward_eligible?: boolean;
+  rewards_paid?: boolean;
+
+  registration_locked?: boolean;
+  locked_player_count?: number;
 
   created_at: string;
   updated_at: string;
@@ -111,6 +129,14 @@ export type HeadToHeadSeasonFixture = {
 
   scheduled_at: string;
   expires_at: string;
+  duration_seconds?: number;
+  duration_minutes?: number;
+  
+  opponent_online?: boolean;
+  
+  my_ready_status?: boolean;
+  opponent_ready_status?: boolean;
+  both_players_ready?: boolean;
 
   status: HeadToHeadFixtureStatus;
 
@@ -118,6 +144,8 @@ export type HeadToHeadSeasonFixture = {
   player_two_points: number;
 
   winner: number | null;
+  winner_id: number | null;
+  winner_username: string | null;
 
   metadata: Record<string, unknown>;
  
@@ -129,7 +157,6 @@ export type HeadToHeadSeasonFixture = {
   player_one_username: string | null;
   player_two_username: string | null;
 
-  winner_id: number | null;
   completed_at: string | null;
 }
 
@@ -147,25 +174,95 @@ export type HeadToHeadLeaderboard = {
   current_user: HeadToHeadSeasonPlayer | null;
 };
 
-export type HeadToHeadSeasonReward = {
+/* ============================================================
+   Season Leaderboard
+   ============================================================ */
+
+export type HeadToHeadSeasonSummary = {
   id: number;
+  name: string;
+  status: HeadToHeadSeasonStatus;
+};
 
-  season: number;
-  player: number;
+export type HeadToHeadSeasonListResponse = {
+  seasons: HeadToHeadSeasonSummary[];
+};
 
+export type HeadToHeadSeasonLeaderboardUser = {
+  id: number;
+  username: string;
+  display_name: string;
+  avatar: string | null;
+};
+
+export type HeadToHeadSeasonLeaderboardEntry = {
+  rank: number;
+
+  is_current_user: boolean;
+
+  player_id: number;
+
+  user: HeadToHeadSeasonLeaderboardUser;
+
+  points: number;
+
+  wins: number;
+  draws: number;
+  losses: number;
+
+  challenges_completed: number;
+
+  streak: number;
+
+  trbc_won: string;
+
+  matches_scheduled: number;
+  matches_played: number;
+  matches_missed: number;
+
+  score_for: number;
+  score_against: number;
+  score_difference: number;
+};
+
+export type HeadToHeadSeasonCurrentUser = {
+  rank: number | null;
+
+  points: number;
+
+  wins: number;
+  draws: number;
+  losses: number;
+
+  challenges_completed: number;
+
+  streak: number;
+
+  trbc_won: string;
+};
+
+export type HeadToHeadSeasonLeaderboardResponse = {
+  period: "season";
+
+  season: HeadToHeadSeasonSummary;
+
+  entries: HeadToHeadSeasonLeaderboardEntry[];
+
+  current_user: HeadToHeadSeasonCurrentUser | null;
+};
+
+export interface HeadToHeadSeasonReward {
+  id: number;
+  season_id: number;
+  player_id: number;
+  username: string;
   rank: number;
   amount: string;
-
-  transaction: number | null;
-
+  transaction_id: number | null;
   reference: string;
-
   processed_at: string | null;
-
-  metadata: Record<string, unknown>;
-
   created_at: string;
-};
+}
 
 /* ============================================================
    Solo / Instant Head-to-Head
@@ -193,9 +290,29 @@ export type HeadToHeadRoundStatus =
   | "completed"
   | "expired";
 
+export type HeadToHeadPlayerRoundProgress = {
+  submitted: boolean;
+  score: string | number;
+  waiting: boolean;
+  round_completed: boolean;
+};
+
+export type HeadToHeadRoundProgress = {
+  round_id: number;
+  round_number: number;
+  round_type: string;
+  status: string;
+  round_completed: boolean;
+  players: Record<
+    string,
+    HeadToHeadPlayerRoundProgress
+  >;
+};
+
 export type HeadToHeadRoundWithGameState =
   HeadToHeadRound & {
     game_state?: unknown;
+    round_progress?: HeadToHeadRoundProgress | null;
   };
 
 export type HeadToHeadRound = {
@@ -215,6 +332,48 @@ export type HeadToHeadRound = {
   started_at: string | null;
   ends_at: string | null;
   completed_at: string | null;
+};
+
+export type HeadToHeadHeartbeatOpponent = {
+  id: number;
+  username: string;
+  online: boolean;
+};
+
+export type HeadToHeadHeartbeatMatch = {
+  id: number;
+  status: string;
+  mode: HeadToHeadMode;
+
+  winner: number | null;
+
+  player_one: number;
+  player_two: number;
+
+  player_one_score: string;
+  player_two_score: string;
+
+  completed_at: string | null;
+  settled_at: string | null;
+
+  current_round: number | null;
+
+  round: HeadToHeadRoundWithGameState | null;
+
+  round_progress: HeadToHeadRoundProgress | null;
+
+  my_progress: HeadToHeadPlayerRoundProgress | null;
+
+  opponent_progress: HeadToHeadPlayerRoundProgress | null;
+
+  waiting_for_opponent: boolean;
+
+  opponent: HeadToHeadHeartbeatOpponent;
+};
+
+export type HeadToHeadHeartbeatResponse = {
+  online: boolean;
+  match: HeadToHeadHeartbeatMatch | null;
 };
 
 export type HeadToHeadMatch = {
@@ -240,7 +399,6 @@ export type HeadToHeadMatch = {
   current_round: number | null;
 
   rounds: HeadToHeadRoundWithGameState[];
-  current_round: number;
 
   total_rounds: number;
   season: number | null;
@@ -296,14 +454,6 @@ export type HeadToHeadPresence = {
   user_id: number;
   online: boolean;
   last_seen: string | null;
-};
-
-export type HeadToHeadHeartbeatResponse = {
-  match: HeadToHeadMatch | null;
-
-  round: HeadToHeadRound | null;
-
-  opponent_online: boolean;
 };
 
 export type HeadToHeadQueueGameType =

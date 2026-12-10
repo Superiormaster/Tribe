@@ -1,15 +1,13 @@
 import React from "react";
-import {
-  Image,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { Image, Pressable, Text, View } from "react-native";
+
+import AppLink from "@/components/AppLink";
 import PremiumPrice from "@/components/premium/PremiumPrice";
 import type { CreatorPremium } from "@/lib/premium/types";
 
 interface PremiumCardProps {
   premium: CreatorPremium;
+  href?: string;
   hasAccess?: boolean;
   onPress?: () => void;
 }
@@ -27,17 +25,14 @@ function getTypeLabel(type: string) {
 
 export default function PremiumCard({
   premium,
+  href,
   hasAccess = false,
   onPress,
 }: PremiumCardProps) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={!onPress}
-      accessibilityRole={onPress ? "button" : undefined}
-      accessibilityLabel={premium.title}
-      className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900"
-    >
+  const destination = href ?? `/main/premium/${premium.id}`;
+
+  const content = (
+    <View className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
       <View className="relative aspect-video overflow-hidden bg-gray-100 dark:bg-gray-800">
         {premium.cover_image ? (
           <Image
@@ -54,7 +49,7 @@ export default function PremiumCard({
           </View>
         )}
 
-        <View className="absolute left-3 top-3 rounded-full bg-black/75 px-3 py-1">
+        <View className="absolute left-3 top-3 rounded-full bg-gray-950/75 px-3 py-1">
           <Text className="text-xs font-semibold text-white">
             {getTypeLabel(premium.premium_type)}
           </Text>
@@ -78,10 +73,12 @@ export default function PremiumCard({
             {premium.title}
           </Text>
 
-          <PremiumPrice
-            price={premium.price}
-            currency={premium.currency}
-          />
+          <View className="shrink-0">
+            <PremiumPrice
+              price={premium.price}
+              currency={premium.currency}
+            />
+          </View>
         </View>
 
         {premium.description ? (
@@ -95,31 +92,39 @@ export default function PremiumCard({
 
         <View className="mt-4 flex-row items-center justify-between gap-3">
           <View className="min-w-0 flex-1">
-            <Text
-              numberOfLines={1}
-              className="text-sm font-medium text-gray-900 dark:text-white"
-            >
-              {premium.creator.display_name ||
-                premium.creator.username ||
-                "Creator"}
-            </Text>
-
-            {premium.creator.username &&
-            premium.creator.display_name ? (
+            {premium.creator_username ? (
               <Text
                 numberOfLines={1}
-                className="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
+                className="text-xs text-gray-500 dark:text-gray-400"
               >
-                @{premium.creator.username}
+                @{premium.creator_username}
               </Text>
             ) : null}
           </View>
 
-          <Text className="text-sm font-semibold text-indigo-600 dark:text-indigo-400">
-            {hasAccess ? "Open" : "View"}
+          <Text className="shrink-0 text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+            {hasAccess ? "View" : "Buy"}
           </Text>
         </View>
       </View>
-    </Pressable>
+    </View>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        className="w-full"
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  return (
+    <AppLink href={destination} className="block w-full">
+      {content}
+    </AppLink>
   );
 }

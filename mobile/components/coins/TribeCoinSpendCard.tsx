@@ -1,7 +1,4 @@
-import React, {
-  useMemo,
-  useState,
-} from "react";
+import { useState } from "react";
 
 import {
   ArrowRight,
@@ -16,22 +13,19 @@ import {
 import {
   Pressable,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
+import type { LucideIcon } from "lucide-react-native";
+
+import { useNavigation } from "@/utils/useNavigation";
+
 import type {
   TribeCoinBalance,
-  TribeCoinSpendRequest,
 } from "@/utils/monetization/types/monetization";
 
 interface TribeCoinSpendCardProps {
   balance: TribeCoinBalance | null;
-  spending?: boolean;
-  spendError?: string | null;
-  onSpend: (
-    payload: TribeCoinSpendRequest
-  ) => Promise<unknown>;
   onClose?: () => void;
 }
 
@@ -41,34 +35,44 @@ type SpendSource =
   | "premium"
   | "challenge";
 
-const spendOptions = [
+const spendOptions: Array<{
+  id: SpendSource;
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  href: string;
+}> = [
   {
-    id: "boost" as const,
+    id: "boost",
     title: "Boost content",
     description:
       "Use TRBC to increase visibility for eligible content.",
     icon: Megaphone,
+    href: "/main/monetization/boost",
   },
   {
-    id: "gift" as const,
+    id: "gift",
     title: "Send a gift",
     description:
       "Use TRBC to support another creator.",
     icon: Gift,
+    href: "/main/coins/gift",
   },
   {
-    id: "premium" as const,
+    id: "premium",
     title: "Premium features",
     description:
       "Unlock eligible premium Tribe features.",
     icon: Sparkles,
+    href: "/main/premium/tribe",
   },
   {
-    id: "challenge" as const,
+    id: "challenge",
     title: "Join a challenge",
     description:
       "Use TRBC for eligible Tribe challenges.",
     icon: Trophy,
+    href: "/challenges",
   },
 ];
 
@@ -86,86 +90,43 @@ function formatAmount(amount: string) {
 
 export default function TribeCoinSpendCard({
   balance,
-  spending = false,
-  spendError,
-  onSpend,
   onClose,
 }: TribeCoinSpendCardProps) {
-  const [source, setSource] =
-    useState<SpendSource | null>(null);
-
-  const [amount, setAmount] =
-    useState("");
-
-  const [description, setDescription] =
-    useState("");
-
-  const selectedOption = useMemo(
-    () =>
-      spendOptions.find(
-        (option) => option.id === source
-      ),
-    [source]
+  const [source, setSource] = useState<SpendSource | null>(
+    null
   );
 
-  const numericAmount = Number(amount);
+  const { push } = useNavigation();
 
-  const hasEnoughCoins =
-    Number.isFinite(numericAmount) &&
-    numericAmount > 0 &&
-    numericAmount <=
-      Number(balance?.total_balance ?? 0);
+  function handleOptionClick(
+    option: (typeof spendOptions)[number]
+  ) {
+    setSource(option.id);
 
-  const canSubmit =
-    Boolean(source) &&
-    numericAmount > 0 &&
-    Number.isFinite(numericAmount) &&
-    hasEnoughCoins &&
-    !spending;
-
-  async function handleSpend() {
-    if (!source || !canSubmit) {
-      return;
+    if (onClose) {
+      onClose();
     }
 
-    const payload: TribeCoinSpendRequest = {
-      amount,
-      source,
-      ...(description.trim()
-        ? {
-            description:
-              description.trim(),
-          }
-        : {}),
-    };
-
-    const result = await onSpend(payload);
-
-    if (result) {
-      setAmount("");
-      setDescription("");
-      setSource(null);
-    }
+    push(option.href);
   }
 
   return (
-    <View className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111111]">
-      <View className="flex-row items-center justify-between border-b border-white/[0.06] px-4 py-4">
-        <View className="flex-row items-center gap-3">
+    <View className="overflow-hidden rounded-2xl border border-white/[0.07] bg-white dark:bg-[#111111]">
+      {/* HEADER */}
+
+      <View className="flex-row items-center justify-between border-b border-gray-100 px-4 py-4 dark:border-white/[0.06]">
+        <View className="flex-1 flex-row items-center gap-3">
           <View className="h-9 w-9 items-center justify-center rounded-lg bg-indigo-500/10">
-            <Wallet
-              size={18}
-              color="#818CF8"
-            />
+            <Wallet size={18} color="#818cf8" />
           </View>
 
-          <View>
-            <Text className="text-sm font-semibold text-white">
+          <View className="flex-1">
+            <Text className="text-sm font-semibold text-gray-700 dark:text-white">
               Spend TRBC
             </Text>
 
-            <Text className="mt-1 text-[11px] text-white/30">
-              Use your Tribe Coins inside Tribe
+            <Text className="mt-1 text-[11px] text-gray-600 dark:text-white/30">
+              Choose how you want to use your Tribe Coins
             </Text>
           </View>
         </View>
@@ -173,25 +134,29 @@ export default function TribeCoinSpendCard({
         {onClose && (
           <Pressable
             onPress={onClose}
-            className="h-8 w-8 items-center justify-center rounded-lg"
+            accessibilityRole="button"
+            accessibilityLabel="Close"
             hitSlop={8}
+            className="ml-2 h-8 w-8 items-center justify-center rounded-lg active:bg-gray-100 dark:active:bg-white/[0.05]"
           >
             <X
               size={17}
-              color="#71717A"
+              color="#9ca3af"
             />
           </Pressable>
         )}
       </View>
 
       <View className="p-4">
-        <View className="mb-5 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-          <Text className="text-[10px] uppercase tracking-wider text-white/25">
+        {/* BALANCE */}
+
+        <View className="mb-5 rounded-xl border border-gray-200 bg-gray-100 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]">
+          <Text className="text-[10px] uppercase tracking-wider text-gray-500 dark:text-white/25">
             Available balance
           </Text>
 
           <View className="mt-1 flex-row items-baseline gap-2">
-            <Text className="text-xl font-semibold text-white">
+            <Text className="text-xl font-semibold text-gray-700 dark:text-white">
               {formatAmount(
                 balance?.total_balance ?? "0"
               )}
@@ -202,15 +167,22 @@ export default function TribeCoinSpendCard({
             </Text>
           </View>
 
-          <View className="mt-2 flex-row gap-4">
-            <Text className="text-[10px] text-white/30">
+          <View className="mt-3 flex-row flex-wrap gap-x-4 gap-y-2">
+            <Text className="text-[10px] text-gray-600 dark:text-white/30">
               Earned:{" "}
+              {formatAmount(
+                balance?.earnings_balance ?? "0"
+              )}
+            </Text>
+
+            <Text className="text-[10px] text-gray-600 dark:text-white/30">
+              Rewards:{" "}
               {formatAmount(
                 balance?.reward_balance ?? "0"
               )}
             </Text>
 
-            <Text className="text-[10px] text-white/30">
+            <Text className="text-[10px] text-gray-600 dark:text-white/30">
               Purchased:{" "}
               {formatAmount(
                 balance?.purchased_balance ?? "0"
@@ -219,151 +191,77 @@ export default function TribeCoinSpendCard({
           </View>
         </View>
 
-        <Text className="mb-3 text-[11px] font-medium text-white/50">
-          Choose what you want to spend on
-        </Text>
+        {/* SPENDING OPTIONS */}
 
-        <View className="gap-2">
-          {spendOptions.map((option) => {
-            const Icon = option.icon;
-            const active =
-              source === option.id;
+        <View>
+          <Text className="mb-3 text-[11px] font-medium text-gray-600 dark:text-white/50">
+            Choose what you want to spend on
+          </Text>
 
-            return (
-              <Pressable
-                key={option.id}
-                onPress={() =>
-                  setSource(option.id)
-                }
-                className={[
-                  "flex-row items-start gap-3 rounded-xl border p-3",
-                  active
-                    ? "border-indigo-400/30 bg-indigo-500/[0.08]"
-                    : "border-white/[0.06] bg-white/[0.015]",
-                ].join(" ")}
-              >
-                <View
+          <View className="flex-row flex-wrap gap-2">
+            {spendOptions.map((option) => {
+              const Icon = option.icon;
+              const active = source === option.id;
+
+              return (
+                <Pressable
+                  key={option.id}
+                  onPress={() => handleOptionClick(option)}
+                  accessibilityRole="button"
+                  accessibilityLabel={option.title}
                   className={[
-                    "h-9 w-9 items-center justify-center rounded-lg",
+                    "w-full flex-row items-start gap-3 rounded-xl border p-3",
                     active
-                      ? "bg-indigo-500/15"
-                      : "bg-white/[0.04]",
+                      ? "border-indigo-400/30 bg-indigo-500/[0.08]"
+                      : "border-gray-100 bg-gray-50 dark:border-white/[0.06] dark:bg-white/[0.015]",
                   ].join(" ")}
                 >
-                  <Icon
-                    size={17}
-                    color={
+                  {/* ICON */}
+
+                  <View
+                    className={[
+                      "h-9 w-9 shrink-0 items-center justify-center rounded-lg",
                       active
-                        ? "#818CF8"
-                        : "#71717A"
-                    }
-                  />
-                </View>
+                        ? "bg-indigo-500/15"
+                        : "bg-gray-200 dark:bg-white/[0.04]",
+                    ].join(" ")}
+                  >
+                    <Icon
+                      size={17}
+                      color={active ? "#818cf8" : "#9ca3af"}
+                    />
+                  </View>
 
-                <View className="min-w-0 flex-1">
-                  <Text className="text-xs font-medium text-white/75">
-                    {option.title}
-                  </Text>
+                  {/* TEXT */}
 
-                  <Text className="mt-1 text-[10px] leading-4 text-white/25">
-                    {option.description}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
+                  <View className="min-w-0 flex-1">
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className="flex-1 text-xs font-medium text-gray-700 dark:text-white/75">
+                        {option.title}
+                      </Text>
+
+                      <ArrowRight
+                        size={14}
+                        color="#9ca3af"
+                      />
+                    </View>
+
+                    <Text className="mt-1 text-[10px] leading-4 text-gray-600 dark:text-white/25">
+                      {option.description}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
-        {selectedOption && (
-          <View className="mt-5 gap-4">
-            <View>
-              <Text className="mb-2 text-[11px] font-medium text-white/50">
-                Amount
-              </Text>
+        {/* FOOTER */}
 
-              <View className="flex-row items-center rounded-xl border border-white/[0.07] bg-white/[0.02] px-3">
-                <TextInput
-                  value={amount}
-                  onChangeText={(value) =>
-                    setAmount(
-                      value.replace(
-                        /[^0-9.]/g,
-                        ""
-                      )
-                    )
-                  }
-                  keyboardType="decimal-pad"
-                  placeholder="Enter TRBC amount"
-                  placeholderTextColor="#3F3F46"
-                  className="min-w-0 flex-1 py-3 text-sm text-white"
-                />
-
-                <Text className="text-xs font-semibold text-indigo-400">
-                  TRBC
-                </Text>
-              </View>
-
-              {amount &&
-                numericAmount > 0 &&
-                !hasEnoughCoins && (
-                  <Text className="mt-2 text-[10px] text-red-400">
-                    You don't have enough TRBC for this
-                    transaction.
-                  </Text>
-                )}
-            </View>
-
-            <View>
-              <Text className="mb-2 text-[11px] font-medium text-white/50">
-                Description{" "}
-                <Text className="text-white/20">
-                  (optional)
-                </Text>
-              </Text>
-
-              <TextInput
-                value={description}
-                onChangeText={setDescription}
-                placeholder={`What is this ${selectedOption.title.toLowerCase()} for?`}
-                placeholderTextColor="#3F3F46"
-                maxLength={255}
-                className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-3 text-sm text-white"
-              />
-            </View>
-
-            {spendError && (
-              <View className="rounded-xl border border-red-400/10 bg-red-500/[0.05] px-3 py-3">
-                <Text className="text-[11px] leading-5 text-red-300">
-                  {spendError}
-                </Text>
-              </View>
-            )}
-
-            <Pressable
-              disabled={!canSubmit}
-              onPress={handleSpend}
-              className="flex-row items-center justify-center gap-2 rounded-xl bg-indigo-500 px-4 py-3 disabled:opacity-35"
-            >
-              <Text className="text-xs font-semibold text-white">
-                {spending
-                  ? "Processing..."
-                  : `Spend ${amount || "0"} TRBC`}
-              </Text>
-
-              {!spending && (
-                <ArrowRight
-                  size={15}
-                  color="#FFFFFF"
-                />
-              )}
-            </Pressable>
-
-            <Text className="text-center text-[9px] leading-4 text-white/20">
-              Tribe will use purchased TRBC before earned
-              TRBC when spending.
-            </Text>
-          </View>
-        )}
+        <Text className="mt-5 text-center text-[9px] leading-4 text-gray-600 dark:text-white/20">
+          Each TRBC feature has its own dedicated page and
+          spending flow.
+        </Text>
       </View>
     </View>
   );

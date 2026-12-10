@@ -97,6 +97,12 @@ export async function updateFeedPost(
 ) {
   const db = await getDB();
 
+  const id = Number(postId);
+
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return;
+  }
+
   const rows = await db.getAllAsync<{
     cache_key: string;
     data: string;
@@ -116,23 +122,104 @@ export async function updateFeedPost(
 
     const updated = posts
       .filter(
-        (post) =>
+        (post: any) =>
           post &&
           typeof post === "object"
       )
-      .map((post) => {
-        if (post.id !== postId) {
+      .map((post: any) => {
+
+        // =================================
+        // NORMAL POST
+        // =================================
+
+        if (Number(post.id) === id) {
+          changed = true;
+
+          return {
+            ...post,
+            ...updates,
+          };
+        }
+
+        // =================================
+        // REPOST
+        // =================================
+
+        const isRepost =
+          post.type === "repost" ||
+          post.feed_type === "repost";
+
+        // =================================
+        // SHARE
+        // =================================
+
+        const isShare =
+          post.type === "share" ||
+          post.feed_type === "share";
+
+        if (!isRepost && !isShare) {
+          return post;
+        }
+
+        // Find the original post ID.
+        const originalPostId = Number(
+          post?.post?.id ??
+          post?.data?.post?.id ??
+          post?.post_id ??
+          post?.original_post_id
+        );
+
+        if (originalPostId !== id) {
           return post;
         }
 
         changed = true;
 
+        // =================================
+        // UPDATE NESTED ORIGINAL POST
+        // =================================
+
+        if (
+          post.post &&
+          typeof post.post === "object"
+        ) {
+          return {
+            ...post,
+            post: {
+              ...post.post,
+              ...updates,
+            },
+          };
+        }
+
+        if (
+          post.data?.post &&
+          typeof post.data.post === "object"
+        ) {
+          return {
+            ...post,
+            data: {
+              ...post.data,
+              post: {
+                ...post.data.post,
+                ...updates,
+              },
+            },
+          };
+        }
+
+        // Fallback when only the original
+        // post ID is available.
         return {
           ...post,
-          ...updates,
+          post: {
+            id,
+            ...updates,
+          },
         };
       });
 
+    // Save only caches that changed.
     if (changed) {
       await db.runAsync(
         `
@@ -818,6 +905,49 @@ export async function removeRepostFromAllFeedCaches(
       );
     }
   }
+}
+
+export async function replaceFeed(
+  filter: string,
+  tribeId: number | null,
+  posts: any[]
+) {
+  const db = await getDB();
+
+  const prefix =
+    `${filter}_${tribeId ?? "all"}_page_`;
+
+  const cleanPosts = (posts || []).filter(
+    (post) =>
+      post &&
+      typeof post === "object"
+  );
+
+  await db.withTransactionAsync(async () => {
+    // Remove all previously cached pages
+    // belonging to this particular feed.
+    await db.runAsync(
+      `
+        DELETE FROM feed
+        WHERE substr(cache_key, 1, ?) = ?
+      `,
+      prefix.length,
+      prefix
+    );
+
+    // Save the newly refreshed feed as page 1.
+    await db.runAsync(
+      `
+        INSERT OR REPLACE INTO feed (
+          cache_key,
+          data
+        )
+        VALUES (?, ?)
+      `,
+      feedKey(filter, tribeId, 1),
+      serialize(cleanPosts)
+    );
+  });
 }
 
 // ==========================

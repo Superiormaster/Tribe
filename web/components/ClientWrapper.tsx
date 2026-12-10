@@ -5,13 +5,23 @@ import { UserProvider } from "@/components/UserContext";
 import RouteLoader from "@/components/RouteLoader";
 import NProgressInit from "@/components/NProgressInit";
 import NetworkBannerWrapper from "@/components/networkConnection/NetworkBannerWrapper";
+
 import {
   NetworkProvider,
 } from "@/components/networkConnection/NetworkContext";
+
 import GlobalSocketProvider from "@/components/GlobalSocketProvider";
 import { CurrencyProvider } from "@/components/CurrencyProvider";
+
 import ReferralCapture from "@/components/ReferralCapture";
+
 import { useEffect } from "react";
+
+import {
+  NotificationProvider,
+} from "@/components/NotificationContext";
+
+import NotificationToast from "@/components/NotificationToast";
 
 function AppContent({
   children,
@@ -28,24 +38,24 @@ function AppContent({
         event.preventDefault();
       }
     };
-
-    window.addEventListener(
-      "error",
-      handler
-    );
-
+    
+    window.addEventListener("error", handler);
+    
     return () => {
-      window.removeEventListener(
-        "error",
-        handler
-      );
+      window.removeEventListener("error", handler);
     };
+  
   }, []);
-
+  
   return (
-    <main className="flex-1">
-      {children}
-    </main>
+    <>
+      <main className="flex-1">
+        {children}
+      </main>
+    
+      <NotificationToast />
+    </>
+  
   );
 }
 
@@ -56,24 +66,35 @@ export default function ClientWrapper({
 }) {
   return (
     <>
-      <ReferralCapture />
-      <NProgressInit />
-      <RouteLoader />
-
+    <ReferralCapture />
+    <NProgressInit />
+    <RouteLoader />
+    
       <ThemeProvider attribute="class">
         <NetworkProvider>
+    
           <NetworkBannerWrapper />
-
+    
           <CurrencyProvider>
+    
             <UserProvider>
+    
               <GlobalSocketProvider>
-                <AppContent>
-                  {children}
-                </AppContent>
+    
+                <NotificationProvider>
+    
+                  <AppContent>
+                    {children}
+                  </AppContent>
+    
+                </NotificationProvider>
+    
               </GlobalSocketProvider>
+    
             </UserProvider>
+    
           </CurrencyProvider>
-
+    
         </NetworkProvider>
       </ThemeProvider>
     </>

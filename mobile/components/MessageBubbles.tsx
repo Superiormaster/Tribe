@@ -1,135 +1,333 @@
-'use client';
-
 import React, {
   useRef,
   useState,
   useEffect,
   useMemo,
   useCallback,
-} from 'react';
+  forwardRef,
+  useImperativeHandle,
+} from "react";
 
-import PrivateBubble from '@/components/chat/PrivateBubble';
-import formatMessageDate from '@/components/chat/utils';
-import { getMessageKey } from "@/utils/chat/messageMerger";
 import {
-  saveChatScroll, getChatScroll, saveChatRead, getChatRead,
-} from "@/lib/messageDB";
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+  LayoutChangeEvent,
+} from "react-native";
+
+import { ArrowDown } from "lucide-react-native";
+
+import PrivateBubble from "@/components/chat/PrivateBubble";
+import formatMessageDate from "@/components/chat/utils";
+
+import {
+  getMessageKey,
+} from "@/utils/chat/messageMerger";
+
 import { Message } from "@/utils/chat/messageContract";
+import {
+  saveChatScroll,
+  getChatScroll,
+  saveChatRead,
+  getChatRead,
+} from "@/lib/messageDB";
+
+import CallMessageBubble from "@/components/Com-Pri-Chat/CallMessageBubble";
+
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
+
+type TimelineMessage = Message & {
+  item_type?: "message";
+};
+
+type TimelineItem =
+  | TimelineMessage
+  | CallTimelineItem;
+
+function isCallTimelineItem(
+  item: TimelineItem
+): item is CallTimelineItem {
+  return (
+    "item_type" in item &&
+    item.item_type === "call"
+  );
+}
 
 type Props = {
   chatId: number;
   messages: Message[];
+  timelineItems: TimelineItem[];
   currentUserId: number;
 
   loadMore?: () => void;
   loadNewer?: () => void;
+
   hasMore?: boolean;
   hasNewer?: boolean;
+
   onCloseReactionPicker: () => void;
 
   resendPendingMessage?: (msg: Message) => void;
   retryFailedMessage?: (msg: Message) => void;
   resendMedia: (message: any) => void;
+
   selectedMessages: Set<string | number>;
-  toggleSelectMessage: (id: string | number) => void;
+
+  toggleSelectMessage: (
+    id: string | number
+  ) => void;
+
   clearSelection: () => void;
-  
-  previewState: {
-    files: any[];
-    index: number;
-    msg: any;
-    isMine: boolean;
-    onReply?: (msg: Message) => void;
-  } | null;
-  
+
+  previewState: any;
+
   setPreviewState: React.Dispatch<
-    React.SetStateAction<{
-      files: any[];
-      index: number;
-      msg: any;
-      isMine: boolean;
-      onReply?: (msg: Message) => void;
-    } | null>
+    React.SetStateAction<any>
   >;
 
   onCancelReply?: () => void;
+
   onForward: (messages: Message[]) => void;
-  
+
   onReaction?: (
     messageId: any,
     emoji: string
   ) => void;
+
   loadMessageWindow?: (
     messageId: number
-  ) => Promise<void>;
-  
+  ) => Promise<Message[]>;
+
   replyingTo?: any;
+
   onReply?: (msg: Message) => void;
+
   onOpenDrawer?: (
-    mode: "plus" | "emoji"
+    mode: "plus" | "emoji",
+    reactionMessageId?: string | null
   ) => void;
 };
 
 export type MessageBubblesHandle = {
-  jumpToMessage: (messageId: number) => Promise<void>;
+  jumpToMessage: (
+    messageId: number
+  ) => Promise<void>;
+
   closeReactionPicker: () => void;
 };
 
-const MessageBubbles = React.forwardRef<
+type MessagePosition = {
+  y: number;
+  height: number;
+};
+
+const HIGHLIGHT_DURATION = 3000;
+const JUMP_TOP_OFFSET = 140;
+
+const LAYOUT_TIMEOUT = 15000;
+
+const nextFrame = () =>
+  new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+
+const delay = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const MessageBubbles = forwardRef<
   MessageBubblesHandle,
   Props
->(function MessageBubbles({
-  chatId,
-  messages,
-  currentUserId,
-  loadMore,
-  loadNewer,
-  hasMore,
-  hasNewer,
-  onCloseReactionPicker,
-  resendPendingMessage,
-  retryFailedMessage,
-  resendMedia,
-  onReaction,
-  onOpenDrawer,
-  onReply,
-  loadMessageWindow,
-  onForward,
-  replyingTo,
-  selectedMessages,
-  previewState,
-  setPreviewState,
-  toggleSelectMessage,
-  clearSelection,
-}: Props,
+>(function MessageBubbles(
+  {
+    chatId,
+    messages,
+    timelineItems,
+    currentUserId,
+
+    loadMore,
+    loadNewer,
+
+    hasMore,
+    hasNewer,
+
+    onCloseReactionPicker,
+
+    resendPendingMessage,
+    retryFailedMessage,
+    resendMedia,
+
+    onReaction,
+    onOpenDrawer,
+    onReply,
+    loadMessageWindow,
+    onForward,
+    replyingTo,
+
+    selectedMessages,
+    previewState,
+    setPreviewState,
+
+    toggleSelectMessage,
+    clearSelection,
+  }: Props,
   ref
 ) {
 
-  const containerRef =
-    useRef<HTMLDivElement | null>(null);
+  // ====================================
+  // SCROLL REFERENCES
+  // ====================================
 
-  const bottomRef =
-    useRef<HTMLDivElement | null>(null);
-  const [activeReaction, setActiveReaction] = useState<string | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const hasScrolledInitially = useRef(false);
-  const jumpInProgressRef = useRef(false);
+  const scrollRef =
+    useRef<ScrollView | null>(null);
+
+  const contentRef =
+    useRef<View | null>(null);
+
+  const messageRefs = useRef(
+    new Map<string, View>()
+  );
+
+  const messagePositions = useRef(
+    new Map<string, MessagePosition>()
+  );
+
   const loadingMoreRef = useRef(false);
   const loadingNewerRef = useRef(false);
-  const lastMessageRef = useRef<string | number | null>(null);
-  const lastUnreadMessageIdRef = useRef<Message["id"] | string | null>(null);
-  const lastReadMessageKeyRef = useRef<string | number | null>(null);
-  
+
+  const jumpInProgressRef = useRef(false);
+
+  const pendingJumpIdRef =
+    useRef<number | null>(null);
+
+  const restoringScrollRef = useRef(true);
+
+  const scrollRestoredRef = useRef(false);
+
+  const previousContentHeightRef = useRef(0);
+
+  const previousScrollOffsetRef = useRef(0);
+
+  const lastReadMessageKeyRef =
+    useRef<string | number | null>(null);
+
+  const lastMessageRef =
+    useRef<string | number | null>(null);
+
+  const prevCountRef = useRef(0);
+
+  const jumpGenerationRef = useRef(0);
+
+  const [activeReaction, setActiveReaction] =
+    useState<string | null>(null);
+
   const [showScrollButton, setShowScrollButton] =
     useState(false);
-  const [scrollReady, setScrollReady] = useState(false);
-  const restoringScrollRef = useRef(true);
-  const scrollReadyRef = useRef(false);
-  const scrollRestoredRef = useRef(false);
-  
+
+  const [scrollReady, setScrollReady] =
+    useState(false);
+
   const [unreadCount, setUnreadCount] =
     useState(0);
-  const mediaCounter = useRef(0);
+
+  const [containerHeight, setContainerHeight] =
+    useState(0);
+
+  const [highlightedMessageId, setHighlightedMessageId] =
+    useState<number | null>(null);
+
+  const highlightTimeoutRef =
+    useRef<ReturnType<typeof setTimeout> | null>(
+      null
+    );
+
+  const getMessageIds = useCallback(
+    (message: Message): string[] => {
+      const ids = [
+        message.id,
+        message.server_id,
+        message.client_id,
+        getMessageKey(message),
+      ];
+
+      return [
+        ...new Set(
+          ids
+            .filter(
+              (value) =>
+                value !== null &&
+                value !== undefined &&
+                String(value).length > 0
+            )
+            .map(String)
+        ),
+      ];
+    },
+    []
+  );
+
+  const findMessage = useCallback(
+    (messageId: number) => {
+      const target = String(messageId);
+
+      return messages.find((message) =>
+        getMessageIds(message).includes(target)
+      );
+    },
+    [messages, getMessageIds]
+  );
+
+  const getPrimaryMessageId = useCallback(
+    (message: Message): number | null => {
+      const candidates = [
+        message.server_id,
+        message.id,
+      ];
+
+      for (const candidate of candidates) {
+        const value = Number(candidate);
+
+        if (
+          Number.isSafeInteger(value) &&
+          value > 0
+        ) {
+          return value;
+        }
+      }
+
+      return null;
+    },
+    []
+  );
+
+  const registerMessageRef = useCallback(
+    (
+      message: Message,
+      node: View | null
+    ) => {
+      const ids = getMessageIds(message);
+
+      if (!node) {
+        ids.forEach((id) => {
+          messageRefs.current.delete(id);
+        });
+
+        return;
+      }
+
+      ids.forEach((id) => {
+        messageRefs.current.set(id, node);
+      });
+    },
+    [getMessageIds]
+  );
 
   const closeReactionPicker = useCallback(() => {
     setActiveReaction(null);
@@ -137,369 +335,550 @@ const MessageBubbles = React.forwardRef<
   }, [onCloseReactionPicker]);
 
   useEffect(() => {
-    if (
-      selectedMessages.size !== 1
-    ) {
+    if (selectedMessages.size !== 1) {
       setActiveReaction(null);
     }
   }, [selectedMessages]);
-  
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      entries => {
-        entries.forEach(entry => {
-          if (!(entry.target instanceof HTMLElement)) return;
-  
-          const type = entry.target.dataset.type;
-          const src = entry.target.dataset.media;
-  
-          if (!src) return;
-  
-          switch (type) {
-            case "image":
-            case "gif":
-            case "sticker": {
-              const img = new Image();
-              img.src = src;
-              break;
-            }
-  
-            case "video": {
-              const video = document.createElement("video");
-              video.preload = "metadata";
-              video.src = src;
-              break;
-            }
-  
-            case "audio": {
-              const audio = new Audio();
-              audio.preload = "metadata";
-              audio.src = src;
-              break;
-            }
-          }
-  
-          observer.unobserve(entry.target);
-        });
-      },
-      {
-        root: containerRef.current,
-        rootMargin: "1000px",
-        threshold: 0,
-      }
-    );
-  
-    const elements = containerRef.current?.querySelectorAll("[data-media]");
-  
-    elements?.forEach(el => observer.observe(el));
-  
-    return () => observer.disconnect();
-  }, [messages]);
 
-  // =========================
-  // LOAD MORE
-  // =========================
-
-  useEffect(() => {
-    const el = containerRef.current;
-  
-    if (!el) return;
-  
-    const handleScroll = async () => {
-      // -----------------------
-      // Load older messages
-      // -----------------------
-      if (
-        loadMore &&
-        hasMore &&
-        !loadingMoreRef.current &&
-        el.scrollTop < 300
-      ) {
-        loadingMoreRef.current = true;
-  
-        const oldHeight = el.scrollHeight;
-  
-        await loadMore();
-  
-        requestAnimationFrame(() => {
-          const newHeight = el.scrollHeight;
-  
-          el.scrollTop += newHeight - oldHeight;
-  
-          loadingMoreRef.current = false;
-        });
-  
-        return;
-      }
-  
-      const distanceFromBottom =
-        el.scrollHeight -
-        el.scrollTop -
-        el.clientHeight;
-  
-      if (
-        loadNewer &&
-        hasNewer &&
-        !loadingNewerRef.current &&
-        distanceFromBottom < 300
-      ) {
-        loadingNewerRef.current = true;
-  
-        const oldTop = el.scrollTop;
-  
-        await loadNewer();
-  
-        requestAnimationFrame(() => {
-          el.scrollTop = oldTop;
-          loadingNewerRef.current = false;
-        });
-      }
-    };
-  
-    el.addEventListener("scroll", handleScroll);
-  
-    return () => {
-      el.removeEventListener(
-        "scroll",
-        handleScroll
-      );
-    };
-  }, [
-    loadMore,
-    loadNewer,
-    hasMore,
-    hasNewer,
-  ]);
-  
-  // =========================
-  // WAIT FOR MESSAGE
-  // =========================
-
-  const waitForMessageElement = useCallback(
-    async (
-      messageId: number,
-      timeout = 5000
-    ): Promise<HTMLElement | null> => {
-      const start = Date.now();
-  
-      while (Date.now() - start < timeout) {
-        const container = containerRef.current;
-  
-        if (!container) {
-          return null;
-        }
-  
-        const element = container.querySelector(
-          `[data-message-id="${messageId}"]`
-        ) as HTMLElement | null;
-  
-        if (element) {
-          return element;
-        }
-  
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => resolve());
-        });
-      }
-  
-      return null;
-    },
-    []
-  );
-  
   const highlightMessage = useCallback(
     (messageId: number) => {
-      const container = containerRef.current;
-  
-      if (!container) {
-        return;
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
       }
-  
-      const element =
-        container.querySelector(
-          `[data-message-id="${messageId}"]`
-        ) as HTMLElement | null;
-  
-      if (!element) {
-        return;
-      }
-  
-      const classes = [
-        "ring-2",
-        "ring-indigo-500",
-        "bg-indigo-50",
-        "dark:bg-indigo-950/40",
-        "message-jump-highlight",
-      ];
-  
-      // Remove previous highlights
-      container
-        .querySelectorAll(
-          ".message-jump-highlight"
-        )
-        .forEach((el) => {
-          el.classList.remove(...classes);
-        });
-  
-      element.classList.add(...classes);
-  
-      window.setTimeout(() => {
-        element.classList.remove(...classes);
-      }, 2000);
+
+      setHighlightedMessageId(messageId);
+
+      highlightTimeoutRef.current = setTimeout(
+        () => {
+          setHighlightedMessageId(null);
+          highlightTimeoutRef.current = null;
+        },
+        HIGHLIGHT_DURATION
+      );
     },
     []
   );
-  
-  const jumpToMessage = useCallback(
-    async (messageId: number) => {
-      if (jumpInProgressRef.current) {
-        console.log(
-          "[JUMP] Already in progress"
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const groupedTimeline = useMemo(() => {
+    return timelineItems.reduce(
+      (
+        acc: Record<string, TimelineItem[]>,
+        item
+      ) => {
+        const date = formatMessageDate(
+          item.created_at
         );
+
+        if (!acc[date]) {
+          acc[date] = [];
+        }
+
+        acc[date].push(item);
+
+        return acc;
+      },
+      {}
+    );
+  }, [timelineItems]);
+
+  const groupedEntries =
+    Object.entries(groupedTimeline);
+
+  const mediaPriorityIds = useMemo(() => {
+    const ids = new Set<string>();
+
+    let count = 0;
+
+    for (const msg of messages) {
+      const isMedia = [
+        "image",
+        "video",
+        "gif",
+        "sticker",
+        "gallery",
+      ].includes(msg.media_type ?? "");
+
+      if (!isMedia) continue;
+
+      if (count < 10) {
+        const id =
+          msg.client_id ?? msg.id;
+
+        if (id != null) {
+          ids.add(String(id));
+          count++;
+        }
+      }
+    }
+
+    return ids;
+  }, [messages]);
+
+  useEffect(() => {
+    messages.slice(-20).forEach((msg) => {
+      if (
+        ![
+          "image",
+          "gif",
+          "sticker",
+          "gallery",
+        ].includes(msg.media_type ?? "")
+      ) {
         return;
       }
-  
-      if (!messageId) {
+
+      const urls = [
+        ...(msg.media_url ?? []),
+        ...(msg.thumbnail ?? []),
+      ];
+
+      urls.forEach((url) => {
+        if (
+          typeof url === "string" &&
+          url.length > 0
+        ) {
+          Image.prefetch(url).catch(() => {});
+        }
+      });
+    });
+  }, [messages]);
+
+  useEffect(() => {
+    restoringScrollRef.current = true;
+    scrollRestoredRef.current = false;
+    jumpGenerationRef.current++;
+    jumpInProgressRef.current = false;
+    pendingJumpIdRef.current = null;
+    messageRefs.current.clear();
+    messagePositions.current.clear();
+    lastMessageRef.current = null;
+    lastReadMessageKeyRef.current = null;
+    setHighlightedMessageId(null);
+
+    if (highlightTimeoutRef.current) {
+      clearTimeout(highlightTimeoutRef.current);
+      highlightTimeoutRef.current = null;
+    }
+
+    setScrollReady(false);
+    setUnreadCount(0);
+    setShowScrollButton(false);
+  }, [chatId, currentUserId]);
+
+  // ====================================
+  // DIRECT MESSAGE MEASUREMENT
+  // ====================================
+
+  const measureMessage = useCallback(
+    (
+      messageId: number
+    ): Promise<MessagePosition | null> => {
+      return new Promise((resolve) => {
+        const targetRef =
+          messageRefs.current.get(String(messageId));
+
+        const content =
+          contentRef.current;
+
+        if (!targetRef || !content) {
+          resolve(null);
+          return;
+        }
+
+        targetRef.measureLayout(
+          content,
+          (x, y, width, height) => {
+            if (
+              !Number.isFinite(y) ||
+              !Number.isFinite(height)
+            ) {
+              resolve(null);
+              return;
+            }
+
+            const position = {
+              y,
+              height,
+            };
+
+            messagePositions.current.set(
+              String(messageId),
+              position
+            );
+
+            resolve(position);
+          },
+          () => {
+            resolve(null);
+          }
+        );
+      });
+    },
+    []
+  );
+
+  const waitForMessageLayout = useCallback(
+    async (
+      messageId: number,
+      generation: number
+    ): Promise<MessagePosition | null> => {
+      const startedAt = Date.now();
+
+      let attempts = 0;
+
+      while (
+        Date.now() - startedAt < LAYOUT_TIMEOUT
+      ) {
+        if (
+          generation !== jumpGenerationRef.current
+        ) {
+          return null;
+        }
+
+        attempts++;
+
+        const position =
+          await measureMessage(messageId);
+
+        if (position) {
+          console.log(
+            "[JUMP] Native message position found:",
+            {
+              messageId,
+              y: position.y,
+              height: position.height,
+              attempts,
+            }
+          );
+
+          return position;
+        }
+
+        await nextFrame();
+
+        // Allow native layout and animation
+        // updates to settle between attempts.
+        if (attempts % 8 === 0) {
+          await delay(50);
+        }
+      }
+
+      console.warn(
+        "[JUMP] Message measurement timed out:",
+        {
+          messageId,
+          hasReference: messageRefs.current.has(
+            String(messageId)
+          ),
+          hasContentRef: !!contentRef.current,
+          attempts,
+        }
+      );
+
+      return null;
+    },
+    [measureMessage]
+  );
+
+  // ====================================
+  // EXECUTE JUMP
+  // ====================================
+
+  const executeJump = useCallback(
+    async (
+      messageId: number,
+      generation: number
+    ) => {
+      const message = findMessage(messageId);
+
+      if (!message) {
+        console.warn(
+          "[JUMP] Target message is not loaded:",
+          messageId
+        );
+
+        return false;
+      }
+
+      const primaryId =
+        getPrimaryMessageId(message);
+
+      if (!primaryId) {
+        console.error(
+          "[JUMP] Target has no valid server ID:",
+          message
+        );
+
+        return false;
+      }
+
+      if (
+        !scrollRef.current ||
+        !contentRef.current
+      ) {
+        console.warn(
+          "[JUMP] ScrollView is not ready."
+        );
+
+        return false;
+      }
+
+      /**
+       * Wait for actual native measurements.
+       */
+      const position =
+        await waitForMessageLayout(
+          primaryId,
+          generation
+        );
+
+      if (
+        generation !== jumpGenerationRef.current
+      ) {
+        return false;
+      }
+
+      if (!position) {
+        return false;
+      }
+
+      const targetOffset = Math.max(
+        0,
+        position.y - JUMP_TOP_OFFSET
+      );
+
+      console.log(
+        "[JUMP] Scrolling to original message:",
+        {
+          messageId,
+          primaryId,
+          messageY: position.y,
+          targetOffset,
+        }
+      );
+
+      highlightMessage(primaryId);
+
+      scrollRef.current.scrollTo({
+        y: targetOffset,
+        animated: true,
+      });
+
+      await delay(450);
+
+      if (
+        generation !== jumpGenerationRef.current
+      ) {
+        return false;
+      }
+
+      const finalPosition =
+        await measureMessage(primaryId);
+
+      if (finalPosition) {
+        const finalOffset = Math.max(
+          0,
+          finalPosition.y - JUMP_TOP_OFFSET
+        );
+
+        const currentOffset =
+          previousScrollOffsetRef.current;
+
+        if (
+          Math.abs(finalOffset - currentOffset) > 60
+        ) {
+          scrollRef.current?.scrollTo({
+            y: finalOffset,
+            animated: true,
+          });
+        }
+      }
+
+      console.log(
+        "[JUMP] Successfully completed:",
+        primaryId
+      );
+
+      return true;
+    },
+    [
+      findMessage,
+      getPrimaryMessageId,
+      waitForMessageLayout,
+      measureMessage,
+      highlightMessage,
+    ]
+  );
+
+  // ====================================
+  // PUBLIC JUMP FUNCTION
+  // ====================================
+
+  const jumpToMessage = useCallback(
+    async (messageId: number) => {
+      const targetId = Number(messageId);
+
+      if (
+        !Number.isSafeInteger(targetId) ||
+        targetId <= 0
+      ) {
         console.warn(
           "[JUMP] Invalid message ID:",
           messageId
         );
+
         return;
       }
-  
-      const container =
-        containerRef.current;
-  
-      if (!container) {
-        console.warn(
-          "[JUMP] Scroll container not available"
-        );
-        return;
-      }
-  
+
+      /**
+       * A new request supersedes an old
+       * request rather than silently ignoring
+       * another reply tap.
+       */
+      const generation =
+        ++jumpGenerationRef.current;
+
       jumpInProgressRef.current = true;
-  
+
       try {
         console.log(
           "[JUMP] Starting:",
-          messageId
+          targetId
         );
-  
-        let target =
-          container.querySelector(
-            `[data-message-id="${messageId}"]`
-          ) as HTMLElement | null;
-  
-        if (target) {
-          console.log(
-            "[JUMP] Message already rendered:",
-            messageId
-          );
-        }
-  
-        if (!target) {
-          console.log(
-            "[JUMP] Message not rendered."
-          );
-  
+
+        let message = findMessage(targetId);
+
+        /**
+         * If the message isn't currently
+         * loaded, request its message window.
+         */
+        if (!message) {
           if (!loadMessageWindow) {
-            console.warn(
-              "[JUMP] loadMessageWindow is unavailable."
+            console.error(
+              "[JUMP] No message loader available:",
+              targetId
             );
-  
+
             return;
           }
-  
+
+          pendingJumpIdRef.current = targetId;
+
           console.log(
-            "[JUMP] Loading message window:",
-            messageId
+            "[JUMP] Loading target message window:",
+            targetId
           );
-  
-          await loadMessageWindow(
-            messageId
-          );
-  
-          console.log(
-            "[JUMP] Message window loaded. Waiting for render..."
-          );
-  
-          target =
-            await waitForMessageElement(
-              messageId,
-              5000
-            );
+
+          await loadMessageWindow(targetId);
+
+          if (
+            generation !== jumpGenerationRef.current
+          ) {
+            return;
+          }
+
+          for (let attempt = 0; attempt < 30; attempt++) {
+            await delay(100);
+
+            if (
+              generation !== jumpGenerationRef.current
+            ) {
+              return;
+            }
+
+            message = findMessage(targetId);
+
+            if (message) break;
+          }
         }
-  
-        if (!target) {
-          console.warn(
-            "[JUMP] Message could not be rendered:",
-            messageId
+
+        if (!message) {
+          console.error(
+            "[JUMP] Message window loaded but target is still unavailable:",
+            targetId
           );
-  
+
           return;
         }
-  
-        console.log(
-          "[JUMP] Message rendered:",
-          messageId
-        );
-  
-        const containerRect =
-          container.getBoundingClientRect();
-  
-        const targetRect =
-          target.getBoundingClientRect();
-  
-        const targetCenter =
-          targetRect.top +
-          targetRect.height / 2;
-  
-        const containerCenter =
-          containerRect.top +
-          container.clientHeight / 2;
-  
-        const scrollOffset =
-          targetCenter -
-          containerCenter;
-  
-        container.scrollTo({
-          top:
-            container.scrollTop +
-            scrollOffset,
-          behavior: "smooth",
-        });
-  
-        window.setTimeout(() => {
-          highlightMessage(
-            messageId
+
+        const primaryId =
+          getPrimaryMessageId(message);
+
+        if (!primaryId) {
+          console.error(
+            "[JUMP] Could not resolve server message ID:",
+            message
           );
-        }, 400);
-  
+
+          return;
+        }
+
         console.log(
-          "[JUMP] Completed:",
-          messageId
+          "[JUMP] Target resolved:",
+          {
+            requestedId: targetId,
+            messageId: message.id,
+            serverId: message.server_id,
+            clientId: message.client_id,
+            primaryId,
+            hasReference: messageRefs.current.has(
+              String(primaryId)
+            ),
+          }
         );
-  
+
+        /**
+         * Execute the actual native scroll.
+         */
+        const success = await executeJump(
+          primaryId,
+          generation
+        );
+
+        if (!success) {
+          console.error(
+            "[JUMP] Unable to complete jump:",
+            primaryId
+          );
+        }
+
       } catch (error) {
         console.error(
           "[JUMP] Failed:",
           error
         );
+
       } finally {
-        window.setTimeout(() => {
-          jumpInProgressRef.current =
-            false;
-        }, 450);
+        if (
+          generation === jumpGenerationRef.current
+        ) {
+          pendingJumpIdRef.current = null;
+
+          jumpInProgressRef.current = false;
+        }
       }
     },
     [
+      findMessage,
       loadMessageWindow,
-      waitForMessageElement,
-      highlightMessage,
+      getPrimaryMessageId,
+      executeJump,
     ]
   );
-  
-  React.useImperativeHandle(
+
+  // ====================================
+  // IMPERATIVE HANDLE
+  // ====================================
+
+  useImperativeHandle(
     ref,
     () => ({
       jumpToMessage,
@@ -510,512 +889,485 @@ const MessageBubbles = React.forwardRef<
       closeReactionPicker,
     ]
   );
-  
-  const prevCountRef = useRef(0);
 
-  useEffect(() => {
-    const el = containerRef.current;
-  
-    if (!el) return;
-  
-    if (restoringScrollRef.current) {
-      prevCountRef.current = messages.length;
-      return;
-    }
-  
-    const isNearBottom =
-      el.scrollHeight - el.scrollTop - el.clientHeight < 150;
-  
-    if (
-      messages.length > prevCountRef.current &&
-      isNearBottom
-    ) {
-      el.scrollTo({
-        top: el.scrollHeight,
-        behavior: "smooth",
-      });
-    }
-  
-    prevCountRef.current = messages.length;
-  }, [messages]);
-  
-  const mediaPriorityIds = useMemo(() => {
-    const ids = new Set<string | number>();
-    let count = 0;
-  
-    for (const msg of messages) {
-      const isMedia = [
-        "image",
-        "video",
-        "gif",
-        "sticker",
-        "gallery",
-      ].includes(msg.media_type ?? "");
-  
-      if (!isMedia) continue;
-  
-      if (count < 10) {
-        const messageId = msg.client_id ?? msg.id;
-      
-        if (messageId !== undefined && messageId !== null) {
-          ids.add(messageId);
-          count++;
-        }
-      }
-    }
-  
-    return ids;
-  }, [messages]);
-  
-  useEffect(() => {
-    const preloadImage = (url?: string | null) => {
-      if (!url) return;
-  
-      const img = new Image();
-      img.src = url;
-    };
-  
-    const preloadVideo = (url?: string | null) => {
-      if (!url) return;
-  
-      const video = document.createElement("video");
-      video.preload = "metadata";
-      video.src = url;
-    };
-  
-    const preloadAudio = (url?: string | null) => {
-      if (!url) return;
-  
-      const audio = new Audio();
-      audio.preload = "metadata";
-      audio.src = url;
-    };
-  
-    messages.slice(-20).forEach((msg) => {
-      const type = msg.media_type;
-  
-      if (!type) return;
-  
-      const urls = msg.media_url ?? [];
-      const thumbnails = msg.thumbnail ?? [];
-  
-      switch (type) {
-        case "image":
-        case "gif":
-        case "sticker":
-          urls.forEach((url) => preloadImage(url));
-  
-          thumbnails.forEach((url) => {
-            preloadImage(url);
-          });
-          break;
-  
-        case "video":
-          urls.forEach((url) => preloadVideo(url));
-  
-          thumbnails.forEach((url) => {
-            preloadImage(url);
-          });
-          break;
-  
-        case "audio":
-          urls.forEach((url) => preloadAudio(url));
-          break;
-  
-        case "gallery":
-          urls.forEach((url) => preloadImage(url));
-  
-          thumbnails.forEach((url) => {
-            preloadImage(url);
-          });
-          break;
-  
-        default:
-          break;
-      }
-    });
-  }, [messages]);
-  
-  useEffect(() => {
-    const el = containerRef.current;
-  
-    if (!el) return;
-  
-    const save = () => {
+  // ====================================
+  // READ RECEIPTS
+  // ====================================
+
+  const markVisibleMessagesAsRead = useCallback(
+    (scrollOffset: number) => {
       if (restoringScrollRef.current) {
         return;
       }
 
-      const bubbles = Array.from(
-        el.querySelectorAll("[data-message-id]")
-      ) as HTMLElement[];
+      const visibleBottom =
+        scrollOffset + containerHeight;
+
+      let lastVisible: {
+        message: Message;
+        top: number;
+      } | null = null;
+
+      for (const message of messages) {
+        const id = getPrimaryMessageId(message);
+
+        if (!id) continue;
+
+        const position =
+          messagePositions.current.get(String(id));
+
+        if (!position) continue;
+
+        if (
+          position.y >= scrollOffset &&
+          position.y <= visibleBottom
+        ) {
+          if (
+            !lastVisible ||
+            position.y > lastVisible.top
+          ) {
+            lastVisible = {
+              message,
+              top: position.y,
+            };
+          }
+        }
+      }
+
+      if (!lastVisible) return;
+
+      const message = lastVisible.message;
+
+      const messageId =
+        message.id != null
+          ? String(message.id)
+          : undefined;
+
+      const clientId =
+        message.client_id != null
+          ? String(message.client_id)
+          : undefined;
+
+      if (!messageId && !clientId) return;
+
+      const readKey = clientId ?? messageId;
+
+      if (!readKey) return;
   
-      const firstVisible = bubbles.find(
-        bubble => bubble.offsetTop + bubble.offsetHeight > el.scrollTop
-      );
+      if (
+        readKey === lastReadMessageKeyRef.current
+      ) {
+        return;
+      }
   
-      if (!firstVisible) return;
-  
-      saveChatScroll({
+      lastReadMessageKeyRef.current = readKey;
+
+      saveChatRead({
         chatId,
         userId: currentUserId,
-        messageId: firstVisible.dataset.messageId,
-        clientId: firstVisible.dataset.clientId,
-        offset: el.scrollTop - firstVisible.offsetTop,
+        messageId,
+        clientId,
+      }).catch((error) => {
+        console.error(
+          "[CHAT READ] Failed:",
+          error
+        );
       });
-    };
-  
-    el.addEventListener("scroll", save);
-  
-    return () => {
-      el.removeEventListener("scroll", save);
-    };
-  }, [chatId, currentUserId]);
-  
+    },
+    [
+      chatId,
+      currentUserId,
+      messages,
+      containerHeight,
+      getPrimaryMessageId,
+    ]
+  );
+
+  // ====================================
+  // SCROLL HANDLER
+  // ====================================
+
+  const handleScroll = useCallback(
+    (
+      event: NativeSyntheticEvent<NativeScrollEvent>
+    ) => {
+      const {
+        contentOffset,
+        contentSize,
+        layoutMeasurement,
+      } = event.nativeEvent;
+
+      const scrollOffset =
+        contentOffset.y;
+
+      const distanceFromBottom =
+        contentSize.height -
+        scrollOffset -
+        layoutMeasurement.height;
+
+      previousScrollOffsetRef.current =
+        scrollOffset;
+
+      const atBottom =
+        distanceFromBottom < 100;
+
+      setShowScrollButton(!atBottom);
+
+      if (atBottom) {
+        setUnreadCount(0);
+      }
+
+      markVisibleMessagesAsRead(scrollOffset);
+
+      // Save scroll position.
+
+      if (!restoringScrollRef.current) {
+        let firstVisible: {
+          message: Message;
+          top: number;
+        } | null = null;
+
+        for (const message of messages) {
+          const id = getPrimaryMessageId(message);
+
+          if (!id) continue;
+
+          const position =
+            messagePositions.current.get(String(id));
+
+          if (
+            !position ||
+            position.y < scrollOffset - 100
+          ) {
+            continue;
+          }
+
+          if (
+            !firstVisible ||
+            position.y < firstVisible.top
+          ) {
+            firstVisible = {
+              message,
+              top: position.y,
+            };
+          }
+        }
+
+        if (firstVisible) {
+          const message = firstVisible.message;
+
+          saveChatScroll({
+            chatId,
+            userId: currentUserId,
+            messageId: message.id,
+            clientId: message.client_id,
+            offset:
+              scrollOffset - firstVisible.top,
+          });
+        }
+      }
+
+      // Load older messages.
+
+      if (
+        loadMore &&
+        hasMore &&
+        !loadingMoreRef.current &&
+        scrollOffset < 300
+      ) {
+        loadingMoreRef.current = true;
+
+        previousContentHeightRef.current =
+          contentSize.height;
+
+        Promise.resolve()
+          .then(() => loadMore())
+          .catch((error) => {
+            console.error(
+              "[LOAD OLDER] Failed:",
+              error
+            );
+          })
+          .finally(() => {
+            loadingMoreRef.current = false;
+          });
+      }
+
+      // Load newer messages.
+
+      if (
+        loadNewer &&
+        hasNewer &&
+        !loadingNewerRef.current &&
+        distanceFromBottom < 300
+      ) {
+        loadingNewerRef.current = true;
+
+        previousScrollOffsetRef.current =
+          scrollOffset;
+
+        Promise.resolve()
+          .then(() => loadNewer())
+          .catch((error) => {
+            console.error(
+              "[LOAD NEWER] Failed:",
+              error
+            );
+          })
+          .finally(() => {
+            loadingNewerRef.current = false;
+          });
+      }
+    },
+    [
+      messages,
+      chatId,
+      currentUserId,
+      loadMore,
+      loadNewer,
+      hasMore,
+      hasNewer,
+      markVisibleMessagesAsRead,
+      getPrimaryMessageId,
+    ]
+  );
+
+  // ====================================
+  // CONTENT SIZE CHANGED
+  // ====================================
+
+  const handleContentSizeChange = useCallback(
+    (
+      _width: number,
+      height: number
+    ) => {
+      if (loadingMoreRef.current) {
+        const difference =
+          height -
+          previousContentHeightRef.current;
+
+        if (difference > 0) {
+          scrollRef.current?.scrollTo({
+            y:
+              previousScrollOffsetRef.current +
+              difference,
+            animated: false,
+          });
+        }
+
+        loadingMoreRef.current = false;
+      }
+
+      if (loadingNewerRef.current) {
+        scrollRef.current?.scrollTo({
+          y: previousScrollOffsetRef.current,
+          animated: false,
+        });
+
+        loadingNewerRef.current = false;
+      }
+    },
+    []
+  );
+
+  // ====================================
+  // RESTORE SCROLL
+  // ====================================
+
   useEffect(() => {
-    if (!messages.length) return;
-  
+    if (!timelineItems.length) return;
+
     let cancelled = false;
-  
+
     const restoreScroll = async () => {
-      const el = containerRef.current;
-  
-      if (!el) return;
-  
-      restoringScrollRef.current = true;
-      scrollReadyRef.current = false;
-      scrollRestoredRef.current = false;
-  
-      setScrollReady(false);
-      setUnreadCount(0);
-      setShowScrollButton(false);
-  
       try {
+        restoringScrollRef.current = true;
+
+        scrollRestoredRef.current = false;
+
+        setScrollReady(false);
+
         const saved = await getChatScroll(
           chatId,
           currentUserId
         );
-  
+
+        if (cancelled) return;
+
         const savedRead = await getChatRead(
           chatId,
           currentUserId
         );
-        
+
         if (cancelled) return;
-        
+
         if (savedRead) {
           lastReadMessageKeyRef.current =
             savedRead.clientId ??
             savedRead.messageId ??
             null;
         }
-  
-        // Wait until the message DOM has actually been painted.
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              resolve();
-            });
-          });
-        });
-  
+
+        await delay(250);
+
         if (cancelled) return;
-  
-        const container = containerRef.current;
-  
-        if (!container) return;
-  
-        let target: HTMLElement | null = null;
-  
+
+        let restored = false;
+
         if (saved) {
-          target = container.querySelector(
-            `[data-message-id="${saved.messageId}"]`
-          ) as HTMLElement | null;
-  
-          if (!target && saved.clientId) {
-            target = container.querySelector(
-              `[data-client-id="${saved.clientId}"]`
-            ) as HTMLElement | null;
+          const targetMessage = messages.find(
+            (msg) =>
+              String(msg.id) ===
+                String(saved.messageId) ||
+              String(msg.client_id) ===
+                String(saved.clientId)
+          );
+
+          if (targetMessage) {
+            const id =
+              getPrimaryMessageId(targetMessage);
+
+            if (id) {
+              const position =
+                await measureMessage(id);
+
+              if (
+                !cancelled &&
+                position
+              ) {
+                scrollRef.current?.scrollTo({
+                  y: Math.max(
+                    0,
+                    position.y +
+                    (saved.offset ?? 0)
+                  ),
+                  animated: false,
+                });
+
+                restored = true;
+              }
+            }
           }
         }
-  
-        if (target && saved) {
-          container.scrollTop =
-            target.offsetTop +
-            (saved.offset ?? 0);
-        } else {
-          container.scrollTop =
-            container.scrollHeight;
+
+        if (cancelled) return;
+
+        if (!restored) {
+          scrollRef.current?.scrollToEnd({
+            animated: false,
+          });
         }
-  
-        // Give the browser one more paint with the correct position.
-        requestAnimationFrame(() => {
-          if (cancelled) return;
-  
-          const last =
-            messages[messages.length - 1];
-  
-          lastMessageRef.current =
-            last.client_id ?? last.id;
-  
-          hasScrolledInitially.current = true;
-          scrollRestoredRef.current = true;
-  
-          restoringScrollRef.current = false;
-          scrollReadyRef.current = true;
-  
-          setUnreadCount(0);
-          setShowScrollButton(false);
-          setScrollReady(true);
-        });
-  
+
+        await delay(150);
+
+        if (cancelled) return;
+
+        const last =
+          messages[messages.length - 1];
+
+        lastMessageRef.current =
+          last
+            ? last.client_id ?? last.id
+            : null;
+
+        scrollRestoredRef.current = true;
+
+        restoringScrollRef.current = false;
+
+        setScrollReady(true);
+
       } catch (error) {
         console.error(
-          "[COMMUNITY SCROLL RESTORE] Failed:",
+          "[CHAT SCROLL RESTORE] Failed:",
           error
         );
-  
+
         if (cancelled) return;
-  
-        const container = containerRef.current;
-  
-        if (!container) return;
-  
-        container.scrollTop =
-          container.scrollHeight;
-  
-        requestAnimationFrame(() => {
-          if (cancelled) return;
-  
-          const last =
-            messages[messages.length - 1];
-  
-          lastMessageRef.current =
-            last.client_id ?? last.id;
-  
-          hasScrolledInitially.current = true;
-          scrollRestoredRef.current = true;
-  
-          restoringScrollRef.current = false;
-          scrollReadyRef.current = true;
-  
-          setUnreadCount(0);
-          setShowScrollButton(false);
-          setScrollReady(true);
+
+        scrollRef.current?.scrollToEnd({
+          animated: false,
         });
+
+        restoringScrollRef.current = false;
+
+        scrollRestoredRef.current = true;
+
+        setScrollReady(true);
       }
     };
-  
+
     restoreScroll();
-  
+
     return () => {
       cancelled = true;
     };
-  
-  }, [chatId, currentUserId, messages.length]);
-  
-  const markVisibleMessagesAsRead = useCallback(() => {
-    const el = containerRef.current;
-  
-    if (!el || restoringScrollRef.current) {
-      return;
-    }
-  
-    const bubbles = Array.from(
-      el.querySelectorAll("[data-message-id]")
-    ) as HTMLElement[];
-  
-    if (!bubbles.length) {
-      return;
-    }
-  
-    const containerRect =
-      el.getBoundingClientRect();
-  
-    let lastVisible: HTMLElement | null = null;
-  
-    for (const bubble of bubbles) {
-      const rect = bubble.getBoundingClientRect();
-  
-      const visible =
-        rect.bottom > containerRect.top &&
-        rect.top < containerRect.bottom;
-  
-      if (visible) {
-        lastVisible = bubble;
-      }
-    }
-  
-    if (!lastVisible) {
-      return;
-    }
-  
-    const messageId =
-      lastVisible.dataset.messageId;
-  
-    const clientId =
-      lastVisible.dataset.clientId;
-  
-    if (!messageId && !clientId) {
-      return;
-    }
-  
-    lastReadMessageKeyRef.current =
-      clientId ?? messageId ?? null;
-  
-    saveChatRead({
-      chatId,
-      userId: currentUserId,
-      messageId,
-      clientId,
-    }).catch(error => {
-      console.error(
-        "[CHAT READ] Failed to save:",
-        error
-      );
-    });
-  }, [chatId, currentUserId]);
-  
-  useEffect(() => {
-    restoringScrollRef.current = true;
-    scrollReadyRef.current = false;
-  
-    scrollRestoredRef.current = false;
-    hasScrolledInitially.current = false;
-    lastMessageRef.current = null;
-  
-    setScrollReady(false);
-    setUnreadCount(0);
-    setShowScrollButton(false);
-  }, [chatId, currentUserId]);
-  
-  useEffect(() => {
-    const el = containerRef.current;
-  
-    if (!el) return;
-  
-    const onScroll = () => {
-      const distance =
-        el.scrollHeight -
-        el.scrollTop -
-        el.clientHeight;
-  
-      const atBottom =
-        distance < 100;
-  
-      setShowScrollButton(
-        !atBottom
-      );
-  
-      if (atBottom) {
-        setUnreadCount(0);
-      }
+  }, [
+    chatId,
+    currentUserId,
+    messages,
+    measureMessage,
+    getPrimaryMessageId,
+  ]);
 
-      markVisibleMessagesAsRead();
-    };
-  
-    el.addEventListener(
-      "scroll",
-      onScroll
-    );
-  
-    return () =>
-      el.removeEventListener(
-        "scroll",
-        onScroll
-      );
-  }, [markVisibleMessagesAsRead]);
-  
+  // ====================================
+  // NEW MESSAGES / UNREAD
+  // ====================================
+
   useEffect(() => {
-    if (!messages.length) return;
-  
-    if (
-      !scrollRestoredRef.current ||
-      restoringScrollRef.current
-    ) {
+    if (!scrollRestoredRef.current) {
+      prevCountRef.current = messages.length;
       return;
     }
-  
-    const readKey =
-      lastReadMessageKeyRef.current;
-  
-    const el = containerRef.current;
-  
-    if (!el) return;
-  
-    if (!readKey) {
-      return;
-    }
-  
-    const readIndex = messages.findIndex(
-      msg =>
-        String(getMessageKey(msg)) ===
-        String(readKey)
-    );
-  
-    if (readIndex === -1) {
-      return;
-    }
-  
-    const unreadMessages =
-      messages
-        .slice(readIndex + 1)
-        .filter(msg =>
+
+    const previousCount =
+      prevCountRef.current;
+
+    if (messages.length > previousCount) {
+      const newMessages =
+        messages.slice(previousCount);
+
+      const incoming = newMessages.filter(
+        (msg) =>
           String(msg.sender) !==
           String(currentUserId)
+      );
+
+      if (incoming.length > 0) {
+        setUnreadCount(
+          (previous) =>
+            previous + incoming.length
         );
-  
-    const distanceFromBottom =
-      el.scrollHeight -
-      el.scrollTop -
-      el.clientHeight;
-  
-    const atBottom =
-      distanceFromBottom < 100;
-  
-    if (atBottom) {
-      setUnreadCount(0);
-      setShowScrollButton(false);
-      return;
+      }
     }
-  
-    setUnreadCount(
-      unreadMessages.length
-    );
-  
-    setShowScrollButton(
-      unreadMessages.length > 0 ||
-      distanceFromBottom >= 100
-    );
-  
-  }, [
-    messages,
-    currentUserId,
-    getMessageKey,
-  ]);
-  
-  const scrollToBottom = () => {
-    const el = containerRef.current;
-  
-    if (!el) return;
-  
-    el.scrollTo({
-      top: el.scrollHeight,
-      behavior: "smooth",
+
+    prevCountRef.current = messages.length;
+  }, [messages, currentUserId]);
+
+  // ====================================
+  // SCROLL TO BOTTOM
+  // ====================================
+
+  const scrollToBottom = useCallback(() => {
+    scrollRef.current?.scrollToEnd({
+      animated: true,
     });
-  
+
     setUnreadCount(0);
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        markVisibleMessagesAsRead();
-      });
-    });
-  };
-  
+    setTimeout(() => {
+      markVisibleMessagesAsRead(
+        previousScrollOffsetRef.current
+      );
+    }, 300);
+  }, [markVisibleMessagesAsRead]);
+
+  // ====================================
+  // DUPLICATE DETECTION
+  // ====================================
+
   useEffect(() => {
     const seen = new Map<string, Message[]>();
-  
+
     for (const message of messages) {
       const identity =
         message.client_id
@@ -1023,169 +1375,349 @@ const MessageBubbles = React.forwardRef<
           : message.id != null
             ? `server:${message.id}`
             : null;
-  
+
       if (!identity) continue;
-  
-      const existing = seen.get(identity) ?? [];
+
+      const existing =
+        seen.get(identity) ?? [];
+
       existing.push(message);
+
       seen.set(identity, existing);
     }
-  
+
     const duplicates = [...seen.entries()]
       .filter(([, items]) => items.length > 1);
-  
+
     if (duplicates.length) {
       console.error(
-        "🚨🚨 DUPLICATES IN MESSAGEBUBBLES",
+        "[MESSAGE DUPLICATES]",
         duplicates.map(([identity, items]) => ({
           identity,
           count: items.length,
-          messages: items.map(m => ({
+          messages: items.map((m) => ({
             id: m.id,
             server_id: m.server_id,
             client_id: m.client_id,
-            created_at: m.created_at,
           })),
         }))
       );
     }
   }, [messages]);
-  
-  // =========================
-  // GROUP BY DATE
-  // =========================
-  
-  const grouped = useMemo(() => {
 
-    return messages.reduce(
-      (acc: any, msg) => {
-  
-        const date =
-          formatMessageDate(msg.created_at);
-  
-        if (!acc[date]) {
-          acc[date] = [];
-        }
-  
-        acc[date].push(msg);
-  
-        return acc;
-  
-      },
-      {}
-    );
-  
-  }, [messages]);
+  // ====================================
+  // CONTAINER LAYOUT
+  // ====================================
+
+  const handleContainerLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      setContainerHeight(
+        event.nativeEvent.layout.height
+      );
+    },
+    []
+  );
+
+  // ====================================
+  // RENDER
+  // ====================================
 
   return (
-    <div
-      ref={containerRef}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          clearSelection();
-        }
-      }}
+    <View
+      className="flex-1"
+      onLayout={handleContainerLayout}
       style={{
-        visibility: scrollReady ? "visible" : "hidden",
+        opacity: scrollReady ? 1 : 0,
       }}
-      className="flex flex-col h-full overflow-x-hidden overflow-y-auto py-5 px-2"
     >
+      <ScrollView
+        ref={scrollRef}
+        className="flex-1"
 
-      {Object.entries(grouped).map(
-        ([date, msgs]: any) => (
+        contentContainerStyle={{
+          paddingHorizontal: 8,
+          paddingTop: 20,
+          paddingBottom: 20,
+          flexGrow: 1,
+        }}
 
-          <div key={date} className="mb-4 mt-12">
+        keyboardShouldPersistTaps="handled"
 
-            {/* DATE */}
-            <div className="flex justify-center mb-4">
-              <span className="text-[11px] bg-gray-700 text-white px-3 py-1 rounded-full">
-                {date}
-              </span>
-            </div>
+        showsVerticalScrollIndicator={false}
 
-            {/* MESSAGES */}
-            {msgs.map(
-              (
-                msg: Message,
-                index: number
-              ) => {
+        onScroll={handleScroll}
 
-                const isCurrentUser = msg.sender === currentUserId;
+        onContentSizeChange={
+          handleContentSizeChange
+        }
 
-                const prev =
-                  msgs[index - 1];
+        scrollEventThrottle={16}
+      >
+        {/* IMPORTANT:
+            All message positions are measured
+            relative to this single content View.
+        */}
 
-                const sameUser =
-                  prev?.sender === msg.sender;
-                const messageKey = getMessageKey(msg);
+        <View
+          ref={contentRef}
+          collapsable={false}
+          className="flex-grow"
+        >
+          {groupedEntries.map(
+            ([date, items]) => (
+              <View
+                key={date}
+                className="mb-4"
+              >
+                {/* DATE */}
 
-                const isMedia = [
-                  "image",
-                  "video",
-                  "gif",
-                  "sticker",
-                  "gallery",
-                ].includes(msg.media_type ?? "");
-                
-                const priority =
-                  isMedia &&
-                  messageKey !== null &&
-                  mediaPriorityIds.has(messageKey);
+                <View className="mb-4 items-center">
+                  <View className="rounded-full bg-gray-700 px-3 py-1">
+                    <Text className="text-[11px] text-white">
+                      {date}
+                    </Text>
+                  </View>
+                </View>
 
-                return (
-                  <PrivateBubble
-                    key={
-                      messageKey
-                    }
-                    msg={msg}
-                    isCurrentUser={isCurrentUser}
-                    sameUser={sameUser}
-                    priority={priority}
-                    resendPendingMessage={resendPendingMessage}
-                    retryFailedMessage={retryFailedMessage}
-                    resendMedia={resendMedia}
-                    onForward={onForward}
-                  
-                    selectedMessages={selectedMessages}
-                    toggleSelectMessage={toggleSelectMessage}
-                    selectedMode={selectedMessages.size > 0}
-                    previewState={previewState}
-                    setPreviewState={setPreviewState}
-                    onOpenDrawer={onOpenDrawer}
-                    closeReactionPicker={closeReactionPicker}
-                    jumpToMessage={jumpToMessage}
-                    clearSelection={clearSelection}
-                  
-                    replyingTo={replyingTo}
-                    setReplyingTo={onReply}
-                    onReaction={onReaction}
-                    activeReaction={activeReaction}
-                    setActiveReaction={setActiveReaction}
-                  />
-                );
-              }
-            )}
-          </div>
-        )
-      )}
+                {/* TIMELINE */}
+
+                {items.map((item, index) => {
+
+                  // CALL EVENTS
+
+                  if (isCallTimelineItem(item)) {
+                    return (
+                      <View
+                        key={`call-${item.id}`}
+                        className="w-full"
+                      >
+                        <CallMessageBubble
+                          call={item}
+                          currentUserId={currentUserId}
+                          selectedMessages={selectedMessages}
+                          toggleSelectMessage={
+                            toggleSelectMessage
+                          }
+                        />
+                      </View>
+                    );
+                  }
+
+                  // NORMAL MESSAGES
+
+                  const msg = item as Message;
+
+                  const isCurrentUser =
+                    String(msg.sender) ===
+                    String(currentUserId);
+
+                  const prev = items[index - 1];
+
+                  const sameUser =
+                    !!prev &&
+                    !isCallTimelineItem(prev) &&
+                    String(prev.sender) ===
+                      String(msg.sender);
+
+                  const messageKey =
+                    getMessageKey(msg);
+
+                  if (
+                    messageKey === null ||
+                    messageKey === undefined
+                  ) {
+                    return null;
+                  }
+
+                  const isMedia = [
+                    "image",
+                    "video",
+                    "gif",
+                    "sticker",
+                    "gallery",
+                  ].includes(msg.media_type ?? "");
+
+                  const priority =
+                    isMedia &&
+                    mediaPriorityIds.has(
+                      String(msg.client_id ?? msg.id)
+                    );
+
+                  const positionKey =
+                    String(messageKey);
+
+                  return (
+                    <View
+                      key={`message-${positionKey}`}
+
+                      ref={(node) => {
+                        registerMessageRef(
+                          msg,
+                          node
+                        );
+                      }}
+
+                      collapsable={false}
+
+                      onLayout={(event) => {
+                        const id =
+                          getPrimaryMessageId(msg);
+
+                        if (!id) return;
+
+                        const layout =
+                          event.nativeEvent.layout;
+
+                        /**
+                         * Store a provisional position.
+                         * The actual jump uses measureLayout.
+                         */
+                        messagePositions.current.set(
+                          String(id),
+                          {
+                            y: layout.y,
+                            height: layout.height,
+                          }
+                        );
+                      }}
+                    >
+                      <PrivateBubble
+                        msg={msg}
+
+                        isCurrentUser={
+                          isCurrentUser
+                        }
+
+                        sameUser={sameUser}
+
+                        priority={priority}
+
+                        resendPendingMessage={
+                          resendPendingMessage
+                        }
+
+                        retryFailedMessage={
+                          retryFailedMessage
+                        }
+
+                        resendMedia={resendMedia}
+
+                        selectedMessages={
+                          selectedMessages
+                        }
+
+                        highlightedMessageId={
+                          highlightedMessageId
+                        }
+
+                        toggleSelectMessage={
+                          toggleSelectMessage
+                        }
+
+                        selectedMode={
+                          selectedMessages.size > 0
+                        }
+
+                        previewState={
+                          previewState
+                        }
+
+                        setPreviewState={
+                          setPreviewState
+                        }
+
+                        onOpenDrawer={
+                          onOpenDrawer
+                        }
+
+                        closeReactionPicker={
+                          closeReactionPicker
+                        }
+
+                        jumpToMessage={
+                          jumpToMessage
+                        }
+
+                        clearSelection={
+                          clearSelection
+                        }
+
+                        replyingTo={replyingTo}
+
+                        setReplyingTo={onReply}
+
+                        onReaction={onReaction}
+
+                        activeReaction={
+                          activeReaction
+                        }
+
+                        setActiveReaction={
+                          setActiveReaction
+                        }
+
+                        onForward={onForward}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+            )
+          )}
+        </View>
+      </ScrollView>
+
+      {/* SCROLL TO BOTTOM */}
 
       {showScrollButton && (
-        <button
-          onClick={scrollToBottom}
-          className="fixed bottom-24 right-4 z-50 w-12 h-12 rounded-full border bg-gray-300 dark:bg-gray-900 text-gray-800 dark:text-white shadow-lg"
-        >
-          ↓
-      
-          {unreadCount > 0 && (
-            <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-red-500 text-[11px] flex items-center justify-center">
-              {unreadCount}
-            </span>
-          )}
-        </button>
-      )}
+        <View className="absolute bottom-5 right-4 z-50">
+          <Pressable
+            onPress={scrollToBottom}
+            className="
+              h-12
+              w-12
+              items-center
+              justify-center
+              rounded-full
+              border
+              border-gray-300
+              bg-gray-200
+              shadow-lg
+              dark:border-gray-700
+              dark:bg-gray-900
+            "
+          >
+            <ArrowDown
+              size={19}
+              color="#6b7280"
+            />
 
-      <div ref={messagesEndRef} />
-    </div>
+            {unreadCount > 0 && (
+              <View
+                className="
+                  absolute
+                  -right-1
+                  -top-1
+                  h-5
+                  min-w-5
+                  items-center
+                  justify-center
+                  rounded-full
+                  bg-red-500
+                  px-1
+                "
+              >
+                <Text className="text-[11px] text-white">
+                  {unreadCount > 99
+                    ? "99+"
+                    : unreadCount}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+        </View>
+      )}
+    </View>
   );
 });
 

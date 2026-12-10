@@ -10,6 +10,7 @@ from rest_framework.parsers import JSONParser, FormParser, MultiPartParser
 from django.core.exceptions import ValidationError as DjangoValidationError
 from .utils import get_user_avatar
 from django.db import transaction
+from django.db import OperationalError, close_old_connections, transaction
 
 from referrals.services.registration import (
     validate_referral_code,
@@ -345,37 +346,58 @@ class GoogleLoginView(generics.GenericAPIView):
 class NormalLoginView(generics.GenericAPIView):
     permission_classes = [AllowAny]
     parser_classes = [JSONParser]
-    authentication_classes = [] 
+    authentication_classes = []
 
     @method_decorator(ratelimit(key='ip', rate='10/m', method='POST', block=True))
     def post(self, request):
         email = request.data.get("email")
         password = request.data.get("password")
+
         user = authenticate(request, email=email, password=password)
 
         if not user:
-            return Response({"error": "Invalid credentials"}, status=401)
+            return Response(
+                {"error": "Invalid credentials"},
+                status=401
+            )
 
         ip, location = update_user_location(request, user)
-        response = Response()
 
         data = issue_tokens(user)
-        
-        # 🔥 CREATE SESSION HERE
-        session, is_new_device = create_session(user, request, data["refresh"])
 
+        # Create session
+        session, is_new_device = create_session(
+            user,
+            request,
+            data["refresh"]
+        )
+
+        # Send new-device login alert without interrupting login
         if is_new_device:
-          send_login_alert_email(
-            email=user.email,
-            device=request.META.get("HTTP_USER_AGENT", "Unknown Device"),
-            location=location,
-            ip_address=ip,
-            login_time=timezone.localtime().strftime("%d %b %Y %I:%M %p"),
-            reset_password_link=f"{settings.FRONTEND_URL}/auth/forgot-password",
-          )
-        
-        response.data = data
-        return response
+            try:
+                send_login_alert_email(
+                    email=user.email,
+                    device=request.META.get(
+                        "HTTP_USER_AGENT",
+                        "Unknown Device"
+                    ),
+                    location=location,
+                    ip_address=ip,
+                    login_time=timezone.localtime().strftime(
+                        "%d %b %Y %I:%M %p"
+                    ),
+                    reset_password_link=(
+                        f"{settings.FRONTEND_URL}/auth/forgot-password"
+                    ),
+                )
+
+            except Exception:
+                logger.exception(
+                    "Failed to send login alert for user_id=%s",
+                    user.pk
+                )
+
+        return Response(data, status=200)
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -2096,7 +2118,10 @@ def sent_requests(request):
             from_user=user,
             status="pending"
         )
-        .select_related("to_user")
+        .select_related(
+            "to_user",
+            "to_user__avatar_asset"
+        )
         .order_by("-created_at")
     )
 
@@ -2118,7 +2143,7 @@ def sent_requests(request):
         {
             "id": r.to_user.id,
             "username": r.to_user.username,
-            "avatar": get_user_avatar(r),
+            "avatar": get_user_avatar(r.to_user),
             "bio": r.to_user.bio,
         }
         for r in page
@@ -2138,7 +2163,10 @@ def pending_requests(request):
             to_user=user,
             status="pending"
         )
-        .select_related("from_user")
+        .select_related(
+            "from_user",
+            "from_user__avatar_asset"
+        )
         .order_by("-created_at")
     )
 
@@ -2160,7 +2188,7 @@ def pending_requests(request):
         {
             "id": r.from_user.id,
             "username": r.from_user.username,
-            "avatar": get_user_avatar(u),
+            "avatar": get_user_avatar(r.from_user),
             "bio": r.from_user.bio,
         }
         for r in page
@@ -2884,31 +2912,93 @@ def save_fcm_token(request):
     platform = request.data.get("platform", "web")
     browser = request.data.get("browser", "")
 
-    if not token:
+    if not isinstance(token, str) or not token.strip():
         return Response(
-            {"detail": "Token is required"},
+            {"detail": "A valid token is required"},
+            status=400,
+        )
+
+    if platform not in dict(DevicePushToken.PLATFORM_CHOICES):
+        return Response(
+            {"detail": "Invalid platform"},
+            status=400,
+        )
+
+    if not isinstance(browser, str):
+        return Response(
+            {"detail": "Invalid browser"},
             status=400,
         )
 
     token = token.strip()
 
-    device, created = (
-        DevicePushToken.objects.update_or_create(
-            user=request.user,
-            token=token,
-            defaults={
-                "platform": platform,
-                "browser": browser,
-                "last_seen_at": timezone.now(),
-                "is_active": True,
-            },
-        )
-    )
+    for attempt in range(3):
+        try:
+            device = DevicePushToken.objects.filter(
+                user=request.user,
+                token=token,
+            ).first()
 
-    return Response({
-        "success": True,
-        "created": created,
-    })
+            created = False
+
+            if device is None:
+                try:
+                    device = DevicePushToken.objects.create(
+                        user=request.user,
+                        token=token,
+                        platform=platform,
+                        browser=browser,
+                        is_active=True,
+                    )
+                    created = True
+
+                except IntegrityError:
+                    # Another simultaneous request may have created it.
+                    device = DevicePushToken.objects.get(
+                        user=request.user,
+                        token=token,
+                    )
+
+            update_fields = []
+
+            if device.platform != platform:
+                device.platform = platform
+                update_fields.append("platform")
+
+            if device.browser != browser:
+                device.browser = browser
+                update_fields.append("browser")
+
+            if not device.is_active:
+                device.is_active = True
+                update_fields.append("is_active")
+
+            if update_fields:
+                device.save(update_fields=update_fields)
+
+            return Response({
+                "success": True,
+                "created": created,
+            })
+
+        except OperationalError as exc:
+            if "database is locked" not in str(exc).lower():
+                raise
+
+            close_old_connections()
+
+            if attempt == 2:
+                return Response(
+                    {"detail": "Database is temporarily busy. Try again."},
+                    status=503,
+                )
+
+            time.sleep(0.2 * (2 ** attempt))
+
+    return Response(
+        {"detail": "Unable to save token"},
+        status=503,
+    )
 
 class MyReputationView(APIView):
     permission_classes = [IsAuthenticated]

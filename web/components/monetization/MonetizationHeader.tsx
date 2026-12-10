@@ -221,6 +221,14 @@ export default function MonetizationHeader({
                 <Settings className="h-4 w-4" />
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={onCoins}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-500 transition hover:border-gray-300 hover:bg-gray-50 hover:text-gray-800 dark:border-white/[0.08] dark:bg-white/[0.025] dark:text-white/40 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.05] dark:hover:text-white"
+            >
+              <Coins className="h-4 w-4 text-yellow-600 dark:text-[#FFD84D]" />
+            </button>
           </div>
         </div>
 

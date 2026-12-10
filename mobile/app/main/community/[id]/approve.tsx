@@ -297,7 +297,7 @@ export default function ApprovedPostsPage() {
 
   if (!communityId) {
     return (
-      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-gray-900">
         <Text className="text-base text-gray-600 dark:text-gray-300">
           Invalid community ID
         </Text>
@@ -306,7 +306,7 @@ export default function ApprovedPostsPage() {
   }
 
   return (
-    <View className="flex-1 bg-gray-100 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-100 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{

@@ -38,6 +38,8 @@ import type {
 } from "@/utils/notifications/notificationTypes";
 
 export default function SettingsPage() {
+  console.log("SETTINGS PAGE MOUNTED");
+
   const { openSwitcher } = useAccountSwitcher();
 
   const [currentAccount, setCurrentAccount] =
@@ -63,18 +65,44 @@ export default function SettingsPage() {
   // -----------------------------------------
   // ACCOUNT
   // -----------------------------------------
-
+  
   useEffect(() => {
-    const accounts = getAccounts();
-    const activeEmail = getActiveAccount();
-
-    const active =
-      accounts.find(
-        (account) =>
-          account.email === activeEmail
-      ) || accounts[0];
-
-    setCurrentAccount(active);
+    let mounted = true;
+  
+    const loadAccount = async () => {
+      try {
+        const [accounts, activeEmail] = await Promise.all([
+          getAccounts(),
+          getActiveAccount(),
+        ]);
+  
+        if (!mounted) return;
+  
+        const active =
+          accounts.find(
+            (account) => account.email === activeEmail
+          ) || accounts[0] || null;
+  
+        setCurrentAccount(active);
+  
+        console.log("[SETTINGS] Active account:", active);
+      } catch (error) {
+        console.error(
+          "[SETTINGS] Failed to load account:",
+          error
+        );
+  
+        if (mounted) {
+          setCurrentAccount(null);
+        }
+      }
+    };
+  
+    loadAccount();
+  
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // -----------------------------------------
@@ -82,18 +110,22 @@ export default function SettingsPage() {
   // -----------------------------------------
 
   useEffect(() => {
+    console.log("Loading notification preferences...");
+  
     let mounted = true;
-
+  
     getNotificationPreferences()
       .then((data) => {
+        console.log("Notification preferences:", data);
+  
         if (!mounted) return;
-
+  
         setNotificationPreferences(data);
-
+  
         setQuietHoursStart(
           data.quiet_hours_start || "22:00"
         );
-
+  
         setQuietHoursEnd(
           data.quiet_hours_end || "07:00"
         );
@@ -104,7 +136,7 @@ export default function SettingsPage() {
           error
         );
       });
-
+  
     return () => {
       mounted = false;
     };
@@ -270,6 +302,7 @@ export default function SettingsPage() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
+          paddingTop: 20,
           paddingBottom: 40,
         }}
         showsVerticalScrollIndicator={false}
@@ -295,7 +328,7 @@ export default function SettingsPage() {
               account secure.
             </Text>
 
-            <View className="mt-4">
+            <View className="my-4">
               <SettingsCard
                 avatar={currentAccount?.avatar}
                 title={

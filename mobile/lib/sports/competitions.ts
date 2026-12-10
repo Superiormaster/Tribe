@@ -1,138 +1,167 @@
+// src/lib/sports/competitions.ts
+
 import {
-getCompetitions as fetchCompetitions,
-getCompetition as fetchCompetition,
-getCompetitionMatches as fetchCompetitionMatches,
+  getCompetitions as fetchCompetitions,
+  getCompetition as fetchCompetition,
+  getCompetitionMatches as fetchCompetitionMatches,
 } from "@/lib/sports/api";
 
 import type {
-Competition,
-CompetitionPageData,
-Match,
+  Competition,
+  CompetitionPageData,
+  Match,
 } from "@/utils/sports/types/sports";
 
 export interface CompetitionMatchFilters {
-date?: string;
-status?: "all" | "live" | "upcoming" | "finished";
-season?: string;
+  date?: string;
+  status?: "all" | "live" | "upcoming" | "finished";
+  season?: string;
 }
 
-  export async function getCompetitions(): Promise<Competition[]> {
+/**
+ * Get all available competitions.
+ */
+export async function getCompetitions(): Promise<Competition[]> {
   return fetchCompetitions();
-  }
-
-  export async function getCompetition(
-  competitionId: string
-  ): Promise<CompetitionPageData> {
-  if (!competitionId) {
-  throw new Error("Competition ID is required.");
-  }
-
-return fetchCompetition(competitionId);
 }
 
-  export async function getCompetitionMatches(
+/**
+ * Get a single competition with its page data.
+ */
+export async function getCompetition(
+  competitionId: string
+): Promise<CompetitionPageData> {
+  if (!competitionId) {
+    throw new Error("Competition ID is required.");
+  }
+
+  return fetchCompetition(competitionId);
+}
+
+/**
+ * Get matches for a competition.
+ */
+export async function getCompetitionMatches(
   competitionId: string,
   filters?: CompetitionMatchFilters
-  ): Promise<Match[]> {
+): Promise<Match[]> {
   if (!competitionId) {
-  throw new Error("Competition ID is required.");
+    throw new Error("Competition ID is required.");
   }
 
-return fetchCompetitionMatches(
-competitionId,
-filters
-);
+  return fetchCompetitionMatches(
+    competitionId,
+    filters
+  );
 }
 
-  export async function getUpcomingCompetitionMatches(
+/**
+ * Get upcoming matches for a competition.
+ */
+export async function getUpcomingCompetitionMatches(
   competitionId: string,
   season?: string
-  ): Promise<Match[]> {
+): Promise<Match[]> {
   return getCompetitionMatches(competitionId, {
-  status: "upcoming",
-  season,
+    status: "upcoming",
+    season,
   });
-  }
+}
 
-  export async function getFinishedCompetitionMatches(
+/**
+ * Get finished matches for a competition.
+ */
+export async function getFinishedCompetitionMatches(
   competitionId: string,
   season?: string
-  ): Promise<Match[]> {
+): Promise<Match[]> {
   return getCompetitionMatches(competitionId, {
-  status: "finished",
-  season,
+    status: "finished",
+    season,
   });
-  }
+}
 
-  export async function getLiveCompetitionMatches(
+/**
+ * Get currently live matches for a competition.
+ */
+export async function getLiveCompetitionMatches(
   competitionId: string,
   season?: string
-  ): Promise<Match[]> {
+): Promise<Match[]> {
   return getCompetitionMatches(competitionId, {
-  status: "live",
-  season,
+    status: "live",
+    season,
   });
-  }
+}
 
-  export async function findCompetition(
+/**
+ * Find a competition by ID from a list of competitions.
+ */
+export async function findCompetition(
   competitionId: string
-  ): Promise<Competition | null> {
+): Promise<Competition | null> {
   if (!competitionId) {
-  return null;
+    return null;
   }
 
-const competitions = await getCompetitions();
+  const competitions = await getCompetitions();
 
-return (
-competitions.find(
-(competition) =>
-competition.id === competitionId
-) ?? null
-);
+  return (
+    competitions.find(
+      (competition) =>
+        String(competition.id) === competitionId
+    ) ?? null
+  );
 }
 
-  export async function getCompetitionsByCountry(
+/**
+ * Get competitions from a specific country.
+ */
+export async function getCompetitionsByCountry(
   countryCode: string
-  ): Promise<Competition[]> {
+): Promise<Competition[]> {
   if (!countryCode) {
-  return [];
+    return [];
   }
 
-const competitions = await getCompetitions();
+  const competitions = await getCompetitions();
 
-const normalizedCode = countryCode
-.trim()
-.toUpperCase();
+  const normalizedCode = countryCode
+    .trim()
+    .toUpperCase();
 
-return competitions.filter(
-(competition) =>
-competition.countryCode?.toUpperCase() ===
-normalizedCode
-);
+  return competitions.filter(
+    (competition) =>
+      competition.country?.code?.toUpperCase() ===
+      normalizedCode
+  );
 }
 
-  export async function searchCompetitions(
+/**
+ * Search competitions by name.
+ */
+export async function searchCompetitions(
   query: string
-  ): Promise<Competition[]> {
+): Promise<Competition[]> {
   if (!query.trim()) {
-  return [];
+    return [];
   }
 
-const competitions = await getCompetitions();
+  const competitions = await getCompetitions();
 
-const normalizedQuery = query
-.trim()
-.toLowerCase();
+  const normalizedQuery = query
+    .trim()
+    .toLowerCase();
 
-return competitions.filter((competition) => {
-const name = competition.name.toLowerCase();
-const shortName =
-competition.shortName?.toLowerCase() ?? "";
+  return competitions.filter((competition) => {
+    const name = competition.name.toLowerCase();
 
-return (
-  name.includes(normalizedQuery) ||
-  shortName.includes(normalizedQuery)
-);
+    const shortName =
+      competition.short_name?.toLowerCase() ?? "";
 
-});
+    return (
+      name.includes(normalizedQuery) ||
+      shortName.includes(normalizedQuery)
+    );
+  });
 }

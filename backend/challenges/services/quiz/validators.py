@@ -3,6 +3,7 @@ from challenges.models import (
     ChallengeQuestion,
     ChallengeOption,
 )
+import math
 
 QUIZ_TYPES = {
     Challenge.TYPE_TRIVIA,
@@ -109,20 +110,41 @@ def validate_generated_quiz(data, *, expected_count):
 
     return True
 
-QUIZ_TIME_LIMITS = {
-    Challenge.DIFFICULTY_EASY: 20,
-    Challenge.DIFFICULTY_MEDIUM: 30,
-    Challenge.DIFFICULTY_HARD: 45,
+QUIZ_TOTAL_TIME_LIMITS = {
+    Challenge.DIFFICULTY_EASY: 300,
+    Challenge.DIFFICULTY_MEDIUM: 450,
+    Challenge.DIFFICULTY_HARD: 600,
 }
 
 
-def get_question_time_limit(challenge):
+def get_quiz_duration(difficulty):
     try:
-        return QUIZ_TIME_LIMITS[
-            challenge.difficulty
-        ]
+        return QUIZ_TOTAL_TIME_LIMITS[difficulty]
     except KeyError:
         raise ValueError(
-            f"Unsupported quiz difficulty: "
-            f"{challenge.difficulty}"
+            f"Unsupported quiz difficulty: {difficulty}"
         )
+
+
+def get_question_time_limit(challenge, question_count=None):
+
+    if question_count is None:
+        question_count = ChallengeQuestion.objects.filter(
+            challenge=challenge
+        ).count()
+
+    if question_count <= 0:
+        raise ValueError(
+            "Quiz must contain at least one question."
+        )
+
+    total_duration = challenge.duration_seconds
+
+    if not total_duration:
+        total_duration = get_quiz_duration(
+            challenge.difficulty
+        )
+
+    return math.ceil(
+        total_duration / question_count
+    )

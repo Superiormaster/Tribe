@@ -11,7 +11,7 @@ import {
 } from "@/lib/challenges/football";
 
 
-function formatKickoff(value?: string) {
+function formatKickoff(value?: string | null) {
   if (!value) {
     return "Kickoff unavailable";
   }

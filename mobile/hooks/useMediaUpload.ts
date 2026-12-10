@@ -7,6 +7,8 @@ import { getVideoDuration } from "@/utils/chat/videoThumbnail";
 import { restoreFiles } from "@/utils/chat/restoreFiles";
 
 import { createReplySnapshot } from "@/utils/chat/replySnapshot";
+import { getMediaType } from "@/utils/chat/getMediaType";
+import { File } from "expo-file-system";
 import type {
   Message,
   MessageType,
@@ -20,6 +22,7 @@ type UploadFile = {
   uri: string;
   name?: string;
   type: string;
+  mimeType?: string;
   size?: number;
   preview?: string;
   thumbnail?: string;
@@ -115,18 +118,46 @@ export function useMediaUpload({
     const processFile = async (
       file: UploadFile
     ): Promise<UploadFile> => {
+    
+      const nativeFile = new File(file.uri);
+    
+      if (!nativeFile.exists) {
+        throw new Error(
+          "The selected media file does not exist."
+        );
+      }
+    
+      const actualSize = nativeFile.size;
+    
+      if (
+        !Number.isFinite(actualSize) ||
+        actualSize <= 0
+      ) {
+        throw new Error(
+          "Unable to determine the selected media file size."
+        );
+      }
+    
+      // Preserve the actual file size.
+      file.size = actualSize;
+    
       const preview = file.uri;
-
+    
       file.preview = preview;
-
+    
       if (file.type?.startsWith("image/")) {
         file.thumbnail = preview;
       }
-
+    
       if (file.type?.startsWith("video/")) {
-        file.duration = await getVideoDuration(file);
+        file.duration = await getVideoDuration({
+          uri: file.uri,
+          name: file.name || "video",
+          type: file.type,
+          size: actualSize,
+        });
       }
-
+    
       return file;
     };
 
@@ -232,27 +263,25 @@ export function useMediaUpload({
     }
 
     const optimisticMedia =
-      await Promise.all(
-        mediaFiles.map(
-          async (file: UploadFile) => ({
-            url:
-              file.preview ||
-              file.uri,
-
-            type: (
-              file.type?.startsWith("video/")
-                ? "video"
-                : "image"
-            ) as MessageType,
-
-            thumbnail:
-              file.thumbnail || null,
-
-            duration:
-              file.duration || null,
-          })
-        )
-      );
+      mediaFiles.map((file: UploadFile) => ({
+        url:
+          file.preview ||
+          file.uri,
+    
+        type: getMediaType(file),
+    
+        thumbnail:
+          file.thumbnail || null,
+    
+        duration:
+          file.duration || null,
+    
+        name: file.name || "Attachment",
+    
+        mimeType: file.mimeType || file.type,
+    
+        size: file.size || 0,
+      }));
 
     const clientCreatedAt =
       new Date().toISOString();
@@ -357,7 +386,15 @@ export function useMediaUpload({
 
       is_deleted: false,
 
-      files: mediaFiles,
+      files: mediaFiles.map((file) => ({
+        uri: file.uri,
+        preview: file.preview || file.uri,
+        name: file.name || "Attachment",
+        type: file.type || "application/octet-stream",
+        size: file.size ?? 0,
+        thumbnail: file.thumbnail,
+        duration: file.duration,
+      })),
     };
 
     await sendMessageByChatType(

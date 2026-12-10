@@ -9,6 +9,7 @@ import {
 
 import { apiRequest } from "@/utils/api";
 import SearchFilter from "@/components/SearchFilter";
+import { normalizeImageUri } from "@/utils/normalizeImageUri";
 import AppLink from "@/components/AppLink";
 
 type Props = {
@@ -120,6 +121,7 @@ export default function CommunityMembers({
 
       {filteredMembers.map((m) => {
         const role = getRole(m);
+        const avatarUri = normalizeImageUri(m?.avatar);
 
         const isMemberOwner = role === "owner";
         const isMemberAdmin = role === "admin";
@@ -137,10 +139,11 @@ export default function CommunityMembers({
                 prefetch={false}
                 className="shrink-0"
               >
-                {m.avatar ? (
+                {avatarUri ? (
                   <Image
-                    source={{ uri: m.avatar }}
+                    source={{ uri: avatarUri }}
                     className="h-10 w-10 rounded-full border-2 border-gray-400 dark:border-white"
+                    resizeMode="cover"
                   />
                 ) : (
                   <View className="h-10 w-10 items-center justify-center rounded-full bg-gray-400">

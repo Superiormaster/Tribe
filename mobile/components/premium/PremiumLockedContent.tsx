@@ -18,12 +18,12 @@ export default function PremiumLockedContent({
   loading = false,
 }: PremiumLockedContentProps) {
   return (
-    <View className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-      <View className="mx-auto w-full max-w-lg items-center">
+    <View className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
+      <View className="mx-auto w-full max-w-lg flex-col items-center">
         <View className="mb-4 h-14 w-14 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-950">
           <LockKeyhole
             size={28}
-            color="#4f46e5"
+            color="#4F46E5"
             strokeWidth={1.8}
           />
         </View>
@@ -36,21 +36,18 @@ export default function PremiumLockedContent({
           {description}
         </Text>
 
-        {onUnlock && (
+        {onUnlock ? (
           <Pressable
             onPress={onUnlock}
             disabled={loading}
             accessibilityRole="button"
-            accessibilityLabel={buttonLabel}
-            className={`mt-5 min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 ${
-              loading ? "opacity-60" : "active:bg-indigo-700"
-            }`}
+            className="mt-5 min-h-11 items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 active:bg-indigo-700 disabled:opacity-60 dark:bg-indigo-500"
           >
             <Text className="text-sm font-semibold text-white">
               {loading ? "Loading..." : buttonLabel}
             </Text>
           </Pressable>
-        )}
+        ) : null}
       </View>
     </View>
   );

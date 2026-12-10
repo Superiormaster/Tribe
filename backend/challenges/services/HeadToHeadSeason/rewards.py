@@ -52,6 +52,23 @@ class HeadToHeadSeasonRewards:
 
         cls._validate_season(season)
 
+        completion = (
+            (season.metadata or {}).get("completion", {})
+        )
+        
+        if (
+            completion.get("reason") == "season_timeout"
+            or completion.get("reward_eligible") is False
+        ):
+            raise ValidationError(
+                completion.get(
+                    "notice",
+                    "This season ended through timeout and is not "
+                    "eligible for TRBC rewards. Only season points "
+                    "were finalized.",
+                )
+            )
+        
         if not cls._all_fixtures_settled(season):
             raise ValidationError(
                 "All season fixtures must be settled before rewards "

@@ -8,7 +8,7 @@ import {
 
 import type {
   FootballPublicRules,
-} from "@/types/challenges";
+} from "@/utils/types/challenges";
 
 
 interface FootballInstructionsModalProps {

@@ -1,5 +1,3 @@
-'use client';
-
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -14,6 +12,9 @@ import {
 } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import * as ImagePicker from "expo-image-picker";
+import {
+  useMediaPicker,
+} from "@/components/media/GlobalMediaPickerContext";
 import {
   Pause,
   Play,
@@ -64,6 +65,8 @@ export default function CommunitySettingsPage({
     useState(false);
 
   const [saving, setSaving] = useState(false);
+  
+  const { openMediaPicker } = useMediaPicker();
 
   const [isPlaying, setIsPlaying] =
     useState(true);
@@ -387,10 +390,10 @@ export default function CommunitySettingsPage({
 
   /*
    * ---------------------------------------------------------
-   * PICK VIDEO
+   * PICK AND UPLOAD INTRO VIDEO USING GLOBAL MEDIA PICKER
    * ---------------------------------------------------------
    */
-
+  
   const handleVideoUpload = async () => {
     if (!isOnline) {
       Alert.alert(
@@ -399,125 +402,125 @@ export default function CommunitySettingsPage({
       );
       return;
     }
-
-    if (videoUploading) return;
-
+  
+    if (videoUploading || saving) return;
+  
     try {
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["videos"],
-          allowsEditing: false,
-          quality: 1,
-        });
-
-      if (
-        result.canceled ||
-        !result.assets?.length
-      ) {
-        return;
-      }
-
-      const asset = result.assets[0];
-
-      const file = createNativeFile(
-        asset,
-        "video"
-      );
-
+      const media = await openMediaPicker({
+        type: "video",
+      });
+  
+      if (!media) return;
+  
+      const extension =
+        media.name.split(".").pop() || "mp4";
+  
+      const file: NativeMediaFile = {
+        uri: media.uri,
+        name: media.name,
+        type: `video/${extension}`,
+        size: 0,
+      };
+  
       const previousVideo =
         videoUrl ||
-        community.intro_video ||
         community.intro_video_url ||
         "";
-
+  
+      // Display selected video immediately.
       setVideoFile(file);
-
-      /*
-       * Native preview uses the selected file URI.
-       */
+  
       setCommunity((prev: any) => ({
         ...prev,
         intro_video_url: file.uri,
       }));
-
+  
       setVideoUploading(true);
       setVideoProgress(0);
-
+  
       try {
         if (!isOnline) {
           throw new Error(
             "Connection lost during video upload."
           );
         }
-
+  
         const uploaded =
           await uploadMediaResumable({
             file,
             onProgress: setVideoProgress,
           });
-
+  
         const uploadedUrl =
-          Array.isArray(
-            uploaded?.original_url
-          )
-            ? uploaded?.original_url[0] ?? ""
+          Array.isArray(uploaded?.original_url)
+            ? uploaded.original_url[0] ?? ""
             : uploaded?.original_url;
-
+  
         if (!uploadedUrl) {
           throw new Error(
             "Video upload did not return a valid URL."
           );
         }
-
+  
         setVideoAssetId(
           uploaded.media_id != null
             ? String(uploaded.media_id)
             : null
         );
-
+  
         setVideoUrl(uploadedUrl);
-
+  
         setCommunity((prev: any) => ({
           ...prev,
           intro_video_url: uploadedUrl,
         }));
+  
+        setVideoProgress(100);
+  
       } catch (error) {
         console.error(
           "Community intro video upload failed:",
           error
         );
-
+  
         setCommunity((prev: any) => ({
           ...prev,
           intro_video_url: previousVideo,
         }));
-
+  
         setVideoProgress(0);
-
+  
         Alert.alert(
           "Video Upload Failed",
           error instanceof Error
             ? error.message
             : "Failed to upload intro video."
         );
+  
       } finally {
         setVideoUploading(false);
         setVideoFile(null);
       }
+  
     } catch (error) {
       console.error(
-        "Video picker failed:",
+        "Video selection failed:",
         error
+      );
+  
+      Alert.alert(
+        "Video Selection Failed",
+        "Unable to select intro video."
       );
     }
   };
 
   /*
    * ---------------------------------------------------------
-   * PICK COVER IMAGE
+   * PICK AND UPLOAD COVER IMAGE USING GLOBAL MEDIA PICKER
    * ---------------------------------------------------------
    */
-
+  
   const handleCoverUpload = async () => {
     if (!isOnline) {
       Alert.alert(
@@ -526,115 +529,109 @@ export default function CommunitySettingsPage({
       );
       return;
     }
-
-    if (coverUploading) return;
-
+  
+    if (coverUploading || saving) return;
+  
     try {
-      const result =
-        await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ["images"],
-          allowsEditing: true,
-          aspect: [16, 9],
-          quality: 0.9,
-        });
-
-      if (
-        result.canceled ||
-        !result.assets?.length
-      ) {
-        return;
-      }
-
-      const asset = result.assets[0];
-
-      const file = createNativeFile(
-        asset,
-        "image"
-      );
-
+      const media = await openMediaPicker({
+        type: "image",
+      });
+  
+      if (!media) return;
+  
+      const file: NativeMediaFile = {
+        uri: media.uri,
+        name: media.name,
+        type: "image/jpeg",
+        size: 0,
+      };
+  
       const previousCover =
         coverUrl ||
         community.cover_image_url ||
         "";
-
+  
+      // Display local image immediately.
       setCoverFile(file);
-
-      /*
-       * Native local preview.
-       */
+  
       setCommunity((prev: any) => ({
         ...prev,
         cover_image_url: file.uri,
       }));
-
+  
       setCoverUploading(true);
       setCoverProgress(0);
-
+  
       try {
         if (!isOnline) {
           throw new Error(
             "Connection lost during cover upload."
           );
         }
-
-        const uploaded =
-          await uploadMedia(
-            file,
-            setCoverProgress
-          );
-
+  
+        const uploaded = await uploadMedia(
+          file,
+          setCoverProgress
+        );
+  
         const uploadedUrl =
-          Array.isArray(
-            uploaded?.original_url
-          )
-            ? uploaded?.original_url[0] ?? ""
+          Array.isArray(uploaded?.original_url)
+            ? uploaded.original_url[0] ?? ""
             : uploaded?.original_url;
-
+  
         if (!uploadedUrl) {
           throw new Error(
             "Cover upload did not return a valid URL."
           );
         }
-
+  
         setCoverAssetId(
           uploaded.media_id != null
             ? String(uploaded.media_id)
             : null
         );
-
+  
         setCoverUrl(uploadedUrl);
-
+  
         setCommunity((prev: any) => ({
           ...prev,
           cover_image_url: uploadedUrl,
         }));
+  
       } catch (error) {
         console.error(
           "Community cover upload failed:",
           error
         );
-
+  
         setCommunity((prev: any) => ({
           ...prev,
           cover_image_url: previousCover,
         }));
-
+  
         setCoverProgress(0);
-
+  
         Alert.alert(
           "Cover Upload Failed",
           error instanceof Error
             ? error.message
             : "Failed to upload cover image."
         );
+  
       } finally {
         setCoverUploading(false);
         setCoverFile(null);
       }
+  
     } catch (error) {
       console.error(
-        "Cover picker failed:",
+        "Cover image selection failed:",
         error
+      );
+  
+      Alert.alert(
+        "Image Selection Failed",
+        "Unable to select cover image."
       );
     }
   };
@@ -663,7 +660,7 @@ export default function CommunitySettingsPage({
    */
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       {!isOnline && (
         <View className="bg-red-500 px-4 py-2">
           <Text className="text-center text-sm font-medium text-white">
@@ -676,7 +673,7 @@ export default function CommunitySettingsPage({
         className="flex-1"
         contentContainerStyle={{
           padding: 16,
-          paddingBottom: 40,
+          paddingBottom: 50,
         }}
         keyboardShouldPersistTaps="handled"
       >
@@ -760,19 +757,30 @@ export default function CommunitySettingsPage({
               onPress={handleVideoUpload}
               disabled={
                 videoUploading ||
+                coverUploading ||
+                saving ||
                 !isOnline
               }
               className={`mt-3 h-10 w-10 items-center justify-center self-end rounded-full ${
                 videoUploading ||
+                coverUploading ||
+                saving ||
                 !isOnline
                   ? "bg-indigo-400"
                   : "bg-indigo-600"
               }`}
             >
-              <Plus
-                size={20}
-                color="#ffffff"
-              />
+              {videoUploading ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#ffffff"
+                />
+              ) : (
+                <Plus
+                  size={20}
+                  color="#ffffff"
+                />
+              )}
             </Pressable>
           </View>
 
@@ -829,19 +837,30 @@ export default function CommunitySettingsPage({
               onPress={handleCoverUpload}
               disabled={
                 coverUploading ||
+                videoUploading ||
+                saving ||
                 !isOnline
               }
               className={`h-10 w-10 items-center justify-center rounded-full ${
                 coverUploading ||
+                videoUploading ||
+                saving ||
                 !isOnline
                   ? "bg-indigo-400"
                   : "bg-indigo-600"
               }`}
             >
-              <Plus
-                size={20}
-                color="#ffffff"
-              />
+              {coverUploading ? (
+                <ActivityIndicator
+                  size="small"
+                  color="#ffffff"
+                />
+              ) : (
+                <Plus
+                  size={20}
+                  color="#ffffff"
+                />
+              )}
             </Pressable>
           </View>
 

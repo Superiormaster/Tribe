@@ -116,7 +116,7 @@ export default function VerifyEmailPage() {
 
   if (code) {
     return (
-      <div className="flex justify-center items-center rounded-xl bg-gray-50 dark:bg-gray-950">
+      <div className="flex justify-center items-center rounded-xl bg-gray-50 dark:bg-gray-900">
 
         <div className="bg-white dark:bg-gray-900 rounded-xl shadow-lg p-8 w-full max-w-md text-center">
 
@@ -158,7 +158,7 @@ export default function VerifyEmailPage() {
   }
 
   return (
-    <div className="flex justify-center items-center rounded-xl bg-gray-50 dark:bg-gray-950">
+    <div className="flex justify-center items-center rounded-xl bg-gray-50 dark:bg-gray-900">
 
       <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl p-8 w-full max-w-md">
 

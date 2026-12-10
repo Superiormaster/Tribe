@@ -83,7 +83,7 @@ export default function CompetitionCard({
           {competition.season && (
             <span className="flex items-center gap-1.5">
               <CalendarDays className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-              {competition.season}
+              {competition.season.season}
             </span>
           )}
         </div>

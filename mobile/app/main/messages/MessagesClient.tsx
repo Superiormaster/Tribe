@@ -1255,11 +1255,11 @@ export default function MessagesClient() {
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingTop: 56,
+          paddingTop: 36,
           paddingHorizontal: 16,
           paddingBottom: 120,
         }}

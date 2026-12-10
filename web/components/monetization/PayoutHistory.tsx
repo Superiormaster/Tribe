@@ -300,11 +300,11 @@ export default function PayoutHistory({
                         {payout.bankAccount ? (
                           <div>
                             <p className="text-sm text-gray-600 dark:text-white/70">
-                              {payout.bankAccount.bankName}
+                              {payout.bankAccount.bank_name}
                             </p>
 
                             <p className="mt-0.5 text-xs text-gray-400 dark:text-white/30">
-                              {payout.bankAccount.accountNumber}
+                              {payout.bankAccount.account_number}
                             </p>
                           </div>
                         ) : (
@@ -415,7 +415,7 @@ export default function PayoutHistory({
                       {payout.bankAccount && (
                         <span className="text-xs text-gray-400 dark:text-white/30">
                           •{" "}
-                          {payout.bankAccount.accountNumber}
+                          {payout.bankAccount.account_number}
                         </span>
                       )}
                     </div>

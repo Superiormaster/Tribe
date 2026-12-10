@@ -29,26 +29,49 @@ import { useNavigation } from "@/utils/useNavigation";
 export default function Home() {
   const { replace } = useNavigation();
 
-  const { user, authReady, loadingUser } =
-    useContext(UserContext)!;
+  const {
+    user,
+    authReady,
+    authFailed,
+    loadingUser,
+  } = useContext(UserContext)!;
+
+  const isAuthenticated = Boolean(user?.id);
 
   useEffect(() => {
-    if (authReady && !loadingUser && user?.id) {
+    if (!authReady || loadingUser) {
+      return;
+    }
+
+    if (authFailed) {
+      replace("/auth/login");
+      return;
+    }
+
+    if (isAuthenticated) {
       replace("/main/home");
     }
   }, [
     authReady,
     loadingUser,
-    user?.id,
+    authFailed,
+    isAuthenticated,
     replace,
   ]);
 
+  // Authentication is still initializing.
   if (!authReady || loadingUser) {
-    return (
-      <LoadingScreen
-        onComplete={() => {}}
-      />
-    );
+    return <LoadingScreen onComplete={() => {}} />;
+  }
+
+  // Authentication failed: wait for login navigation.
+  if (authFailed) {
+    return <LoadingScreen onComplete={() => {}} />;
+  }
+
+  // Already authenticated: wait for main navigation.
+  if (isAuthenticated) {
+    return <LoadingScreen onComplete={() => {}} />;
   }
 
   return (
@@ -76,7 +99,7 @@ export default function Home() {
           {/* NAVIGATION */}
           {/* ========================= */}
 
-          <View className="border-b border-gray-600 dark:border-gray-400">
+          <View className="border-b border-gray-600 mt-8 dark:border-gray-400">
             <View className="flex-row items-center justify-between px-4 py-4">
 
               {/* Logo */}

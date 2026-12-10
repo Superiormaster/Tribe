@@ -16,7 +16,7 @@ export default function RepostActions({
       {/* NORMAL REPOST */}
       <Pressable
         onPress={onNormal}
-        className="flex-row items-center gap-1 rounded-lg px-2 py-2 active:bg-gray-100 dark:active:bg-gray-700"
+        className="flex-row items-center gap-1 rounded-lg px-1 py-2 active:bg-gray-100 dark:active:bg-gray-700"
       >
         <Repeat size={18} color="#4b5563" />
         <Text className="text-gray-700 dark:text-gray-400">
@@ -27,7 +27,7 @@ export default function RepostActions({
       {/* QUOTE REPOST */}
       <Pressable
         onPress={onQuote}
-        className="flex-row items-center gap-1 rounded-lg px-2 py-2 active:bg-gray-100 dark:active:bg-gray-700"
+        className="flex-row items-center gap-1 rounded-lg px-1 py-2 active:bg-gray-100 dark:active:bg-gray-700"
       >
         <MessageCircle size={18} color="#4b5563" />
         <Text className="text-gray-700 dark:text-gray-400">

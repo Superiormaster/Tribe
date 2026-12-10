@@ -83,19 +83,8 @@ export default function AnalyticsPage() {
     );
   }
   
-  if (!analytics.summary || !analytics.chart) {
-    console.error(
-      "❌ Invalid analytics response:",
-      analytics
-    );
-  
-    return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">
-          Analytics response is incomplete.
-        </p>
-      </main>
-    );
+  if (!analytics) {
+    return <Loading />;
   }
   
   const summary = analytics.summary;
