@@ -88,6 +88,11 @@ export default function CommunityChat({ communityId }: Props) {
   const [jumpLoading, setJumpLoading] = useState(false);
   const jumpingToMessageRef = useRef(false);
   const [communityData, setCommunityData] = useState<any>(null);
+  const [communityChatId, setCommunityChatId] =
+    useState<number | null>(null);
+  
+  const [loadingCommunityChat, setLoadingCommunityChat] =
+    useState(true);
   const [onlineCount, setOnlineCount] = useState(0);
   const [chatLocked, setChatLocked] = useState(false);
   const [typingUsers, setTypingUsers] = useState<any[]>([]);
@@ -139,6 +144,139 @@ export default function CommunityChat({ communityId }: Props) {
   
     loadCommunity();
   }, [communityId]);
+  
+  useEffect(() => {
+    let cancelled = false;
+  
+    const initializeCommunityChat = async () => {
+      setLoadingCommunityChat(true);
+      setCommunityChatId(null);
+  
+      if (!communityId || !currentUserId) {
+        setLoadingCommunityChat(false);
+        return;
+      }
+  
+      if (!canCommunicate) {
+        setLoadingCommunityChat(false);
+  
+        console.log(
+          "[COMMUNITY CHAT] Offline — waiting for connection"
+        );
+  
+        return;
+      }
+  
+      try {
+        console.log(
+          "🏗️ [COMMUNITY CHAT] INITIALIZING",
+          { communityId, currentUserId }
+        );
+  
+        // STEP 1: Create or retrieve the persistent chat.
+        const createResponse = await apiRequest(
+          "api/chats/community/get-or-create/",
+          {
+            method: "POST",
+            data: {
+              community_id: communityId,
+            },
+          }
+        );
+  
+        if (cancelled) return;
+  
+        const createdChat =
+          createResponse?.chat;
+  
+        const resolvedChatId =
+          Number(createdChat?.id);
+  
+        if (
+          !Number.isInteger(resolvedChatId) ||
+          resolvedChatId <= 0 ||
+          createdChat?.type !== "community"
+        ) {
+          throw new Error(
+            "The server returned an invalid community chat."
+          );
+        }
+  
+        console.log(
+          "✅ [COMMUNITY CHAT] CHAT CREATED/RESOLVED",
+          {
+            communityId,
+            chatId: resolvedChatId,
+            chatKey: createdChat?.chat_key,
+            chatType: createdChat?.type,
+            created: createResponse?.created,
+          }
+        );
+  
+        // STEP 2: Retrieve the actual persistent chat.
+        const retrieveResponse = await apiRequest(
+          `api/chats/${resolvedChatId}/retrieve-community-chat/`
+        );
+  
+        if (cancelled) return;
+  
+        const retrievedChat =
+          retrieveResponse?.chat;
+  
+        const retrievedChatId =
+          Number(retrievedChat?.id);
+  
+        if (
+          !Number.isInteger(retrievedChatId) ||
+          retrievedChatId !== resolvedChatId ||
+          retrievedChat?.chat_type !== "community"
+        ) {
+          throw new Error(
+            "Unable to retrieve the initialized community chat."
+          );
+        }
+  
+        // STEP 3: Save the actual Chat.id.
+        setCommunityChatId(retrievedChatId);
+  
+        console.log(
+          "📞 [COMMUNITY CHAT] READY FOR CALLS",
+          {
+            communityId,
+            chatId: retrievedChatId,
+            chatType: retrievedChat?.chat_type,
+            participants:
+              retrievedChat?.participants?.length,
+          }
+        );
+  
+      } catch (error: any) {
+        if (cancelled) return;
+  
+        setCommunityChatId(null);
+  
+        console.error(
+          "❌ [COMMUNITY CHAT] INITIALIZATION FAILED",
+          error
+        );
+  
+      } finally {
+        if (!cancelled) {
+          setLoadingCommunityChat(false);
+        }
+      }
+    };
+  
+    initializeCommunityChat();
+  
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    communityId,
+    currentUserId,
+    canCommunicate,
+  ]);
   
   useEffect(() => {
     const loadPinnedMessages = async () => {
@@ -223,6 +361,10 @@ export default function CommunityChat({ communityId }: Props) {
       messages,
       setMessages,
       sendMessage,
+      callEvents,
+      timelineItems,
+      removeCallFromTimeline,
+      refreshCommunityCalls,
       reactToMessage,
       deleteMessage,
       loadMore,
@@ -476,6 +618,9 @@ export default function CommunityChat({ communityId }: Props) {
   });
   
   const {
+    selected,
+    selectedCalls,
+    selectedMessagesOnly,
     getSelectedMessages,
     canDeleteForEveryone,
     handleDeleteForMe,
@@ -485,6 +630,8 @@ export default function CommunityChat({ communityId }: Props) {
     chatType: "community",
     socketRef,
     messages,
+    timelineItems,
+    removeCallFromTimeline,
     setMessages,
     selectedMessages,
     currentUser,
@@ -934,6 +1081,7 @@ export default function CommunityChat({ communityId }: Props) {
           communityId={communityId}
           messages={messages}
           closeReactionPicker={closeReactionPicker}
+          timelineItems={timelineItems}
           currentUser={currentUser}
           currentUserId={currentUserId}
         
@@ -1174,6 +1322,14 @@ export default function CommunityChat({ communityId }: Props) {
         open={showDeleteModal}
         canDeleteForEveryone={
           canDeleteForEveryone
+        }
+        itemType={
+          selectedCalls.length > 0 &&
+          selectedMessagesOnly.length > 0
+            ? "mixed"
+            : selectedCalls.length > 0
+            ? "call"
+            : "message"
         }
         onClose={() => {
           messageBodyRef.current?.closeReactionPicker();

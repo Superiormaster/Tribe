@@ -69,7 +69,7 @@ export default function CommunityOptionsModal({
           */}
 
           {/* Mute */}
-          {!isOwner && (
+          {/*{!isOwner && (
             <Pressable
               onPress={onMute}
               className="w-full px-4 py-3 active:bg-gray-100 dark:active:bg-gray-800"
@@ -80,7 +80,7 @@ export default function CommunityOptionsModal({
                   : "Mute Notifications"}
               </Text>
             </Pressable>
-          )}
+          )}*/}
 
           {/* Manage Community */}
           {canManage && (

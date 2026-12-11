@@ -9,6 +9,10 @@ import React, {
 } from 'react';
 
 import CommunityBubbles from '@/components/communityChat/CommunityBubbles';
+import CallMessageBubble from "@/components/Com-Pri-Chat/CallMessageBubble";
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
 import formatMessageDate from '@/components/chat/utils';
 import {
   saveCommunityChatScroll, getCommunityChatScroll,
@@ -16,9 +20,27 @@ import {
 } from "@/lib/communityMessageDB";
 import { Message } from "@/utils/chat/messageContract"
 
+type TimelineMessage = Message & {
+  item_type?: "message";
+};
+
+type TimelineItem =
+  | TimelineMessage
+  | CallTimelineItem;
+
+function isCallTimelineItem(
+  item: TimelineItem
+): item is CallTimelineItem {
+  return (
+    "item_type" in item &&
+    item.item_type === "call"
+  );
+}
+
 type Props = {
   communityId: number;
   messages: Message[];
+  timelineItems: TimelineItem[];
   currentUserId: number;
 
   loadMore?: () => void;
@@ -81,6 +103,7 @@ const CommunityMessageBubbles = React.forwardRef<
 >(function CommunityMessageBubbles({
   communityId,
   messages,
+  timelineItems,
   currentUserId,
   loadMore,
   loadNewer,
@@ -688,7 +711,7 @@ const CommunityMessageBubbles = React.forwardRef<
   }, [messages]);
   
   useEffect(() => {
-    if (!messages.length) return;
+    if (!timelineItems.length) return;
   
     let cancelled = false;
   
@@ -825,8 +848,12 @@ const CommunityMessageBubbles = React.forwardRef<
     return () => {
       cancelled = true;
     };
-  
-  }, [communityId, currentUserId, messages.length]);
+  }, [
+    communityId,
+    currentUserId,
+    messages.length,
+    timelineItems.length,
+  ]);
   
   const markVisibleMessagesAsRead = useCallback(() => {
     const el = containerRef.current;
@@ -1015,30 +1042,25 @@ const CommunityMessageBubbles = React.forwardRef<
   };
   
   // =========================
-  // GROUP BY DATE
+  // GROUP TIMELINE BY DATE
   // =========================
   
   const grouped = useMemo(() => {
-
-    return messages.reduce(
-      (acc: any, msg) => {
-  
-        const date =
-          formatMessageDate(msg.created_at);
+    return timelineItems.reduce(
+      (acc: Record<string, TimelineItem[]>, item) => {
+        const date = formatMessageDate(item.created_at);
   
         if (!acc[date]) {
           acc[date] = [];
         }
   
-        acc[date].push(msg);
+        acc[date].push(item);
   
         return acc;
-  
       },
       {}
     );
-  
-  }, [messages]);
+  }, [timelineItems]);
   
   return (
     <div
@@ -1066,71 +1088,95 @@ const CommunityMessageBubbles = React.forwardRef<
               </span>
             </div>
 
-            {/* MESSAGES */}
-            {msgs.map(
-              (
-                msg: Message,
-                index: number
-              ) => {
+            {/* TIMELINE ITEMS */}
 
-                const isCurrentUser = msg.sender === currentUserId;
-
-                const prev =
-                  msgs[index - 1];
-
-                const sameUser =
-                  !!prev &&
-                  String(prev.sender) === String(msg.sender);
-                  const messageKey = msg.client_id || msg.id;
-
-                const isMedia = [
-                  "image",
-                  "video",
-                  "gif",
-                  "sticker",
-                  "gallery",
-                ].includes(msg.media_type ?? "");
-                
-                const priority =
-                  isMedia &&
-                  messageKey != null &&
-                  mediaPriorityIds.has(messageKey);
-
+            {msgs.map((item, index) => {
+            
+              // --------------------------------
+              // CALL EVENT
+              // --------------------------------
+            
+              if (isCallTimelineItem(item)) {
                 return (
-                  <CommunityBubbles
-                    key={
-                      msg.client_id ||
-                      msg.id
-                    }
-                    msg={msg}
-                    closeReactionPicker={closeReactionPicker}
-                    isCurrentUser={isCurrentUser}
-                    currentUserId={currentUserId}
-                    sameUser={sameUser}
-                    priority={priority}
-                    resendPendingMessage={resendPendingMessage}
-                    jumpToMessage={jumpToMessage}
-                    retryFailedMessage={retryFailedMessage}
-                    resendMedia={resendMedia}
-                    onForward={onForward}
-                  
-                    selectedMessages={selectedMessages}
-                    toggleSelectMessage={toggleSelectMessage}
-                    selectedMode={selectedMessages.size > 0}
-                    previewState={previewState}
-                    setPreviewState={setPreviewState}
-                    onOpenDrawer={onOpenDrawer}
-                    clearSelection={clearSelection}
-                  
-                    replyingTo={replyingTo}
-                    setReplyingTo={onReply}
-                    onReaction={onReaction}
-                    activeReaction={activeReaction}
-                    setActiveReaction={setActiveReaction}
-                  />
+                  <div
+                    key={`call-${item.id}`}
+                    className="w-full"
+                  >
+                    <CallMessageBubble
+                      call={item}
+                      currentUserId={currentUserId}
+                      selectedMessages={selectedMessages}
+                      toggleSelectMessage={toggleSelectMessage}
+                    />
+                  </div>
                 );
               }
-            )}
+            
+              // --------------------------------
+              // NORMAL COMMUNITY MESSAGE
+              // --------------------------------
+            
+              const msg = item as Message;
+            
+              const isCurrentUser =
+                String(msg.sender) === String(currentUserId);
+            
+              const prev = msgs[index - 1];
+            
+              const sameUser =
+                !!prev &&
+                !isCallTimelineItem(prev) &&
+                String(prev.sender) === String(msg.sender);
+            
+              const messageKey = msg.client_id ?? msg.id;
+            
+              if (messageKey == null) {
+                return null;
+              }
+            
+              const isMedia = [
+                "image",
+                "video",
+                "gif",
+                "sticker",
+                "gallery",
+              ].includes(msg.media_type ?? "");
+            
+              const priority =
+                isMedia && mediaPriorityIds.has(messageKey);
+            
+              return (
+                <CommunityBubbles
+                  key={`message-${String(messageKey)}`}
+                  msg={msg}
+                  closeReactionPicker={closeReactionPicker}
+                  isCurrentUser={isCurrentUser}
+                  currentUserId={currentUserId}
+                  sameUser={sameUser}
+                  priority={priority}
+                  resendPendingMessage={resendPendingMessage}
+                  jumpToMessage={jumpToMessage}
+                  retryFailedMessage={retryFailedMessage}
+                  resendMedia={resendMedia}
+                  onForward={onForward}
+            
+                  selectedMessages={selectedMessages}
+                  toggleSelectMessage={toggleSelectMessage}
+                  selectedMode={selectedMessages.size > 0}
+            
+                  previewState={previewState}
+                  setPreviewState={setPreviewState}
+                  onOpenDrawer={onOpenDrawer}
+                  clearSelection={clearSelection}
+            
+                  replyingTo={replyingTo}
+                  setReplyingTo={onReply}
+                  onReaction={onReaction}
+                  activeReaction={activeReaction}
+                  setActiveReaction={setActiveReaction}
+                />
+              );
+            })}
           </div>
         )
       )}

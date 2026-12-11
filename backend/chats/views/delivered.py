@@ -209,10 +209,25 @@ def mark_all_delivered(request):
             )
         )
 
+        sender_ids = list(
+            chat.messages
+            .filter(
+                id__in=message_ids,
+                is_deleted=False,
+            )
+            .exclude(sender=user)
+            .values_list(
+                "sender_id",
+                flat=True,
+            )
+            .distinct()
+        )
+
         deliveries.append({
             "chatId": chat.id,
             "messageIds": message_ids,
             "lastDeliveredMessageId": latest.id,
+            "senderIds": sender_ids,
         })
 
     return Response(deliveries)

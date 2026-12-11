@@ -256,60 +256,64 @@ module.exports = function communitySocket(io, socket) {
           `🌐 COMMUNITY NETWORK ONLINE → MARKING DELIVERED: ${socket.user.username}`
         );
   
-        const res =
-          await socket.api.post(
-            "chats/communities/mark-community-delivered/"
-          );
+        // Only process communities this socket has joined.
+        for (const communityId of joinedCommunities) {
   
-        console.log(
-          "✅ COMMUNITY MARK ALL DELIVERED:",
-          res.data
-        );
+          try {
   
-        for (
-          const delivery of res.data
-        ) {
+            const res = await socket.api.post(
+              "chats/communities/mark-community-delivered/",
+              {
+                communityId,
+              }
+            );
   
-          const communityId =
-            Number(delivery.communityId);
+            const delivery = res.data;
   
-          if (!communityId) {
-            continue;
-          }
+            console.log(
+              `✅ COMMUNITY ${communityId} DELIVERED:`,
+              delivery
+            );
   
-          io.to(
-            `community_${communityId}`
-          ).emit(
-            "community_delivered",
-            {
-              communityId,
-  
-              messageIds:
-                delivery.messageIds || [],
-  
-              lastDeliveredMessageId:
-                delivery.lastDeliveredMessageId ?? null,
-  
-              userId:
-                socket.user.id,
+            if (!delivery?.success) {
+              continue;
             }
-          );
+  
+            // Notify everyone currently in this community room.
+            io.to(`community_${communityId}`).emit(
+              "community_delivered",
+              {
+                communityId,
+  
+                messageIds:
+                  delivery.messageIds || [],
+  
+                lastDeliveredMessageId:
+                  delivery.lastDeliveredMessageId ?? null,
+  
+                userId:
+                  socket.user.id,
+              }
+            );
+  
+          } catch (err) {
+  
+            console.error(
+              `❌ COMMUNITY ${communityId} DELIVERY FAILED:`,
+              {
+                status: err.response?.status,
+                data: err.response?.data,
+                message: err.message,
+              }
+            );
+          }
         }
   
       } catch (err) {
   
         console.error(
-          "❌ community network_online delivery failed:",
-          {
-            status:
-              err.response?.status,
-  
-            data:
-              err.response?.data,
-  
-            message:
-              err.message,
-          }
+          "❌ COMMUNITY NETWORK ONLINE FAILED:",
+          err.message
         );
       }
     }

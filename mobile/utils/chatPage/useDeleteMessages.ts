@@ -748,12 +748,10 @@ export function useDeleteMessages({
           response
         );
 
-        const deleted =
-          response.data?.deleted ?? [];
-
-        const deletedId = deleted
-          .map((item: any) => Number(item.id))
-          .filter(Number.isFinite);
+        const deletedId =
+          (response?.deleted_ids ?? [])
+            .map((id: any) => Number(id))
+            .filter(Number.isFinite);
         
         console.log(
           "🗑️ [DELETE EVERYONE] response.data:",

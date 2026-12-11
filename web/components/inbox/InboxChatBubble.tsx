@@ -160,56 +160,64 @@ export default function InboxChatBubble({
         ) : (
           <div className="flex items-center min-w-0 flex-1 text-sm text-gray-500">
             
-            {/* MESSAGE STATUS */}
+            {/* MESSAGE / CALL STATUS */}
             {preview.isMine && (
               <span className="mr-1 inline-flex items-center shrink-0">
-                {(() => {
-                  switch (preview.status) {
-                    case "pending":
-                    case "sending":
-                      return (
-                        <Clock3
-                          size={14}
-                          className="text-gray-400"
-                        />
-                      );
-        
-                    case "sent":
-                      return (
-                        <Check
-                          size={14}
-                          className="text-gray-400"
-                        />
-                      );
-        
-                    case "delivered":
-                      return (
-                        <CheckCheck
-                          size={14}
-                          className="text-gray-400"
-                        />
-                      );
-        
-                    case "seen":
-                      return (
-                        <CheckCheck
-                          size={14}
-                          className="text-indigo-400 dark:text-indigo-600"
-                        />
-                      );
-        
-                    case "failed":
-                      return (
-                        <AlertCircle
-                          size={14}
-                          className="text-red-500"
-                        />
-                      );
-        
-                    default:
-                      return null;
-                  }
-                })()}
+                {chat.last_item_type === "call" ||
+                chat.media_type === "call" ? (
+                  <Check
+                    size={14}
+                    className="text-gray-400"
+                  />
+                ) : (
+                  (() => {
+                    switch (preview.status) {
+                      case "pending":
+                      case "sending":
+                        return (
+                          <Clock3
+                            size={14}
+                            className="text-gray-400"
+                          />
+                        );
+            
+                      case "sent":
+                        return (
+                          <Check
+                            size={14}
+                            className="text-gray-400"
+                          />
+                        );
+            
+                      case "delivered":
+                        return (
+                          <CheckCheck
+                            size={14}
+                            className="text-gray-400"
+                          />
+                        );
+            
+                      case "seen":
+                        return (
+                          <CheckCheck
+                            size={14}
+                            className="text-indigo-400 dark:text-indigo-600"
+                          />
+                        );
+            
+                      case "failed":
+                        return (
+                          <AlertCircle
+                            size={14}
+                            className="text-red-500"
+                          />
+                        );
+            
+                      default:
+                        return null;
+                    }
+                  })()
+                )}
               </span>
             )}
         

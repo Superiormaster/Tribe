@@ -3,6 +3,10 @@
 import { useCallback, useMemo } from "react";
 import { apiRequest } from "@/utils/api";
 import { getMessageKey } from "@/utils/chat/messageMerger";
+import {
+  getTimelineItemKey,
+  isCallTimelineItem,
+} from "@/utils/chat/getTimelineItemKey";
 
 import {
   updateMessage,
@@ -26,6 +30,8 @@ interface UseDeleteMessagesProps {
   communityId?: number;
   chatType: "private" | "community";
   messages: any[];
+  timelineItems: any[];
+  removeCallFromTimeline: (callId: number) => void;
   setMessages: React.Dispatch<React.SetStateAction<any[]>>;
   selectedMessages: Set<string>;
   currentUser: {
@@ -48,23 +54,43 @@ export function useDeleteMessages({
   currentUser,
   clearSelection,
   closeDeleteModal,
+  timelineItems,
+  removeCallFromTimeline,
   replace,
 }: UseDeleteMessagesProps) {
 
   const getSelectedMessages = useCallback(() => {
-    return messages.filter((message) => {
-      const key = getMessageKey(message);
-  
+    const calls = timelineItems.filter( isCallTimelineItem );
+    const selectableItems = [
+      ...messages,
+      ...calls,
+    ];
+    
+    return selectableItems.filter((item) => {
+      const key = getTimelineItemKey(item);
+    
       return (
         key !== null &&
         selectedMessages.has(key)
       );
     });
-  }, [messages, selectedMessages]);
+  }, [messages, timelineItems, selectedMessages]);
 
   const selected = useMemo(
     () => getSelectedMessages(),
     [getSelectedMessages]
+  );
+  
+  const selectedCalls = useMemo( 
+    () => selected.filter(isCallTimelineItem), 
+    [selected] 
+  );
+  
+  const selectedMessagesOnly = useMemo(
+    () => selected.filter(
+      (item) => !isCallTimelineItem(item)
+    ),
+    [selected]
   );
 
   const isPendingMessage = useCallback((msg: any) => {
@@ -145,125 +171,125 @@ export function useDeleteMessages({
 
   const canDeleteForEveryone =
     selected.length > 0 &&
-    selected.every((msg) =>
-      isOwnMessage(msg) &&
-      isSyncedBackendMessage(msg) &&
-      !msg.is_deleted
-    );
+    selected.every((item: any) => {
+      if (isCallTimelineItem(item)) {
+        return (
+          Number(item.initiator?.id) ===
+            Number(currentUser.id) &&
+          !item.is_deleted &&
+          !["ringing", "ongoing"].includes(
+            item.status
+          )
+        );
+      }
+  
+      return (
+        isOwnMessage(item) &&
+        isSyncedBackendMessage(item) &&
+        !item.is_deleted
+      );
+    });
+
+  const deleteSelectedCalls = useCallback(
+    async (scope: "me" | "everyone") => {
+      const calls = selected.filter(
+        isCallTimelineItem
+      );
+  
+      if (!calls.length) {
+        return [];
+      }
+  
+      const deletedIds: number[] = [];
+  
+      for (const call of calls) {
+        const callId = Number(
+          call.call_id ?? call.id
+        );
+  
+        if (!Number.isFinite(callId)) {
+          continue;
+        }
+  
+        if (
+          scope === "everyone" &&
+          Number(call.initiator?.id) !==
+            Number(currentUser.id)
+        ) {
+          throw new Error(
+            "You can only delete calls you initiated for everyone."
+          );
+        }
+  
+        const response = await apiRequest(
+          `api/chats/calls/${callId}/delete/`,
+          {
+            method: "POST",
+            data: {
+              scope,
+            },
+          }
+        );
+  
+        const result =
+          response?.data ?? response;
+  
+        if (!result?.success) {
+          throw new Error(
+            result?.detail ??
+            `Unable to delete call ${callId}.`
+          );
+        }
+  
+        deletedIds.push(callId);
+      }
+  
+      // Remove deleted calls from the local timeline.
+      const deletedSet = new Set(deletedIds);
+  
+      deletedSet.forEach((callId) => {
+        removeCallFromTimeline(callId);
+      });
+  
+      return deletedIds;
+    },
+    [
+      selected,
+      currentUser.id,
+      removeCallFromTimeline,
+    ]
+  );
 
   const handleDeleteForMe = async () => {
-
-    console.log("");
-    console.log("========================================");
-    console.log("🗑️ [DELETE FOR ME] START");
-    console.log("========================================");
+    const selectedItems = getSelectedMessages();
   
-    console.log("🗑️ chatType:", chatType);
-    console.log("🗑️ chatId:", chatId);
-    console.log("🗑️ communityId:", communityId);
-    console.log("🗑️ conversationId:", conversationId);
-    console.log("🗑️ currentUser:", currentUser);
+    const callsToDelete =
+      selectedItems.filter(isCallTimelineItem);
   
-    const selectedMessages =
-      getSelectedMessages();
-      
-      console.log(
-      "🗑️ selectedMessages Set:",
-      selectedMessages
-    );
-  
-    console.log(
-      "🗑️ selectedMessages count:",
-      selectedMessages.length
-    );
-  
-    console.log(
-      "🗑️ SELECTED MESSAGE OBJECTS:",
-      selectedMessages
-    );
-  
-    console.log(
-      "🗑️ SELECTED MESSAGE DETAILS:",
-      selectedMessages.map((msg: any) => ({
-        id: msg?.id,
-        server_id: msg?.server_id,
-        client_id: msg?.client_id,
-        sender: msg?.sender,
-        currentUser: currentUser.id,
-        status: msg?.status,
-        pending: msg?.pending,
-        is_pending: msg?.is_pending,
-        local: msg?.local,
-        is_local: msg?.is_local,
-        hidden_for: msg?.hidden_for,
-        is_deleted: msg?.is_deleted,
-        messageKey: getMessageKey(msg),
-  
-        isOwn:
-          Number(msg?.sender) ===
-          Number(currentUser.id),
-  
-        isPending:
-          isPendingMessage(msg),
-  
-        isSynced:
-          isSyncedBackendMessage(msg),
-      }))
-    );
-  
-    if (!selectedMessages.length) {
-      console.warn(
-        "⚠️ [DELETE FOR ME] STOP: No selected messages"
+    const messagesToDelete =
+      selectedItems.filter(
+        (item) => !isCallTimelineItem(item)
       );
+  
+    if (!selectedItems.length) {
       return;
     }
-  
+    
     try {
-  
+      // Delete calls using the Call API.
+      await deleteSelectedCalls("me");
+
       const pendingMessages =
-        selectedMessages.filter(
-          isPendingMessage
-        );
+        messagesToDelete.filter(isPendingMessage);
   
       const backendMessages =
-        selectedMessages.filter(
-          isSyncedBackendMessage
-        );
-  
-      console.log(
-        "📦 [DELETE FOR ME] PENDING MESSAGES:",
-        pendingMessages
-      );
-  
-      console.log(
-        "📦 [DELETE FOR ME] BACKEND MESSAGES:",
-        backendMessages
-      );
-  
-      console.log(
-        "📊 [DELETE FOR ME] COUNTS:",
-        {
-          selected: selectedMessages.length,
-          pending: pendingMessages.length,
-          backend: backendMessages.length,
-        }
-      );
+        messagesToDelete.filter(isSyncedBackendMessage);
   
       // ==================================================
       // 2. DELETE PENDING FROM INDEXEDDB + OUTBOX
       // ==================================================
   
       for (const msg of pendingMessages) {
-  
-        console.log(
-          "⏳ [DELETE FOR ME] PROCESSING PENDING MESSAGE:",
-          {
-            client_id: msg?.client_id,
-            id: msg?.id,
-            server_id: msg?.server_id,
-            status: msg?.status,
-          }
-        );
   
         if (!msg.client_id) {
   
@@ -283,16 +309,6 @@ export function useDeleteMessages({
         await deleteMessage(
           String(msg.client_id),
           currentUser.id
-        );
-  
-        console.log(
-          "✅ [DELETE FOR ME] deleteMessage() COMPLETE:",
-          msg.client_id
-        );
-  
-        console.log(
-          "📤 [DELETE FOR ME] removeFromOutbox() START:",
-          msg.client_id
         );
   
         await removeFromOutbox(
@@ -318,11 +334,6 @@ export function useDeleteMessages({
             )
           )
           .filter(Number.isFinite);
-  
-      console.log(
-        "🆔 [DELETE FOR ME] BACKEND IDS:",
-        backendIds
-      );
   
       // ==================================================
       // 4. HIDE BACKEND MESSAGES ON SERVER
@@ -350,15 +361,6 @@ export function useDeleteMessages({
             }
           );
   
-        console.log(
-          "📥 [DELETE FOR ME] API HIDE RESPONSE:",
-          hideResponse
-        );
-  
-        console.log(
-          "✅ [DELETE FOR ME] SERVER HIDE COMPLETE"
-        );
-  
       } else {
   
         console.log(
@@ -371,15 +373,6 @@ export function useDeleteMessages({
       // ==================================================
   
       for (const msg of backendMessages) {
-  
-        console.log(
-          "💾 [DELETE FOR ME] INDEXEDDB BACKEND MESSAGE:",
-          {
-            id: msg?.id,
-            server_id: msg?.server_id,
-            client_id: msg?.client_id,
-          }
-        );
   
         const clientId =
           msg.client_id ??
@@ -412,21 +405,6 @@ export function useDeleteMessages({
           );
         }
   
-        console.log(
-          "👤 [DELETE FOR ME] hidden_for AFTER:",
-          hiddenFor
-        );
-  
-        console.log(
-          "💾 [DELETE FOR ME] updateLocalMessage START:",
-          {
-            clientId,
-            patch: {
-              hidden_for: hiddenFor,
-            },
-          }
-        );
-  
         await updateLocalMessage(
           String(clientId),
           {
@@ -444,80 +422,26 @@ export function useDeleteMessages({
       // 6. REMOVE FROM CURRENT UI
       // ==================================================
   
-      const selectedKeys =
-        new Set(
-          selectedMessages
-            .map(getMessageKey)
-            .filter(
-              (key): key is string =>
-                key !== null
-            )
-        );
-  
-      console.log(
-        "🔑 [DELETE FOR ME] SELECTED KEYS:",
-        [...selectedKeys]
+      const selectedMessageKeys = new Set(
+        messagesToDelete
+          .map(getTimelineItemKey)
+          .filter(
+            (key): key is string => key !== null
+          )
       );
-  
-      console.log(
-        "🖥️ [DELETE FOR ME] UI MESSAGE COUNT BEFORE:",
-        messages.length
-      );
-  
-      setMessages((prev) => {
-  
-        console.log(
-          "🖥️ [DELETE FOR ME] setMessages PREVIOUS COUNT:",
-          prev.length
-        );
-  
-        const next =
-          prev.filter(
-            (message) => {
-  
-              const key =
-                getMessageKey(message);
-              
-              const shouldRemove =
-                key !== null &&
-                selectedKeys.has(key);
-  
-              console.log(
-                "🖥️ [DELETE FOR ME] UI CHECK:",
-                {
-                  key,
-                  shouldRemove,
-                  client_id:
-                    message?.client_id,
-                  id:
-                    message?.id,
-                  server_id:
-                    message?.server_id,
-                }
-              );
-  
-              return !shouldRemove;
-            }
+    
+      setMessages((prev) =>
+        prev.filter((message) => {
+          const key = getTimelineItemKey(message);
+    
+          return (
+            key === null ||
+            !selectedMessageKeys.has(key)
           );
-  
-        console.log(
-          "🖥️ [DELETE FOR ME] UI MESSAGE COUNT AFTER:",
-          next.length
-        );
-  
-        return next;
-      });
-  
-      console.log(
-        "🧹 [DELETE FOR ME] CLEARING SELECTION"
+        })
       );
   
       clearSelection();
-  
-      console.log(
-        "❎ [DELETE FOR ME] CLOSING DELETE MODAL"
-      );
-  
       closeDeleteModal();
   
       // ==================================================
@@ -528,10 +452,6 @@ export function useDeleteMessages({
   
         console.warn(
           "⚠️ [DELETE FOR ME] conversationId is NULL"
-        );
-  
-        console.log(
-          "========================================"
         );
   
         return;
@@ -546,31 +466,12 @@ export function useDeleteMessages({
       // 8. READ REMAINING INDEXEDDB MESSAGES
       // ==================================================
   
-      console.log(
-        "📖 [DELETE FOR ME] getMessagesByChatType START",
-        {
-          conversationId,
-          ownerId: currentUser.id,
-          chatType,
-        }
-      );
-  
       const remainingMessages =
         await getMessagesByChatType(
           Number(conversationId),
           currentUser.id,
           chatType
         );
-  
-      console.log(
-        "📖 [DELETE FOR ME] REMAINING INDEXEDDB MESSAGES:",
-        remainingMessages
-      );
-  
-      console.log(
-        "📊 [DELETE FOR ME] REMAINING MESSAGE COUNT:",
-        remainingMessages.length
-      );
   
       // ==================================================
       // 9. READ OUTBOX
@@ -585,11 +486,6 @@ export function useDeleteMessages({
           currentUser.id
         );
   
-      console.log(
-        "📤 [DELETE FOR ME] ALL REMAINING OUTBOX:",
-        remainingOutbox
-      );
-  
       // ==================================================
       // 10. FILTER OUTBOX FOR CURRENT CHAT
       // ==================================================
@@ -597,16 +493,6 @@ export function useDeleteMessages({
       const remainingPendingForChat =
         remainingOutbox.filter(
           (item: any) => {
-  
-            console.log(
-              "🔎 [DELETE FOR ME] OUTBOX CHECK:",
-              {
-                item,
-                chatType,
-                chatId,
-                communityId,
-              }
-            );
   
             if (
               item.chat_type !==
@@ -635,16 +521,6 @@ export function useDeleteMessages({
           }
         );
   
-      console.log(
-        "📤 [DELETE FOR ME] REMAINING PENDING FOR CHAT:",
-        remainingPendingForChat
-      );
-  
-      console.log(
-        "📊 [DELETE FOR ME] PENDING COUNT FOR CHAT:",
-        remainingPendingForChat.length
-      );
-  
       // ==================================================
       // 11. CHECK IF CHAT IS NOW EMPTY
       // ==================================================
@@ -653,28 +529,7 @@ export function useDeleteMessages({
         remainingMessages.length === 0 &&
         remainingPendingForChat.length === 0;
   
-      console.log(
-        "🧮 [DELETE FOR ME] CHAT EMPTY CHECK:",
-        {
-          remainingMessages:
-            remainingMessages.length,
-  
-          remainingPendingForChat:
-            remainingPendingForChat.length,
-  
-          chatIsEmpty,
-        }
-      );
-  
       if (chatIsEmpty) {
-  
-        console.log(
-          "🧹 [DELETE FOR ME] CHAT IS EMPTY"
-        );
-  
-        console.log(
-          "🧹 [DELETE FOR ME] deleteChatDataByType START"
-        );
   
         await deleteChatDataByType(
           Number(conversationId),
@@ -682,32 +537,10 @@ export function useDeleteMessages({
           chatType
         );
   
-        console.log(
-          "✅ [DELETE FOR ME] deleteChatDataByType COMPLETE"
-        );
-  
-        console.log(
-          "🧹 [DELETE FOR ME] deleteOutboxMessagesForChat START"
-        );
-  
         await deleteOutboxMessagesForChat(
           Number(conversationId),
           currentUser.id,
           chatType
-        );
-  
-        console.log(
-          "✅ [DELETE FOR ME] deleteOutboxMessagesForChat COMPLETE"
-        );
-  
-        console.log(
-          "📢 [DELETE FOR ME] DISPATCHING chat-deleted EVENT",
-          {
-            conversationId:
-              Number(conversationId),
-  
-            chatType,
-          }
         );
   
         window.dispatchEvent(
@@ -739,17 +572,7 @@ export function useDeleteMessages({
         );
       }
   
-      console.log("");
-      console.log("========================================");
-      console.log("✅ [DELETE FOR ME] COMPLETE");
-      console.log("========================================");
-  
     } catch (err) {
-  
-      console.error("");
-      console.error(
-        "❌❌❌ [DELETE FOR ME] FAILED"
-      );
   
       console.error(
         "❌ ERROR:",
@@ -762,212 +585,91 @@ export function useDeleteMessages({
           ? err.message
           : err
       );
-  
-      console.error(
-        "❌ ERROR STACK:",
-        err instanceof Error
-          ? err.stack
-          : undefined
-      );
-  
-      console.error(
-        "❌ STATE AT FAILURE:",
-        {
-          chatType,
-          chatId,
-          communityId,
-          conversationId,
-          currentUser:
-            currentUser.id,
-  
-          selectedCount:
-            selectedMessages.length,
-  
-          selectedMessages,
-        }
-      );
-  
-      console.log(
-        "========================================"
-      );
     }
   };
 
   const handleDeleteForEveryone =
-    async () => {
-  
-      console.log("");
-      console.log("========================================");
-      console.log("🗑️ [DELETE EVERYONE] START");
-      console.log("========================================");
-  
-      console.log("🗑️ chatType:", chatType);
-      console.log("🗑️ chatId:", chatId);
-      console.log("🗑️ communityId:", communityId);
-      console.log("🗑️ currentUser:", currentUser);
-  
-      const selectedMessages =
-        getSelectedMessages();
-  
-      console.log(
-        "🗑️ SELECTED MESSAGE OBJECTS:",
-        selectedMessages
-      );
-  
-      console.log(
-        "🗑️ SELECTED MESSAGE DETAILS:",
-        selectedMessages.map((msg: any) => ({
-          id: msg?.id,
-          server_id: msg?.server_id,
-          client_id: msg?.client_id,
-          sender: msg?.sender,
-          currentUser: currentUser.id,
-          status: msg?.status,
-          pending: msg?.pending,
-          is_deleted: msg?.is_deleted,
-          isOwn:
-            Number(msg?.sender) ===
-            Number(currentUser.id),
-          isSynced:
-            isSyncedBackendMessage(msg),
-          messageKey:
-            getMessageKey(msg),
-        }))
-      );
-  
-      if (!selectedMessages.length) {
-        console.warn(
-          "⚠️ [DELETE EVERYONE] STOP: No selected messages"
-        );
-        return;
-      }
+  async () => {
+    const selectedItems = getSelectedMessages();
 
-      // Absolute safety check
-      const canDeleteSelected =
-        selectedMessages.every((msg: any) => {
-      
-          const own =
-            isOwnMessage(msg);
-      
-          const synced =
-            isSyncedBackendMessage(msg);
-      
-          const notDeleted =
-            !msg.is_deleted;
-      
-          console.log(
-            "🔍 [DELETE CHECK]",
-            {
-              client_id: msg?.client_id,
-              id: msg?.id,
-              server_id: msg?.server_id,
-      
-              own,
-              synced,
-              notDeleted,
-      
-              sender: msg?.sender,
-              currentUser: currentUser.id,
-      
-              status: msg?.status,
-              pending: msg?.pending,
-              is_deleted: msg?.is_deleted,
-            }
-          );
-      
+    const callsToDelete = selectedItems.filter(
+      isCallTimelineItem
+    );
+
+    const messagesToDelete = selectedItems.filter(
+      (item) => !isCallTimelineItem(item)
+    );
+
+    if (!selectedItems.length) {
+      return;
+    }
+  
+    const canDeleteSelected = selectedItems.every(
+      (item: any) => {
+        if (isCallTimelineItem(item)) {
           return (
-            own &&
-            synced &&
-            notDeleted
+            Number(item.initiator?.id) ===
+              Number(currentUser.id) &&
+            !item.is_deleted &&
+            !["ringing", "ongoing"].includes(item.status)
           );
-        });
-      
-      console.log(
-        "🔍 [DELETE CHECK] FINAL:",
-        canDeleteSelected
-      );
-      
-      if (!canDeleteSelected) {
-        console.warn(
-          "⚠️ [DELETE EVERYONE] STOP: Safety check failed",
-          selectedMessages.map((msg: any) => ({
-            id: msg?.id,
-            server_id: msg?.server_id,
-            client_id: msg?.client_id,
-            sender: msg?.sender,
-            currentUser: currentUser.id,
-            status: msg?.status,
-            is_deleted: msg?.is_deleted,
-            own: isOwnMessage(msg),
-            synced: isSyncedBackendMessage(msg),
-          }))
+        }
+  
+        return (
+          isOwnMessage(item) &&
+          isSyncedBackendMessage(item) &&
+          !item.is_deleted
         );
-
-        return;
       }
-
-      const messageIds =
-        selectedMessages
-          .map((msg) =>
-            Number(
-              msg.server_id ??
-              msg.id
-            )
-          )
-          .filter(Number.isFinite);
-
-      console.log(
-        "🆔 [DELETE EVERYONE] MESSAGE IDS:",
-        messageIds
+    );
+  
+    if (!canDeleteSelected) {
+      console.warn(
+        "Cannot delete one or more selected items for everyone."
       );
-      
-      if (!messageIds.length) {
-        console.error(
-          "❌ [DELETE EVERYONE] STOP: No valid backend message IDs"
-        );
-        return;
-      }
-
-      try {
-
+      return;
+    }
+  
+    const messageIds = messagesToDelete
+      .map((msg: any) =>
+        Number(msg.server_id ?? msg.id)
+      )
+      .filter(Number.isFinite);
+  
+    if (!messageIds.length && !callsToDelete.length) {
+      console.error(
+        "❌ [DELETE EVERYONE] No valid messages or calls selected."
+      );
+      return;
+    }
+  
+    try {
+      // 1. Delete selected calls through the Call API.
+      if (callsToDelete.length) {
         console.log(
-          "🗑️ [DELETE EVERYONE] Sending:",
+          "📞 [DELETE EVERYONE] Deleting calls:",
+          callsToDelete
+        );
+  
+        await deleteSelectedCalls("everyone");
+      }
+  
+      // 2. Delete messages through the message API.
+      if (messageIds.length) {
+        console.log(
+          "🗑️ [DELETE EVERYONE] Sending message IDs:",
           messageIds
         );
   
-        console.log(
-          "🆔 [DELETE EVERYONE] ID MAPPING:",
-          selectedMessages.map((msg: any) => ({
-            client_id: msg?.client_id,
-            id: msg?.id,
-            server_id: msg?.server_id,
-            chosen:
-              msg?.server_id ??
-              msg?.id,
-          }))
-        );
-
-        console.log(
-          "📡 [DELETE EVERYONE] API REQUEST",
+        const response = await apiRequest(
+          `api/chats/delete/`,
           {
-            url: "api/chats/delete/",
             method: "POST",
             data: {
               message_ids: messageIds,
             },
           }
         );
-        
-        const response =
-          await apiRequest(
-            `api/chats/delete/`,
-            {
-              method: "POST",
-              data: {
-                message_ids: messageIds,
-              },
-            }
-          );
         
         console.log(
           "📥 [DELETE EVERYONE] API RESPONSE:",
@@ -978,16 +680,6 @@ export function useDeleteMessages({
           (response?.deleted_ids ?? [])
             .map((id: any) => Number(id))
             .filter(Number.isFinite);
-        
-        console.log(
-          "🗑️ [DELETE EVERYONE] RESPONSE:",
-          response
-        );
-        
-        console.log(
-          "🗑️ [DELETE EVERYONE] deletedId:",
-          deletedId
-        );
         
         if (!deletedId.length) {
           console.error(
@@ -1001,30 +693,7 @@ export function useDeleteMessages({
           return;
         }
   
-        console.log(
-          "📡 [DELETE EVERYONE] ABOUT TO EMIT SOCKET DELETE",
-          {
-            chatType,
-            chatId,
-            communityId,
-            deletedId,
-            socketExists:
-              !!socketRef.current,
-            socketConnected:
-              socketRef.current?.connected,
-          }
-        );
-  
         if (chatType === "community") {
-
-          console.log(
-            "🏘️ [DELETE EVERYONE] EMIT community_delete",
-            {
-              communityId,
-              messageIds: deletedId,
-              deletedByAdmin: false,
-            }
-          );
         
           socketRef.current?.emit(
             "community_delete",
@@ -1036,16 +705,7 @@ export function useDeleteMessages({
           );
         
         } else {
-        
-          console.log(
-            "💬 [DELETE EVERYONE] EMIT delete_messages",
-            {
-              chatId,
-              messageIds: deletedId,
-              deletedByAdmin: false,
-            }
-          );
-        
+    
           socketRef.current?.emit(
             "delete_messages",
             {
@@ -1061,16 +721,7 @@ export function useDeleteMessages({
           response
         );
 
-        for (const msg of selectedMessages) {
-          console.log(
-            "💾 [DELETE EVERYONE] LOCAL UPDATE START",
-            {
-              id: msg?.id,
-              server_id: msg?.server_id,
-              client_id: msg?.client_id,
-            }
-          );
-
+        for (const msg of messagesToDelete) {
           const clientId =
             msg.client_id ??
             `server-${msg.server_id ?? msg.id}`;
@@ -1100,48 +751,18 @@ export function useDeleteMessages({
             files: [],
           };
 
-          console.log(
-            "💾 [DELETE EVERYONE] updateLocalMessage",
-            {
-              clientId,
-              deletedPatch,
-            }
-          );
           await updateLocalMessage(
             String(clientId),
             deletedPatch
           );
-
-          console.log(
-            "✅ [DELETE EVERYONE] LOCAL UPDATE COMPLETE",
-            {
-              clientId,
-            }
-          );
         }
-
-        const deletedIds =
-          new Set(
-            selectedMessages.map(
-              (msg) =>
-                Number(
-                  msg.server_id ??
-                  msg.id
-                )
-            )
-          );
-
-        console.log(
-          "🖥️ [DELETE EVERYONE] UPDATING UI STATE",
-          {
-            deletedIds: [...deletedIds],
-            currentMessages: messages.map((m: any) => ({
-              id: m?.id,
-              server_id: m?.server_id,
-              client_id: m?.client_id,
-            })),
-          }
+  
+        const deletedIds = new Set(
+          messagesToDelete.map((msg: any) =>
+            Number(msg.server_id ?? msg.id)
+          )
         );
+
         setMessages((prev) =>
           prev.map((message) => {
         
@@ -1193,7 +814,7 @@ export function useDeleteMessages({
 
         const deletedServerIds =
           new Set(
-            selectedMessages
+            messagesToDelete
               .map((msg) =>
                 Number(
                   msg.server_id ??
@@ -1205,7 +826,7 @@ export function useDeleteMessages({
 
         const deletedClientIds =
           new Set(
-            selectedMessages
+            messagesToDelete
               .map(
                 (msg) =>
                   msg.client_id
@@ -1290,11 +911,7 @@ export function useDeleteMessages({
         );
         
         closeDeleteModal();
-        
-        console.log("");
-        console.log("========================================");
-        console.log("✅ [DELETE EVERYONE] COMPLETE");
-        console.log("========================================");
+      }
 
       } catch (err) {
 
@@ -1307,6 +924,8 @@ export function useDeleteMessages({
 
   return {
     selected,
+    selectedCalls,
+    selectedMessagesOnly,
     getSelectedMessages,
     canDeleteForEveryone,
     handleDeleteForMe,

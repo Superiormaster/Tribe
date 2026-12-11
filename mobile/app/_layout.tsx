@@ -14,6 +14,7 @@ import {
 
 import AsyncStorage from
   "@react-native-async-storage/async-storage";
+import * as SplashScreen from "expo-splash-screen";
 
 import {
   Platform,
@@ -76,6 +77,8 @@ import NotificationToast from
 
 import ReferralCapture from
   "@/components/ReferralCapture";
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 // =====================================================
 // ANDROID INCOMING CALL ACTION HANDLER
@@ -304,9 +307,22 @@ function AppProviders() {
 // =====================================================
 
 export default function RootLayout() {
-  return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+  const handleLayout = useCallback(async () => {
+    try {
+      await SplashScreen.hideAsync();
+    } catch (error) {
+      console.warn(
+        "[SplashScreen] Hide failed:",
+        error
+      );
+    }
+  }, []);
 
+  return (
+    <GestureHandlerRootView
+      style={{ flex: 1 }}
+      onLayout={handleLayout}
+    >
       <SafeAreaProvider>
 
         <GlobalError>

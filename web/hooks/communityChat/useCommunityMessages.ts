@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from "react";
+
+import {
+  fetchCallTimeline,
+  mergeConversationTimeline,
+  type CallTimelineItem,
+} from "@/utils/chat/callTimeline";
 import { apiRequest } from '@/utils/api';
 import { useNetwork } from '@/components/networkConnection/NetworkContext';
 import { sendCommunityMessage } from "@/utils/communityChatPage/sendCommunityMessage";
@@ -156,6 +162,9 @@ export function useCommunityMessages({
   const [messages, setMessages] = useState<Message[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const [callEvents, setCallEvents] = useState<
+    CallTimelineItem[]
+  >([]);
   const [initializing, setInitializing] = useState(true);
   const [loadingMore, setLoadingMore] =
     useState(false);
@@ -169,46 +178,107 @@ export function useCommunityMessages({
   } = useNetwork();
 
   // =========================
+  // COMMUNITY CALL TIMELINE
+  // =========================
+  
+  const refreshCommunityCalls = useCallback(async () => {
+    if (!communityId || !currentUser?.id) {
+      return false;
+    }
+  
+    try {
+      const calls = await fetchCallTimeline(
+        apiRequest,
+        `api/chats/communities/${communityId}/timeline/?limit=100`
+      );
+  
+      setCallEvents((previous) => {
+        const callMap = new Map<number, CallTimelineItem>();
+  
+        previous.forEach((call) => {
+          callMap.set(Number(call.id), call);
+        });
+  
+        calls.forEach((call) => {
+          callMap.set(Number(call.id), call);
+        });
+  
+        return Array.from(callMap.values()).sort(
+          (a, b) =>
+            new Date(a.created_at).getTime() -
+            new Date(b.created_at).getTime()
+        );
+      });
+  
+      return true;
+    } catch (error) {
+      console.error(
+        "[useCommunityMessages] Failed to refresh community calls:",
+        error
+      );
+  
+      return false;
+    }
+  }, [communityId, currentUser?.id]);
+  
+  // =========================
   // INIT LOAD
   // =========================
+  
   useEffect(() => {
-    if (!communityId || !currentUser?.id) return;
+    if (!communityId || !currentUser?.id) {
+      return;
+    }
   
     let cancelled = false;
   
     const init = async () => {
+      setInitializing(true);
+  
+      // Clear previous community data.
+      setMessages([]);
+      setCallEvents([]);
+      setHasMore(true);
+      setHasNewer(false);
+  
       try {
+        // ==================================
+        // 1. GET SAVED SCROLL POSITION
+        // ==================================
   
         const scroll = await getCommunityChatScroll(
           communityId,
           currentUser.id
         );
   
+        if (cancelled) return;
+  
         const anchorId =
           scroll?.messageId != null
             ? Number(scroll.messageId)
             : null;
   
+        // ==================================
+        // 2. LOAD CACHED MESSAGE WINDOW
+        // ==================================
+  
         let cachedMessages: Message[] = [];
   
         if (anchorId != null) {
-          cachedMessages =
-            await getCommunityMessagesWindow(
-              communityId,
-              currentUser.id,
-              anchorId,
-              25,
-              25
-            );
+          cachedMessages = await getCommunityMessagesWindow(
+            communityId,
+            currentUser.id,
+            anchorId,
+            25,
+            25
+          );
         } else {
+          cachedMessages = await getCommunityLatestMessages(
+            communityId,
+            currentUser.id,
+            50
+          );
   
-          cachedMessages =
-            await getCommunityLatestMessages(
-              communityId,
-              currentUser.id,
-              50
-            );
-          
           debugMessage(
             "AFTER getCommunityLatestMessages",
             cachedMessages
@@ -217,24 +287,56 @@ export function useCommunityMessages({
   
         if (cancelled) return;
   
-        if (cachedMessages.length > 0) {
-          console.log(
-            "🟢 [INIT] Cached messages found:",
-            cachedMessages.length
-          );
-        }
+        console.log("🟢 [COMMUNITY INIT] Cached window:", {
+          communityId,
+          anchorId,
+          count: cachedMessages.length,
+        });
   
-        const url =
+        // ==================================
+        // 3. BUILD REQUEST URLS
+        // ==================================
+  
+        const messageUrl =
           anchorId != null
             ? `api/chats/${communityId}/community-messages/window/?anchor=${anchorId}&before=25&after=25`
             : `api/chats/${communityId}/community-messages/window/?before=25&after=25`;
   
-        const res = await apiRequest(url);
+        const timelineUrl =
+          `api/chats/communities/${communityId}/timeline/?limit=100`;
   
-        if (Array.isArray(res?.messages)) {
+        // ==================================
+        // 4. FETCH MESSAGES + CALLS
+        //    CONCURRENTLY
+        // ==================================
+  
+        const results = await Promise.allSettled([
+          apiRequest(messageUrl),
+          fetchCallTimeline(apiRequest, timelineUrl),
+        ]);
+  
+        if (cancelled) return;
+  
+        let res: any = null;
+  
+        let serverMessages: Message[] = [];
+  
+        let initialCallEvents: CallTimelineItem[] = [];
+  
+        // ==================================
+        // 5. PROCESS SERVER MESSAGES
+        // ==================================
+  
+        if (results[0].status === "fulfilled") {
+          res = results[0].value;
+  
+          serverMessages = Array.isArray(res?.messages)
+            ? res.messages
+            : [];
+  
           console.log(
             "🟢 [COMMUNITY BACKEND MESSAGES]",
-            res.messages.map((message: any) => ({
+            serverMessages.map((message: any) => ({
               id: message.id,
               server_id: message.server_id,
               client_id: message.client_id,
@@ -242,151 +344,165 @@ export function useCommunityMessages({
               chat: message.chat,
               community: message.community,
               communityId: message.communityId,
-        
               created_at: message.created_at,
               client_created_at: message.client_created_at,
-        
               status: message.status,
-        
               encrypted_text: message.encrypted_text,
               caption: message.caption,
-        
               media_type: message.media_type,
               media_source: message.media_source,
               media_url: message.media_url,
               thumbnail: message.thumbnail,
               duration: message.duration,
-
-              media_assets: message.media_assets?.map((asset: any) => ({
-                media_id: asset.media_id,
-                media_type: asset.media_type,
-                duration: asset.duration,
-                original_url: asset.original_url,
-                thumbnail: asset.thumbnail_url,
-              })),
-        
+              media_assets: message.media_assets?.map(
+                (asset: any) => ({
+                  media_id: asset.media_id,
+                  media_type: asset.media_type,
+                  duration: asset.duration,
+                  original_url: asset.original_url,
+                  thumbnail: asset.thumbnail_url,
+                })
+              ),
               reply_to: message.reply_to,
               reply_to_id: message.reply_to_id,
-              reply_to_client_id:
-                message.reply_to_client_id,
-        
+              reply_to_client_id: message.reply_to_client_id,
               reactions: message.reactions,
-        
               is_deleted: message.is_deleted,
             }))
           );
-        }
   
-        if (cancelled) return;
-  
-        const serverMessages: Message[] =
-          Array.isArray(res?.messages)
-            ? res.messages
-            : [];
-  
-        debugMessage(
-          "BACKEND serverMessages",
-          serverMessages
-        );
-
-        if (serverMessages.length > 0) {
-
-          debugMedia(
-            "2️⃣ BEFORE INDEXEDDB SAVE",
+          debugMessage(
+            "BACKEND serverMessages",
             serverMessages
           );
-        
-          await saveCommunityMessages(
-            serverMessages,
-            currentUser.id
-          );
-        
-          const afterSave =
-            anchorId != null
-              ? await getCommunityMessagesWindow(
-                  communityId,
-                  currentUser.id,
-                  anchorId,
-                  25,
-                  25
-                )
-              : await getCommunityLatestMessages(
-                  communityId,
-                  currentUser.id,
-                  50
-                );
-        
-          debugMedia(
-            "3️⃣ AFTER INDEXEDDB SAVE → READ",
-            afterSave
+  
+          if (serverMessages.length > 0) {
+            debugMedia(
+              "2️⃣ BEFORE INDEXEDDB SAVE",
+              serverMessages
+            );
+  
+            await saveCommunityMessages(
+              serverMessages,
+              currentUser.id
+            );
+  
+            if (cancelled) return;
+  
+            const afterSave =
+              anchorId != null
+                ? await getCommunityMessagesWindow(
+                    communityId,
+                    currentUser.id,
+                    anchorId,
+                    25,
+                    25
+                  )
+                : await getCommunityLatestMessages(
+                    communityId,
+                    currentUser.id,
+                    50
+                  );
+  
+            debugMedia(
+              "3️⃣ AFTER INDEXEDDB SAVE → READ",
+              afterSave
+            );
+          }
+        } else {
+          console.warn(
+            "[COMMUNITY INIT] Server messages unavailable:",
+            results[0].reason
           );
         }
   
         if (cancelled) return;
   
-        const communityPending =
-          await getCommunityPendingMessages(
-            currentUser.id
+        // ==================================
+        // 6. PROCESS CALL HISTORY
+        // ==================================
+  
+        if (results[1].status === "fulfilled") {
+          initialCallEvents = results[1].value ?? [];
+  
+          console.log(
+            "🟢 [COMMUNITY INIT] Call history loaded:",
+            initialCallEvents.length
           );
+        } else {
+          console.warn(
+            "[COMMUNITY INIT] Call history unavailable:",
+            results[1].reason
+          );
+        }
+  
+        // ==================================
+        // 7. LOAD PENDING COMMUNITY MESSAGES
+        // ==================================
+  
+        const communityPending =
+          await getCommunityPendingMessages(currentUser.id);
+  
+        if (cancelled) return;
   
         const pendingForCommunity =
           Array.isArray(communityPending)
             ? communityPending.filter(
                 (message: any) =>
-                  Number(message.chat) ===
-                  Number(communityId)
+                  Number(message.chat) === Number(communityId)
               )
             : [];
   
-        const outbox =
-          await getPendingOutbox(
-            currentUser.id
-          );
+        const outbox = await getPendingOutbox(currentUser.id);
+  
+        if (cancelled) return;
   
         const outboxForCommunity =
           Array.isArray(outbox)
             ? outbox.filter(
                 (message: any) =>
-                  Number(message.chat) ===
-                  Number(communityId)
+                  Number(message.chat) === Number(communityId)
               )
             : [];
   
-        const pendingCandidates = [
+        const pendingMessages = [
           ...pendingForCommunity,
           ...outboxForCommunity,
         ];
-
-        const pendingMessages =
-          mergeMessages(
-            [],
-            pendingCandidates,
-            currentUser.id
-          );
   
-        let combined =
-          mergeMessages(
-            cachedMessages,
-            serverMessages,
-            currentUser.id
-          );
+        // ==================================
+        // 8. MERGE CACHE + SERVER
+        // ==================================
+  
+        let combined = mergeMessages(
+          cachedMessages,
+          serverMessages,
+          currentUser.id
+        );
   
         debugMessage(
           "AFTER mergeMessages CACHE + SERVER",
           combined
         );
-
-        combined =
-          mergeMessages(
-            combined,
-            pendingMessages,
-            currentUser.id
-          );
+  
+        // ==================================
+        // 9. MERGE PENDING MESSAGES
+        // ==================================
+  
+        combined = mergeMessages(
+          combined,
+          pendingMessages,
+          currentUser.id
+        );
   
         debugMessage(
           "AFTER mergeMessages + PENDING",
           combined
         );
+  
+        // ==================================
+        // 10. PREPARE FINAL MESSAGES
+        // ==================================
   
         let finalMessages = prepareMessages(
           combined,
@@ -398,22 +514,22 @@ export function useCommunityMessages({
           finalMessages
         );
   
+        // ==================================
+        // 11. LIMIT INITIAL MESSAGE WINDOW
+        // ==================================
+  
         if (serverMessages.length > 0) {
           const serverAnchorId =
             anchorId != null
               ? anchorId
-              : serverMessages.at(-1)?.id;
-        
+              : serverMessages[serverMessages.length - 1]?.id;
+  
           if (serverAnchorId != null) {
-        
             debugMessage(
               "BEFORE deleteCommunityMessagesOutsideWindow",
               finalMessages
             );
-        
-            const beforeDeleteCount =
-              finalMessages.length;
-        
+  
             finalMessages =
               deleteCommunityMessagesOutsideWindow(
                 finalMessages,
@@ -421,7 +537,7 @@ export function useCommunityMessages({
                 40,
                 40
               );
-        
+  
             debugMessage(
               "AFTER deleteCommunityMessagesOutsideWindow",
               finalMessages
@@ -431,20 +547,31 @@ export function useCommunityMessages({
   
         if (cancelled) return;
   
+        // ==================================
+        // 12. COMMIT INITIAL TIMELINE
+        // ==================================
+  
         setMessages(finalMessages);
-
+  
+        setCallEvents(initialCallEvents);
+  
         setHasMore(
-          serverMessages.length > 0
-            ? !!res.hasOlder
-            : false
+          res ? !!res.hasOlder : false
         );
   
         setHasNewer(
-          serverMessages.length > 0
-            ? !!res.hasNewer
-            : false
+          res ? !!res.hasNewer : false
         );
   
+        console.log(
+          "✅ [COMMUNITY INIT] Timeline prepared:",
+          {
+            messages: finalMessages.length,
+            calls: initialCallEvents.length,
+            hasMore: res ? !!res.hasOlder : false,
+            hasNewer: res ? !!res.hasNewer : false,
+          }
+        );
       } catch (error) {
         console.error(
           "[useCommunityMessages] Failed to initialize:",
@@ -466,6 +593,66 @@ export function useCommunityMessages({
     communityId,
     currentUser?.id,
   ]);
+  
+  // =========================
+  // POLL COMMUNITY CALL EVENTS
+  // =========================
+  
+  useEffect(() => {
+    if (
+      !communityId ||
+      !currentUser?.id ||
+      initializing
+    ) {
+      return;
+    }
+  
+    if (!canCommunicate) {
+      return;
+    }
+  
+    refreshCommunityCalls();
+  
+    const interval = setInterval(() => {
+      if (canCommunicate) {
+        refreshCommunityCalls();
+      }
+    }, 15000);
+  
+    return () => {
+      clearInterval(interval);
+    };
+  }, [
+    communityId,
+    currentUser?.id,
+    initializing,
+    canCommunicate,
+    refreshCommunityCalls,
+  ]);
+  
+  // =========================
+  // COMBINED MESSAGE + CALL TIMELINE
+  // =========================
+  
+  const timelineItems = mergeConversationTimeline(
+    messages,
+    callEvents
+  );
+  
+  // =========================
+  // REMOVE CALL FROM TIMELINE
+  // =========================
+  
+  const removeCallFromTimeline = useCallback(
+    (callId: number) => {
+      setCallEvents((previous) =>
+        previous.filter(
+          (call) => Number(call.id) !== Number(callId)
+        )
+      );
+    },
+    []
+  );
   
   useEffect(() => {
     debugMessage(
@@ -1363,6 +1550,13 @@ export function useCommunityMessages({
   return {
     messages,
     setMessages,
+  
+    // Call timeline
+    callEvents,
+    timelineItems,
+    refreshCommunityCalls,
+    removeCallFromTimeline,
+  
     sendMessage,
     resendPendingMessage,
     retryFailedMessage,

@@ -7,6 +7,7 @@ import { getMessageKey } from "@/utils/chat/messageMerger";
 import { createPortal } from "react-dom";
 import { formatCount } from '@/utils/formatCount';
 import useMediaPreview from "@/utils/chat/useMediaPreview";
+import FileAttachment from "@/components/Com-Pri-Chat/FileAttachment";
 import useBubbleGestures from "@/utils/chat/useBubbleGestures";
 import ReplyPreview from "@/components/Com-Pri-Chat/ReplyPreview";
 import MessageFooter from "@/components/Com-Pri-Chat/MessageFooter";
@@ -183,7 +184,8 @@ export default function CommunityBubbles({
       msg.media_type ||
       msg.media_url?.length ||
       msg.media_assets?.length ||
-      msg.external_media_urls?.length
+      msg.external_media_urls?.length ||
+      msg.files?.length
     );
   
   const showReactions = activeReaction === id;
@@ -871,6 +873,36 @@ export default function CommunityBubbles({
               >
                 {renderMedia()}
               </MediaContainer>
+            )}
+        
+            {/* DOCUMENT ATTACHMENTS */}
+
+            {msg.media_type === "file" && (
+              <div className="mt-1 flex flex-col gap-2">
+                {(msg.files || files || []).map(
+                  (file: any, index: number) => (
+                    <FileAttachment
+                      key={`${file.name || file.filename || "file"}-${index}`}
+                      isMe={isCurrentUser}
+                      file={file}
+                      onPress={() => {
+                        const url =
+                          file?.url ||
+                          file?.media_url ||
+                          file?.blob?.url;
+            
+                        if (url) {
+                          window.open(
+                            url,
+                            "_blank",
+                            "noopener,noreferrer"
+                          );
+                        }
+                      }}
+                    />
+                  )
+                )}
+              </div>
             )}
         
             {/* AUDIO */}

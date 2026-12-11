@@ -235,29 +235,36 @@ module.exports = function privateChatSocket(
           res.data
         );
   
-        for (
-          const delivery of res.data
-        ) {
+        for (const delivery of res.data) {
+          const payload = {
+            chatId: delivery.chatId,
+        
+            messageIds:
+              delivery.messageIds || [],
+        
+            lastDeliveredMessageId:
+              delivery.lastDeliveredMessageId,
+        
+            userId: socket.user.id,
+          };
+        
+          // Notify users currently inside the chat.
           io.to(
-            CHAT_ROOM(
-              delivery.chatId
-            )
+            CHAT_ROOM(delivery.chatId)
           ).emit(
             "delivered",
-            {
-              chatId:
-                delivery.chatId,
-  
-              messageIds:
-                delivery.messageIds,
-  
-              lastDeliveredMessageId:
-                delivery.lastDeliveredMessageId,
-  
-              userId:
-                socket.user.id,
-            }
+            payload
           );
+        
+          // Notify the original senders through their user rooms.
+          for (const senderId of delivery.senderIds || []) {
+            io.to(
+              USER_ROOM(senderId)
+            ).emit(
+              "delivered",
+              payload
+            );
+          }
         }
   
         try {

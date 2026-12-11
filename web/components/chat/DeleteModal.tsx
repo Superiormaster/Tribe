@@ -3,6 +3,7 @@
 type Props = {
   open: boolean;
   canDeleteForEveryone: boolean;
+  itemType?: 'message' | 'call' | 'mixed';
 
   onClose: () => void;
   onDeleteForMe: () => void;
@@ -12,11 +13,19 @@ type Props = {
 export default function DeleteModal({
   open,
   canDeleteForEveryone,
+  itemType = 'message',
   onClose,
   onDeleteForMe,
   onDeleteForEveryone,
 }: Props) {
   if (!open) return null;
+
+  const title =
+    itemType === 'call'
+      ? 'Delete call?'
+      : itemType === 'mixed'
+      ? 'Delete selected items?'
+      : 'Delete message?';
 
   return (
     <div
@@ -35,7 +44,7 @@ export default function DeleteModal({
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-gray-700 dark:text-white text-lg font-semibold mb-4">
-          Delete message?
+          {title}
         </h3>
 
         <div className="flex flex-col">

@@ -9,16 +9,38 @@ import React, {
 } from 'react';
 
 import PrivateBubble from '@/components/chat/PrivateBubble';
+import CallMessageBubble from "@/components/Com-Pri-Chat/CallMessageBubble";
 import formatMessageDate from '@/components/chat/utils';
 import { getMessageKey } from "@/utils/chat/messageMerger";
 import {
   saveChatScroll, getChatScroll, saveChatRead, getChatRead,
 } from "@/lib/messageDB";
 import { Message } from "@/utils/chat/messageContract";
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
+
+type TimelineMessage = Message & {
+  item_type?: "message";
+};
+
+type TimelineItem =
+  | TimelineMessage
+  | CallTimelineItem;
+
+function isCallTimelineItem(
+  item: TimelineItem
+): item is CallTimelineItem {
+  return (
+    "item_type" in item &&
+    item.item_type === "call"
+  );
+}
 
 type Props = {
   chatId: number;
   messages: Message[];
+  timelineItems: TimelineItem[];
   currentUserId: number;
 
   loadMore?: () => void;
@@ -81,6 +103,7 @@ const MessageBubbles = React.forwardRef<
 >(function MessageBubbles({
   chatId,
   messages,
+  timelineItems,
   currentUserId,
   loadMore,
   loadNewer,
@@ -673,7 +696,7 @@ const MessageBubbles = React.forwardRef<
   }, [chatId, currentUserId]);
   
   useEffect(() => {
-    if (!messages.length) return;
+    if (!timelineItems.length) return;
   
     let cancelled = false;
   
@@ -756,7 +779,9 @@ const MessageBubbles = React.forwardRef<
             messages[messages.length - 1];
   
           lastMessageRef.current =
-            last.client_id ?? last.id;
+            last
+              ? last.client_id ?? last.id
+              : null;
   
           hasScrolledInitially.current = true;
           scrollRestoredRef.current = true;
@@ -812,7 +837,12 @@ const MessageBubbles = React.forwardRef<
       cancelled = true;
     };
   
-  }, [chatId, currentUserId, messages.length]);
+  }, [
+    chatId,
+    currentUserId,
+    messages,
+    timelineItems.length,
+  ]);
   
   const markVisibleMessagesAsRead = useCallback(() => {
     const el = containerRef.current;
@@ -1052,30 +1082,30 @@ const MessageBubbles = React.forwardRef<
   }, [messages]);
   
   // =========================
-  // GROUP BY DATE
+  // GROUP TIMELINE BY DATE
   // =========================
   
   const grouped = useMemo(() => {
-
-    return messages.reduce(
-      (acc: any, msg) => {
-  
-        const date =
-          formatMessageDate(msg.created_at);
+    return timelineItems.reduce(
+      (
+        acc: Record<string, TimelineItem[]>,
+        item
+      ) => {
+        const date = formatMessageDate(
+          item.created_at
+        );
   
         if (!acc[date]) {
           acc[date] = [];
         }
   
-        acc[date].push(msg);
+        acc[date].push(item);
   
         return acc;
-  
       },
       {}
     );
-  
-  }, [messages]);
+  }, [timelineItems]);
 
   return (
     <div
@@ -1103,68 +1133,98 @@ const MessageBubbles = React.forwardRef<
               </span>
             </div>
 
-            {/* MESSAGES */}
-            {msgs.map(
-              (
-                msg: Message,
-                index: number
-              ) => {
+            {/* TIMELINE ITEMS */}
 
-                const isCurrentUser = msg.sender === currentUserId;
-
-                const prev =
-                  msgs[index - 1];
-
-                const sameUser =
-                  prev?.sender === msg.sender;
-                const messageKey = getMessageKey(msg);
-
-                const isMedia = [
-                  "image",
-                  "video",
-                  "gif",
-                  "sticker",
-                  "gallery",
-                ].includes(msg.media_type ?? "");
-                
-                const priority =
-                  isMedia &&
-                  messageKey !== null &&
-                  mediaPriorityIds.has(messageKey);
-
+            {msgs.map((item, index) => {
+            
+              // ====================================
+              // CALL EVENTS
+              // ====================================
+            
+              if (isCallTimelineItem(item)) {
                 return (
-                  <PrivateBubble
-                    key={
-                      messageKey
-                    }
-                    msg={msg}
-                    isCurrentUser={isCurrentUser}
-                    sameUser={sameUser}
-                    priority={priority}
-                    resendPendingMessage={resendPendingMessage}
-                    retryFailedMessage={retryFailedMessage}
-                    resendMedia={resendMedia}
-                    onForward={onForward}
-                  
-                    selectedMessages={selectedMessages}
-                    toggleSelectMessage={toggleSelectMessage}
-                    selectedMode={selectedMessages.size > 0}
-                    previewState={previewState}
-                    setPreviewState={setPreviewState}
-                    onOpenDrawer={onOpenDrawer}
-                    closeReactionPicker={closeReactionPicker}
-                    jumpToMessage={jumpToMessage}
-                    clearSelection={clearSelection}
-                  
-                    replyingTo={replyingTo}
-                    setReplyingTo={onReply}
-                    onReaction={onReaction}
-                    activeReaction={activeReaction}
-                    setActiveReaction={setActiveReaction}
-                  />
+                  <div
+                    key={`call-${item.id}`}
+                    className="w-full"
+                  >
+                    <CallMessageBubble
+                      call={item}
+                      currentUserId={currentUserId}
+                      selectedMessages={selectedMessages}
+                      toggleSelectMessage={toggleSelectMessage}
+                    />
+                  </div>
                 );
               }
-            )}
+            
+              // ====================================
+              // NORMAL PRIVATE MESSAGES
+              // ====================================
+            
+              const msg = item as Message;
+            
+              const isCurrentUser =
+                String(msg.sender) === String(currentUserId);
+            
+              const prev = msgs[index - 1];
+            
+              const sameUser =
+                !!prev &&
+                !isCallTimelineItem(prev) &&
+                String(prev.sender) === String(msg.sender);
+            
+              const messageKey = getMessageKey(msg);
+            
+              if (messageKey == null) {
+                return null;
+              }
+            
+              const isMedia = [
+                "image",
+                "video",
+                "gif",
+                "sticker",
+                "gallery",
+              ].includes(msg.media_type ?? "");
+            
+              const priority =
+                isMedia &&
+                mediaPriorityIds.has(messageKey);
+            
+              return (
+                <PrivateBubble
+                  key={`message-${String(messageKey)}`}
+                  msg={msg}
+                  isCurrentUser={isCurrentUser}
+                  sameUser={sameUser}
+                  priority={priority}
+            
+                  resendPendingMessage={resendPendingMessage}
+                  retryFailedMessage={retryFailedMessage}
+                  resendMedia={resendMedia}
+                  onForward={onForward}
+            
+                  selectedMessages={selectedMessages}
+                  toggleSelectMessage={toggleSelectMessage}
+                  selectedMode={selectedMessages.size > 0}
+            
+                  previewState={previewState}
+                  setPreviewState={setPreviewState}
+            
+                  onOpenDrawer={onOpenDrawer}
+                  closeReactionPicker={closeReactionPicker}
+                  jumpToMessage={jumpToMessage}
+                  clearSelection={clearSelection}
+            
+                  replyingTo={replyingTo}
+                  setReplyingTo={onReply}
+                  onReaction={onReaction}
+            
+                  activeReaction={activeReaction}
+                  setActiveReaction={setActiveReaction}
+                />
+              );
+            })}
           </div>
         )
       )}

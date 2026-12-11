@@ -89,7 +89,7 @@ export default function CommunityOptionsModal({
         </button>*/}
 
         {/* Mute */}
-        {!isOwner && (
+        {/*{!isOwner && (
           <button
             onClick={onMute}
             className="
@@ -103,7 +103,7 @@ export default function CommunityOptionsModal({
           >
             {muted ? 'Unmute Notifications' : 'Mute Notifications'}
           </button>
-        )}
+        )}*/}
 
         {/* Manage Community */}
         {canManage && (

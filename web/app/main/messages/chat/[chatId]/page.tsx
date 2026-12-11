@@ -296,6 +296,10 @@ export default function ChatPage() {
     loadNewer,
     hasMore,
     hasNewer,
+    callEvents,
+    timelineItems,
+    removeCallFromTimeline,
+    refreshPrivateCalls,
     initializing,
     loadMessageWindow,
   } = useChatMessages({
@@ -550,6 +554,9 @@ export default function ChatPage() {
   };
   
   const {
+    selected,
+    selectedCalls,
+    selectedMessagesOnly,
     getSelectedMessages,
     canDeleteForEveryone,
     handleDeleteForMe,
@@ -559,6 +566,8 @@ export default function ChatPage() {
     chatType: "private",
     socketRef,
     messages,
+    timelineItems,
+    removeCallFromTimeline,
     setMessages,
     selectedMessages,
     currentUser,
@@ -672,6 +681,7 @@ export default function ChatPage() {
         messages={messages}
         closeReactionPicker={closeReactionPicker}
         currentUser={currentUser}
+        timelineItems={timelineItems}
       
         showDrawer={showDrawer}
         setShowDrawer={setShowDrawer}
@@ -855,6 +865,14 @@ export default function ChatPage() {
         open={showDeleteModal}
         canDeleteForEveryone={
           canDeleteForEveryone
+        }
+        itemType={
+          selectedCalls.length > 0 &&
+          selectedMessagesOnly.length > 0
+            ? "mixed"
+            : selectedCalls.length > 0
+            ? "call"
+            : "message"
         }
         onClose={() => {
           messageBodyRef.current?.closeReactionPicker();

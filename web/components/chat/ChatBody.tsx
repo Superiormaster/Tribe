@@ -3,12 +3,16 @@
 import React, { forwardRef } from 'react';
 import MessageBubbles, { MessageBubblesHandle } from '@/components/MessageBubbles';
 import { Message } from "@/utils/chat/messageContract";
+import type {
+  CallTimelineItem,
+} from "@/components/Com-Pri-Chat/CallMessageBubble";
 import CommunityChatSkeleton from '@/components/Com-Pri-Chat/ChatSkeleton';
 import { isRenderableMessage } from "@/utils/chat/isRenderableMessage";
 
 type Props = {
   chatId: number;
   messages: any[];
+  timelineItems: any[];
   currentUser: {
     id: number;
     username: string;
@@ -79,6 +83,7 @@ const ChatBody = forwardRef<
     {
       chatId,
       messages,
+      timelineItems,
       currentUser,
       showDrawer,
       setShowDrawer,
@@ -120,7 +125,7 @@ const ChatBody = forwardRef<
           }
         `}
       >
-        {initializing && messages.length === 0 ? (
+        {initializing ? (
           <CommunityChatSkeleton />
         ) : (
           <MessageBubbles
@@ -128,6 +133,7 @@ const ChatBody = forwardRef<
             chatId={chatId}
             messages={messages.filter(isRenderableMessage)}
             currentUserId={currentUser.id}
+            timelineItems={timelineItems}
             onCloseReactionPicker={closeReactionPicker}
             loadMore={loadMore}
             loadNewer={loadNewer}
