@@ -42,4 +42,6 @@ requests==2.32.5
 simple-websocket==1.1.0
 dj-database-url
 boto3
+django-storages[s3]
+django-storages
 pycountry
