@@ -17,6 +17,7 @@ import { saveAccount, getAccounts, setActiveAccount } from '@/utils/accounts'
 import { handleOnboardingRedirect } from '@/utils/handleOnboardingRedirect';
 import { useSearchParams } from "next/navigation"
 import { storeRefreshToken, getRefreshToken } from "@/lib/keyStore"
+import { FaGooglePlay } from "react-icons/fa";
 import { saveCachedUser } from "@/lib/userCache"
 import { useNavigation } from "@/utils/useNavigation";
 import { updateSocketAccessToken } from "@/lib/globalSocket/updateSocketAccessToken";
@@ -296,8 +297,30 @@ export default function LoginPage() {
 
         <div id="googleSignInDiv"></div>
 
+        {/* Google Play Store */}
+        <a
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-center gap-3 w-full py-3 px-4 rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-900 hover:bg-gray-800 text-white transition"
+        >
+          <FaGooglePlay size={24} />
+        
+          <div className="text-left">
+            <p className="text-[10px] text-gray-300">
+              GET IT ON
+            </p>
+            <p className="text-base font-semibold leading-tight">
+              Google Play
+            </p>
+          </div>
+        </a>
+        
         <p className="text-sm text-gray-500 text-center">
-          Don’t have an account? <a href="/auth/register" className="text-indigo-600 ml-1">Register</a>
+          Don’t have an account?{" "}
+          <a href="/auth/register" className="text-indigo-600 ml-1">
+            Register
+          </a>
         </p>
 
       </form>
