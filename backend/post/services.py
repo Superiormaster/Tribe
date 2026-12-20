@@ -43,6 +43,8 @@ def build_base_queryset(user):
         is_approved=True,
         is_rejected=False,
         is_premium=False,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).exclude(
         user_id__in=muted_ids
     ).exclude(
@@ -96,6 +98,10 @@ def build_share_queryset(
         post__is_approved=True,
         post__is_rejected=False,
         post__is_premium=False,
+        post__user__is_active=True,
+        post__user__is_deactivated=False,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).exclude(
         user_id__in=muted_ids
     ).exclude(
@@ -251,6 +257,10 @@ def build_global_feed(
                     post__is_approved=True,
                     post__is_rejected=False,
                     post__is_premium=False,
+                    post__user__is_active=True,
+                    post__user__is_deactivated=False,
+                    user__is_active=True,
+                    user__is_deactivated=False,
                 )
                 .select_related(
                     "user",
@@ -317,6 +327,10 @@ def build_global_feed(
                     post__is_approved=True,
                     post__is_deleted=False,
                     post__is_premium=False,
+                    post__user__is_active=True,
+                    post__user__is_deactivated=False,
+                    user__is_active=True,
+                    user__is_deactivated=False,
                 )
                 .exclude(
                     post__user_id__in=muted_ids
@@ -526,6 +540,10 @@ def build_global_feed(
         post__is_deleted=False,
         post__is_approved=True,
         post__is_premium=False,
+        post__user__is_active=True,
+        post__user__is_deactivated=False,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).select_related(
         "user",
         "post",
@@ -1036,6 +1054,8 @@ def build_reels_queryset(user):
             is_approved=True,
             is_premium=False,
             community__tribe__allow_reels=True,
+            user__is_active=True,
+            user__is_deactivated=False,
         )
         .exclude(user_id__in=muted_ids)
         .exclude(user_id__in=blocked_ids)

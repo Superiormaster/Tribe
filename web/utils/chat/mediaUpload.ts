@@ -3,6 +3,10 @@
 import { uploadFile } from "@/utils/mediaUpload/uploadFile";
 
 import {
+  isDocumentFile,
+  uploadDocument,
+} from "@/utils/mediaUpload/uploadDocument";
+import {
   getCompressedVideo,
   getCompressedVideoKey,
   saveCompressedVideo,
@@ -46,6 +50,18 @@ type UploadedChatMedia = {
   duration: number | null;
 };
 
+type UploadedChatDocument = {
+  document_id: string;
+  id: number;
+  name: string;
+  extension: string;
+  content_type: string;
+  document_type: string;
+  size: number;
+  url: string;
+  status: string;
+};
+
 export async function uploadMediaFiles(
   files: File[],
   {
@@ -75,52 +91,19 @@ export async function uploadMediaFiles(
     ) => void;
   }
 ) {
-  console.log(
-    "🚨🚨 [UPLOAD MEDIA FILES] RECEIVED",
-    {
-      count: files.length,
-
-      files: files.map(
-        (file: any) => ({
-          name:
-            file?.name,
-
-          type:
-            file?.type,
-
-          size:
-            file?.size,
-
-          constructor:
-            file?.constructor?.name,
-
-          isFile:
-            typeof File !== "undefined" &&
-            file instanceof File,
-
-          isBlob:
-            typeof Blob !== "undefined" &&
-            file instanceof Blob,
-
-          hasArrayBuffer:
-            typeof file?.arrayBuffer ===
-            "function",
-
-          hasStream:
-            typeof file?.stream ===
-            "function",
-        })
-      ),
-    }
-  );
 
   const uploaded: UploadedChatMedia[] = [];
+
+  const uploadedDocuments: UploadedChatDocument[] = [];
 
   if (!files.length) {
     return {
       media_type: "text" as MessageType,
       media_url: [],
       thumbnail: [],
+      media_asset_ids: [],
+      duration: [],
+      documents: [],
     };
   }
 
@@ -174,6 +157,110 @@ export async function uploadMediaFiles(
 
     let fileToUpload =
       originalFile;
+
+    // ==========================================
+    // DOCUMENT UPLOAD — DJANGO
+    // ==========================================
+    
+    const isDocument =
+      isDocumentFile(originalFile);
+    
+    if (isDocument) {
+      console.log(
+        "📄 [CHAT] Document detected",
+        {
+          name: originalFile.name,
+          type: originalFile.type,
+          size: originalFile.size,
+        }
+      );
+    
+      if (signal?.aborted) {
+        throw new DOMException(
+          "Upload cancelled.",
+          "AbortError"
+        );
+      }
+    
+      try {
+        onProgress?.(0, originalFile);
+    
+        const response =
+          await uploadDocument(
+            originalFile,
+            percent => {
+              onProgress?.(
+                percent,
+                originalFile
+              );
+            },
+            signal
+          );
+    
+        if (!("document_id" in response)) {
+          throw new Error(
+            "Expected a document upload response."
+          );
+        }
+    
+        console.log(
+          "📄 [CHAT] Document upload response",
+          response
+        );
+    
+        if (
+          !response.document_id ||
+          !response.url ||
+          response.status !== "ready"
+        ) {
+          throw new Error(
+            "Document upload completed but valid document information was not returned."
+          );
+        }
+    
+        uploadedDocuments.push({
+          id: response.id,
+          document_id: response.document_id,
+          name: response.name,
+          extension: response.extension,
+          content_type: response.content_type,
+          document_type: response.document_type,
+          size: response.size,
+          url: response.url,
+          status: response.status,
+        });
+    
+        onProgress?.(100, originalFile);
+    
+        console.log(
+          "✅ [CHAT] Document uploaded successfully",
+          {
+            name: response.name,
+            document_id: response.document_id,
+            url: response.url,
+          }
+        );
+    
+        // Do not send documents through R2.
+        continue;
+    
+      } catch (error) {
+        if (
+          signal?.aborted ||
+          (
+            error instanceof Error &&
+            error.name === "AbortError"
+          )
+        ) {
+          throw new DOMException(
+            "Upload cancelled.",
+            "AbortError"
+          );
+        }
+    
+        throw error;
+      }
+    }
 
     if (
       originalFile.type.startsWith(
@@ -526,6 +613,12 @@ export async function uploadMediaFiles(
             },
         });
 
+      if (!("original_url" in response)) {
+        throw new Error(
+          "Expected a media upload response, but received a document response."
+        );
+      }
+  
       console.log(
         "📥 [UPLOAD FILE] SERVER RESPONSE",
         {
@@ -652,34 +745,58 @@ export async function uploadMediaFiles(
 
   const media_url =
     uploaded.map(
-      media =>
-        media.url
+      media => media.url
     );
-
-  const thumbnail =
-    uploaded.map(
-      media =>
-        media.thumbnail
-    );
-
+  
   const media_type: MessageType =
     uploaded.length > 1
       ? "gallery"
-      : uploaded[0]?.type ??
-        "text";
+      : uploaded[0]?.type ?? "text";
+
+  const thumbnail =
+    uploaded.map(
+      media => media.thumbnail
+    );
   
   const media_asset_ids =
     uploaded.map(
       media => media.media_id
     );
-
+  
+  const hasMedia =
+    uploaded.length > 0;
+  
+  const hasDocuments =
+    uploadedDocuments.length > 0;
+  
+  let finalMediaType: MessageType;
+  
+  if (hasMedia) {
+    finalMediaType =
+      uploaded.length > 1
+        ? "gallery"
+        : uploaded[0].type;
+  } else if (hasDocuments) {
+    finalMediaType = "file" as MessageType;
+  } else {
+    finalMediaType = "text";
+  }
+  
   return {
-    media_type,
+    media_type: finalMediaType,
+  
+    // Existing R2 media attachments.
     media_url,
+  
     thumbnail,
+  
     media_asset_ids,
+  
     duration: uploaded.map(
       media => media.duration
     ),
+  
+    // Django document attachments.
+    documents: uploadedDocuments,
   };
 }

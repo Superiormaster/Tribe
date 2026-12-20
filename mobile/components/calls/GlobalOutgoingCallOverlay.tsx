@@ -17,6 +17,7 @@ StyleSheet,
 } from "react-native";
 
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { useAudioPlayer } from "expo-audio";
 
 import { usePathname } from "expo-router";
 import { useNavigation } from "@/utils/useNavigation";
@@ -31,11 +32,17 @@ const userContext = useContext(UserContext);
 const { replace } = useNavigation();
 
 const currentUserId = Number(userContext?.user?.id);
+const outgoingRingtonePlayer = useAudioPlayer(
+  require("../../assets/sounds/tribe-outgoing-ringtone.wav")
+);
 
 const {
-activeCall,
-callDisplayMetadata,
-startMediaConnection,
+  activeCall,
+  callDisplayMetadata,
+  startMediaConnection,
+
+  pendingOutgoingCall,
+  cancelPendingOutgoingCall,
 } = useCallContext();
 
 const { cancelOutgoingCall } = useCall();
@@ -59,57 +66,125 @@ return () => {
 
 }, []);
 
-// Only display calls initiated by the current user.
+// ---------------------------------------------------
+// OUTGOING CALL STATE
+// ---------------------------------------------------
+
 const isOutgoing =
-!!activeCall &&
-Number(activeCall.initiator?.id) === currentUserId;
+  !!activeCall &&
+  Number(activeCall.initiator?.id) === currentUserId;
 
 const call = isOutgoing ? activeCall : null;
 
-// Find the recipient for private calls.
-const otherParticipant = call?.participants?.find(
-(participant) =>
-Number(participant.user?.id) !== currentUserId
-)?.user;
+const isPending = !!pendingOutgoingCall && !call;
 
-const isGroupCall = call?.call_scope === "group";
+// Use the actual call data once Django returns it.
+const isGroupCall = call
+  ? call.call_scope === "group"
+  : pendingOutgoingCall?.callScope === "group";
 
-const displayName = isGroupCall
-? callDisplayMetadata?.name || "Community call"
-: otherParticipant?.username || "Unknown user";
+const displayName = call
+  ? (
+      isGroupCall
+        ? callDisplayMetadata?.name || "Community call"
+        : call.participants?.find(
+            (participant) =>
+              Number(participant.user?.id) !== currentUserId
+          )?.user?.username || "Unknown user"
+    )
+  : pendingOutgoingCall?.displayMetadata?.name ||
+    (isGroupCall ? "Community call" : "Unknown user");
 
-const displayImage = isGroupCall
-? callDisplayMetadata?.image || null
-: otherParticipant?.avatar || null;
+const displayImage = call
+  ? (
+      isGroupCall
+        ? callDisplayMetadata?.image || null
+        : call.participants?.find(
+            (participant) =>
+              Number(participant.user?.id) !== currentUserId
+          )?.user?.avatar || null
+    )
+  : pendingOutgoingCall?.displayMetadata?.image || null;
 
-const callType = call?.call_type ?? "audio";
+const callType =
+  call?.call_type ??
+  pendingOutgoingCall?.callType ??
+  "audio";
+
 const isVideoCall = callType === "video";
 
 const isRinging =
-!!call &&
-call.status === "ringing" &&
-call.is_active;
+  !!call &&
+  call.status === "ringing" &&
+  call.is_active;
+
+const shouldDisplay =
+  isPending || isRinging;
+  
+// =====================================================
+// OUTGOING RINGBACK TONE
+// =====================================================
+
+useEffect(() => {
+  try {
+    outgoingRingtonePlayer.loop = true;
+    outgoingRingtonePlayer.volume = 0.65;
+
+    if (shouldDisplay && !ending) {
+      outgoingRingtonePlayer.play();
+    } else {
+      outgoingRingtonePlayer.pause();
+
+      void outgoingRingtonePlayer
+        .seekTo(0)
+        .catch((error) => {
+          console.warn(
+            "[OutgoingCallOverlay] Ringtone reset failed:",
+            error
+          );
+        });
+    }
+  } catch (error) {
+    console.warn(
+      "[OutgoingCallOverlay] Ringtone playback error:",
+      error
+    );
+  }
+
+  // IMPORTANT:
+  // useAudioPlayer manages the native player's lifecycle.
+  // Do not manually pause or reset it during cleanup.
+}, [
+  shouldDisplay,
+  ending,
+  outgoingRingtonePlayer,
+]);
 
 // Reset local UI when the active call changes.
 useEffect(() => {
-setMinimized(false);
-setEnding(false);
-navigatingRef.current = false;
-cameraRequestCallIdRef.current = null;
-}, [call?.id]);
+  setMinimized(false);
+  setEnding(false);
+
+  navigatingRef.current = false;
+
+  cameraRequestCallIdRef.current = null;
+}, [
+  call?.id,
+  pendingOutgoingCall?.chatId,
+]);
 
 // Request camera permission for outgoing video calls.
 // This is only for the local preview.
 useEffect(() => {
-if (
-!call ||
-!isRinging ||
-!isVideoCall ||
-minimized ||
-!cameraPermission
-) {
-return;
-}
+  if (
+    !call ||
+    !shouldDisplay ||
+    !isVideoCall ||
+    minimized ||
+    !cameraPermission
+  ) {
+    return;
+  }
 
 if (cameraPermission.granted) {
   return;
@@ -129,49 +204,64 @@ requestCameraPermission().catch((error) => {
 });
 
 }, [
-call?.id,
-isRinging,
-isVideoCall,
-minimized,
-cameraPermission,
-requestCameraPermission,
+  call?.id,
+  shouldDisplay,
+  isVideoCall,
+  minimized,
+  cameraPermission,
+  requestCameraPermission,
 ]);
 
-// Automatically enter the actual call after backend acceptance.
+// =====================================================
+// ENTER CALL AFTER ACCEPTANCE
+// =====================================================
+
 useEffect(() => {
-if (!call || !call.is_active) return;
-
-// Backend status is the acceptance authority.
-if (call.status !== "ongoing") return;
-
-if (navigatingRef.current) return;
-
-navigatingRef.current = true;
-
-const enterCall = async () => {
-  try {
-    await startMediaConnection(call);
-  } catch (error) {
-    console.error(
-      "[OutgoingCall] Media connection failed:",
-      error
-    );
-  } finally {
-    if (mountedRef.current) {
-      setMinimized(false);
-      replace(`/call/${call.id}`);
-    }
+  if (!call || !call.is_active) {
+    return;
   }
-};
 
-enterCall();
+  if (call.status !== "ongoing") {
+    return;
+  }
+
+  if (navigatingRef.current) {
+    return;
+  }
+
+  navigatingRef.current = true;
+
+  console.log(
+    "[OutgoingCall] Call accepted:",
+    call.id
+  );
+
+  // Navigate immediately.
+  setMinimized(false);
+
+  replace(`/call/${call.id}`);
+
+  console.log(
+    "[OutgoingCall] Navigating to call screen:",
+    call.id
+  );
+
+  // Establish media independently.
+  void startMediaConnection(call).catch(
+    (error) => {
+      console.error(
+        "[OutgoingCall] Media connection failed:",
+        error
+      );
+    }
+  );
 
 }, [
-call?.id,
-call?.status,
-call?.is_active,
-startMediaConnection,
-replace,
+  call?.id,
+  call?.status,
+  call?.is_active,
+  startMediaConnection,
+  replace,
 ]);
 
 const handleMinimize = useCallback(() => {
@@ -183,35 +273,55 @@ setMinimized(false);
 }, []);
 
 const handleEndCall = useCallback(async () => {
-if (!call || ending) return;
+  if (ending) return;
 
-try {
-  setEnding(true);
+  // No backend call ID yet.
+  // Hide the modal and let startCall cancel
+  // the backend call when its response arrives.
+  if (isPending) {
+    setEnding(true);
 
-  await cancelOutgoingCall(call.id);
+    cancelPendingOutgoingCall();
 
-  setMinimized(false);
-} catch (error) {
-  console.error(
-    "[OutgoingCall] Unable to cancel call:",
-    error
-  );
+    return;
+  }
 
-  setEnding(false);
-}
+  if (!call) return;
 
-}, [call?.id, ending, cancelOutgoingCall]);
+  try {
+    setEnding(true);
+
+    await cancelOutgoingCall(call.id);
+
+    setMinimized(false);
+
+  } catch (error) {
+    console.error(
+      "[OutgoingCall] Unable to cancel call:",
+      error
+    );
+
+    setEnding(false);
+  }
+}, [
+  ending,
+  isPending,
+  call?.id,
+  cancelPendingOutgoingCall,
+  cancelOutgoingCall,
+]);
 
 // Do not display the outgoing interface after acceptance,
 // when the call is inactive, or when another user initiated it.
 if (
-!call ||
-!call.is_active ||
-!isOutgoing ||
-!isRinging ||
-pathname === "/call/${call.id}"
+  !shouldDisplay ||
+  (call && (
+    !call.is_active ||
+    !isOutgoing ||
+    pathname === `/call/${call.id}`
+  ))
 ) {
-return null;
+  return null;
 }
 
 // Minimized floating bubble.
@@ -360,13 +470,15 @@ onRequestClose={handleMinimize}
           />
 
           <Text className="ml-3 text-base text-white">
-            Ringing...
+            {isPending ? "Connecting..." : "Ringing..."}
           </Text>
 
         </View>
 
         <Text className="mt-4 text-center text-sm text-gray-200">
-          Waiting for the other person to answer
+          {isPending
+            ? "Preparing your call..."
+            : "Waiting for the other person to answer"}
         </Text>
 
         {isVideoCall && !cameraPermission?.granted && (

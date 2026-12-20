@@ -8,6 +8,9 @@ import {
   CallScope,
   CallType,
 } from "@/types/call";
+import {
+  emitCallTimelineRefresh,
+} from "@/lib/calls/callTimelineEvents";
 
 import {
   startCall as createCallRequest,
@@ -49,7 +52,7 @@ interface UseCallReturn {
 
   acceptIncomingCall: (
     call: Call
-  ) => Promise<void>;
+  ) => Promise<Call>;
 
   rejectIncomingCall: (
     callId: number
@@ -92,6 +95,11 @@ export default function useCall(): UseCallReturn {
     startMediaConnection,
     endCurrentCall,
     resetCall,
+  
+    pendingOutgoingCall,
+    beginPendingOutgoingCall,
+    clearPendingOutgoingCall,
+    isPendingOutgoingCallCancelled,
   } = useCallContext();
 
   const [activeCalls, setActiveCalls] =
@@ -112,7 +120,7 @@ export default function useCall(): UseCallReturn {
   // ---------------------------------------------------
   // START CALL
   // ---------------------------------------------------
-
+  
   const startCall = useCallback(
     async (
       chatId: number,
@@ -124,18 +132,30 @@ export default function useCall(): UseCallReturn {
         throw new Error("Invalid chat ID.");
       }
   
-      if (activeCall) {
+      if (activeCall || pendingOutgoingCall) {
         throw new Error("You already have an active call.");
       }
   
+      const callScope = scope ?? "private";
+  
+      const metadata = displayMetadata ?? null;
+  
       setIsLoading(true);
       setError(null);
+  
+      // SHOW OUTGOING MODAL IMMEDIATELY.
+      beginPendingOutgoingCall({
+        chatId,
+        callType: type,
+        callScope,
+        displayMetadata: metadata,
+      });
   
       try {
         const response = await createCallRequest(
           chatId,
           type,
-          scope
+          callScope
         );
   
         if (!response.success || !response.call) {
@@ -144,22 +164,54 @@ export default function useCall(): UseCallReturn {
   
         const call = response.call;
   
-        // Store presentation information for the global overlay.
-        setCallDisplayMetadata(displayMetadata ?? null);
+        // Check whether the user pressed End Call
+        // while Django was creating the call.
+        const wasCancelled =
+          isPendingOutgoingCallCancelled();
   
-        // Activate the global outgoing call interface.
+        clearPendingOutgoingCall();
+  
+        // If cancelled, cancel the actual backend call
+        // now that its ID is available.
+        if (wasCancelled) {
+          try {
+            await cancelCallRequest(call.id);
+        
+            emitCallTimelineRefresh({
+              callId: call.id,
+              reason: "cancelled",
+            });
+        
+            resetCall();
+        
+            return call;
+          } catch (cancelError) {
+            // Cancellation failed. Keep the real call
+            // visible so the user can try ending it again.
+            setCallDisplayMetadata(metadata);
+  
+            setActiveCall(call);
+  
+            throw cancelError;
+          }
+        }
+  
+        // Convert pending call into the real call.
+        setCallDisplayMetadata(metadata);
+  
         setActiveCall(call);
   
-        // IMPORTANT:
         // Do not connect to LiveKit here.
-        // Wait until the recipient accepts.
+        // Wait until the recipient joins.
+  
         return call;
   
       } catch (err) {
         const message = getErrorMessage(err);
   
         setError(message);
-        resetCall();
+  
+        clearPendingOutgoingCall();
   
         throw err;
   
@@ -169,6 +221,10 @@ export default function useCall(): UseCallReturn {
     },
     [
       activeCall,
+      pendingOutgoingCall,
+      beginPendingOutgoingCall,
+      clearPendingOutgoingCall,
+      isPendingOutgoingCallCancelled,
       setActiveCall,
       setCallDisplayMetadata,
       resetCall,
@@ -178,41 +234,58 @@ export default function useCall(): UseCallReturn {
   // ---------------------------------------------------
   // ACCEPT INCOMING CALL
   // ---------------------------------------------------
-
+  
   const acceptIncomingCall = useCallback(
-    async (call: Call): Promise<void> => {
+    async (call: Call): Promise<Call> => {
       if (!call?.id) {
         throw new Error("Invalid call.");
       }
-
+  
       if (activeCall && activeCall.id !== call.id) {
         throw new Error(
           "Another call is already active."
         );
       }
-
+  
       setIsLoading(true);
       setError(null);
-
+  
       try {
+        console.log(
+          "[CALL] Accepting incoming call:",
+          call.id
+        );
+  
         const response = await acceptCallRequest(
           call.id
         );
-
+  
         if (!response.success || !response.call) {
           throw new Error(
             "Unable to accept this call."
           );
         }
-
+  
+        // Update shared call state immediately.
         setActiveCall(response.call);
 
-        await startMediaConnection(response.call);
+        console.log(
+          "[CALL] Incoming call accepted:",
+          response.call.id,
+          response.call.status
+        );
+  
+        return response.call;
+  
+        // IMPORTANT:
+        // Do not wait for LiveKit here.
+        // Navigation must happen immediately after acceptance.
+  
       } catch (err) {
         const message = getErrorMessage(err);
-
+  
         setError(message);
-
+  
         throw err;
       } finally {
         setIsLoading(false);
@@ -221,7 +294,6 @@ export default function useCall(): UseCallReturn {
     [
       activeCall,
       setActiveCall,
-      startMediaConnection,
     ]
   );
 
@@ -241,6 +313,11 @@ export default function useCall(): UseCallReturn {
       try {
         await rejectCallRequest(callId);
 
+        emitCallTimelineRefresh({
+          callId,
+          reason: "rejected",
+        });
+  
         if (activeCall?.id === callId) {
           resetCall();
         }
@@ -275,6 +352,11 @@ export default function useCall(): UseCallReturn {
       try {
         await cancelCallRequest(targetCallId);
 
+        emitCallTimelineRefresh({
+          callId: targetCallId,
+          reason: "cancelled",
+        });
+  
         if (activeCall?.id === targetCallId) {
           resetCall();
         }

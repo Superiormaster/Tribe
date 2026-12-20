@@ -11,6 +11,7 @@ import {
   AppState,
 } from "react-native";
 import { UserContext } from './UserContext';
+import CallDevelopmentModal from "@/components/calls/CallDevelopmentModal";
 import {
   normalizeNativeMediaFile,
   type NativeMediaFile,
@@ -86,6 +87,12 @@ export default function CommunityChat({ communityId }: Props) {
   const {
     socketRef,
   } = useGlobalSocketContext();
+  
+  const [callModalVisible, setCallModalVisible] =
+    useState(false);
+  
+  const [selectedCallType, setSelectedCallType] =
+    useState<"voice" | "video">("voice");
 
   const messageBodyRef =
     useRef<CommunityMessageBubblesHandle | null>(null);
@@ -394,6 +401,23 @@ export default function CommunityChat({ communityId }: Props) {
     canCommunicate,
   ]);
   
+  // ==========================================
+  // CALLS TEMPORARILY DISABLED
+  // CALL DEVELOPMENT MODAL
+  // REMOVE ONLY WHEN VOICE/VIDEO CALLS ARE READY
+  // ==========================================
+  
+  const handleStartCall = (
+    type: "audio" | "video"
+  ) => {
+    setSelectedCallType(
+      type === "audio" ? "voice" : "video"
+    );
+  
+    setCallModalVisible(true);
+  };
+  
+  {/*
   const handleStartCall = async (
     callType: "audio" | "video"
   ) => {
@@ -501,7 +525,7 @@ export default function CommunityChat({ communityId }: Props) {
     } finally {
       setStartingCall(false);
     }
-  };
+  };*/}
 
   /*
    * Load pinned messages.
@@ -1972,7 +1996,8 @@ export default function CommunityChat({ communityId }: Props) {
         }
 
         canForward={
-          canForwardSelection
+          canForwardSelection &&
+          selectedCalls.length === 0
         }
 
         canPin={
@@ -2058,6 +2083,12 @@ export default function CommunityChat({ communityId }: Props) {
         onDeleteForEveryone={
           handleDeleteForEveryone
         }
+      />
+      
+      <CallDevelopmentModal
+        visible={callModalVisible}
+        onClose={() => setCallModalVisible(false)}
+        callType={selectedCallType}
       />
       </View>
     </CommunityChatBackground>

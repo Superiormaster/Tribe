@@ -117,6 +117,7 @@ export async function saveMessage(
     client_id:
       clientId,
 
+    documents: msg.documents ?? [],
     ownerId:
       effectiveOwnerId,
 
@@ -693,6 +694,13 @@ export async function saveMessages(
           (msg as any).media_assets ??
           existing?.media_assets ??
           [],
+      
+        documents:
+          Array.isArray((msg as any).documents)
+            ? (msg as any).documents
+            : Array.isArray(existing?.documents)
+              ? existing.documents
+              : [],
       
         media_url:
           msg.media_url ??

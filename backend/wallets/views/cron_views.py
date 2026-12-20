@@ -12,7 +12,6 @@ from django.views.decorators.http import require_POST
 # ============================================================
 
 def _authorize_wallets_cron(request):
-
     expected_secret = getattr(
         settings,
         "WALLETS_CRON_SECRET",
@@ -26,9 +25,7 @@ def _authorize_wallets_cron(request):
 
     if not expected_secret:
         return False, JsonResponse(
-            {
-                "detail": "Wallets cron is not configured."
-            },
+            {"detail": "Wallets cron is not configured."},
             status=503,
         )
 
@@ -37,9 +34,7 @@ def _authorize_wallets_cron(request):
         expected_secret,
     ):
         return False, JsonResponse(
-            {
-                "detail": "Unauthorized."
-            },
+            {"detail": "Unauthorized."},
             status=401,
         )
 
@@ -58,16 +53,12 @@ def _run_wallets_command(
     response_data=None,
     **command_options,
 ):
-
-    authorized, response = (
-        _authorize_wallets_cron(request)
-    )
+    authorized, response = _authorize_wallets_cron(request)
 
     if not authorized:
         return response
 
     try:
-
         call_command(
             command_name,
             **command_options,
@@ -83,26 +74,24 @@ def _run_wallets_command(
 
         return JsonResponse(result)
 
-    except Exception as exc:
-
+    except Exception:
         return JsonResponse(
             {
                 "ok": False,
                 "job": job_name,
-                "error": str(exc),
+                "error": "Command execution failed. Check application logs.",
             },
             status=500,
         )
 
 
 # ============================================================
-# 1. TRBC REWARD POOL DISTRIBUTION
+# 1. TRIBE REWARD POOL DISTRIBUTION
 # ============================================================
 
 @csrf_exempt
 @require_POST
 def wallets_reward_pool_distribution_cron(request):
-
     return _run_wallets_command(
         request,
         command_name="distribute_reward_pools",
@@ -117,7 +106,6 @@ def wallets_reward_pool_distribution_cron(request):
 @csrf_exempt
 @require_POST
 def wallets_monetization_activation_cron(request):
-
     return _run_wallets_command(
         request,
         command_name="process_monetization",
@@ -132,10 +120,39 @@ def wallets_monetization_activation_cron(request):
 @csrf_exempt
 @require_POST
 def wallets_payout_processing_cron(request):
-
     return _run_wallets_command(
         request,
         command_name="process_payouts",
         job_name="process_payouts",
+        limit=50,
+    )
+
+
+# ============================================================
+# 4. AUTOMATIC WITHDRAWAL EXPIRY
+# ============================================================
+
+@csrf_exempt
+@require_POST
+def wallets_withdrawal_expiry_cron(request):
+    return _run_wallets_command(
+        request,
+        command_name="expire_stale_withdrawals",
+        job_name="expire_stale_withdrawals",
+        limit=500,
+    )
+
+
+# ============================================================
+# 5. FLUTTERWAVE PAYOUT RECONCILIATION
+# ============================================================
+
+@csrf_exempt
+@require_POST
+def wallets_payout_reconciliation_cron(request):
+    return _run_wallets_command(
+        request,
+        command_name="reconcile_flutterwave_payout",
+        job_name="reconcile_flutterwave_payout",
         limit=50,
     )

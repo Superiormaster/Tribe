@@ -77,8 +77,15 @@ const server =
 
 const io = new Server(server, {
   cors: corsOptions,
+
   transports: ["websocket", "polling"],
+
+  pingInterval: 25000,
+  pingTimeout: 60000,
+
+  connectTimeout: 45000,
 });
+
 app.set("io", io);
 console.log("SERVER PID", process.pid);
 

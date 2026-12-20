@@ -640,17 +640,11 @@ console.log(
     }
 
     if (Platform.OS === "android") {
-      await savePendingCall({
-        ...call,
-        platform: "android",
-      });
-
-      // When Tribe is already open, show its own
-      // incoming-call screen instead of a system
-      // Telecom call interface.
-
-      await openIncomingCallScreen(call.callId);
-
+      console.log(
+        "[FCM] Tribe is foregrounded. Incoming call will be handled by the in-app call flow:",
+        call.callId
+      );
+    
       return;
     }
 

@@ -106,28 +106,64 @@ async function authenticate(socket, next) {
     socket.api = api;
 
 
-    // Allow access token updates.
-
-    socket.updateAccessToken = (
-      newAccessToken
-    ) => {
-
-      if (
-        typeof newAccessToken !== "string" ||
-        !newAccessToken.trim()
-      ) {
-        return false;
+    // ==========================================
+    // ACCESS TOKEN UPDATE
+    // ==========================================
+    
+    socket.on("update_access_token", async (data = {}) => {
+      try {
+        const newAccessToken = data.accessToken;
+    
+        if (
+          typeof newAccessToken !== "string" ||
+          !newAccessToken.trim()
+        ) {
+          return;
+        }
+    
+        const newApi = createAuthenticatedApi(
+          newAccessToken
+        );
+    
+        // Validate the new token with Django.
+        const response = await newApi.get("/users/me/");
+    
+        const verifiedUserId = Number(response.data?.id);
+    
+        // Never allow a socket to change its authenticated identity.
+        if (verifiedUserId !== Number(socket.user.id)) {
+          console.error(
+            "SOCKET TOKEN UPDATE REJECTED: user mismatch"
+          );
+          return;
+        }
+    
+        // Replace the token and authenticated API client.
+        socket.accessToken = newAccessToken;
+        socket.api = newApi;
+    
+        console.log(
+          `SOCKET ACCESS TOKEN UPDATED: user=${socket.user.id}`
+        );
+    
+        socket.emit("access_token_updated", {
+          success: true,
+        });
+    
+      } catch (err) {
+        console.error(
+          "SOCKET ACCESS TOKEN UPDATE FAILED:",
+          {
+            status: err.response?.status,
+            message: err.message,
+          }
+        );
+    
+        socket.emit("access_token_updated", {
+          success: false,
+        });
       }
-
-      socket.accessToken = newAccessToken;
-
-      socket.api = createAuthenticatedApi(
-        newAccessToken
-      );
-
-      return true;
-
-    };
+    });
 
 
     return next();

@@ -14,6 +14,7 @@ import {
   Text,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
+import CallDevelopmentModal from "@/components/calls/CallDevelopmentModal";
 import { tigerHead } from "@/assets";
 import type { GestureResponderHandlers } from "react-native";
 
@@ -104,7 +105,13 @@ export default function ChatPage() {
     useState(false);
   
   const [showCamera, setShowCamera] =
-  useState(false);
+    useState(false);
+  
+  const [callModalVisible, setCallModalVisible] =
+    useState(false);
+  
+  const [selectedCallType, setSelectedCallType] =
+    useState<"voice" | "video">("voice");
 
   const currentUser = useMemo(
     () => ({
@@ -198,6 +205,23 @@ export default function ChatPage() {
   const [startingCall, setStartingCall] =
     useState(false);
   
+  // ==========================================
+  // CALLS TEMPORARILY DISABLED
+  // CALL DEVELOPMENT MODAL
+  // REMOVE ONLY WHEN VOICE/VIDEO CALLS ARE READY
+  // ==========================================
+  
+  const handleStartCall = (
+    type: "audio" | "video"
+  ) => {
+    setSelectedCallType(
+      type === "audio" ? "voice" : "video"
+    );
+  
+    setCallModalVisible(true);
+  };
+  
+  {/*
   const handleStartCall = async (
     callType: "audio" | "video"
   ) => {
@@ -211,7 +235,11 @@ export default function ChatPage() {
       await startCall(
         chatIdNum,
         callType,
-        "private"
+        "private",
+        {
+          name: chatUser?.username || "Unknown user",
+          image: chatUser?.avatar || null,
+        }
       );
   
     } catch (error: any) {
@@ -227,7 +255,7 @@ export default function ChatPage() {
     } finally {
       setStartingCall(false);
     }
-  };
+  };*/}
   
   /*
    * Keep the same behavior as the web
@@ -1308,7 +1336,8 @@ export default function ChatPage() {
           canReplyToSelection
         }
         canForward={
-          canForwardSelection
+          canForwardSelection &&
+          selectedCalls.length === 0
         }
         onReply={() => {
           closeReactionPicker();
@@ -1479,6 +1508,12 @@ export default function ChatPage() {
           }}
         />
       )}
+      
+      <CallDevelopmentModal
+        visible={callModalVisible}
+        onClose={() => setCallModalVisible(false)}
+        callType={selectedCallType}
+      />
       </View>
     </PrivateChatBackground>
   );

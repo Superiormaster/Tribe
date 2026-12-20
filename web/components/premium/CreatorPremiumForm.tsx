@@ -384,10 +384,14 @@ export default function CreatorPremiumForm({
           },
         });
   
-        const payload = result;
-  
-        const mediaId = Number(payload.id);
-        const rawUrl = payload.original_url;
+        if (!("original_url" in result)) {
+          throw new Error(
+            "The image upload did not return a media URL."
+          );
+        }
+        
+        const mediaId = Number(result.id);
+        const rawUrl = result.original_url;
   
         const url = Array.isArray(rawUrl)
           ? rawUrl[0]
@@ -445,10 +449,14 @@ export default function CreatorPremiumForm({
           },
         });
   
-        const payload = result;
-  
-        const mediaId = Number(payload.id);
-        const rawUrl = payload.original_url;
+        if (!("original_url" in result)) {
+          throw new Error(
+            "The video upload did not return a media URL."
+          );
+        }
+        
+        const mediaId = Number(result.id);
+        const rawUrl = result.original_url;
   
         const url = Array.isArray(rawUrl)
           ? rawUrl[0]

@@ -135,6 +135,7 @@ export async function saveCommunityMessage(
       existing?.is_deleted ??
       false,
 
+    documents: msg.documents ?? [],
     reactions:
       msg.reactions ??
       existing?.reactions ??
@@ -663,6 +664,13 @@ export async function saveCommunityMessages(
           msg.media_url ??
           existing?.media_url ??
           [],
+      
+        documents:
+          Array.isArray((msg as any).documents)
+            ? (msg as any).documents
+            : Array.isArray(existing?.documents)
+              ? existing.documents
+              : [],
       
         thumbnail:
           normalizedThumbnail,

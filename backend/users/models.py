@@ -531,3 +531,107 @@ class BoostSession(models.Model):
 
     def __str__(self):
         return f"Boost session for user {self.user_id}"
+
+# -----------------------------------------
+# ACCOUNT DELETION VERIFICATION
+# -----------------------------------------
+
+class AccountDeletionRequest(models.Model):
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="account_deletion_requests",
+    )
+
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        db_index=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    expires_at = models.DateTimeField(
+        db_index=True,
+    )
+
+    verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    revoked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    @staticmethod
+    def hash_token(token):
+        return hashlib.sha256(
+            token.encode("utf-8")
+        ).hexdigest()
+
+    @classmethod
+    def create_for_user(cls, user, lifetime_hours=24):
+
+        # Invalidate previous unfinished requests.
+        cls.objects.filter(
+            user=user,
+            completed_at__isnull=True,
+            revoked_at__isnull=True,
+        ).update(
+            revoked_at=timezone.now()
+        )
+
+        # Generate a secure one-time token.
+        raw_token = secrets.token_urlsafe(48)
+
+        deletion_request = cls.objects.create(
+            user=user,
+            token_hash=cls.hash_token(raw_token),
+            expires_at=(
+                timezone.now()
+                + timedelta(hours=lifetime_hours)
+            ),
+        )
+
+        # Return the raw token only once.
+        return deletion_request, raw_token
+
+    def is_valid(self):
+
+        now = timezone.now()
+
+        return (
+            self.revoked_at is None
+            and self.completed_at is None
+            and now < self.expires_at
+            and self.user.is_active
+            and not self.user.is_deactivated
+        )
+
+    def __str__(self):
+        return (
+            f"Account deletion request "
+            f"for user {self.user_id}"
+        )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["user", "created_at"]
+            ),
+            models.Index(
+                fields=["expires_at"]
+            ),
+        ]

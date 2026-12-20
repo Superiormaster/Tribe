@@ -48,6 +48,8 @@ def build_community_feed(community, user, joined_communities, starred_ids, two_w
         is_approved=True,
         is_rejected=False,
         is_premium=False,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).exclude(
         user_id__in=muted_ids
     ).exclude(
@@ -102,6 +104,10 @@ def build_community_feed(community, user, joined_communities, starred_ids, two_w
         post__is_approved=True,
         post__is_rejected=False,
         post__is_premium=False,
+        post__user__is_active=True,
+        post__user__is_deactivated=False,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).select_related(
         "user",
         "post",
@@ -194,6 +200,10 @@ def build_community_feed(community, user, joined_communities, starred_ids, two_w
         post__is_deleted=False,
         post__is_approved=True,
         post__is_premium=False,
+        post__user__is_active=True,
+        post__user__is_deactivated=False,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).select_related(
         "user",
         "post",

@@ -18,6 +18,7 @@ import {
   NativeScrollEvent,
   LayoutChangeEvent,
 } from "react-native";
+import { useNavigation } from "@/utils/useNavigation";
 
 import { ArrowDown } from "lucide-react-native";
 
@@ -37,6 +38,7 @@ import {
 } from "@/lib/messageDB";
 
 import CallMessageBubble from "@/components/Com-Pri-Chat/CallMessageBubble";
+import { useCallContext } from "@/components/calls/CallContext";
 
 import type {
   CallTimelineItem,
@@ -194,6 +196,12 @@ const MessageBubbles = forwardRef<
   const messageRefs = useRef(
     new Map<string, View>()
   );
+  
+  const {
+    showIncomingCallFallback,
+  } = useCallContext();
+  
+  const { push } = useNavigation();
 
   const messagePositions = useRef(
     new Map<string, MessagePosition>()
@@ -272,6 +280,26 @@ const MessageBubbles = forwardRef<
     },
     []
   );
+  
+  const handleCallMessagePress = async (
+    call: CallTimelineItem
+  ) => {
+    const isIncoming =
+      Number(call.initiator?.id) !== currentUserId;
+  
+    if (
+      isIncoming &&
+      call.status === "ringing" &&
+      call.viewer_participant_status !== "declined" &&
+      call.viewer_participant_status !== "missed"
+    ) {
+      await showIncomingCallFallback(call.id);
+      return;
+    }
+  
+    // Existing call-history navigation behaviour.
+    push(`/call/${call.id}`);
+  };
 
   const findMessage = useCallback(
     (messageId: number) => {
@@ -1494,6 +1522,7 @@ const MessageBubbles = forwardRef<
                         <CallMessageBubble
                           call={item}
                           currentUserId={currentUserId}
+                          onPress={handleCallMessagePress}
                           selectedMessages={selectedMessages}
                           toggleSelectMessage={
                             toggleSelectMessage

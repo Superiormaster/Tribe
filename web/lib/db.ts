@@ -81,6 +81,7 @@ export interface TribeDB extends DBSchema {
       server_created_at?: string;
 
       files?: any[];
+      documents?: any[];
       reactions?: any[];
 
       hidden_for?: number[];
@@ -619,7 +620,14 @@ function normalizeMigratedMessage(
       )
         ? message.files
         : [],
-
+    
+    documents:
+      Array.isArray(
+        message?.documents
+      )
+        ? message.documents
+        : [],
+    
     media_url:
       Array.isArray(
         message?.media_url

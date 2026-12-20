@@ -218,121 +218,88 @@ class TribeCoinPurchaseVerifyView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        purchase_id = request.data.get(
-            "purchase_id"
-        )
-
-        transaction_id = request.data.get(
-            "transaction_id"
-        )
-
-        if not purchase_id:
-            return Response(
-                {
-                    "detail": (
-                        "purchase_id is required."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if not transaction_id:
-            return Response(
-                {
-                    "detail": (
-                        "transaction_id is required."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            purchase = (
-                TribeCoinPurchase.objects
-                .get(
-                    id=purchase_id,
-                    user=request.user,
-                )
-            )
-
-        except TribeCoinPurchase.DoesNotExist:
-            return Response(
-                {
-                    "detail": (
-                        "Purchase not found."
-                    )
-                },
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        try:
-            result = (
-                complete_tribe_coin_purchase(
-                    purchase=purchase,
-                    flutterwave_transaction_id=(
-                        transaction_id
-                    ),
-                )
-            )
-
-        except ValueError as exc:
-            return Response(
-                {
-                    "detail": str(exc)
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        except Exception:
-            return Response(
-                {
-                    "detail": (
-                        "Unable to verify "
-                        "Tribe Coin payment."
-                    )
-                },
-                status=(
-                    status.HTTP_502_BAD_GATEWAY
-                ),
-            )
-
-        account = result["account"]
-
-        return Response(
-            {
-                "success": True,
-                "already_processed": (
-                    result["already_processed"]
-                ),
-                "purchase": {
-                    "id": purchase.id,
-                    "reference": (
-                        purchase.provider_reference
-                    ),
-                    "status": purchase.status,
-                    "coins": str(
-                        purchase.coins
-                    ),
-                    "payment_amount": str(
-                        purchase.payment_amount
-                    ),
-                    "payment_currency": (
-                        purchase.payment_currency
-                    ),
-                },
-                "balance": {
-                    "reward": str(
-                        account.reward_balance
-                    ),
-                    "purchased": str(
-                        account.purchased_balance
-                    ),
-                    "total": str(
-                        account.total_balance
-                    ),
-                },
-            }
-        )
+      purchase_id = request.data.get("purchase_id")
+  
+      if not purchase_id:
+          return Response(
+              {"detail": "purchase_id is required."},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+  
+      try:
+          purchase = TribeCoinPurchase.objects.get(
+              id=purchase_id,
+              user=request.user,
+          )
+  
+      except TribeCoinPurchase.DoesNotExist:
+          return Response(
+              {"detail": "Purchase not found."},
+              status=status.HTTP_404_NOT_FOUND,
+          )
+  
+      payment_method = str(
+          (purchase.metadata or {}).get("payment_method") or "card"
+      ).lower()
+  
+      try:
+          if payment_method == "bank_transfer":
+              result = complete_tribe_coin_purchase(
+                  purchase=purchase,
+                  transaction_reference=purchase.provider_reference,
+                  expected_payment_type="bank_transfer",
+              )
+          else:
+              transaction_id = request.data.get("transaction_id")
+  
+              if not transaction_id:
+                  return Response(
+                      {"detail": "transaction_id is required."},
+                      status=status.HTTP_400_BAD_REQUEST,
+                  )
+  
+              result = complete_tribe_coin_purchase(
+                  purchase=purchase,
+                  flutterwave_transaction_id=transaction_id,
+                  expected_payment_type="card",
+              )
+  
+      except ValueError as exc:
+          return Response(
+              {"detail": str(exc)},
+              status=status.HTTP_400_BAD_REQUEST,
+          )
+  
+      except Exception:
+          return Response(
+              {
+                  "detail": (
+                      "Unable to verify Tribe Coin payment."
+                  )
+              },
+              status=status.HTTP_502_BAD_GATEWAY,
+          )
+  
+      purchase = result["purchase"]
+      account = result["account"]
+  
+      return Response({
+          "success": True,
+          "already_processed": result["already_processed"],
+          "purchase": {
+              "id": purchase.id,
+              "reference": purchase.provider_reference,
+              "status": purchase.status,
+              "coins": str(purchase.coins),
+              "payment_amount": str(purchase.payment_amount),
+              "payment_currency": purchase.payment_currency,
+          },
+          "balance": {
+              "reward": str(account.reward_balance),
+              "purchased": str(account.purchased_balance),
+              "total": str(account.total_balance),
+          },
+      })
 
 class TribeCoinTransferCreateView(APIView):
     """

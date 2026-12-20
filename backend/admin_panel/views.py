@@ -12,13 +12,11 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from wallets.premium.models import PremiumPlan
-from rest_framework import generics
+from rest_framework import generics, status
 from users.serializers import ProfileSerializer
 from datetime import timedelta
 
 from django.utils import timezone
-from rest_framework.response import Response
-
 from sports.models import SportsProviderUsage
 import uuid
 from hashlib import sha256
@@ -36,11 +34,18 @@ from .serializers import (
     SupportRequestSerializer,
     AdminPremiumPlanSerializer,
 )
+
+from wallets.models import Payout, PayoutAttempt
 from .models import ContactReply
 from feedback.models import Feedback, SupportRequest, Report, ProblemReport, ContactMessage
 from users.email_service import (
     send_contact_reply_email
 )
+import logging
+from io import StringIO
+from django.core.management import call_command, CommandError
+
+logger = logging.getLogger(__name__)
 
 class AdminReportPagination(PageNumberPagination):
     page_size = 20
@@ -1379,3 +1384,259 @@ class AdminPremiumPlanDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAuthenticated, IsAdmin]
     serializer_class = AdminPremiumPlanSerializer
     queryset = PremiumPlan.objects.all()
+
+@api_view(["POST"])
+@permission_classes([IsSuperAdmin])
+def admin_retry_failed_payouts(request):
+
+    payout_ids = request.data.get("payout_ids")
+
+    if not isinstance(payout_ids, list) or not payout_ids:
+        return Response(
+            {"detail": "Select at least one payout."},
+            status=400,
+        )
+
+    try:
+        payout_ids = list(dict.fromkeys(
+            int(value) for value in payout_ids
+        ))
+
+        if any(value <= 0 for value in payout_ids):
+            raise ValueError
+
+    except (TypeError, ValueError):
+        return Response(
+            {"detail": "Invalid payout IDs."},
+            status=400,
+        )
+
+    if len(payout_ids) > 10:
+        return Response(
+            {"detail": "Maximum 10 payouts per retry request."},
+            status=400,
+        )
+
+    if request.data.get("confirm_failed") is not True:
+        return Response(
+            {"detail": "Explicit retry confirmation is required."},
+            status=400,
+        )
+
+    results = []
+
+    for payout_id in payout_ids:
+        output = StringIO()
+
+        try:
+            call_command(
+                "retry_failed_flutterwave_payout",
+                payout_id,
+                confirm_failed=True,
+                stdout=output,
+            )
+
+            results.append({
+                "payout_id": payout_id,
+                "success": True,
+                "output": output.getvalue(),
+                "message": "Retry request submitted. Reconciliation is required.",
+            })
+
+        except CommandError as exc:
+            results.append({
+                "payout_id": payout_id,
+                "success": False,
+                "output": output.getvalue(),
+                "message": str(exc),
+            })
+
+        except Exception:
+            logger.exception(
+                "Failed payout retry error. Admin=%s Payout=%s",
+                request.user.id,
+                payout_id,
+            )
+
+            results.append({
+                "payout_id": payout_id,
+                "success": False,
+                "output": output.getvalue(),
+                "message": "Unexpected error. Check server logs.",
+            })
+
+    successful = sum(
+        1 for item in results if item["success"]
+    )
+
+    return Response({
+        "ok": True,
+        "total": len(results),
+        "successful": successful,
+        "failed": len(results) - successful,
+        "results": results,
+    })
+
+@api_view(["POST"])
+@permission_classes([IsSuperAdmin])
+def admin_retry_rejected_payout(request):
+    payout_ids = request.data.get("payout_ids")
+    evidence = request.data.get("evidence", "").strip()
+
+    if not isinstance(payout_ids, list) or not payout_ids:
+        return Response(
+            {"detail": "Provide one or more payout IDs."},
+            status=400,
+        )
+
+    try:
+        payout_ids = list(dict.fromkeys(
+            int(payout_id) for payout_id in payout_ids
+        ))
+    except (TypeError, ValueError):
+        return Response(
+            {"detail": "All payout IDs must be integers."},
+            status=400,
+        )
+
+    if len(payout_ids) > 10:
+        return Response(
+            {"detail": "Maximum 10 payouts per request."},
+            status=400,
+        )
+
+    if not isinstance(evidence, str) or len(evidence) < 20:
+        return Response(
+            {"detail": "Evidence must contain at least 20 characters."},
+            status=400,
+        )
+
+    if request.data.get("confirm_provider_rejected") is not True:
+        return Response(
+            {"detail": "Provider rejection confirmation is required."},
+            status=400,
+        )
+
+    output = StringIO()
+
+    try:
+        call_command(
+            "retry_rejected_flutterwave_payout",
+            *payout_ids,
+            confirm_provider_rejected=True,
+            evidence=evidence,
+            stdout=output,
+        )
+
+        return Response({
+            "ok": True,
+            "job": "retry_rejected_flutterwave_payout",
+            "output": output.getvalue(),
+        })
+
+    except Exception:
+        logger.exception(
+            "Rejected payout recovery requested by admin %s",
+            request.user.id,
+        )
+
+        return Response(
+            {
+                "ok": False,
+                "detail": "Recovery command failed.",
+                "output": output.getvalue(),
+            },
+            status=400,
+        )
+
+class AdminFailedPayoutPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+@api_view(["GET"])
+@permission_classes([IsSuperAdmin])
+def admin_failed_payouts(request):
+    search = request.query_params.get("search", "").strip()
+
+    queryset = (
+        Payout.objects
+        .select_related(
+            "withdrawal",
+            "wallet",
+            "attempt",
+        )
+        .filter(
+            Q(
+                attempt__status="failed",
+                attempt__provider_transfer_id__gt="",
+            )
+            | Q(attempt__status="unknown"),
+            status__in=["pending", "processing"],
+        )
+        .order_by("-updated_at")
+    )
+
+    if search:
+        queryset = queryset.filter(
+            Q(id__icontains=search)
+            | Q(withdrawal__reference__icontains=search)
+            | Q(provider_reference__icontains=search)
+            | Q(attempt__reference__icontains=search)
+            | Q(attempt__provider_transfer_id__icontains=search)
+            | Q(attempt__failure_reason__icontains=search)
+        )
+
+    paginator = AdminFailedPayoutPagination()
+
+    page = paginator.paginate_queryset(
+        queryset,
+        request,
+    )
+
+    results = []
+
+    for payout in page:
+        attempt = payout.attempt
+        withdrawal = payout.withdrawal
+
+        results.append({
+            "id": payout.id,
+            "withdrawal_id": withdrawal.id,
+            "withdrawal_reference": withdrawal.reference,
+
+            "amount": str(
+                payout.quoted_amount or payout.source_amount or "0"
+            ),
+
+            "currency": (
+                payout.quoted_currency
+                or payout.source_currency
+            ),
+
+            "payout_currency": withdrawal.payout_currency,
+
+            "payout_status": payout.status,
+            "attempt_status": attempt.status,
+
+            "provider": payout.provider,
+            "provider_reference": payout.provider_reference,
+
+            "transfer_id": attempt.provider_transfer_id,
+            "attempt_reference": attempt.reference,
+
+            "failure_reason": attempt.failure_reason,
+            "payout_failure_reason": payout.failure_reason,
+
+            "created_at": payout.created_at,
+            "updated_at": payout.updated_at,
+
+            "retry_eligible": attempt.status == "failed",
+            "recovery_type": (
+                "retry_failed"
+                if attempt.status == "failed"
+                else "retry_rejected"
+            ),
+        })
+
+    return paginator.get_paginated_response(results)

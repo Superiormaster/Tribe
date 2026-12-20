@@ -152,7 +152,9 @@ export function UserProvider({
     setAuthReady(false);
     setAuthFailed(false);
     setLoadingUser(true);
-
+  
+    let cached: Awaited<ReturnType<typeof getCachedUser>> | null = null;
+  
     try {
       if (await isSessionExpired()) {
         console.log(
@@ -165,19 +167,13 @@ export function UserProvider({
 
       console.log("selected", selected);
 
-      let cached = null;
-
       /*
-       * Restore cached user immediately.
+       * Load cached user, but do not display it yet.
+       * The server must first confirm that the account is still active.
        */
-
+      
       if (selected) {
         cached = await getCachedUser(selected);
-
-        if (cached) {
-          setUser(cached);
-          setLoadingUser(false);
-        }
       }
 
       /*
@@ -205,6 +201,10 @@ export function UserProvider({
       if (!refresh) {
         setAuthFailed(true);
         setUser(null);
+      
+        logout();
+        replace("/");
+      
         return;
       }
 
@@ -285,18 +285,10 @@ export function UserProvider({
         )
       );
 
-      const sameUser =
-        cached &&
-        cached.id === profile.id &&
-        cached.username === profile.username &&
-        cached.avatar === profile.avatar &&
-        cached.tokens === profile.tokens;
-
-      if (!sameUser) {
-        setUser(profile);
-        await saveCachedUser(profile);
-      }
-
+      // Always restore authenticated user into React state.
+      setUser(profile);
+      
+      // Update cached profile.
       await saveCachedUser(profile);
 
       await AsyncStorage.setItem(
@@ -316,17 +308,31 @@ export function UserProvider({
         isNetworkError(err)
       ) {
         console.log(
-          "Offline. Keeping previous session."
+          "Offline. Restoring cached session if available."
         );
+      
+        if (cached) {
+          setUser(cached);
+          setAuthFailed(false);
+        }
+      
         return;
       }
-
+      
       if (
         err?.status === 401 ||
         err?.status === 403
       ) {
+        console.log(
+          "Account is no longer authorized. Redirecting."
+        );
+      
         setAuthFailed(true);
         setUser(null);
+      
+        logout();
+        replace("/");
+      
         return;
       }
 
@@ -341,7 +347,7 @@ export function UserProvider({
       setLoadingUser(false);
       setAuthReady(true);
     }
-  }, []);
+  }, [replace]);
 
   useEffect(() => {
     initAuth();
@@ -394,14 +400,19 @@ export function UserProvider({
       DeviceEventEmitter.addListener(
         "auth-changed-complete",
         () => {
+          if (authFailed || !user) {
+            replace("/");
+            return;
+          }
+  
           replace("/main/home");
         }
       );
-
+  
     return () => {
       subscription.remove();
     };
-  }, [replace]);
+  }, [replace, authFailed, user]);
 
   useEffect(() => {
     const interval = setInterval(
@@ -421,7 +432,10 @@ export function UserProvider({
             );
 
           if (!selected) {
+            setUser(null);
+            setAuthFailed(true);
             logout();
+            replace("/");
             return;
           }
 
@@ -431,7 +445,10 @@ export function UserProvider({
             );
 
           if (!refresh) {
+            setUser(null);
+            setAuthFailed(true);
             logout();
+            replace("/");
             return;
           }
 
@@ -460,7 +477,12 @@ export function UserProvider({
             err?.status === 401 ||
             err?.status === 403
           ) {
+            setUser(null);
+            setAuthFailed(true);
+          
             logout();
+            replace("/");
+          
             return;
           }
 
@@ -475,7 +497,7 @@ export function UserProvider({
     return () => {
       clearInterval(interval);
     };
-  }, [isOnline]);
+  }, [isOnline, replace]);
 
   useEffect(() => {
     const subscription =
@@ -493,6 +515,10 @@ export function UserProvider({
             if (!selected) {
               setAuthFailed(true);
               setUser(null);
+            
+              logout();
+              replace("/");
+            
               return;
             }
 
@@ -504,6 +530,10 @@ export function UserProvider({
             if (!refresh) {
               setAuthFailed(true);
               setUser(null);
+            
+              logout();
+              replace("/");
+            
               return;
             }
 
@@ -548,7 +578,11 @@ export function UserProvider({
               err?.status === 401 ||
               err?.status === 403
             ) {
+              setAuthFailed(true);
+              setUser(null);
+            
               logout();
+              replace("/");
             }
           }
         }

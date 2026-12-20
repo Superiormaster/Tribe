@@ -20,11 +20,13 @@ import {
   View,
 } from "react-native";
 import { Image as RNImage } from "react-native";
+import { useNavigation } from "@/utils/useNavigation";
 import { ArrowDown } from "lucide-react-native";
 
 import CommunityBubbles from "@/components/communityChat/CommunityBubbles";
 import formatMessageDate from "@/components/chat/utils";
 import CallMessageBubble from "@/components/Com-Pri-Chat/CallMessageBubble";
+import { useCallContext } from "@/components/calls/CallContext";
 
 import type {
   CallTimelineItem,
@@ -192,6 +194,12 @@ const CommunityMessageBubbles = React.forwardRef<
       useRef<
         Map<string | number, MessageLayout>
       >(new Map());
+
+    const {
+      showIncomingCallFallback,
+    } = useCallContext();
+
+    const { push } = useNavigation();
 
     const [highlightedMessageId, setHighlightedMessageId] =
       useState<number | null>(null);
@@ -363,6 +371,26 @@ const CommunityMessageBubbles = React.forwardRef<
         }
       };
     }, []);
+
+    const handleCallMessagePress = async (
+      call: CallTimelineItem
+    ) => {
+      const isIncoming =
+        Number(call.initiator?.id) !== currentUserId;
+    
+      if (
+        isIncoming &&
+        call.status === "ringing" &&
+        call.viewer_participant_status !== "declined" &&
+        call.viewer_participant_status !== "missed"
+      ) {
+        await showIncomingCallFallback(call.id);
+        return;
+      }
+    
+      // Existing call-history navigation behaviour.
+      push(`/call/${call.id}`);
+    };
 
     /*
      * ------------------------------------------------
@@ -1630,6 +1658,7 @@ const CommunityMessageBubbles = React.forwardRef<
                         <CallMessageBubble
                           call={item}
                           currentUserId={currentUserId}
+                          onPress={handleCallMessagePress}
                           selectedMessages={selectedMessages}
                           toggleSelectMessage={toggleSelectMessage}
                         />

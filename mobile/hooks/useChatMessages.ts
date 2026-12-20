@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useCallback,
 } from "react";
 
 import { apiRequest } from "@/utils/api";
@@ -17,6 +18,10 @@ import {
 import {
   restoreFiles,
 } from "@/utils/chat/restoreFiles";
+
+import {
+  subscribeCallTimelineRefresh,
+} from "@/lib/calls/callTimelineEvents";
 
 import {
   getPendingOutbox,
@@ -158,48 +163,60 @@ export function useChatMessages({
   // PRIVATE CALL TIMELINE
   // =========================
   
-  const refreshPrivateCalls = async () => {
-    if (
-      !chatId ||
-      !currentUser?.id
-    ) {
-      return false;
-    }
+  const refreshPrivateCalls = useCallback(
+    async () => {
+      if (
+        !chatId ||
+        !currentUser?.id
+      ) {
+        return false;
+      }
   
-    try {
-      const calls = await fetchCallTimeline(
-        apiRequest,
-        `api/chats/${chatId}/timeline/?limit=100`
-      );
-  
-      setCallEvents((previous) => {
-        const callMap = new Map<number, CallTimelineItem>();
-  
-        previous.forEach((call) => {
-          callMap.set(Number(call.id), call);
-        });
-  
-        calls.forEach((call) => {
-          callMap.set(Number(call.id), call);
-        });
-  
-        return Array.from(callMap.values()).sort(
-          (a, b) =>
-            new Date(a.created_at).getTime() -
-            new Date(b.created_at).getTime()
+      try {
+        const calls = await fetchCallTimeline(
+          apiRequest,
+          `api/chats/${chatId}/timeline/?limit=100`
         );
-      });
   
-      return true;
-    } catch (error) {
-      console.error(
-        "[useChatMessages] Failed to refresh calls:",
-        error
-      );
+        setCallEvents((previous) => {
+          const callMap = new Map<
+            number,
+            CallTimelineItem
+          >();
   
-      return false;
-    }
-  };
+          previous.forEach((call) => {
+            callMap.set(Number(call.id), call);
+          });
+  
+          calls.forEach((call) => {
+            callMap.set(Number(call.id), call);
+          });
+  
+          return Array.from(
+            callMap.values()
+          ).sort(
+            (a, b) =>
+              new Date(a.created_at).getTime() -
+              new Date(b.created_at).getTime()
+          );
+        });
+  
+        return true;
+  
+      } catch (error) {
+        console.error(
+          "[useChatMessages] Failed to refresh calls:",
+          error
+        );
+  
+        return false;
+      }
+    },
+    [
+      chatId,
+      currentUser?.id,
+    ]
+  );
   
   // =========================
   // INIT LOAD
@@ -671,6 +688,52 @@ export function useChatMessages({
     currentUser?.id,
     canCommunicate,
     initializing,
+  ]);
+  
+  // ============================================
+  // INSTANT CALL TIMELINE REFRESH
+  // ============================================
+  
+  useEffect(() => {
+    if (
+      !chatId ||
+      !currentUser?.id ||
+      initializing
+    ) {
+      return;
+    }
+  
+    console.log(
+      "[useChatMessages] Listening for call timeline events:",
+      chatId
+    );
+  
+    const unsubscribe =
+      subscribeCallTimelineRefresh((payload) => {
+        console.log(
+          "🔄 [CHAT] Call timeline refresh event:",
+          {
+            chatId,
+            callId: payload.callId,
+            reason: payload.reason,
+          }
+        );
+  
+        if (!canCommunicate) {
+          return;
+        }
+  
+        void refreshPrivateCalls();
+      });
+  
+    return unsubscribe;
+  
+  }, [
+    chatId,
+    currentUser?.id,
+    initializing,
+    canCommunicate,
+    refreshPrivateCalls,
   ]);
   
   const timelineItems =

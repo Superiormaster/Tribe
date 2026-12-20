@@ -10,7 +10,7 @@ type DirectUploadResponse = {
   status: string;
 };
 
-type CompleteResponse = {
+export type CompleteResponse = {
   success: boolean;
   id?: number;
   media_id: string;

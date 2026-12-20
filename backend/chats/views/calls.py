@@ -118,9 +118,22 @@ def accept_call(request, call_id):
 
     return Response({
         "success": True,
+
         "call": CallSerializer(
             result["call"],
         ).data,
+
+        "participant": CallParticipantSerializer(
+            result["participant"],
+        ).data,
+
+        "room_id": result["room_id"],
+
+        "call_status": result["call_status"],
+
+        "participant_status": result[
+            "participant"
+        ].status,
     })
 
 @api_view(["POST"])

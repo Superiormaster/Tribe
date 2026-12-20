@@ -151,39 +151,44 @@ module.exports = function presenceSocket(
         const friends = await socket.api.get(
           "users/presence-receivers/"
         );
-
-
+        
+        // Another socket may have connected while this
+        // disconnect handler was waiting for Django.
+        if (onlineUsers.has(userId)) {
+          return;
+        }
+        
         const response = await socket.api.post(
           "users/presence/offline/"
         );
-
-
+        
+        // Check again in case a new socket connected
+        // while the offline request was processing.
+        if (onlineUsers.has(userId)) {
+          await socket.api.post(
+            "users/presence/online/"
+          );
+        
+          return;
+        }
+        
         for (const friendId of friends.data) {
-
-          io.to(
-            USER_ROOM(friendId)
-          ).emit(
+          io.to(USER_ROOM(friendId)).emit(
             "user_status",
             {
               userId,
               status: "offline",
-              last_seen:
-                response.data.last_seen,
+              last_seen: response.data.last_seen,
             }
           );
-
         }
-
-
+        
         await updateUserCommunityPresence(
           io,
           socket
         );
-
-
-        console.log(
-          `USER OFFLINE: ${userId}`
-        );
+        
+        console.log(`USER OFFLINE: ${userId}`);
 
       } catch (err) {
 
@@ -206,51 +211,49 @@ module.exports = function presenceSocket(
   // ========================================
 
   async function initializePresence() {
-
     try {
-
-      if (wasOffline) {
-
-        await socket.api.post(
-          "users/presence/online/"
-        );
-
-
-        if (disconnected) {
-          return;
-        }
-
-
-        const friends = await socket.api.get(
-          "users/presence-receivers/"
-        );
-
-
-        for (const friendId of friends.data) {
-
-          io.to(
-            USER_ROOM(friendId)
-          ).emit(
-            "user_status",
-            {
-              userId,
-              status: "online",
-            }
-          );
-
-        }
-
-
-        await updateUserCommunityPresence(
-          io,
-          socket
-        );
-
+      // Always restore Redis presence for a newly connected socket.
+      await socket.api.post(
+        "users/presence/online/"
+      );
+  
+      if (disconnected) {
+        return;
       }
-
-
+  
+      const friends = await socket.api.get(
+        "users/presence-receivers/"
+      );
+  
+      if (disconnected) {
+        return;
+      }
+  
+      for (const friendId of friends.data) {
+        console.log("PRESENCE BROADCAST:", {
+          from: userId,
+          to: friendId,
+          room: USER_ROOM(friendId),
+          socketsInRoom: io.sockets.adapter.rooms
+            .get(USER_ROOM(friendId))?.size || 0,
+        });
+      
+        io.to(USER_ROOM(friendId)).emit("user_status", {
+          userId,
+          status: "online",
+        });
+      }
+  
+      await updateUserCommunityPresence(
+        io,
+        socket
+      );
+  
+      console.log(
+        `USER ONLINE: ${userId}`
+      );
+  
     } catch (err) {
-
       console.error(
         "PRESENCE INITIALIZATION FAILED:",
         {
@@ -258,9 +261,7 @@ module.exports = function presenceSocket(
           message: err.message,
         }
       );
-
     }
-
   }
 
 

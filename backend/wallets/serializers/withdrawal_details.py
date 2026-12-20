@@ -89,28 +89,30 @@ class AdminWithdrawalBankAccountSerializer(
 
 
 class WithdrawalTransactionSerializer(
-    serializers.ModelSerializer
+  serializers.ModelSerializer
 ):
-    """
-    Ledger entries shown to the withdrawal owner.
-
-    Internal ledger amounts and currencies are excluded from
-    the public withdrawal response.
-    """
-
-    class Meta:
-        model = WalletTransaction
-        fields = [
-            "id",
-            "reference",
-            "transaction_type",
-            "direction",
-            "status",
-            "description",
-            "created_at",
-            "completed_at",
-        ]
-        read_only_fields = fields
+  """
+  Ledger entries shown to the withdrawal owner.
+  
+  Exposes the actual transaction amount and currency,
+  without exposing internal ledger metadata.
+  """
+  
+  class Meta:
+      model = WalletTransaction
+      fields = [
+          "id",
+          "reference",
+          "transaction_type",
+          "direction",
+          "status",
+          "amount",
+          "currency",
+          "description",
+          "created_at",
+          "completed_at",
+      ]
+      read_only_fields = fields
 
 
 class AdminWithdrawalTransactionSerializer(

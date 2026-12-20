@@ -88,6 +88,12 @@ export const emitSocketMessage = async (
               ? [msg.media_url]
               : [],
 
+        document_ids: Array.isArray(msg.documents)
+          ? msg.documents
+              .map((doc: any) => doc.document_id)
+              .filter(Boolean)
+          : [],
+  
         thumbnail:
           Array.isArray(msg.thumbnail)
             ? msg.thumbnail
@@ -267,7 +273,7 @@ export const emitSocketMessage = async (
                 const serverMessage = ack.message;
                 const clientId = msg.client_id;
 
-                const sentPatch: Partial<Message> = {
+                const sentPatch = {
                   server_id: serverMessage.id,
                   client_id: clientId,
                 
@@ -286,6 +292,29 @@ export const emitSocketMessage = async (
                       ? "uploaded"
                       : "none") as MediaStatus,
                 
+                  documents: Array.isArray(serverMessage.documents)
+                    ? serverMessage.documents
+                    : msg.documents ?? [],
+                
+                  // Preserve server-confirmed media metadata.
+                  media_assets: Array.isArray(serverMessage.media_assets)
+                    ? serverMessage.media_assets
+                    : msg.media_assets ?? [],
+                
+                  duration:
+                    Array.isArray(serverMessage.duration) &&
+                    serverMessage.duration.some(
+                      (value: number) => Number(value) > 0
+                    )
+                      ? serverMessage.duration
+                      : msg.duration ?? [],
+                  
+                  waveform:
+                    Array.isArray(serverMessage.waveform) &&
+                    serverMessage.waveform.length > 0
+                      ? serverMessage.waveform
+                      : msg.waveform ?? [],
+              
                   retryable: false,
                 
                   error_type: undefined,

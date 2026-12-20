@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -27,13 +32,17 @@ import { useNavigation } from "@/utils/useNavigation";
 import type {
   MonetizationCurrency,
   TribeCoinPurchasePackage,
+  TribeCoinPurchaseVerifyResponse,
 } from "@/utils/monetization/types/monetization";
 
 import {
   getTribeCoinPackages,
   createTribeCoinPurchase,
   createTribeCoinTransfer,
+  verifyTribeCoinPurchase,
 } from "@/utils/monetization/services/monetization";
+
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams } from "expo-router";
 
 type PaymentMethod = "card" | "transfer";
@@ -103,6 +112,19 @@ export default function TribeCoinCheckoutPage() {
 
   const [transfer, setTransfer] =
     useState<TransferDetails | null>(null);
+  
+  const [transferPurchaseId, setTransferPurchaseId] =
+    useState<number | null>(null);
+  
+  const [verifying, setVerifying] = useState(false);
+  
+  const [paymentSuccess, setPaymentSuccess] =
+    useState(false);
+  
+  const [verifiedPurchase, setVerifiedPurchase] =
+    useState<TribeCoinPurchaseVerifyResponse | null>(null);
+  
+  const verificationStarted = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,29 +204,185 @@ export default function TribeCoinCheckoutPage() {
     }
   }, [paymentCurrency]);
 
+  async function verifyPurchase(
+    purchaseId: number,
+    transactionId?: string | number
+  ) {
+    if (verifying) return null;
+  
+    setVerifying(true);
+    setError(null);
+  
+    try {
+      const result = await verifyTribeCoinPurchase({
+        purchase_id: purchaseId,
+        ...(transactionId !== undefined
+          ? { transaction_id: transactionId }
+          : {}),
+      });
+  
+      if (!result.success) {
+        throw new Error(
+          "Payment has not been confirmed yet. Please try again."
+        );
+      }
+  
+      if (result.purchase.status !== "completed") {
+        throw new Error(
+          "Payment is still being processed. Please try again shortly."
+        );
+      }
+  
+      setVerifiedPurchase(result);
+      setPaymentSuccess(true);
+  
+      return result;
+    } catch (err: unknown) {
+      setError(
+        getErrorMessage(
+          err,
+          "Unable to verify payment. Please try again."
+        )
+      );
+  
+      return null;
+    } finally {
+      setVerifying(false);
+    }
+  }
+  
+  useEffect(() => {
+    let mounted = true;
+  
+    async function handlePaymentReturn(url: string) {
+      const parsed = ExpoLinking.parse(url);
+      const params = parsed.queryParams ?? {};
+  
+      function getParam(
+        key: string
+      ): string | undefined {
+        const value = params[key];
+  
+        if (Array.isArray(value)) {
+          return value[0];
+        }
+  
+        return typeof value === "string"
+          ? value
+          : undefined;
+      }
+  
+      const transactionId = getParam("transaction_id");
+      const purchaseIdParam = getParam("purchase_id");
+      const status = getParam("status");
+  
+      if (!transactionId || verificationStarted.current) {
+        return;
+      }
+  
+      if (
+        status &&
+        status.toLowerCase() !== "successful"
+      ) {
+        if (mounted) {
+          setError("Your card payment was not successful.");
+        }
+  
+        return;
+      }
+  
+      let purchaseId = Number(purchaseIdParam);
+  
+      if (!Number.isInteger(purchaseId) || purchaseId <= 0) {
+        const storedPurchaseId =
+          await AsyncStorage.getItem(
+            "tribe_coin_pending_purchase"
+          );
+  
+        purchaseId = Number(storedPurchaseId);
+      }
+  
+      if (!Number.isInteger(purchaseId) || purchaseId <= 0) {
+        if (mounted) {
+          setError(
+            "Unable to identify your purchase. Please contact support."
+          );
+        }
+  
+        return;
+      }
+  
+      verificationStarted.current = true;
+  
+      const result = await verifyPurchase(
+        purchaseId,
+        transactionId
+      );
+  
+      if (result) {
+        await AsyncStorage.removeItem(
+          "tribe_coin_pending_purchase"
+        );
+      } else {
+        verificationStarted.current = false;
+      }
+    }
+  
+    const subscription = Linking.addEventListener(
+      "url",
+      ({ url }) => {
+        void handlePaymentReturn(url);
+      }
+    );
+  
+    void Linking.getInitialURL().then((url) => {
+      if (url && mounted) {
+        void handlePaymentReturn(url);
+      }
+    });
+  
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, []);
+  
   async function handleCardPayment() {
     if (!selectedPackage || processing) return;
-
+  
     setProcessing(true);
     setError(null);
-
+    setPaymentSuccess(false);
+    setVerifiedPurchase(null);
+  
     try {
       const redirectUrl = ExpoLinking.createURL(
-        "/main/coins/buy"
+        `/main/coins/checkout/${routePackageId}`,
+        {
+          queryParams: {
+            currency: paymentCurrency,
+          },
+        }
       );
-
+  
       const response = await createTribeCoinPurchase({
         package_id: selectedPackage.id,
         payment_currency: paymentCurrency,
         redirect_url: redirectUrl,
       });
-
+  
       if (!response.checkout_url) {
         throw new Error(
           "The payment provider did not return a checkout URL."
         );
       }
-
+  
+      // Save the purchase ID before opening external checkout.
+      await AsyncStorage.setItem(
+        "tribe_coin_pending_purchase",
+        String(response.purchase_id)
+      );
+  
       await Linking.openURL(response.checkout_url);
     } catch (err: unknown) {
       setError(
@@ -213,7 +391,7 @@ export default function TribeCoinCheckoutPage() {
           "Unable to start card payment."
         )
       );
-
+  
       setProcessing(false);
     }
   }
@@ -247,6 +425,8 @@ export default function TribeCoinCheckoutPage() {
           "Unable to generate bank transfer details."
         );
       }
+  
+      setTransferPurchaseId(result.purchase_id);
 
       setTransfer({
         bank_name: result.virtual_account.bank_name,
@@ -728,6 +908,53 @@ export default function TribeCoinCheckoutPage() {
                       on the frontend alone to confirm payment.
                     </Text>
                   </View>
+  
+                  <Pressable
+                    disabled={verifying || paymentSuccess}
+                    onPress={() => {
+                      if (transferPurchaseId !== null) {
+                        void verifyPurchase(transferPurchaseId);
+                      }
+                    }}
+                    className={`min-h-12 flex-row items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 ${
+                      verifying || paymentSuccess ? "opacity-60" : ""
+                    }`}
+                  >
+                    {verifying ? (
+                      <>
+                        <ActivityIndicator
+                          size="small"
+                          color="#ffffff"
+                        />
+                  
+                        <Text className="text-sm font-semibold text-white">
+                          Verifying transfer...
+                        </Text>
+                      </>
+                    ) : paymentSuccess ? (
+                      <>
+                        <CheckCircle2
+                          size={18}
+                          color="#ffffff"
+                        />
+                  
+                        <Text className="text-sm font-semibold text-white">
+                          Transfer verified
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck
+                          size={18}
+                          color="#ffffff"
+                        />
+                  
+                        <Text className="text-sm font-semibold text-white">
+                          Verify Transfer
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
                 </View>
               )}
             </>
@@ -740,6 +967,47 @@ export default function TribeCoinCheckoutPage() {
             <Text className="text-sm text-red-500">
               {error}
             </Text>
+          </View>
+        )}
+  
+        {paymentSuccess && verifiedPurchase && (
+          <View
+            className="mt-5 rounded-xl border border-green-500/20 bg-green-500/10 p-4"
+          >
+            <View className="flex-row items-center gap-2">
+              <CheckCircle2
+                size={22}
+                color="#16a34a"
+              />
+        
+              <Text className="font-bold text-green-700 dark:text-green-400">
+                Payment successful!
+              </Text>
+            </View>
+        
+            <Text className="mt-2 text-sm leading-5 text-green-700 dark:text-green-400">
+              Your payment has been verified and{" "}
+              {Number(
+                verifiedPurchase.purchase.coins
+              ).toLocaleString()}{" "}
+              TRBC has been credited to your wallet.
+            </Text>
+        
+            <Text className="mt-2 text-xs text-green-700 dark:text-green-400">
+              Updated purchased balance:{" "}
+              {Number(
+                verifiedPurchase.balance.purchased
+              ).toLocaleString()} TRBC
+            </Text>
+        
+            <Pressable
+              onPress={() => push("/main/coins")}
+              className="mt-4 self-start rounded-xl bg-green-600 px-5 py-3"
+            >
+              <Text className="text-sm font-semibold text-white">
+                View My Wallet
+              </Text>
+            </Pressable>
           </View>
         )}
 

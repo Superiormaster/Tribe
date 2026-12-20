@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+env/
+venv/
+
+# Django
+db.sqlite3
+
+# Node
+node_modules/
+.next/
+out/
+
+# Env files
+.env
+*.rdb
+
+# Misc
+.DS_Store
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/

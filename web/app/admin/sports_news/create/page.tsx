@@ -12,7 +12,7 @@ import {
 
 import { apiRequest } from "@/utils/api";
 import { useNavigation } from "@/utils/useNavigation";
-import { uploadFile } from "@/utils/mediaUpload/uploadFile";
+import { uploadMedia } from "@/utils/mediaUpload/uploadMedia";
 
 type Team = {
   id: number;
@@ -24,7 +24,7 @@ type Team = {
 type Competition = {
   id: number;
   name: string;
-  shortName?: string;
+  short_name?: string;
 };
 
 type Match = {
@@ -237,11 +237,11 @@ export default function CreateSportsNewsPage() {
       setUploading(true);
       setUploadProgress(0);
 
-      const result = await uploadFile({
+      const result = await uploadMedia(
         file,
-        onProgress: setUploadProgress,
-      });
-
+        setUploadProgress
+      );
+      
       const originalUrl = Array.isArray(
         result.original_url
       )

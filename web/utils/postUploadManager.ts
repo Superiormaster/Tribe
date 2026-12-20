@@ -38,6 +38,14 @@ import type {
   ConnectionType,
 } from "@/components/networkConnection/NetworkContext";
 
+import type {
+  CompleteResponse,
+} from "@/utils/mediaUpload/uploadMedia";
+
+import type {
+  DocumentUploadResponse,
+} from "@/utils/mediaUpload/uploadDocument";
+
 type ManagerStatus =
   | "idle"
   | "running"
@@ -130,6 +138,15 @@ function isFile(
   return (
     typeof File !== "undefined" &&
     value instanceof File
+  );
+}
+
+function isDocumentUploadResponse(
+  response: DocumentUploadResponse | CompleteResponse,
+): response is DocumentUploadResponse {
+  return (
+    "document_id" in response &&
+    typeof response.document_id === "string"
   );
 }
 
@@ -1242,6 +1259,41 @@ class PostUploadManager {
             },
         });
 
+      if (isDocumentUploadResponse(uploaded)) {
+        if (!uploaded.document_id || !uploaded.url) {
+          throw new Error(
+            "Document upload completed without a valid document ID or URL.",
+          );
+        }
+      
+        const documentId = String(uploaded.document_id);
+      
+        await updatePostMedia(
+          job.job_id,
+          media.media_key,
+          {
+            status: "uploaded",
+            progress: 100,
+            media_id: documentId,
+            uploaded_url: uploaded.url,
+            thumbnail_url: undefined,
+            error: undefined,
+          },
+        );
+      
+        await recalculatePostProgress(job.job_id);
+        await this.notify();
+      
+        return {
+          media_id: documentId,
+          original_url: uploaded.url,
+          media_type: media.media_type,
+          document_id: uploaded.document_id,
+          name: uploaded.name,
+          content_type: uploaded.content_type,
+        };
+      }
+  
       if (
         !uploaded ||
         uploaded.media_id ==

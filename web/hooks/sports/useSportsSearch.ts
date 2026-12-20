@@ -30,7 +30,7 @@ interface SportsSearchCounts {
   news: number;
 }
 
-interface CategoryPagination {
+export interface CategoryPagination {
   count: number;
   page: number;
   page_size: number;

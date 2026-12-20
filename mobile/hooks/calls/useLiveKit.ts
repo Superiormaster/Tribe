@@ -12,6 +12,7 @@ import {
   type Participant,
   type TrackPublication,
 } from "livekit-client";
+import type { TrackReference } from "@livekit/components-core";
 
 import { useCallContext } from "@/components/calls/CallContext";
 
@@ -32,6 +33,7 @@ export interface LiveKitParticipantState {
 
   microphoneTrack?: Track;
   cameraTrack?: Track;
+  cameraTrackReference?: TrackReference;
 }
 
 export interface UseLiveKitReturn {
@@ -83,6 +85,15 @@ function getParticipantState(
   const cameraTrack =
     cameraPublication?.track;
 
+  const cameraTrackReference: TrackReference | undefined =
+    cameraPublication?.track
+      ? {
+          participant,
+          publication: cameraPublication,
+          source: Track.Source.Camera,
+        }
+      : undefined;
+  
   return {
     id: participant.identity,
 
@@ -93,6 +104,7 @@ function getParticipantState(
       participant.identity,
 
     isLocal,
+    cameraTrackReference,
 
     isSpeaking: participant.isSpeaking,
 

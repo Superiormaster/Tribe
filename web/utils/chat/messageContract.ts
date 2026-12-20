@@ -7,7 +7,8 @@ export type MessageType =
   | "audio"
   | "gif"
   | "sticker"
-  | "gallery";
+  | "gallery"
+  | "file";
 
 export type MessageStatus =
   | "pending"
@@ -58,12 +59,33 @@ export interface ReplyMessage {
   }>;
 
   files?: LocalFile[];
+  documents?: ChatDocument[];
   status?: MessageStatus;
   external_media_urls?: string[];
 
   is_deleted?: boolean;
   waveform?: number[];
 }
+
+export type ChatDocument = {
+  id: number;
+
+  document_id: string;
+
+  name: string;
+
+  extension: string;
+
+  content_type: string;
+
+  document_type: string;
+
+  size: number;
+
+  url: string;
+
+  status: string;
+};
 
 export interface MessageMedia {
   url: string;
@@ -88,7 +110,11 @@ export type MediaSource =
   | "forward"
   | "external";
 
-type UserRole = "owner" | "admin" | "moderator" | "member";
+export type UserRole =
+  | "owner"
+  | "admin"
+  | "moderator"
+  | "member";
 
 export interface UserSummary {
   id: number;
@@ -146,36 +172,37 @@ export interface Message {
   is_deleted?: boolean;
 
   files?: LocalFile[];
+  documents?: ChatDocument[];
   server_id?:number
 
   ownerId?:number
   client_sequence: number;
-  
+
   deleted_by_admin?:boolean
-  
+
   seen_by?:number[]
-  
+
   delivered_to?:number[]
-  
+
   client_created_at?:string;
-  
+
   reply_to?: ReplyMessage | null;
 
   reply_to_id?: number | null;
 
   reply_to_client_id?: string;
-  
+
   is_pinned?: boolean
-  
+
   is_edited?: boolean
   edited_at?: string
-  
+
   forwarded_from?: Message | null
   forwarded_from_id?: number | null;
-  
+
   mentions?: UserSummary[];
   mention_user_ids?: number[];
   mention_all?: boolean;
-  
+
   read_by?: number[]
 }

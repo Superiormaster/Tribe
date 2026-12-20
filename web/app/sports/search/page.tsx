@@ -48,7 +48,7 @@ export default function SportsSearchPage() {
     results,
     counts,
     pagination,
-    total: totalResults,
+    total,
     loading: isLoading,
     error,
     refetch,

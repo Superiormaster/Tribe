@@ -606,7 +606,12 @@ export interface SportsPageData {
 }
 
 export interface MatchPageData {
-  match: Match;
+  result: Match;
+  cached?: boolean;
+
+  // Optional fields for pages that combine match data
+  // with related content.
+  match?: Match;
   relatedNews?: SportsNews[];
   relatedMatches?: Match[];
 }

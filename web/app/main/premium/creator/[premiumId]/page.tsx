@@ -25,35 +25,6 @@ loading?: boolean;
 disabled?: boolean;
 }
 
-interface CreatorPurchase {
-id: number;
-
-premium?: {
-id: number;
-title?: string | null;
-} | null;
-
-amount: string;
-currency: string;
-trbc_amount?: string | null;
-
-status: "pending" | "paid" | "failed" | "refunded";
-
-purchased_at?: string | null;
-}
-
-interface CreatorPurchasesResponse {
-currency: string;
-
-stats: {
-total_sales: number;
-total_revenue: string;
-total_trbc_revenue: string;
-};
-
-purchases: CreatorPurchase[];
-}
-
 interface PremiumSalesStats {
 totalSales: number;
 totalRevenue: string;
@@ -180,7 +151,7 @@ async function loadPremiumData() {
   try {
     const [premiumData, purchaseData] = await Promise.all([
       getMyPremiums(),
-      getCreatorPremiumPurchases() as Promise<CreatorPurchasesResponse>,
+      getCreatorPremiumPurchases(),
     ]);
 
     if (!cancelled) {

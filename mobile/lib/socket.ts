@@ -137,6 +137,16 @@ export async function refreshSocketAuth() {
 
   const auth = await getSocketAuth();
 
+  if (
+    !auth?.user_id ||
+    !auth?.token
+  ) {
+    throw new Error(
+      "Invalid refreshed socket authentication."
+    );
+  }
+
+  // Update authentication for the next connection.
   socket.auth = {
     user: {
       user_id: auth.user_id,
@@ -145,6 +155,18 @@ export async function refreshSocketAuth() {
       token: auth.token,
     },
   };
+
+  // If the existing socket is connected,
+  // update its authenticated API client on Node.
+  if (socket.connected) {
+    socket.emit("update_access_token", {
+      accessToken: auth.token,
+    });
+  }
+
+  console.log(
+    "🔐 SOCKET AUTH REFRESHED"
+  );
 
   return socket;
 }

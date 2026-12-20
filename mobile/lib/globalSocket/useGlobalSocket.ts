@@ -18,8 +18,9 @@ flushOutbox,
 } from "@/utils/chat/outboxProcessor";
 import { useNetwork } from "@/components/networkConnection/NetworkContext";
 import {
-getSocket,
-reconnectSocket,
+  getSocket,
+  reconnectSocket,
+  refreshSocketAuth,
 } from "@/lib/socket";
 import {
 rejoinAllCommunities,
@@ -269,47 +270,60 @@ useRef<Promise<any> | null>(null);
   ensureGlobalSocket,
   ]
   );
-
+  
   useEffect(() => {
-  const subscription =
-  DeviceEventEmitter.addListener(
-  "access-token-refreshed",
-  (data: {
-  accessToken?: string;
-  }) => {
-  const accessToken =
-  data?.accessToken;
+    const subscription = DeviceEventEmitter.addListener(
+      "access-token-refreshed",
+      async (data: {
+        accessToken?: string;
+      }) => {
+        const accessToken = data?.accessToken;
   
-   if (!accessToken) {
-   return;
- }
-
- const socket =
-   socketRef.current;
-
- if (!socket) {
-   return;
- }
-
- socket.emit(
-   "update_access_token",
-   {
-     accessToken,
-   }
- );
-
- console.log(
-   "🔐 Global socket received refreshed access token"
- );
+        if (!accessToken) {
+          return;
+        }
   
-  }
-  );
-
-return () => {
-  subscription.remove();
-};
-
-}, []);
+        try {
+          const socket =
+            socketRef.current || await getSocket();
+  
+          if (!socket) {
+            return;
+          }
+  
+          // Update authentication for future reconnections.
+          socket.auth = {
+            ...socket.auth,
+            user: {
+              ...(socket.auth as any)?.user,
+              token: accessToken,
+            },
+          };
+  
+          // Update the existing Node socket connection.
+          if (socket.connected) {
+            socket.emit("update_access_token", {
+              accessToken,
+            });
+          }
+  
+          console.log(
+            "🔐 GLOBAL SOCKET TOKEN SYNCHRONIZED"
+          );
+  
+        } catch (error) {
+          console.error(
+            "GLOBAL SOCKET TOKEN UPDATE FAILED:",
+            error
+          );
+        }
+      }
+    );
+  
+    return () => {
+      subscription.remove();
+    };
+  }, []);
 
   useEffect(() => {
   if (!currentUser?.id) {
@@ -334,34 +348,33 @@ const recoverConnection =
         "🌐 GLOBAL NETWORK RECOVERY"
       );
 
-      const socket =
-        await ensureGlobalSocket();
+      const existingSocket = await getSocket();
 
+      const wasConnected = existingSocket.connected;
+      
+      const socket = await ensureGlobalSocket();
+      
       if (!socket) {
         console.warn(
           "⚠️ GLOBAL NETWORK RECOVERY: socket unavailable"
         );
-
+      
         return;
       }
-
-      if (
-        socket.connected
-      ) {
-        socket.emit(
-          "user_online"
-        );
-
+      
+      // If the socket never disconnected, explicitly refresh
+      // its authentication and update Node.
+      if (wasConnected && socket.connected) {
+        await refreshSocketAuth();
+      }
+      
+      if (socket.connected) {
+        socket.emit("user_online");
+      
         await flushOutbox({
-          ownerId:
-            currentUser.id,
-
-          privateSocket:
-            socket,
-
-          communitySocket:
-            socket,
-
+          ownerId: currentUser.id,
+          privateSocket: socket,
+          communitySocket: socket,
           isOnline: isOnlineRef.current,
         });
       }

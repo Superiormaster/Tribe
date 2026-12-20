@@ -386,8 +386,22 @@ def initiate_call(
             ended_by=recipients[0],
         )
 
-    # Send incoming-call push only after the transaction commits.
+    # Dispatch incoming-call Socket.IO event and push
+    # only when the call is actually ringing.
     if call.status == "ringing":
+    
+        from chats.services.call_signaling_service import (
+            notify_call_participants,
+        )
+    
+        # Foreground recipients receive the in-app event.
+        notify_call_participants(
+            call,
+            event="call:incoming",
+            exclude_user_ids=[locked_user.id],
+        )
+    
+        # Background/offline recipients can receive FCM.
         transaction.on_commit(
             lambda call_id=call.id: dispatch_incoming_call_push(
                 call_id
@@ -410,28 +424,30 @@ def accept_call(user, call_id):
     """
     Accept an incoming private or group call.
 
-    For group calls, members can still accept while
-    the call is already ongoing, provided they were
-    invited and the call has not ended.
+    Acceptance does not start the LiveKit session.
+
+    The call becomes ongoing only after the first
+    invited participant successfully joins LiveKit
+    and confirms through join_call().
     """
 
     validate_authenticated_user(user)
 
     locked_user = lock_user(user)
 
-    # Retrieve the call and verify participation.
+    # Retrieve and lock the call.
     call = get_call_for_user(
         user=locked_user,
         call_id=call_id,
     )
 
-    # Lock the call before changing its state.
     call = (
         Call.objects
         .select_for_update()
         .get(pk=call.id)
     )
 
+    # Only active calls can be accepted.
     if call.status not in {
         "ringing",
         "ongoing",
@@ -440,19 +456,20 @@ def accept_call(user, call_id):
             "This call is no longer accepting participants."
         )
 
-    # Ensure the user has not left or lost membership
-    # in the chat since the invitation was created.
+    # Check chat membership.
     if call.chat_id:
         validate_chat_membership(
             user=locked_user,
             chat=call.chat,
         )
 
+    # Prevent participation in another active call.
     validate_user_has_no_other_active_call(
         locked_user,
         exclude_call_id=call.id,
     )
 
+    # Retrieve and lock participant.
     try:
         participant = (
             CallParticipant.objects
@@ -468,6 +485,20 @@ def accept_call(user, call_id):
             "You are not invited to this call."
         )
 
+    # Already accepted or joined.
+    # Make acceptance idempotent for retries.
+    if participant.status in {
+        "accepted",
+        "joined",
+    }:
+        return {
+            "call": call,
+            "participant": participant,
+            "room_id": call.room_id,
+            "call_status": call.status,
+        }
+
+    # Only invited participants can accept.
     if participant.status not in {
         "invited",
         "ringing",
@@ -483,12 +514,17 @@ def accept_call(user, call_id):
         new_status="accepted",
     )
 
-    # First acceptance starts the call.
-    # Additional group participants can join later.
-    #if call.status == "ringing":
-        #call = start_call(
-            #call_id=call.id
-        #)
+    # Refresh database state.
+    participant.refresh_from_db()
+    call.refresh_from_db()
+
+    logger.info(
+        "CALL ACCEPTED | call_id=%s | user_id=%s | participant_status=%s | call_status=%s",
+        call.id,
+        locked_user.id,
+        participant.status,
+        call.status,
+    )
 
     return {
         "call": call,

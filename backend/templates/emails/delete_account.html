@@ -1,0 +1,73 @@
+{% extends "emails/base.html" %}
+
+{% block title %}
+Confirm Tribe Account Deletion
+{% endblock %}
+
+{% block content %}
+
+<h2 style="color:#111827;">
+Confirm Your Tribe Account Deletion
+</h2>
+
+<p style="color:#4B5563;line-height:1.8;">
+We received a request to delete your Tribe account.
+</p>
+
+<p style="color:#4B5563;line-height:1.8;">
+To protect your account, we need to verify that you own the
+registered email address before proceeding.
+</p>
+
+<p style="color:#4B5563;line-height:1.8;">
+If you want to continue with account deletion, click the button
+below to review and confirm your request.
+</p>
+
+<div style="text-align:center;margin:40px 0;">
+
+<a href="{{ verification_link }}"
+style="
+background:#DC2626;
+color:#ffffff;
+padding:15px 35px;
+border-radius:10px;
+text-decoration:none;
+font-weight:bold;
+display:inline-block;
+">
+Review Deletion Request
+</a>
+
+</div>
+
+<p style="color:#4B5563;line-height:1.8;">
+If the button doesn't work, copy and paste this link into your browser:
+</p>
+
+<p style="word-break:break-all;color:#4F46E5;">
+{{ verification_link }}
+</p>
+
+<div style="
+background:#FEF2F2;
+border:1px solid #FECACA;
+padding:18px;
+border-radius:10px;
+margin-top:25px;
+">
+
+<p style="color:#991B1B;margin:0;line-height:1.7;">
+<strong>Important:</strong> Account deletion will permanently
+remove your profile and personal account information.
+Some financial, security, or legally required records will be retained.
+</p>
+
+</div>
+
+<p style="color:#4B5563;line-height:1.8;margin-top:25px;">
+If you did not request account deletion, you can safely ignore
+this email. Your account will remain active.
+</p>
+
+{% endblock %}

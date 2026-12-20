@@ -3,7 +3,7 @@ import logging
 import hmac
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
@@ -19,70 +19,67 @@ logger = logging.getLogger(__name__)
 @csrf_exempt
 @require_POST
 def flutterwave_webhook(request):
-    """
-    Receive Flutterwave payment notifications.
 
-    Only verified bank transfer payments belonging
-    to Tribe Coin purchases are processed here.
-    """
+    # ---------------------------------------------
+    # VERIFY FLUTTERWAVE HASH
+    # ---------------------------------------------
 
-    secret_hash = getattr(
-        settings,
-        "FLW_SECRET_HASH",
-        "",
-    )
+    secret_hash = str(
+        getattr(settings, "FLW_SECRET_HASH", "") or ""
+    ).strip()
+
+    received_hash = str(
+        request.headers.get("verif-hash", "") or ""
+    ).strip()
 
     if not secret_hash:
         logger.error(
-            "Flutterwave webhook secret hash is not configured."
+            "FLW_SECRET_HASH is not configured."
         )
         return HttpResponse(status=503)
-
-    received_hash = request.headers.get(
-        "verif-hash",
-        "",
-    )
 
     if not received_hash or not hmac.compare_digest(
         received_hash,
         secret_hash,
     ):
+        logger.warning(
+            "Rejected Flutterwave webhook: invalid hash."
+        )
         return HttpResponse(status=401)
 
+    # ---------------------------------------------
+    # READ WEBHOOK PAYLOAD
+    # ---------------------------------------------
+
     try:
-        payload = json.loads(
-            request.body
-        )
+        payload = json.loads(request.body)
     except (json.JSONDecodeError, UnicodeDecodeError):
         return HttpResponse(status=400)
 
-    event = payload.get("event", "")
+    if not isinstance(payload, dict):
+        return HttpResponse(status=400)
+
+    if payload.get("event") != "charge.completed":
+        return HttpResponse(status=200)
 
     data = payload.get("data") or {}
 
-    # Ignore events unrelated to completed charges.
-    if event != "charge.completed":
+    if not isinstance(data, dict):
+        return HttpResponse(status=400)
+
+    provider_reference = str(
+        data.get("tx_ref") or ""
+    ).strip()
+
+    if not provider_reference.startswith("TRBC-PURCHASE-"):
         return HttpResponse(status=200)
 
-    payment_type = str(
-        data.get("payment_type", "")
-    ).lower()
-
-    if payment_type != "bank_transfer":
+    if str(data.get("status") or "").lower() != "successful":
         return HttpResponse(status=200)
 
-    if str(data.get("status", "")).lower() != "successful":
-        return HttpResponse(status=200)
-
-    transaction_id = data.get("id")
-
-    provider_reference = data.get("tx_ref")
-
-    if not transaction_id or not provider_reference:
-        logger.warning(
-            "Flutterwave webhook missing transaction ID or reference."
-        )
-        return HttpResponse(status=200)
+    # ---------------------------------------------
+    # FIND PURCHASE
+    # ---------------------------------------------
 
     try:
         purchase = TribeCoinPurchase.objects.get(
@@ -92,42 +89,64 @@ def flutterwave_webhook(request):
 
     except TribeCoinPurchase.DoesNotExist:
         logger.warning(
-            "No Tribe Coin purchase found for reference %s",
+            "Tribe purchase not found: %s",
             provider_reference,
         )
         return HttpResponse(status=200)
 
-    # Do not allow a bank transfer webhook to complete
-    # a card purchase.
-    if purchase.metadata.get(
-        "payment_method"
-    ) != "bank_transfer":
-        return HttpResponse(status=200)
+    payment_method = str(
+        (purchase.metadata or {}).get("payment_method") or ""
+    ).strip().lower()
 
-    try:
-        complete_tribe_coin_purchase(
-            purchase=purchase,
-            flutterwave_transaction_id=str(
-                transaction_id
-            ),
-            expected_payment_type="bank_transfer",
-        )
+    if payment_method == "bank_transfer":
+        expected_payment_type = "bank_transfer"
 
-    except ValueError:
-        logger.exception(
-            "Flutterwave transfer verification rejected for purchase %s",
+    elif payment_method == "card":
+        expected_payment_type = "card"
+
+    else:
+        logger.warning(
+            "Unknown payment method for purchase %s",
             purchase.id,
         )
         return HttpResponse(status=200)
+
+    # ---------------------------------------------
+    # VERIFY BY REFERENCE AND CREDIT TRBC
+    # ---------------------------------------------
+
+    try:
+        result = complete_tribe_coin_purchase(
+            purchase=purchase,
+            transaction_reference=provider_reference,
+            expected_payment_type=expected_payment_type,
+        )
+
+        logger.info(
+            "Tribe Coin purchase processed: "
+            "purchase=%s already_processed=%s",
+            purchase.id,
+            result["already_processed"],
+        )
+
+        return JsonResponse({
+            "success": True,
+            "already_processed": result["already_processed"],
+        })
+
+    except ValueError as exc:
+        logger.warning(
+            "Tribe payment verification rejected: %s",
+            str(exc),
+        )
+        return JsonResponse({
+            "success": False,
+            "message": str(exc),
+        }, status=200)
 
     except Exception:
         logger.exception(
-            "Unable to process Flutterwave transfer for purchase %s",
+            "Tribe payment processing failed: %s",
             purchase.id,
         )
-
-        # A server-side verification failure may be temporary.
-        # Return a failure response so Flutterwave can retry.
         return HttpResponse(status=500)
-
-    return HttpResponse(status=200)

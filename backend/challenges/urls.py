@@ -205,6 +205,50 @@ urlpatterns = [
         name="football-challenge-prediction",
     ),
 
+    # ============================================================
+    # CHALLENGES CRON JOBS
+    # ============================================================
+
+    path(
+        "cron/h2h-waiting-expiration/",
+        challenges_h2h_waiting_expiration_cron,
+    ),
+
+    path(
+        "cron/h2h-expiration/",
+        challenges_h2h_expiration_cron,
+    ),
+
+    path(
+        "cron/h2h-season-fixture-expiration/",
+        challenges_h2h_season_fixture_expiration_cron,
+    ),
+
+    path(
+        "cron/h2h-season-timeout/",
+        challenges_h2h_season_timeout_cron,
+    ),
+
+    path(
+        "cron/quiz-expiration/",
+        challenges_quiz_expiration_cron,
+    ),
+
+    path(
+        "cron/h2h-timeout/",
+        challenges_h2h_timeout_cron,
+    ),
+
+    path(
+        "cron/h2h-season-fixture-timeout/",
+        challenges_h2h_season_fixture_timeout_cron,
+    ),
+  
+    path(
+        "cron/football-sync/",
+        challenges_football_sync_cron,
+    ),
+
     path(
         "cron/h2h-season-rewards/",
         challenges_h2h_season_rewards_cron,

@@ -1,4 +1,9 @@
-import { AudioSession } from "@livekit/react-native";
+import {
+  AudioSession,
+  AndroidAudioTypePresets,
+} from "@livekit/react-native";
+
+import { Platform } from "react-native";
 
 import {
   Room,
@@ -36,6 +41,23 @@ private room: Room | null = null;
 private audioSessionStarted = false;
 
 private connecting = false;
+
+private async configureAudioSession(): Promise<void> {
+  await AudioSession.configureAudio({
+    android: {
+      preferredOutputList: [
+        "bluetooth",
+        "headset",
+        "speaker",
+        "earpiece",
+      ],
+      audioTypeOptions: AndroidAudioTypePresets.communication,
+    },
+    ios: {
+      defaultOutput: "speaker",
+    },
+  });
+}
 
 // ---------------------------------------------------
 // GET ROOM
@@ -103,18 +125,14 @@ this.room = room;
 
 try {
   // Start native audio before connecting.
+  await this.configureAudioSession();
+
   await AudioSession.startAudioSession();
-
   this.audioSessionStarted = true;
-
-  // Connect using credentials supplied by Django.
-  await room.connect(
-    tokenData.server_url,
-    tokenData.token,
-    {
-      autoSubscribe,
-    }
-  );
+  
+  await room.connect(tokenData.server_url, tokenData.token, {
+    autoSubscribe,
+  });
 
   // Enable microphone after joining.
   await room.localParticipant.setMicrophoneEnabled(
@@ -260,33 +278,40 @@ await AudioSession.selectAudioOutput(output);
 
 }
 
-async setSpeakerEnabled(
-enabled: boolean
-): Promise<void> {
-const outputs = await this.getAvailableAudioOutputs();
+async setSpeakerEnabled(enabled: boolean): Promise<void> {
+  const outputs = await this.getAvailableAudioOutputs();
 
-const preferredOutput = enabled
-  ? outputs.includes("speaker")
-    ? "speaker"
-    : outputs.includes("force_speaker")
-      ? "force_speaker"
-      : null
-  : outputs.includes("earpiece")
-    ? "earpiece"
-    : outputs.includes("default")
-      ? "default"
-      : null;
+  let preferredOutput: string | null = null;
 
-if (!preferredOutput) {
-  throw new Error(
-    "Requested audio output is unavailable."
-  );
-}
+  if (Platform.OS === "android") {
+    if (enabled) {
+      preferredOutput = outputs.includes("speaker")
+        ? "speaker"
+        : null;
+    } else {
+      preferredOutput = outputs.includes("earpiece")
+        ? "earpiece"
+        : null;
+    }
+  } else if (Platform.OS === "ios") {
+    if (enabled) {
+      preferredOutput = outputs.includes("force_speaker")
+        ? "force_speaker"
+        : null;
+    } else {
+      preferredOutput = outputs.includes("default")
+        ? "default"
+        : null;
+    }
+  }
 
-await this.setAudioOutput(
-  preferredOutput as AudioOutput
-);
+  if (!preferredOutput) {
+    throw new Error(
+      `Requested audio output is unavailable. Available outputs: ${outputs.join(", ")}`
+    );
+  }
 
+  await this.setAudioOutput(preferredOutput as AudioOutput);
 }
 
 // ---------------------------------------------------

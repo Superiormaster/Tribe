@@ -14,6 +14,7 @@ from .models import (
     CallParticipant,
     VoiceRoom,
 )
+from chats.services.call_token_service import generate_livekit_identity
 from media.models import MediaAsset, DocumentAsset
 from django.contrib.auth import get_user_model
 from users.utils import get_user_avatar
@@ -543,7 +544,7 @@ class BaseMessageSerializer(serializers.ModelSerializer):
                         "External media must not use media_asset_ids."
                 })
 
-        elif media_source in (None, "", "text"):
+        elif media_source in (None, "", "text", "forward"):
 
             if media_asset_ids:
                 raise serializers.ValidationError({
@@ -856,8 +857,8 @@ class CallUserSerializer(serializers.Serializer):
 # =========================================================
 
 class CallParticipantSerializer(serializers.ModelSerializer):
-
     user = CallUserSerializer(read_only=True)
+    livekit_identity = serializers.SerializerMethodField()
 
     class Meta:
         model = CallParticipant
@@ -865,6 +866,7 @@ class CallParticipantSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "user",
+            "livekit_identity",
             "status",
             "invited_at",
             "answered_at",
@@ -875,6 +877,9 @@ class CallParticipantSerializer(serializers.ModelSerializer):
         ]
 
         read_only_fields = fields
+
+    def get_livekit_identity(self, obj):
+        return generate_livekit_identity(obj.user)
 
 
 # =========================================================

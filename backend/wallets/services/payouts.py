@@ -659,7 +659,11 @@ def fail_payout(
         ) from exc
     
     if payout.status == "failed":
-        return payout
+      raise PayoutStateError(
+          "Payout is already marked failed. "
+          "Verify the linked withdrawal and refund ledger "
+          "before attempting another operation."
+      )
     
     if payout.status == "completed":
         raise PayoutStateError(
@@ -683,6 +687,22 @@ def fail_payout(
         )
     
     withdrawal = payout.withdrawal
+    
+    # Never automatically fail/refund a payout with an existing
+    # provider attempt. It must go through explicit reconciliation.
+    attempt = (
+        PayoutAttempt.objects
+        .select_for_update()
+        .filter(payout_id=payout.pk)
+        .first()
+    )
+
+    if attempt is not None:
+        raise PayoutStateError(
+            f"Payout has an existing provider attempt "
+            f"({attempt.status}). Reconciliation is required "
+            f"before failure or refund."
+        )
     
     if withdrawal.status == "processing" and not confirmed_failure:
         raise PayoutStateError(

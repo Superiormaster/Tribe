@@ -42,6 +42,8 @@ from .cron_views import (
     wallets_reward_pool_distribution_cron,
     wallets_monetization_activation_cron,
     wallets_payout_processing_cron,
+    wallets_withdrawal_expiry_cron,
+    wallets_payout_reconciliation_cron,
 )
 
 
@@ -81,6 +83,8 @@ __all__ = [
     "BankAccountListCreateView",
     "wallets_reward_pool_distribution_cron",
     "wallets_monetization_activation_cron",
+    "wallets_withdrawal_expiry_cron",
+    "wallets_payout_reconciliation_cron",
     "wallets_payout_processing_cron",
     "distribute_reward_pools",
     "TribeCoinPackagesView",

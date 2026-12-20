@@ -286,6 +286,7 @@ def initialize_flutterwave_payment(
         "currency": currency,
         "tx_ref": tx_ref,
         "redirect_url": redirect_url,
+        "payment_options": "card",
         "customer": {
             "email": customer_email,
             "name": customer_name,
@@ -497,6 +498,67 @@ def verify_flutterwave_transaction(transaction_id):
         )
 
     return data["data"]
+
+
+def verify_flutterwave_transaction_by_reference(tx_ref):
+    """
+    Verify a Flutterwave transaction using its reference.
+    """
+
+    tx_ref = str(tx_ref or "").strip()
+
+    if not tx_ref:
+        raise ValueError(
+            "Transaction reference is required."
+        )
+
+    try:
+        response = requests.get(
+            f"{FLUTTERWAVE_BASE_URL}/transactions/verify_by_reference",
+            headers=flutterwave_headers(),
+            params={"tx_ref": tx_ref},
+            timeout=30,
+        )
+
+    except requests.exceptions.Timeout as exc:
+        raise RuntimeError(
+            "Flutterwave verification timed out."
+        ) from exc
+
+    except requests.exceptions.RequestException as exc:
+        raise RuntimeError(
+            "Unable to connect to Flutterwave."
+        ) from exc
+
+    try:
+        result = response.json()
+    except ValueError as exc:
+        raise RuntimeError(
+            "Flutterwave returned an invalid response."
+        ) from exc
+
+    if response.status_code >= 500:
+        raise RuntimeError(
+            "Flutterwave is temporarily unavailable."
+        )
+
+    if response.status_code >= 400:
+        raise ValueError(
+            result.get(
+                "message",
+                "Unable to verify this payment.",
+            )
+        )
+
+    if (
+        result.get("status") != "success"
+        or not isinstance(result.get("data"), dict)
+    ):
+        raise ValueError(
+            "Flutterwave has not confirmed this transaction."
+        )
+
+    return result["data"]
 
 
 def generate_payment_reference(prefix="TRIBE"):

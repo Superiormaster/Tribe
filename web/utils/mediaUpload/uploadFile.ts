@@ -3,7 +3,27 @@
 import { uploadMedia } from "./uploadMedia";
 import { uploadMediaResumable } from "./uploadMediaResumable";
 
+import {
+  uploadDocument,
+  isDocumentFile,
+  type DocumentUploadResponse,
+} from "./uploadDocument";
+
+import type {
+  CompleteResponse,
+} from "./uploadMedia";
+
 const DIRECT_UPLOAD_MAX = 8 * 1024 * 1024; // 8 MB
+
+function createAbortError(): Error {
+  const error = new Error("Upload cancelled.");
+  error.name = "AbortError";
+  return error;
+}
+
+export type UploadFileResponse =
+  | DocumentUploadResponse
+  | CompleteResponse;
 
 export async function uploadFile({
   file,
@@ -15,20 +35,46 @@ export async function uploadFile({
   duration?: number | null;
   onProgress?: (percent: number) => void;
   signal?: AbortSignal;
-}) {
+}): Promise<UploadFileResponse> {
 
   if (!(file instanceof File)) {
-    throw new Error(
-      "Invalid file provided."
-    );
+    throw new Error("Invalid file provided.");
   }
 
   if (signal?.aborted) {
-    throw new DOMException(
-      "Upload cancelled.",
-      "AbortError"
+    throw createAbortError();
+  }
+
+  // ==========================================
+  // 1. DOCUMENT UPLOAD — DJANGO
+  // ==========================================
+
+  if (isDocumentFile(file)) {
+    console.log(
+      "📄 [DOCUMENT UPLOAD ROUTER]",
+      {
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        sizeMB: (
+          file.size /
+          1024 /
+          1024
+        ).toFixed(2),
+        strategy: "DJANGO_DOCUMENT_UPLOAD",
+      }
+    );
+
+    return uploadDocument(
+      file,
+      onProgress,
+      signal
     );
   }
+
+  // ==========================================
+  // 2. EXISTING MEDIA UPLOAD — R2
+  // ==========================================
 
   const isVideo =
     file.type.startsWith("video/");
@@ -45,17 +91,16 @@ export async function uploadFile({
     isLarge;
 
   console.log(
-    "🚦 [UPLOAD ROUTER]",
+    "🚦 [MEDIA UPLOAD ROUTER]",
     {
       name: file.name,
       type: file.type,
       size: file.size,
-      sizeMB:
-        (
-          file.size /
-          1024 /
-          1024
-        ).toFixed(2),
+      sizeMB: (
+        file.size /
+        1024 /
+        1024
+      ).toFixed(2),
 
       isVideo,
       isAudio,
@@ -63,15 +108,17 @@ export async function uploadFile({
 
       thresholdMB: 8,
 
-      strategy:
-        useMultipart
-          ? "MULTIPART"
-          : "DIRECT",
+      strategy: useMultipart
+        ? "MULTIPART"
+        : "DIRECT",
     }
   );
 
-  if (useMultipart) {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
 
+  if (useMultipart) {
     console.log(
       "🧩 [UPLOAD ROUTER] Using multipart upload"
     );

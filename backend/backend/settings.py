@@ -54,6 +54,12 @@ CALLS_CRON_SECRET = os.getenv(
 CALL_RING_TIMEOUT_SECONDS = 60
 
 FLW_SECRET_KEY = os.environ.get("FLW_SECRET_KEY", "")
+FLW_SECRET_HASH = os.getenv("FLW_SECRET_HASH", "")
+
+SUPERIOR_ACCOUNT_DELETION_SERVICE_TOKEN = os.getenv(
+    "SUPERIOR_ACCOUNT_DELETION_SERVICE_TOKEN",
+    "",
+).strip()
 
 SUPERIOR_API_SERVICE_TOKEN = os.getenv(
     "SUPERIOR_API_SERVICE_TOKEN",
@@ -73,6 +79,14 @@ TRIBE_PAYMENT_REDIRECT_URL = os.environ.get(
 FLW_SECRET_HASH = os.environ.get(
     "FLW_SECRET_HASH",
     "",
+)
+
+PAYOUT_GATEWAY_URL = os.getenv(
+    "PAYOUT_GATEWAY_URL", ""
+).rstrip("/")
+
+PAYOUT_GATEWAY_SECRET = os.getenv(
+    "PAYOUT_GATEWAY_SECRET", ""
 )
 
 SECRET_KEY = os.getenv("SECRET_KEY")

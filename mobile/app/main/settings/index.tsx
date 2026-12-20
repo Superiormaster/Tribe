@@ -17,7 +17,10 @@ import {
   Moon,
   Shield,
   X,
+  Trash2,
 } from "lucide-react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useNavigation } from "@/utils/useNavigation";
 
 import SettingsItem from "@/components/settings/SettingsItem";
 import SettingsCard from "@/components/settings/SettingsCard";
@@ -27,6 +30,7 @@ import {
   getAccounts,
   getActiveAccount,
 } from "@/utils/accounts";
+import { apiRequest } from "@/utils/api";
 
 import {
   getNotificationPreferences,
@@ -41,6 +45,9 @@ export default function SettingsPage() {
   console.log("SETTINGS PAGE MOUNTED");
 
   const { openSwitcher } = useAccountSwitcher();
+  
+  const { replace } =
+    useNavigation();
 
   const [currentAccount, setCurrentAccount] =
     useState<any>(null);
@@ -49,6 +56,18 @@ export default function SettingsPage() {
     notificationPreferences,
     setNotificationPreferences,
   ] = useState<NotificationPreferences | null>(null);
+  
+  const [deleteAccountModal, setDeleteAccountModal] =
+    useState(false);
+  
+  const [deleteConfirmation, setDeleteConfirmation] =
+    useState("");
+  
+  const [deletingAccount, setDeletingAccount] =
+    useState(false);
+  
+  const [deleteError, setDeleteError] =
+    useState("");
 
   const [quietHoursModal, setQuietHoursModal] =
     useState(false);
@@ -296,6 +315,51 @@ export default function SettingsPage() {
 
     return cleaned;
   };
+  
+  // -----------------------------------------
+  // DELETE ACCOUNT
+  // -----------------------------------------
+  
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmation !== "DELETE") {
+      setDeleteError("Type DELETE to confirm.");
+      return;
+    }
+  
+    setDeletingAccount(true);
+    setDeleteError("");
+  
+    try {
+      const response = await apiRequest(
+        "api/users/me/delete-account/",
+        {
+          method: "DELETE",
+        }
+      );
+  
+      if (response?.error) {
+        throw new Error(response.error);
+      }
+  
+      await AsyncStorage.removeItem("active_account");
+  
+      setDeleteAccountModal(false);
+  
+      replace("/");
+  
+    } catch (error: any) {
+      console.error(
+        "[ACCOUNT DELETION]",
+        error
+      );
+  
+      setDeleteError(
+        error.message || "Something went wrong."
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   return (
     <View className="flex-1 bg-white dark:bg-gray-900">
@@ -340,6 +404,36 @@ export default function SettingsPage() {
                 }
                 buttonText="Switch Account"
                 onClick={openSwitcher}
+              />
+            </View>
+          </View>
+
+          {/* ACCOUNT MANAGEMENT */}
+
+          <View>
+            <Text className="text-2xl font-bold text-gray-700 dark:text-gray-300">
+              Account Management
+            </Text>
+          
+            <Text className="mt-1 text-gray-500">
+              Manage or permanently remove your Tribe account.
+            </Text>
+          
+            <View className="mt-4">
+              <SettingsItem
+                icon={
+                  <Trash2
+                    size={21}
+                    color="#dc2626"
+                  />
+                }
+                title="Delete Account"
+                description="Delete your Tribe account and personal profile."
+                onClick={() => {
+                  setDeleteConfirmation("");
+                  setDeleteError("");
+                  setDeleteAccountModal(true);
+                }}
               />
             </View>
           </View>
@@ -597,6 +691,131 @@ export default function SettingsPage() {
               </Pressable>
             </View>
           </View>
+        </View>
+      </Modal>
+  
+      {/* DELETE ACCOUNT MODAL */}
+
+      <Modal
+        visible={deleteAccountModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!deletingAccount) {
+            setDeleteAccountModal(false);
+          }
+        }}
+      >
+        <View className="flex-1 justify-center bg-black/60 px-5">
+      
+          <View className="rounded-3xl bg-white p-6 dark:bg-gray-900">
+      
+            {/* HEADER */}
+      
+            <View className="mb-5 flex-row items-center justify-between">
+      
+              <View className="flex-row items-center gap-3">
+                <View className="rounded-full bg-red-100 p-3">
+                  <Trash2
+                    size={24}
+                    color="#dc2626"
+                  />
+                </View>
+      
+                <Text className="text-xl font-bold text-gray-900 dark:text-white">
+                  Delete Account
+                </Text>
+              </View>
+      
+              <Pressable
+                disabled={deletingAccount}
+                onPress={() => setDeleteAccountModal(false)}
+              >
+                <X
+                  size={22}
+                  color="#6b7280"
+                />
+              </Pressable>
+      
+            </View>
+      
+            {/* WARNING */}
+      
+            <Text className="text-sm leading-6 text-gray-600 dark:text-gray-300">
+              Are you sure you want to delete your Tribe account?
+              {"\n\n"}
+              Your account will be disabled and your profile
+              information anonymised.
+              {"\n\n"}
+              You will no longer be able to log in using this account.
+            </Text>
+      
+            {/* CONFIRMATION */}
+      
+            <Text className="mb-2 mt-6 text-sm font-semibold text-gray-800 dark:text-gray-200">
+              Type DELETE to confirm.
+            </Text>
+      
+            <TextInput
+              value={deleteConfirmation}
+              onChangeText={(value) => {
+                setDeleteConfirmation(value);
+                setDeleteError("");
+              }}
+              placeholder="DELETE"
+              placeholderTextColor="#9ca3af"
+              autoCapitalize="characters"
+              editable={!deletingAccount}
+              className="rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+            />
+      
+            {/* ERROR */}
+      
+            {deleteError ? (
+              <Text className="mt-3 text-sm text-red-600">
+                {deleteError}
+              </Text>
+            ) : null}
+      
+            {/* BUTTONS */}
+      
+            <View className="mt-6 flex-row gap-3">
+      
+              <Pressable
+                disabled={deletingAccount}
+                onPress={() => setDeleteAccountModal(false)}
+                className="flex-1 items-center rounded-xl bg-gray-100 py-4 dark:bg-gray-800"
+              >
+                <Text className="font-semibold text-gray-700 dark:text-gray-200">
+                  Cancel
+                </Text>
+              </Pressable>
+      
+              <Pressable
+                disabled={
+                  deletingAccount ||
+                  deleteConfirmation !== "DELETE"
+                }
+                onPress={handleDeleteAccount}
+                className={`flex-1 items-center rounded-xl py-4 ${
+                  deleteConfirmation === "DELETE"
+                    ? "bg-red-600"
+                    : "bg-red-300"
+                }`}
+              >
+                {deletingAccount ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text className="font-bold text-white">
+                    Delete Account
+                  </Text>
+                )}
+              </Pressable>
+      
+            </View>
+      
+          </View>
+      
         </View>
       </Modal>
     </View>

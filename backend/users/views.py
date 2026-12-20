@@ -1,16 +1,21 @@
 from rest_framework import generics, status, permissions, viewsets, serializers
 from rest_framework.decorators import api_view, permission_classes, action
 from rest_framework.response import Response
+from django.utils.text import slugify
 from django.shortcuts import redirect
 from django.urls import reverse
 from rest_framework.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import JsonResponse
+from django.utils.encoding import force_bytes
+from django.utils.http import (
+    urlsafe_base64_encode,
+    urlsafe_base64_decode,
+)
 from rest_framework.parsers import JSONParser, FormParser, MultiPartParser
 from django.core.exceptions import ValidationError as DjangoValidationError
 from .utils import get_user_avatar
-from django.db import transaction
-from django.db import OperationalError, close_old_connections, transaction
+from django.db import OperationalError, close_old_connections, transaction, IntegrityError, models
 
 from referrals.services.registration import (
     validate_referral_code,
@@ -21,7 +26,6 @@ from django.utils.crypto import get_random_string
 from users.services.reputation import ReputationService
 from wallets.tribe_coins.models import TribeCoinAccount
 from wallets.utils.rewards import TribeRewardService
-from django.http import JsonResponse
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 from django.core.cache import cache
@@ -29,24 +33,17 @@ import logging
 import os
 import secrets
 import time
-from django.db import OperationalError
 from django.conf import settings
 from itertools import chain
 from operator import attrgetter
 from notifications.createNotification import create_notification
 from notifications.serializers import NotificationSerializer
-from django.core.cache import cache
 from django.contrib.auth import get_user_model
 from .status import set_user_online, set_user_offline, get_presence_receivers, get_user_status
 from rest_framework.exceptions import AuthenticationFailed
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
-from django.utils.http import (
-    urlsafe_base64_encode,
-    urlsafe_base64_decode
-)
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.authtoken.models import Token
-from django.db import models, IntegrityError, transaction
 from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
@@ -68,7 +65,7 @@ from sib_api_v3_sdk import ApiClient, Configuration
 from sib_api_v3_sdk.api import transactional_emails_api
 from sib_api_v3_sdk.models import SendSmtpEmail
 from users.email_service import *
-from .models import Star, ConnectionRequest, UserDevice, SavedLoginDevice, PrivacySettings, BlockedUser, MutedUser, ProfileView as ProfileViewModel, BoostSession, BoostHandoff
+from .models import Star, ConnectionRequest, UserDevice, SavedLoginDevice, PrivacySettings, BlockedUser, MutedUser, ProfileView as ProfileViewModel, BoostSession, BoostHandoff, AccountDeletionRequest
 from .utils import redis_client
 from django.db.models import Count, Exists, OuterRef, F
 from django.conf import settings
@@ -640,6 +637,513 @@ class MultiAccountLogoutView(APIView):
         res.delete_cookie("refresh", path="/api/")
 
         return res
+
+# -----------------------------------------
+# EXTERNAL ACCOUNT DELETION REQUEST
+# SUPERIOR MASTER WEBSITE
+# -----------------------------------------
+
+class ExternalDeleteAccountRequestView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        expected_token = getattr(
+            settings,
+            "SUPERIOR_ACCOUNT_DELETION_SERVICE_TOKEN",
+            "",
+        ).strip()
+
+        supplied_token = request.headers.get(
+            "X-Tribe-Service-Token",
+            "",
+        ).strip()
+
+        # Authenticate Superior Master's backend.
+        if (
+            not expected_token
+            or not supplied_token
+            or not secrets.compare_digest(
+                supplied_token,
+                expected_token,
+            )
+        ):
+            return Response(
+                {
+                    "success": False,
+                    "message": "Service authentication failed.",
+                },
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        email = str(
+            request.data.get("email", "")
+        ).strip().lower()
+
+        username = str(
+            request.data.get("username", "")
+        ).strip()
+
+        full_name = str(
+            request.data.get("full_name", "")
+        ).strip()
+
+        if not email or len(email) > 254:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Please provide a valid account email.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not username and not full_name:
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        "Provide your Tribe username or "
+                        "your full name together with your email."
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if len(username) > 150 or len(full_name) > 120:
+            return Response(
+                {
+                    "success": False,
+                    "message": "The supplied account details are invalid.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+
+            account_query = User.objects.filter(
+                email__iexact=email,
+                is_deactivated=False,
+                is_active=True,
+            ).exclude(
+                role__in=["admin", "superadmin"],
+            )
+
+            if username:
+                account_query = account_query.filter(
+                    username__iexact=username,
+                )
+
+            if full_name:
+                account_query = account_query.filter(
+                    full_name__iexact=full_name,
+                )
+
+            user = account_query.first()
+            print("User foind", user)
+
+            if user:
+
+                deletion_request = None
+
+                try:
+                    # Generate a new one-time verification token.
+                    deletion_request, raw_token = (
+                        AccountDeletionRequest.create_for_user(
+                            user=user,
+                            lifetime_hours=24,
+                        )
+                    )
+
+                    uid = urlsafe_base64_encode(
+                        force_bytes(user.pk)
+                    )
+
+                    verification_link = (
+                        f"{settings.FRONTEND_URL}"
+                        f"/auth/delete-account"
+                        f"?uid={uid}&token={raw_token}"
+                    )
+
+                    # Send verification email to the registered address.
+                    send_account_deletion_email(
+                        email=user.email,
+                        verification_link=verification_link,
+                    )
+
+                    logger.info(
+                        "Account deletion verification email "
+                        "processed for user ID: %s",
+                        user.pk,
+                    )
+
+                except Exception:
+
+                    # Do not leave an unusable active token.
+                    if deletion_request:
+                        deletion_request.revoked_at = timezone.now()
+                        deletion_request.save(
+                            update_fields=["revoked_at"]
+                        )
+
+                    logger.exception(
+                        "Account deletion verification email failed."
+                    )
+
+                finally:
+                    # Do not retain the raw token in application variables.
+                    raw_token = None
+
+            # Same response whether an eligible account exists or not.
+            return Response(
+                {
+                    "success": True,
+                    "message": (
+                        "Your Tribe account deletion request "
+                        "has been received. If the supplied "
+                        "details match an eligible account, "
+                        "deletion instructions will be sent "
+                        "to its registered email address."
+                    ),
+                },
+                status=status.HTTP_202_ACCEPTED,
+            )
+
+        except Exception:
+
+            logger.exception(
+                "External account deletion request failed."
+            )
+
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        "We could not process your request "
+                        "right now. Please try again later."
+                    ),
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+# -----------------------------------------
+# CONFIRM EXTERNAL ACCOUNT DELETION
+# -----------------------------------------
+
+class ConfirmAccountDeletionView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        uidb64 = request.data.get("uid")
+        raw_token = request.data.get("token")
+
+        if not uidb64 or not raw_token:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Invalid or incomplete deletion link.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            uid = urlsafe_base64_decode(
+                uidb64
+            ).decode("utf-8")
+
+        except Exception:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Invalid deletion link.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        token_hash = AccountDeletionRequest.hash_token(
+            raw_token
+        )
+
+        try:
+
+            with transaction.atomic():
+
+                # Lock the matching request to prevent
+                # simultaneous confirmation attempts.
+                deletion_request = (
+                    AccountDeletionRequest.objects
+                    .select_for_update()
+                    .select_related("user")
+                    .filter(
+                        user_id=uid,
+                        token_hash=token_hash,
+                    )
+                    .first()
+                )
+
+                if not deletion_request:
+                    return Response(
+                        {
+                            "success": False,
+                            "message": (
+                                "This deletion link is invalid "
+                                "or has already been used."
+                            ),
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                user = deletion_request.user
+
+                if not deletion_request.is_valid():
+                    return Response(
+                        {
+                            "success": False,
+                            "message": (
+                                "This deletion link has expired "
+                                "or is no longer valid."
+                            ),
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if user.role in ["admin", "superadmin"]:
+                    return Response(
+                        {
+                            "success": False,
+                            "message": (
+                                "Administrator accounts cannot "
+                                "be deleted through this process."
+                            ),
+                        },
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                # Lock the user record too.
+                user = User.objects.select_for_update().get(
+                    pk=user.pk
+                )
+
+                if not user.is_active or user.is_deactivated:
+                    return Response(
+                        {
+                            "success": False,
+                            "message": "This account is no longer active.",
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                # The user has explicitly confirmed deletion.
+                deletion_request.verified_at = timezone.now()
+
+                # Disable all saved login sessions.
+                SavedLoginDevice.objects.filter(
+                    user=user
+                ).update(
+                    is_active=False,
+                    refresh_token_hash=None,
+                )
+
+                # Disable registered devices.
+                UserDevice.objects.filter(
+                    user=user
+                ).update(
+                    is_active=False,
+                    public_key="",
+                )
+
+                # Remove social relationships.
+                user.stars.clear()
+
+                # Anonymise personal information.
+                user.username = f"deleted_user_{user.pk}"
+                user.email = (
+                    f"deleted_{user.pk}@deleted.tribe.invalid"
+                )
+
+                user.full_name = ""
+                user.bio = ""
+                user.avatar = ""
+                user.cover_photo = ""
+
+                user.country = ""
+                user.country_code = ""
+                user.city = ""
+
+                user.website = ""
+                user.gender = ""
+                user.what_do_you_do = ""
+
+                user.date_of_birth = None
+
+                user.latitude = None
+                user.longitude = None
+                user.last_login_ip = None
+
+                user.fcm_token = None
+                user.verification_code = None
+
+                user.verified = False
+                user.email_verified = False
+
+                user.is_creator = False
+                user.is_deactivated = True
+                user.is_active = False
+
+                user.set_unusable_password()
+
+                user.save()
+
+                # Mark the request as completed.
+                deletion_request.completed_at = timezone.now()
+
+                deletion_request.save(
+                    update_fields=[
+                        "verified_at",
+                        "completed_at",
+                    ]
+                )
+
+            logger.info(
+                "External account deletion completed. User ID: %s",
+                uid,
+            )
+
+            return Response(
+                {
+                    "success": True,
+                    "message": (
+                        "Your Tribe account has been deleted successfully."
+                    ),
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        except Exception:
+
+            logger.exception(
+                "External account deletion confirmation failed."
+            )
+
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        "We could not complete your deletion request. "
+                        "Please try again."
+                    ),
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+# -----------------------------------------
+# DELETE ACCOUNT
+# -----------------------------------------
+
+class DeleteAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request):
+        user = request.user
+
+        if user.role in ["admin", "superadmin"]:
+            return Response(
+                {
+                    "error": "Administrator accounts cannot be deleted through this endpoint."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            with transaction.atomic():
+
+                # Disable all saved login sessions.
+                SavedLoginDevice.objects.filter(
+                    user=user
+                ).update(
+                    is_active=False,
+                    refresh_token_hash=None,
+                )
+
+                # Disable registered devices.
+                UserDevice.objects.filter(
+                    user=user
+                ).update(
+                    is_active=False,
+                    public_key="",
+                )
+
+                # Remove social relationships.
+                user.stars.clear()
+
+                # Anonymise the account while preserving
+                # financial and other records that may
+                # require retention.
+
+                user.username = f"deleted_user_{user.pk}"
+                user.email = f"deleted_{user.pk}@deleted.tribe.invalid"
+
+                user.full_name = ""
+                user.bio = ""
+                user.avatar = ""
+                user.cover_photo = ""
+
+                user.country = ""
+                user.country_code = ""
+                user.city = ""
+
+                user.website = ""
+                user.gender = ""
+                user.what_do_you_do = ""
+
+                user.date_of_birth = None
+
+                user.latitude = None
+                user.longitude = None
+                user.last_login_ip = None
+
+                user.fcm_token = None
+                user.verification_code = None
+
+                user.verified = False
+                user.email_verified = False
+
+                user.is_creator = False
+                user.is_deactivated = True
+                user.is_active = False
+
+                user.set_unusable_password()
+
+                user.save()
+
+            logger.info(
+                "Account anonymised and disabled. User ID: %s",
+                user.pk,
+            )
+
+            return Response(
+                {
+                    "success": True,
+                    "message": "Your Tribe account has been deleted.",
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        except Exception:
+            logger.exception(
+                "Account deletion failed for user %s",
+                user.pk,
+            )
+
+            return Response(
+                {
+                    "error": "We could not delete your account. Please try again."
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
 @method_decorator(ratelimit(key='ip', rate='3/m', method='POST', block=True), name='dispatch')
 class ResendVerificationView(APIView):
@@ -2416,6 +2920,17 @@ class ProfileView(generics.RetrieveUpdateAPIView):
     def get(self, request):
         user = request.user
 
+        if (
+            not request.user.is_active
+            or request.user.is_deactivated
+        ):
+            return Response(
+                {
+                    "detail": "This account is no longer active."
+                },
+                status=401,
+            )
+  
         if not can_view_profile(request.user, user):
             return Response(
                 {"detail": "This profile is private"},
@@ -2908,6 +3423,7 @@ def ping(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def save_fcm_token(request):
+
     token = request.data.get("token")
     platform = request.data.get("platform", "web")
     browser = request.data.get("browser", "")
@@ -2915,34 +3431,51 @@ def save_fcm_token(request):
     if not isinstance(token, str) or not token.strip():
         return Response(
             {"detail": "A valid token is required"},
-            status=400,
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     if platform not in dict(DevicePushToken.PLATFORM_CHOICES):
         return Response(
             {"detail": "Invalid platform"},
-            status=400,
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     if not isinstance(browser, str):
         return Response(
             {"detail": "Invalid browser"},
-            status=400,
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
     token = token.strip()
 
     for attempt in range(3):
+
         try:
-            device = DevicePushToken.objects.filter(
-                user=request.user,
-                token=token,
-            ).first()
+            with transaction.atomic():
 
-            created = False
+                # Find this exact token for this user/platform.
+                device = DevicePushToken.objects.filter(
+                    user=request.user,
+                    platform=platform,
+                    token=token,
+                ).first()
 
-            if device is None:
-                try:
+                # Deactivate every other active token
+                # belonging to this user on this platform.
+                DevicePushToken.objects.filter(
+                    user=request.user,
+                    platform=platform,
+                    is_active=True,
+                ).exclude(
+                    token=token,
+                ).update(
+                    is_active=False,
+                )
+
+                created = False
+
+                if device is None:
+
                     device = DevicePushToken.objects.create(
                         user=request.user,
                         token=token,
@@ -2950,38 +3483,36 @@ def save_fcm_token(request):
                         browser=browser,
                         is_active=True,
                     )
+
                     created = True
 
-                except IntegrityError:
-                    # Another simultaneous request may have created it.
-                    device = DevicePushToken.objects.get(
-                        user=request.user,
-                        token=token,
+                else:
+
+                    device.token = token
+                    device.platform = platform
+                    device.browser = browser
+                    device.is_active = True
+
+                    device.save(
+                        update_fields=[
+                            "token",
+                            "platform",
+                            "browser",
+                            "is_active",
+                            "last_seen_at",
+                            "updated_at",
+                        ]
                     )
 
-            update_fields = []
-
-            if device.platform != platform:
-                device.platform = platform
-                update_fields.append("platform")
-
-            if device.browser != browser:
-                device.browser = browser
-                update_fields.append("browser")
-
-            if not device.is_active:
-                device.is_active = True
-                update_fields.append("is_active")
-
-            if update_fields:
-                device.save(update_fields=update_fields)
-
-            return Response({
-                "success": True,
-                "created": created,
-            })
+                return Response({
+                    "success": True,
+                    "created": created,
+                    "device_id": device.id,
+                    "platform": device.platform,
+                })
 
         except OperationalError as exc:
+
             if "database is locked" not in str(exc).lower():
                 raise
 
@@ -2989,15 +3520,29 @@ def save_fcm_token(request):
 
             if attempt == 2:
                 return Response(
-                    {"detail": "Database is temporarily busy. Try again."},
-                    status=503,
+                    {
+                        "detail": "Database is temporarily busy. Try again."
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
+            time.sleep(0.2 * (2 ** attempt))
+
+        except IntegrityError:
+
+            close_old_connections()
+
+            if attempt == 2:
+                return Response(
+                    {"detail": "Unable to register device token"},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
                 )
 
             time.sleep(0.2 * (2 ** attempt))
 
     return Response(
         {"detail": "Unable to save token"},
-        status=503,
+        status=status.HTTP_503_SERVICE_UNAVAILABLE,
     )
 
 class MyReputationView(APIView):

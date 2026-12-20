@@ -921,7 +921,7 @@ export interface TribeCoinTransferResponse {
 
 export type TribeCoinPurchaseVerifyRequest = {
   purchase_id: number;
-  transaction_id: string | number;
+  transaction_id?: string | number;
 };
 
 export type TribeCoinPurchaseVerifyResponse = {

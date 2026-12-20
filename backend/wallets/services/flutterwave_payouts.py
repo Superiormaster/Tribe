@@ -6,8 +6,6 @@ import requests
 from django.conf import settings
 
 
-FLUTTERWAVE_BASE_URL = "https://api.flutterwave.com/v3"
-
 SUPPORTED_CURRENCIES = {"NGN", "USD", "GBP", "EUR"}
 
 REQUEST_TIMEOUT = (15, 30)
@@ -45,23 +43,23 @@ class FlutterwaveUncertainResult(FlutterwavePayoutError):
         self.provider_response = provider_response or {}
 
 
-def _headers():
-    secret_key = getattr(settings, "FLW_SECRET_KEY", "")
-
-    if not secret_key:
-        raise FlutterwaveConfigurationError(
-            "FLW_SECRET_KEY is not configured."
-        )
-
-    return {
-        "Authorization": f"Bearer {secret_key}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-    }
-
-
 def _request(method, path, *, params=None, payload=None):
-    url = f"{FLUTTERWAVE_BASE_URL}{path}"
+    gateway_url = getattr(
+        settings,
+        "PAYOUT_GATEWAY_URL",
+        "",
+    ).rstrip("/")
+
+    gateway_secret = getattr(
+        settings,
+        "PAYOUT_GATEWAY_SECRET",
+        "",
+    )
+
+    if not gateway_url or not gateway_secret:
+        raise FlutterwaveConfigurationError(
+            "Payout gateway is not configured."
+        )
 
     is_transfer_submission = (
         method.upper() == "POST"
@@ -69,92 +67,89 @@ def _request(method, path, *, params=None, payload=None):
     )
 
     try:
-        response = requests.request(
-            method=method,
-            url=url,
-            headers=_headers(),
-            params=params,
-            json=payload,
+        response = requests.post(
+            f"{gateway_url}/v1/flutterwave/request",
+            headers={
+                "X-Payout-Gateway-Secret": gateway_secret,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            json={
+                "method": method.upper(),
+                "path": path,
+                "params": params,
+                "payload": payload,
+            },
             timeout=REQUEST_TIMEOUT,
         )
 
-    except requests.exceptions.Timeout as exc:
-        if is_transfer_submission:
-            raise FlutterwaveUncertainResult(
-                "Flutterwave timed out during transfer submission. "
-                "The transfer may have been accepted.",
-            ) from exc
-
-        raise FlutterwaveRequestError(
-            "Flutterwave request timed out."
-        ) from exc
-
     except requests.exceptions.RequestException as exc:
+
         if is_transfer_submission:
             raise FlutterwaveUncertainResult(
-                "The connection failed during transfer submission. "
+                "Gateway connection failed during transfer submission. "
                 "The transfer outcome is unknown.",
             ) from exc
 
         raise FlutterwaveRequestError(
-            "The connection to Flutterwave failed."
+            "Could not connect to the payout gateway."
         ) from exc
 
     try:
-        data = response.json()
+        result = response.json()
 
     except ValueError as exc:
+
         if is_transfer_submission:
             raise FlutterwaveUncertainResult(
-                "Flutterwave returned an unreadable transfer response.",
+                "Gateway returned an unreadable transfer response.",
                 http_status=response.status_code,
-                provider_response={
-                    "http_status": response.status_code,
-                    "response_text": response.text[:4000],
-                },
             ) from exc
 
         raise FlutterwaveRequestError(
-            "Flutterwave returned an invalid response."
+            "Gateway returned an invalid response."
         ) from exc
 
-    if not isinstance(data, dict):
-        data = {
-            "unexpected_response": str(data)[:4000],
-        }
+    if not isinstance(result, dict):
+        raise FlutterwaveRequestError(
+            "Gateway returned an unexpected response."
+        )
 
-    if response.status_code >= 400:
-        if is_transfer_submission:
+    if response.status_code >= 400 or not result.get("ok"):
+
+        error_type = result.get("error", "")
+
+        message = result.get(
+            "message",
+            "Payout gateway request failed.",
+        )
+
+        if error_type == "uncertain":
             raise FlutterwaveUncertainResult(
-                (
-                    "Flutterwave returned HTTP "
-                    f"{response.status_code} during transfer submission. "
-                    "Reconcile the reference before any retry."
+                message,
+                http_status=result.get("http_status"),
+                provider_response=result.get(
+                    "provider_response"
                 ),
-                http_status=response.status_code,
-                provider_response=data,
             )
 
-        raise FlutterwaveRequestError(
-            (
-                f"Flutterwave HTTP {response.status_code}: "
-                f"{data.get('message', 'Request failed.')}"
-            )
-        )
-
-    if data.get("status") != "success":
         if is_transfer_submission:
             raise FlutterwaveUncertainResult(
-                "Flutterwave did not confirm transfer submission.",
-                http_status=response.status_code,
-                provider_response=data,
+                message,
+                http_status=result.get("http_status"),
+                provider_response=result.get(
+                    "provider_response"
+                ),
             )
 
-        raise FlutterwaveRequestError(
-            data.get("message", "Flutterwave request failed.")
-        )
+        if error_type == "authentication_failed":
+            raise FlutterwaveConfigurationError(
+                "Payout gateway authentication failed."
+            )
 
-    return data.get("data")
+        raise FlutterwaveRequestError(message)
+
+    return result.get("data")
 
 
 def _required(value, field_name):
@@ -617,3 +612,39 @@ def find_flutterwave_transfer_by_reference(reference):
             return item
 
     return None
+
+def retry_flutterwave_transfer(transfer_id):
+    """
+    Retry an existing Flutterwave V3 transfer.
+
+    This does not create a new Tribe payout attempt.
+    The caller must first verify that Flutterwave reports FAILED.
+    """
+    transfer_id = str(transfer_id or "").strip()
+
+    if not transfer_id or "/" in transfer_id:
+        raise FlutterwavePayoutError(
+            "A valid Flutterwave transfer ID is required."
+        )
+
+    return _request(
+        "POST",
+        f"/transfers/{transfer_id}/retries",
+    )
+
+
+def get_flutterwave_transfer_retries(transfer_id):
+    """
+    Retrieve retry history for an existing Flutterwave transfer.
+    """
+    transfer_id = str(transfer_id or "").strip()
+
+    if not transfer_id or "/" in transfer_id:
+        raise FlutterwavePayoutError(
+            "A valid Flutterwave transfer ID is required."
+        )
+
+    return _request(
+        "GET",
+        f"/transfers/{transfer_id}/retries",
+    )

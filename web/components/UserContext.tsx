@@ -141,11 +141,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
         
         if (selected) {
             cached = await getCachedUser(selected);
-        
-            if (cached) {
-                setUser(cached);
-                setLoadingUser(false);
-            }
         }
   
         if (!selected) {
@@ -226,18 +221,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
           )
         );
   
-        const sameUser =
-            cached &&
-            cached.id === profile.id &&
-            cached.username === profile.username &&
-            cached.avatar === profile.avatar &&
-            cached.tokens === profile.tokens;
-        
-        if (!sameUser) {
-          setUser(profile);
-          await saveCachedUser(profile);
-        }
-
+        // Always restore authenticated user into React state.
+        setUser(profile);
+  
+        // Update cached profile.
         await saveCachedUser(profile);
 
         localStorage.setItem(
@@ -255,13 +242,21 @@ export function UserProvider({ children }: { children: ReactNode }) {
             return;
         }
   
-        // Invalid refresh token
         if (
           err?.status === 401 ||
           err?.status === 403
         ) {
+          console.log("Account session is no longer valid.");
+        
           setAuthFailed(true);
           setUser(null);
+        
+          // Clear the invalid active session.
+          logout();
+        
+          // Send the user to Tribe's public landing page.
+          replace("/");
+        
           return;
         }
   
@@ -310,6 +305,11 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const done = () => {
+      if (authFailed || !user) {
+        replace("/");
+        return;
+      }
+  
       replace("/main/home");
     };
   
@@ -323,7 +323,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
         "auth-changed-complete",
         done
       );
-  }, [replace]);
+  }, [replace, authFailed, user]);
   
   useEffect(() => {
     const interval = setInterval(async () => {
@@ -383,6 +383,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
           err?.status === 403
         ) {
           logout();
+          setUser(null);
+          setAuthFailed(true);
+          replace("/");
+          return;
         }
   
         // Ignore 500/502/503/timeouts.

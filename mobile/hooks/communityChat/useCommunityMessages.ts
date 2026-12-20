@@ -2,7 +2,12 @@ import {
   useEffect,
   useRef,
   useState,
+  useCallback,
 } from "react";
+
+import {
+  subscribeCallTimelineRefresh,
+} from "@/lib/calls/callTimelineEvents";
 
 import { apiRequest } from "@/utils/api";
 
@@ -711,10 +716,11 @@ export function useCommunityMessages({
   // COMMUNITY CALL TIMELINE
   // =========================
   
-  const refreshCommunityCalls = async () => {
+  const refreshCommunityCalls = useCallback(async () => {
     if (
       !communityId ||
-      !currentUser?.id
+      !currentUser?.id ||
+      !canCommunicate
     ) {
       return false;
     }
@@ -746,6 +752,14 @@ export function useCommunityMessages({
         );
       });
   
+      console.log(
+        "✅ [COMMUNITY CALL TIMELINE] Refreshed:",
+        {
+          communityId,
+          count: calls.length,
+        }
+      );
+  
       return true;
   
     } catch (error) {
@@ -754,10 +768,13 @@ export function useCommunityMessages({
         error
       );
   
-      // Preserve previously loaded call events.
       return false;
     }
-  };
+  }, [
+    communityId,
+    currentUser?.id,
+    canCommunicate,
+  ]);
   
   // =========================
   // POLL COMMUNITY CALL EVENTS
@@ -773,13 +790,9 @@ export function useCommunityMessages({
     }
   
     const interval = setInterval(() => {
-      if (!canCommunicate) {
-        return;
-      }
-  
-      refreshCommunityCalls();
+      void refreshCommunityCalls();
     }, 15000);
-
+  
     return () => {
       clearInterval(interval);
     };
@@ -787,8 +800,52 @@ export function useCommunityMessages({
   }, [
     communityId,
     currentUser?.id,
-    canCommunicate,
     initializing,
+    refreshCommunityCalls,
+  ]);
+  
+  // =========================
+  // INSTANT COMMUNITY CALL REFRESH
+  // =========================
+  
+  useEffect(() => {
+    if (
+      !communityId ||
+      !currentUser?.id ||
+      initializing
+    ) {
+      return;
+    }
+  
+    const unsubscribe =
+      subscribeCallTimelineRefresh((payload) => {
+        console.log(
+          "⚡ [COMMUNITY] Call timeline refresh event:",
+          {
+            communityId,
+            callId: payload.callId,
+            reason: payload.reason,
+          }
+        );
+  
+        if (!canCommunicate) {
+          console.log(
+            "[COMMUNITY] Refresh skipped: offline"
+          );
+          return;
+        }
+  
+        void refreshCommunityCalls();
+      });
+  
+    return unsubscribe;
+  
+  }, [
+    communityId,
+    currentUser?.id,
+    initializing,
+    canCommunicate,
+    refreshCommunityCalls,
   ]);
   
   const timelineItems =

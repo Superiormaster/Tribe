@@ -9,6 +9,7 @@ export interface GroupGridParticipant {
   avatar?: string | null;
   isSpeaking?: boolean;
   micEnabled?: boolean;
+  videoContent?: React.ReactNode;
   cameraEnabled?: boolean;
 }
 
@@ -51,6 +52,7 @@ export default function GroupParticipantGrid({
             name={participant.name}
             avatar={participant.avatar}
             isSpeaking={participant.isSpeaking}
+            videoContent={participant.videoContent}
             micEnabled={participant.micEnabled}
             cameraEnabled={participant.cameraEnabled}
             isCurrentUser={

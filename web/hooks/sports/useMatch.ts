@@ -30,11 +30,13 @@ export function useMatch(matchId: string | number) {
       const data = await getMatch(String(matchId));
   
       const matchData = data?.result ?? data?.match ?? null;
-  
-      if (!matchData) {
-        throw new Error("Match data was not found in the API response");
+
+      if (!matchData || typeof matchData !== "object") {
+        throw new Error(
+          "Match data was not found in the API response"
+        );
       }
-  
+      
       setMatch(matchData);
     } catch (err) {
       console.error("Failed to load match:", err);

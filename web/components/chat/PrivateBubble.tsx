@@ -9,6 +9,7 @@ import { getMessageKey } from "@/utils/chat/messageMerger";
 import useMediaPreview from "@/utils/chat/useMediaPreview";
 import useBubbleGestures from "@/utils/chat/useBubbleGestures";
 import ReplyPreview from "@/components/Com-Pri-Chat/ReplyPreview";
+import FileAttachment from "@/components/Com-Pri-Chat/FileAttachment";
 import MessageFooter from "@/components/Com-Pri-Chat/MessageFooter";
 import ReactionPicker from "@/components/Com-Pri-Chat/ReactionPicker";
 import ReplyIcon from "@/components/Com-Pri-Chat/ReplyIcon";
@@ -77,6 +78,7 @@ export default function PrivateBubble({
     top: 0,
     left: 0,
   });
+  const [videoFailed, setVideoFailed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -295,7 +297,6 @@ export default function PrivateBubble({
   
       case "video": {
         const video = mediaItems[0];
-        const [videoFailed, setVideoFailed] = useState(false);
       
         const videoSrc =
           typeof video?.url === "string"
@@ -752,6 +753,59 @@ export default function PrivateBubble({
               >
                 {renderMedia()}
               </MediaContainer>
+            )}
+            
+            {/* DOCUMENT ATTACHMENTS */}
+            {msg.media_type === "file" && (
+              <div className="mt-1">
+                {(msg.files || files || [])
+                  .filter((file: any) => {
+                    const blob = file?.blob || {};
+            
+                    const mediaType =
+                      file?.mediaType ||
+                      blob?.mediaType ||
+                      "";
+            
+                    const mime =
+                      file?.mimeType ||
+                      file?.content_type ||
+                      file?.type ||
+                      blob?.mimeType ||
+                      blob?.content_type ||
+                      blob?.type ||
+                      "";
+            
+                    const extension = (
+                      file?.name ||
+                      file?.filename ||
+                      blob?.name ||
+                      blob?.filename ||
+                      ""
+                    )
+                      .split(".")
+                      .pop()
+                      ?.toLowerCase();
+            
+                    return (
+                      mediaType !== "audio" &&
+                      mediaType !== "image" &&
+                      mediaType !== "video" &&
+                      mediaType !== "sticker" &&
+                      !mime.startsWith("audio/") &&
+                      !mime.startsWith("image/gif") &&
+                      mime !== "gif" &&
+                      extension !== "gif"
+                    );
+                  })
+                  .map((file: any, index: number) => (
+                    <FileAttachment
+                      key={`${file.name || "file"}-${index}`}
+                      isMe={isCurrentUser}
+                      file={file}
+                    />
+                  ))}
+              </div>
             )}
         
             {/* AUDIO */}

@@ -73,6 +73,13 @@ export default function MonetizationRewardsPage() {
     rewards: coinRewards,
     loading: coinsLoading,
     refresh: refreshCoins,
+    transactionsPage,
+    transactionsCount,
+    transactionsPageSize,
+    transactionsTotalPages,
+    transactionsHasNext,
+    transactionsHasPrevious,
+    setTransactionsPage,
   } = useTribeCoins();
 
   const {
@@ -336,6 +343,13 @@ export default function MonetizationRewardsPage() {
             transactions={coinRewards}
             loading={coinsLoading}
             onRefresh={refreshCoins}
+            currentPage={transactionsPage}
+            totalPages={transactionsTotalPages}
+            totalTransactions={transactionsCount}
+            pageSize={transactionsPageSize}
+            hasNextPage={transactionsHasNext}
+            hasPreviousPage={transactionsHasPrevious}
+            onPageChange={setTransactionsPage}
           />
         </section>
 

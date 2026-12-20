@@ -53,7 +53,9 @@ if (!stored) return;
 
 const pendingCall = JSON.parse(stored);
 
-if (String(pendingCall.callId) === String(callId)) {
+if (
+  String(pendingCall.callId) === String(callId)
+) {
   await AsyncStorage.removeItem(PENDING_CALL_KEY);
 }
 
@@ -86,6 +88,7 @@ const {
 activeCall,
 setActiveCall,
 callDisplayMetadata,
+startMediaConnection,
 } = useCallContext();
 
 const {
@@ -96,10 +99,13 @@ isLoading,
 
 const [call, setCall] = useState<Call | null>(null);
 const [isFetching, setIsFetching] = useState(false);
-const [actionInProgress, setActionInProgress] = useState(false);
+const [actionInProgress, setActionInProgress] =
+useState(false);
 
 const actionLock = useRef(false);
-const handledAutomaticAction = useRef<string | null>(null);
+const handledAutomaticAction = useRef<string | null>(
+null
+);
 
 // =====================================================
 // NAVIGATION FALLBACK
@@ -158,6 +164,7 @@ const loadCall = async () => {
 
     setCall(response.call);
     setActiveCall(response.call);
+
   } catch (error) {
     console.error(
       "[IncomingCallScreen] Failed to load call:",
@@ -196,20 +203,54 @@ isLoading
 return;
 }
 
+const acceptedCall = call;
+
 actionLock.current = true;
 setActionInProgress(true);
 
 try {
-  await acceptIncomingCall(call);
+  console.log(
+    "[IncomingCallScreen] Accepting call:",
+    acceptedCall.id
+  );
 
-  await clearPendingCall(call.id);
-
+  // 1. Accept through Django.
+  const updatedCall = await acceptIncomingCall(acceptedCall);
+  
+  if (
+    !updatedCall.is_active ||
+    !["ringing", "ongoing"].includes(updatedCall.status)
+  ) {
+    throw new Error(
+      `Call is no longer active: ${updatedCall.status}`
+    );
+  }
+  
+  console.log(
+    "[IncomingCallScreen] Call accepted:",
+    updatedCall.id,
+    updatedCall.status
+  );
+  
+  // 2. Clear notification state.
+  await clearPendingCall(updatedCall.id);
+  
+  // 3. Navigate immediately.
   router.replace({
     pathname: "/call/[callId]",
     params: {
-      callId: String(call.id),
+      callId: String(updatedCall.id),
     },
   });
+  
+  // 4. Start LiveKit independently.
+  void startMediaConnection(updatedCall).catch((error) => {
+    console.error(
+      "[IncomingCallScreen] Media connection failed:",
+      error
+    );
+  });
+
 } catch (error) {
   console.error(
     "[IncomingCallScreen] Failed to accept call:",
@@ -229,11 +270,12 @@ try {
 call,
 isLoading,
 acceptIncomingCall,
+startMediaConnection,
 router,
 ]);
 
 // =====================================================
-// DECLINE CALL
+// REJECT CALL
 // =====================================================
 
 const handleReject = useCallback(async () => {
@@ -245,18 +287,34 @@ isLoading
 return;
 }
 
+const rejectedCall = call;
+
 actionLock.current = true;
 setActionInProgress(true);
 
 try {
-  await rejectIncomingCall(call.id);
+  console.log(
+    "[IncomingCallScreen] Rejecting call:",
+    rejectedCall.id
+  );
 
-  await clearPendingCall(call.id);
+  // 1. Reject through Django.
+  await rejectIncomingCall(rejectedCall.id);
 
+  console.log(
+    "[IncomingCallScreen] Call rejected:",
+    rejectedCall.id
+  );
+
+  // 2. Clear notification state.
+  await clearPendingCall(rejectedCall.id);
+
+  // 3. Close incoming screen.
   closeScreen();
+
 } catch (error) {
   console.error(
-    "[IncomingCallScreen] Failed to decline call:",
+    "[IncomingCallScreen] Failed to reject call:",
     error
   );
 
@@ -281,17 +339,29 @@ closeScreen,
 // =====================================================
 
 useEffect(() => {
-if (!call || !call.is_active || isLoading) return;
+if (
+!call ||
+!call.is_active ||
+isLoading ||
+actionInProgress
+) {
+return;
+}
 
 const shouldAnswer = isEnabled(autoAnswer);
 const shouldDecline = isEnabled(autoDecline);
 
 if (!shouldAnswer && !shouldDecline) return;
 
-const action = shouldAnswer ? "answer" : "decline";
+const action = shouldAnswer
+  ? "answer"
+  : "decline";
+
 const actionKey = `${call.id}:${action}`;
 
-if (handledAutomaticAction.current === actionKey) {
+if (
+  handledAutomaticAction.current === actionKey
+) {
   return;
 }
 
@@ -308,6 +378,7 @@ call,
 autoAnswer,
 autoDecline,
 isLoading,
+actionInProgress,
 handleAccept,
 handleReject,
 ]);
@@ -397,16 +468,16 @@ Call unavailable
 const isGroupCall = call.call_scope === "group";
 
 const callerName = isGroupCall
-  ? call.community?.name ||
-    callDisplayMetadata?.name ||
-    "Community call"
-  : call.initiator?.username || "Unknown caller";
+? call.community?.name ||
+callDisplayMetadata?.name ||
+"Community call"
+: call.initiator?.username || "Unknown caller";
 
 const callerAvatar = isGroupCall
-  ? call.community?.cover_image_url ||
-    callDisplayMetadata?.image ||
-    null
-  : call.initiator?.avatar || null;
+? call.community?.cover_image_url ||
+callDisplayMetadata?.image ||
+null
+: call.initiator?.avatar || null;
 
 const disabled =
 actionInProgress || isLoading;
@@ -417,18 +488,21 @@ actionInProgress || isLoading;
 
 return (
 <View className="flex-1 bg-gray-950">
-
-  <IncomingCallDesign
-    callerName={callerName}
-    callerAvatar={callerAvatar}
-    callType={call.call_type}
-    callScope={call.call_scope}
-    onAccept={handleAccept}
-    onDecline={handleReject}
-  />
+<IncomingCallDesign
+callerName={callerName}
+callerAvatar={callerAvatar}
+callType={call.call_type}
+callScope={call.call_scope}
+disabled={disabled}
+onAccept={handleAccept}
+onDecline={handleReject}
+/>
 
   {disabled && (
-    <View className="absolute inset-0 z-[60] items-center justify-center bg-gray-950/40">
+    <View
+      pointerEvents="none"
+      className="absolute inset-0 z-[60] items-center justify-center bg-gray-950/40"
+    >
       <ActivityIndicator
         size="large"
         color="#22D3EE"
@@ -441,7 +515,6 @@ return (
       </Text>
     </View>
   )}
-
 </View>
 
 );

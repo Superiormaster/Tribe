@@ -1,4 +1,4 @@
-from decimal import Decimal, ROUND_UP
+from decimal import Decimal, InvalidOperation, ROUND_UP
 from uuid import uuid4
 
 from django.db import transaction
@@ -16,6 +16,7 @@ from wallets.tribe_coins.models import (
 from wallets.services.flutterwave import (
     initialize_flutterwave_payment,
     verify_flutterwave_transaction,
+    verify_flutterwave_transaction_by_reference,
     create_flutterwave_virtual_account,
 )
 from wallets.services.exchange_rates import (
@@ -411,37 +412,31 @@ def create_tribe_coin_transfer(
     }
 
 
+@transaction.atomic
 def complete_tribe_coin_purchase(
     *,
     purchase: TribeCoinPurchase,
-    flutterwave_transaction_id: str,
-    expected_payment_type: str = "",
+    flutterwave_transaction_id=None,
+    transaction_reference=None,
+    expected_payment_type="",
 ):
     """
-    Verify a Flutterwave payment and credit the purchased
-    Tribe Coins exactly once.
+    Verify a Flutterwave payment and credit TRBC exactly once.
 
-    This function is idempotent.
-
-    Purchased TRBC is credited only after successful
-    server-side verification.
+    Supports verification by transaction ID or transaction reference.
     """
 
     purchase = (
         TribeCoinPurchase.objects
         .select_for_update()
-        .get(
-            pk=purchase.pk
-        )
+        .get(pk=purchase.pk)
     )
 
     if purchase.status == "completed":
         account = (
             TribeCoinAccount.objects
             .select_for_update()
-            .get(
-                user=purchase.user
-            )
+            .get(user=purchase.user)
         )
 
         return {
@@ -455,81 +450,125 @@ def complete_tribe_coin_purchase(
             "This purchase cannot be processed."
         )
 
-    payment = verify_flutterwave_transaction(
-        flutterwave_transaction_id
-    )
+    # ---------------------------------------------
+    # VERIFY WITH FLUTTERWAVE
+    # ---------------------------------------------
 
-    if expected_payment_type:
-        verified_payment_type = str(
-            payment.get("payment_type", "")
-        ).lower()
-    
-        if verified_payment_type != expected_payment_type.lower():
+    if transaction_reference:
+        transaction_reference = str(
+            transaction_reference
+        ).strip()
+
+        if transaction_reference != purchase.provider_reference:
             raise ValueError(
-                "Payment method does not match the purchase."
+                "Transaction reference does not match the purchase."
             )
 
+        payment = verify_flutterwave_transaction_by_reference(
+            transaction_reference
+        )
+
+    elif flutterwave_transaction_id:
+        payment = verify_flutterwave_transaction(
+            str(flutterwave_transaction_id)
+        )
+
+    else:
+        raise ValueError(
+            "A transaction ID or reference is required."
+        )
+
+    # ---------------------------------------------
+    # VALIDATE VERIFIED TRANSACTION
+    # ---------------------------------------------
+
+    verified_reference = str(
+        payment.get("tx_ref") or ""
+    ).strip()
+
+    if verified_reference != purchase.provider_reference:
+        raise ValueError(
+            "Payment reference does not match the purchase."
+        )
+
     payment_status = str(
-        payment.get("status", "")
-    ).lower()
+        payment.get("status") or ""
+    ).strip().lower()
 
     if payment_status != "successful":
         raise ValueError(
             "Flutterwave payment was not successful."
         )
 
-    verified_reference = payment.get(
-        "tx_ref"
-    )
-
-    if verified_reference != purchase.provider_reference:
-        raise ValueError(
-            "Payment reference does not match "
-            "the purchase."
-        )
-
     verified_currency = str(
-        payment.get("currency", "")
-    ).upper()
+        payment.get("currency") or ""
+    ).strip().upper()
 
-    if verified_currency != (
-        purchase.payment_currency.upper()
-    ):
+    if verified_currency != purchase.payment_currency.upper():
         raise ValueError(
-            "Payment currency does not match "
-            "the purchase."
+            "Payment currency does not match the purchase."
         )
 
-    verified_amount = Decimal(
-        str(
-            payment.get(
-                "amount",
-                "0",
-            )
+    try:
+        verified_amount = Decimal(
+            str(payment.get("amount"))
         )
-    )
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(
+            "Invalid payment amount returned by Flutterwave."
+        )
+
+    if not verified_amount.is_finite() or verified_amount <= 0:
+        raise ValueError(
+            "Invalid verified payment amount."
+        )
 
     if verified_amount < purchase.payment_amount:
         raise ValueError(
-            "Verified payment amount is lower "
-            "than the purchase amount."
+            "Verified payment amount is lower than the purchase amount."
         )
+
+    verified_payment_type = str(
+        payment.get("payment_type") or ""
+    ).strip().lower()
+
+    if expected_payment_type:
+        expected_payment_type = expected_payment_type.strip().lower()
+
+        accepted_types = {
+            "card": {"card", "debit_card"},
+            "bank_transfer": {"bank_transfer"},
+        }
+
+        allowed_types = accepted_types.get(
+            expected_payment_type,
+            {expected_payment_type},
+        )
+
+        if verified_payment_type not in allowed_types:
+            raise ValueError(
+                "Payment method does not match the purchase."
+            )
+
+    verified_transaction_id = payment.get("id")
+
+    if not verified_transaction_id:
+        raise ValueError(
+            "Flutterwave transaction ID is missing."
+        )
+
+    # ---------------------------------------------
+    # CREDIT TRIBE COINS
+    # ---------------------------------------------
 
     account, _ = (
         TribeCoinAccount.objects
         .select_for_update()
-        .get_or_create(
-            user=purchase.user
-        )
+        .get_or_create(user=purchase.user)
     )
 
-    account.purchased_balance += (
-        purchase.coins
-    )
-
-    account.lifetime_purchased += (
-        purchase.coins
-    )
+    account.purchased_balance += purchase.coins
+    account.lifetime_purchased += purchase.coins
 
     account.save(
         update_fields=[
@@ -540,68 +579,48 @@ def complete_tribe_coin_purchase(
     )
 
     transaction_reference = (
-        f"TRBC-PURCHASE-"
-        f"{purchase.id}-"
-        f"{uuid4().hex[:12]}"
+        f"TRBC-PURCHASE-{purchase.id}-{uuid4().hex[:12]}"
     )
 
     TribeCoinTransaction.objects.create(
         account=account,
-        transaction_type=(
-            TribeCoinTransaction.TYPE_PURCHASE
-        ),
-        source=(
-            TribeCoinTransaction.SOURCE_PURCHASE
-        ),
-        balance_type=(
-            TribeCoinTransaction.BALANCE_PURCHASED
-        ),
-        direction=(
-            TribeCoinTransaction.DIRECTION_CREDIT
-        ),
+        transaction_type=TribeCoinTransaction.TYPE_PURCHASE,
+        source=TribeCoinTransaction.SOURCE_PURCHASE,
+        balance_type=TribeCoinTransaction.BALANCE_PURCHASED,
+        direction=TribeCoinTransaction.DIRECTION_CREDIT,
         amount=purchase.coins,
-        description=(
-            f"Purchased {purchase.coins} TRBC"
-        ),
+        description=f"Purchased {purchase.coins} TRBC",
         reference=transaction_reference,
         source_type="tribe_coin_purchase",
-        source_id=str(
-            purchase.id
-        ),
+        source_id=str(purchase.id),
         metadata={
             "purchase_id": purchase.id,
-            "package_id": purchase.metadata.get(
-                "package_id"
-            ),
-            "payment_amount": str(
-                purchase.payment_amount
-            ),
-            "payment_currency": (
-                purchase.payment_currency
-            ),
+            "package_id": purchase.metadata.get("package_id"),
+            "payment_amount": str(purchase.payment_amount),
+            "payment_currency": purchase.payment_currency,
             "flutterwave_transaction_id": str(
-                flutterwave_transaction_id
+                verified_transaction_id
             ),
-            "provider_reference": (
-                purchase.provider_reference
-            ),
+            "provider_reference": purchase.provider_reference,
+            "verified_payment_type": verified_payment_type,
         },
         completed_at=timezone.now(),
     )
 
+    # ---------------------------------------------
+    # MARK PURCHASE COMPLETED
+    # ---------------------------------------------
+
     purchase.status = "completed"
 
     purchase.metadata = {
-        **purchase.metadata,
+        **(purchase.metadata or {}),
         "flutterwave_transaction_id": str(
-            flutterwave_transaction_id
+            verified_transaction_id
         ),
-        "verified_amount": str(
-            verified_amount
-        ),
-        "verified_currency": (
-            verified_currency
-        ),
+        "verified_amount": str(verified_amount),
+        "verified_currency": verified_currency,
+        "verified_payment_type": verified_payment_type,
     }
 
     purchase.completed_at = timezone.now()

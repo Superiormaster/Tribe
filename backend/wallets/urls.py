@@ -22,6 +22,8 @@ from .views import (
     MonetizationSettingsView,
     wallets_reward_pool_distribution_cron,
     wallets_monetization_activation_cron,
+    wallets_withdrawal_expiry_cron,
+    wallets_payout_reconciliation_cron,
     wallets_payout_processing_cron,
     distribute_reward_pools,
     BankAccountListCreateView,
@@ -271,6 +273,18 @@ urlpatterns = [
         "internal/rewards/distribute/",
         distribute_reward_pools,
         name="distribute-reward-pools",
+    ),
+
+    path(
+        "internal/cron/wallets/withdrawal-expiry/",
+        wallets_withdrawal_expiry_cron,
+        name="wallets-withdrawal-expiry-cron",
+    ),
+
+    path(
+        "internal/cron/wallets/payout-reconciliation/",
+        wallets_payout_reconciliation_cron,
+        name="wallets-payout-reconciliation-cron",
     ),
 
     path(

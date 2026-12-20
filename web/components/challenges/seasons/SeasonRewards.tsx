@@ -42,7 +42,7 @@ export default function SeasonRewards({
 
   const myReward =
     suppliedMyReward ??
-    rewards.find((reward) => reward.player === currentUserId) ??
+    rewards.find((reward) => reward.player_id === currentUserId) ??
     null;
 
   const hasRewards = rewards.length > 0;
@@ -208,7 +208,7 @@ function RewardRow({
           </p>
 
           <span className="text-[10px] text-gray-400 dark:text-white/25">
-            Player {reward.player}
+            @{reward.username}
           </span>
         </div>
 

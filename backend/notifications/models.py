@@ -155,8 +155,13 @@ class DevicePushToken(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "token"],
-                name="unique_user_push_token"
-            )
+                name="unique_user_push_token",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "platform"],
+                condition=Q(is_active=True),
+                name="unique_active_user_platform_token",
+            ),
         ]
 
         indexes = [

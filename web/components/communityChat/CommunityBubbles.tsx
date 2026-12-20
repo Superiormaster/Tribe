@@ -876,32 +876,55 @@ export default function CommunityBubbles({
             )}
         
             {/* DOCUMENT ATTACHMENTS */}
-
             {msg.media_type === "file" && (
-              <div className="mt-1 flex flex-col gap-2">
-                {(msg.files || files || []).map(
-                  (file: any, index: number) => (
+              <div className="mt-1">
+                {(msg.files || files || [])
+                  .filter((file: any) => {
+                    const blob = file?.blob || {};
+            
+                    const mediaType =
+                      file?.mediaType ||
+                      blob?.mediaType ||
+                      "";
+            
+                    const mime =
+                      file?.mimeType ||
+                      file?.content_type ||
+                      file?.type ||
+                      blob?.mimeType ||
+                      blob?.content_type ||
+                      blob?.type ||
+                      "";
+            
+                    const extension = (
+                      file?.name ||
+                      file?.filename ||
+                      blob?.name ||
+                      blob?.filename ||
+                      ""
+                    )
+                      .split(".")
+                      .pop()
+                      ?.toLowerCase();
+            
+                    return (
+                      mediaType !== "audio" &&
+                      mediaType !== "image" &&
+                      mediaType !== "video" &&
+                      mediaType !== "sticker" &&
+                      !mime.startsWith("audio/") &&
+                      !mime.startsWith("image/gif") &&
+                      mime !== "gif" &&
+                      extension !== "gif"
+                    );
+                  })
+                  .map((file: any, index: number) => (
                     <FileAttachment
-                      key={`${file.name || file.filename || "file"}-${index}`}
+                      key={`${file.name || "file"}-${index}`}
                       isMe={isCurrentUser}
                       file={file}
-                      onPress={() => {
-                        const url =
-                          file?.url ||
-                          file?.media_url ||
-                          file?.blob?.url;
-            
-                        if (url) {
-                          window.open(
-                            url,
-                            "_blank",
-                            "noopener,noreferrer"
-                          );
-                        }
-                      }}
                     />
-                  )
-                )}
+                  ))}
               </div>
             )}
         

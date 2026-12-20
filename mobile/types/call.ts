@@ -64,6 +64,7 @@ export interface CallParticipant {
   id: number;
 
   user: CallUser;
+  livekit_identity: string;
 
   status: CallParticipantStatus;
 

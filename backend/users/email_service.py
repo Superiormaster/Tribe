@@ -131,3 +131,28 @@ def send_password_changed_email(email, reset_password_link):
         html_content=html,
         text_content=text,
     )
+
+def send_account_deletion_email(email, verification_link):
+
+    context = {
+        "verification_link": verification_link,
+        "logo_url": settings.LOGO_URL,
+        "unsubscribe_url": settings.UNSUBSCRIBE_URL,
+    }
+
+    html = render_to_string(
+        "emails/delete_account.html",
+        context,
+    )
+
+    text = render_to_string(
+        "emails/delete_account.txt",
+        context,
+    )
+
+    send_brevo_email(
+        to_email=email,
+        subject="Confirm Your Tribe Account Deletion",
+        html_content=html,
+        text_content=text,
+    )

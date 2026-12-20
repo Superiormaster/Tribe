@@ -464,7 +464,12 @@ export default function PrivateBubble({
   // FORWARD
   // ====================================
 
+  const isDeleted = Boolean(
+    msg.is_deleted || msg.deleted_at
+  );
+  
   const canForward =
+    !isDeleted &&
     isVisualMedia &&
     [
       "sent",
@@ -579,7 +584,7 @@ export default function PrivateBubble({
             />
           )}
 
-          {msg.is_deleted ? (
+          {Boolean(msg.is_deleted || msg.deleted_at) ? (
             <Text className="text-xs italic text-gray-900 dark:text-gray-400">
               {msg.deleted_by_admin
                 ? "This message was deleted by an admin"

@@ -10,10 +10,15 @@ import React, {
 
 import { UserContext } from "@/components/UserContext";
 import type { Room } from "livekit-client";
+import {
+  emitCallTimelineRefresh,
+} from "@/lib/calls/callTimelineEvents";
 
 import type {
   Call,
   CallConnectionStatus,
+  CallScope,
+  CallType,
 } from "@/types/call";
 
 import {
@@ -34,12 +39,19 @@ import {
 } from "@/lib/calls/callSocket";
 
 import {
-  useGlobalSocketContext,
-} from "@/components/GlobalSocketProvider";
+  getSocket,
+} from "@/lib/socket";
 
 export interface CallDisplayMetadata {
   name: string;
   image: string | null;
+}
+
+export interface PendingOutgoingCall {
+  chatId: number;
+  callType: CallType;
+  callScope: CallScope;
+  displayMetadata: CallDisplayMetadata | null;
 }
 
 // =====================================================
@@ -67,6 +79,23 @@ interface CallContextValue {
   setActiveCall: (call: Call | null) => void;
 
   startMediaConnection: (call: Call) => Promise<void>;
+  
+  pendingOutgoingCall: PendingOutgoingCall | null;
+
+  beginPendingOutgoingCall: (
+    pending: PendingOutgoingCall
+  ) => void;
+  
+  showIncomingCallFallback: (
+    callId: number
+  ) => Promise<void>;
+  
+  clearPendingOutgoingCall: () => void;
+  
+  cancelPendingOutgoingCall: () => void;
+  
+  isPendingOutgoingCallCancelled: () => boolean;
+  incomingCallFallback: boolean;
 
   toggleMicrophone: () => Promise<void>;
   toggleCamera: () => Promise<void>;
@@ -92,7 +121,6 @@ interface CallProviderProps {
 export function CallProvider({
   children,
 }: CallProviderProps) {
-  const { socketRef } = useGlobalSocketContext();
   const userContext = useContext(UserContext);
   const currentUserId = Number(userContext?.user?.id);
   const [callDisplayMetadata, setCallDisplayMetadata] = useState<CallDisplayMetadata | null>(null);
@@ -100,7 +128,21 @@ export function CallProvider({
   const [activeCall, setActiveCall] =
     useState<Call | null>(null);
 
+  const [pendingOutgoingCall, setPendingOutgoingCall] =
+    useState<PendingOutgoingCall | null>(null);
+  
+  const pendingOutgoingCallRef =
+    useRef<PendingOutgoingCall | null>(null);
+  
+  const pendingOutgoingCallCancelledRef =
+    useRef(false);
+  
   const [room, setRoom] = useState<Room | null>(null);
+  
+  const [
+    incomingCallFallback,
+    setIncomingCallFallback,
+  ] = useState(false);
 
   const [callStatus, setCallStatus] =
     useState<CallConnectionStatus>("idle");
@@ -122,10 +164,13 @@ export function CallProvider({
   const activeCallRef = useRef<Call | null>(null);
 
   const connectingRef = useRef(false);
-
   const endingRef = useRef(false);
-
+  
   const mediaRoomRef = useRef<Room | null>(null);
+  
+  const connectionPromiseRef = useRef<Promise<void> | null>(null);
+  const connectionCallIdRef = useRef<number | null>(null);
+  const connectionAttemptRef = useRef(0);
 
   // ---------------------------------------------------
   // KEEP REFS SYNCHRONIZED
@@ -160,10 +205,48 @@ export function CallProvider({
   );
 
   // ---------------------------------------------------
+  // PENDING OUTGOING CALL
+  // ---------------------------------------------------
+  
+  const beginPendingOutgoingCall = useCallback(
+    (pending: PendingOutgoingCall) => {
+      pendingOutgoingCallCancelledRef.current = false;
+  
+      pendingOutgoingCallRef.current = pending;
+  
+      setPendingOutgoingCall(pending);
+    },
+    []
+  );
+  
+  const clearPendingOutgoingCall = useCallback(() => {
+    pendingOutgoingCallRef.current = null;
+  
+    pendingOutgoingCallCancelledRef.current = false;
+  
+    setPendingOutgoingCall(null);
+  }, []);
+  
+  const cancelPendingOutgoingCall = useCallback(() => {
+    pendingOutgoingCallCancelledRef.current = true;
+  
+    pendingOutgoingCallRef.current = null;
+  
+    setPendingOutgoingCall(null);
+  }, []);
+  
+  const isPendingOutgoingCallCancelled = useCallback(() => {
+    return pendingOutgoingCallCancelledRef.current;
+  }, []);
+  
+  // ---------------------------------------------------
   // RESET CALL
   // ---------------------------------------------------
 
   const resetCall = useCallback(() => {
+    connectionAttemptRef.current += 1;
+    connectionPromiseRef.current = null;
+    connectionCallIdRef.current = null;
     activeCallRef.current = null;
     mediaRoomRef.current = null;
 
@@ -175,6 +258,12 @@ export function CallProvider({
     setCallDisplayMetadata(null);
 
     setCallStatus("idle");
+    setIncomingCallFallback(false);
+  
+    pendingOutgoingCallRef.current = null;
+    pendingOutgoingCallCancelledRef.current = false;
+  
+    setPendingOutgoingCall(null);
 
     setMicEnabled(true);
     setCameraEnabled(false);
@@ -222,6 +311,93 @@ export function CallProvider({
     },
     [updateActiveCall]
   );
+  
+  // ---------------------------------------------------
+  // TIMELINE INCOMING CALL FALLBACK
+  // ---------------------------------------------------
+  
+  const showIncomingCallFallback = useCallback(
+    async (callId: number) => {
+      if (
+        !Number.isSafeInteger(callId) ||
+        callId <= 0
+      ) {
+        return;
+      }
+  
+      const currentCall = activeCallRef.current;
+  
+      // Already displaying this incoming call.
+      if (
+        currentCall?.id === callId &&
+        callStatus === "ringing"
+      ) {
+        return;
+      }
+  
+      // Never replace another active call.
+      if (
+        currentCall &&
+        currentCall.id !== callId
+      ) {
+        return;
+      }
+  
+      try {
+        console.log(
+          "[CallContext] Activating timeline fallback:",
+          callId
+        );
+  
+        const call = await refreshCall(callId);
+  
+        if (!call || !mountedRef.current) {
+          return;
+        }
+  
+        // Ensure the fetched call is still the active call.
+        if (
+          activeCallRef.current?.id !== callId
+        ) {
+          return;
+        }
+  
+        // Only allow genuinely active incoming calls.
+        if (
+          !call.is_active ||
+          call.status !== "ringing" ||
+          Number(call.initiator?.id) === currentUserId
+        ) {
+          console.log(
+            "[CallContext] Fallback rejected: call is no longer ringing.",
+            callId
+          );
+  
+          return;
+        }
+  
+        setIncomingCallFallback(true);
+  
+        setCallStatus("ringing");
+  
+        console.log(
+          "[CallContext] Timeline fallback activated:",
+          callId
+        );
+  
+      } catch (error) {
+        console.error(
+          "[CallContext] Timeline fallback failed:",
+          error
+        );
+      }
+    },
+    [
+      callStatus,
+      currentUserId,
+      refreshCall,
+    ]
+  );
 
   // ---------------------------------------------------
   // HANDLE REMOTE CALL TERMINATION
@@ -229,21 +405,26 @@ export function CallProvider({
 
   const handleRemoteTermination = useCallback(
     async (payload: CallSocketPayload) => {
-      const currentCall = activeCallRef.current;
-
       const callId = Number(payload.callId);
-
+  
+      emitCallTimelineRefresh({
+        callId,
+        reason: "ended",
+      });
+  
+      const currentCall = activeCallRef.current;
+  
       if (
         !currentCall ||
         currentCall.id !== callId
       ) {
         return;
       }
-
+  
       if (endingRef.current) {
         return;
       }
-
+  
       endingRef.current = true;
 
       try {
@@ -295,6 +476,7 @@ export function CallProvider({
         return;
       }
 
+      setIncomingCallFallback(false);
       setCallStatus("ringing");
     },
     [refreshCall]
@@ -307,76 +489,145 @@ export function CallProvider({
   const handleCallUpdate = useCallback(
     async (payload: CallSocketPayload) => {
       const callId = Number(payload.callId);
-
+  
       if (!Number.isSafeInteger(callId) || callId <= 0) {
         return;
       }
-
+  
+      emitCallTimelineRefresh({
+        callId,
+        reason: "updated",
+      });
+  
       const currentCall = activeCallRef.current;
-
+  
       if (!currentCall || currentCall.id !== callId) {
         return;
       }
+  
+      const updatedCall = await refreshCall(callId);
 
-      await refreshCall(callId);
+      if (
+        updatedCall &&
+        updatedCall.status !== "ringing"
+      ) {
+        setIncomingCallFallback(false);
+      }
     },
     [refreshCall]
   );
 
   // ---------------------------------------------------
   // SOCKET EVENT SUBSCRIPTION
+  // Uses the existing authenticated global socket.
   // ---------------------------------------------------
-
+  
   useEffect(() => {
-    const socket = socketRef.current;
-
-    if (!socket) {
-      return;
-    }
-
-    const unsubscribe = subscribeToCallSocket(
-      socket,
-      {
-        "call:incoming": handleIncomingCall,
-
-        "call:ringing": handleCallUpdate,
-
-        "call:accepted": handleCallUpdate,
-
-        "call:rejected": handleCallUpdate,
-
-        "call:busy": handleCallUpdate,
-
-        "call:cancelled": handleRemoteTermination,
-
-        "call:missed": handleRemoteTermination,
-
-        "call:ended": handleRemoteTermination,
-
-        "call:participant_joined": handleCallUpdate,
-
-        "call:participant_left": handleCallUpdate,
-
-        "call:participant_removed": handleCallUpdate,
-
-        "call:reconnecting": handleCallUpdate,
-
-        "call:reconnected": handleCallUpdate,
-
-        "call:media_state": handleCallUpdate,
-
-        "call:error": (payload) => {
-          console.error(
-            "[CallContext] Call signaling error:",
-            payload.message || payload.error
+    let mounted = true;
+  
+    let unsubscribe: (() => void) | null = null;
+  
+    const initializeCallSocket = async () => {
+      try {
+        const socket = await getSocket();
+  
+        if (!mounted) {
+          return;
+        }
+  
+        if (!socket) {
+          console.warn(
+            "[CallContext] Global socket unavailable."
           );
-        },
+          return;
+        }
+  
+        console.log(
+          "[CallContext] Registering call listeners.",
+          {
+            socketId: socket.id,
+            connected: socket.connected,
+          }
+        );
+  
+        unsubscribe = subscribeToCallSocket(
+          socket,
+          {
+            "call:incoming": (payload) => {
+              console.log(
+                "📞 [CallContext] INCOMING CALL EVENT:",
+                payload
+              );
+  
+              void handleIncomingCall(payload);
+            },
+  
+            "call:ringing": handleCallUpdate,
+  
+            "call:accepted": (payload) => {
+              console.log(
+                "📞 [CALL ACCEPTED EVENT RECEIVED]",
+                payload
+              );
+            
+              void handleCallUpdate(payload);
+            },
+  
+            "call:rejected": handleCallUpdate,
+  
+            "call:busy": handleCallUpdate,
+  
+            "call:cancelled": handleRemoteTermination,
+  
+            "call:missed": handleRemoteTermination,
+  
+            "call:ended": handleRemoteTermination,
+  
+            "call:participant_joined": handleCallUpdate,
+  
+            "call:participant_left": handleCallUpdate,
+  
+            "call:participant_removed": handleCallUpdate,
+  
+            "call:reconnecting": handleCallUpdate,
+  
+            "call:reconnected": handleCallUpdate,
+  
+            "call:media_state": handleCallUpdate,
+  
+            "call:error": (payload) => {
+              console.error(
+                "[CallContext] Call signaling error:",
+                payload.message || payload.error
+              );
+            },
+          }
+        );
+  
+        console.log(
+          "✅ [CallContext] Call listeners registered."
+        );
+  
+      } catch (error) {
+        console.error(
+          "[CallContext] Socket subscription failed:",
+          error
+        );
       }
-    );
-
-    return unsubscribe;
+    };
+  
+    void initializeCallSocket();
+  
+    return () => {
+      mounted = false;
+  
+      unsubscribe?.();
+  
+      console.log(
+        "[CallContext] Call listeners removed."
+      );
+    };
   }, [
-    socketRef,
     handleIncomingCall,
     handleCallUpdate,
     handleRemoteTermination,
@@ -388,20 +639,46 @@ export function CallProvider({
 
   const startMediaConnection = useCallback(
     async (call: Call): Promise<void> => {
-      if (connectingRef.current) {
+      // Reuse an existing connection attempt for this same call.
+      if (connectionPromiseRef.current) {
+        if (connectionCallIdRef.current === call.id) {
+          return connectionPromiseRef.current;
+        }
+  
         throw new Error(
-          "A call connection is already in progress."
+          "Another call connection is already in progress."
         );
+      }
+  
+      if (endingRef.current) {
+        throw new Error("The current call is ending.");
       }
   
       if (
         activeCallRef.current &&
         activeCallRef.current.id !== call.id
       ) {
-        throw new Error(
-          "Another call is already active."
-        );
+        throw new Error("Another call is already active.");
       }
+  
+      if (
+        !call.is_active ||
+        !["ringing", "ongoing"].includes(call.status)
+      ) {
+        throw new Error("This call is no longer active.");
+      }
+  
+      const attempt = ++connectionAttemptRef.current;
+  
+      const assertConnectionIsCurrent = () => {
+        if (
+          !mountedRef.current ||
+          endingRef.current ||
+          connectionAttemptRef.current !== attempt
+        ) {
+          throw new Error("Call connection was cancelled.");
+        }
+      };
   
       connectingRef.current = true;
       endingRef.current = false;
@@ -411,83 +688,83 @@ export function CallProvider({
   
       updateActiveCall(call);
   
-      let connectedRoom: Room | null = null;
+      const connectionPromise = (async () => {
+        let connectedRoom: Room | null = null;
   
-      try {
-        // 1. Obtain authorized LiveKit credentials.
-        const tokenData = await getLivekitToken(
-          call.id
-        );
-  
-        // 2. Connect to the LiveKit room.
-        // This must resolve only after room connection succeeds.
-        connectedRoom = await livekitService.connect({
-          tokenData,
-        });
-  
-        if (!mountedRef.current) {
-          await livekitService.disconnect();
-          return;
-        }
-  
-        // 3. Now that media connection succeeded,
-        // register participation in Django.
         try {
+          const tokenData = await getLivekitToken(call.id);
+  
+          assertConnectionIsCurrent();
+  
+          connectedRoom = await livekitService.connect({
+            tokenData,
+          });
+  
+          assertConnectionIsCurrent();
+  
           await joinCall(call.id);
+  
+          assertConnectionIsCurrent();
+  
+          mediaRoomRef.current = connectedRoom;
+  
+          setRoom(connectedRoom);
+          setMicEnabled(true);
+  
+          const videoEnabled = call.call_type === "video";
+  
+          setCameraEnabled(videoEnabled);
+          setCallStatus("connected");
         } catch (error) {
-          // Do not leave the user connected to LiveKit
-          // if Django rejects the join operation.
-          await livekitService.disconnect();
+          // Only clean up the room created by this attempt.
+          if (
+            connectedRoom &&
+            livekitService.getRoom() === connectedRoom
+          ) {
+            try {
+              await livekitService.disconnect();
+            } catch (disconnectError) {
+              console.error(
+                "[CallContext] Connection cleanup failed:",
+                disconnectError
+              );
+            }
+          }
+  
+          if (
+            mountedRef.current &&
+            connectionAttemptRef.current === attempt &&
+            !endingRef.current
+          ) {
+            setCallStatus("failed");
+          }
+  
+          console.error(
+            "[CallContext] Media connection failed:",
+            error
+          );
   
           throw error;
-        }
+        } finally {
+          if (connectionAttemptRef.current === attempt) {
+            connectingRef.current = false;
   
-        if (!mountedRef.current) {
-          await livekitService.disconnect();
-          return;
-        }
-  
-        mediaRoomRef.current = connectedRoom;
-  
-        setRoom(connectedRoom);
-  
-        setMicEnabled(true);
-  
-        const videoEnabled =
-          call.call_type === "video";
-  
-        setCameraEnabled(videoEnabled);
-  
-        setCallStatus("connected");
-  
-      } catch (error) {
-        console.error(
-          "[CallContext] Media connection failed:",
-          error
-        );
-  
-        if (connectedRoom) {
-          try {
-            await livekitService.disconnect();
-          } catch (disconnectError) {
-            console.error(
-              "[CallContext] Cleanup failed:",
-              disconnectError
-            );
+            if (mountedRef.current) {
+              setIsConnecting(false);
+            }
           }
         }
+      })();
   
-        if (mountedRef.current) {
-          setCallStatus("failed");
-        }
+      connectionPromiseRef.current = connectionPromise;
+      connectionCallIdRef.current = call.id;
   
-        throw error;
-  
+      try {
+        await connectionPromise;
       } finally {
-        connectingRef.current = false;
-  
-        if (mountedRef.current) {
-          setIsConnecting(false);
+        if (connectionPromiseRef.current === connectionPromise) {
+          connectionPromiseRef.current = null;
+          connectionCallIdRef.current = null;
         }
       }
     },
@@ -592,6 +869,7 @@ export function CallProvider({
       }
   
       endingRef.current = true;
+      connectionAttemptRef.current += 1;
   
       try {
         await livekitService.disconnect();
@@ -609,9 +887,16 @@ export function CallProvider({
           ) {
             await endGroupCall(call.id);
           } else {
-            // Other participants leave without ending the group call.
             await leaveCall(call.id);
           }
+          
+          emitCallTimelineRefresh({
+            callId: call.id,
+            reason:
+              call.call_scope === "group" && isInitiator
+                ? "ended"
+                : "left",
+          });
         }
       } finally {
         if (mountedRef.current) {
@@ -643,8 +928,16 @@ export function CallProvider({
     isInCall: callStatus === "connected",
 
     setActiveCall: updateActiveCall,
+    incomingCallFallback,
 
     startMediaConnection,
+    pendingOutgoingCall,
+    showIncomingCallFallback,
+
+    beginPendingOutgoingCall,
+    clearPendingOutgoingCall,
+    cancelPendingOutgoingCall,
+    isPendingOutgoingCallCancelled,
 
     toggleMicrophone,
     toggleCamera,

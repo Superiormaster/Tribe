@@ -47,6 +47,9 @@ from .views import (
     contact_messages,
     AdminPremiumPlanListCreateView,
     AdminPremiumPlanDetailView,
+    admin_retry_failed_payouts,
+    admin_retry_rejected_payout,
+    admin_failed_payouts,
 )
 
 from .sports_news import (
@@ -224,15 +227,33 @@ urlpatterns = [
         "contacts/",
         contact_messages
     ),
-    
+  
     path(
         "contacts/<int:message_id>/",
         contact_message_detail
     ),
-    
+  
     path(
         "contacts/<int:message_id>/update/",
         update_contact_message
+    ),
+
+    path(
+        "payouts/retry-failed/",
+        admin_retry_failed_payouts,
+        name="admin-retry-failed-payout",
+    ),
+
+    path(
+        "payouts/retry-rejected/",
+        admin_retry_rejected_payout,
+        name="admin-retry-rejected-payout",
+    ),
+
+    path(
+        "payouts/failed/",
+        admin_failed_payouts,
+        name="admin-failed-payouts",
     ),
 
     path(

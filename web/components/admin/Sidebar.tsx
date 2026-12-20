@@ -17,6 +17,7 @@ import {
   X,
   Crown,
   Wallet,
+  CircleAlert,
   ChartNoAxesCombined,
 } from 'lucide-react';
 
@@ -98,6 +99,11 @@ export default function Sidebar({
       name: 'Withdrawals',
       path: '/admin/withdrawals',
       icon: Wallet,
+    },
+    {
+      name: 'Failed Payout',
+      path: '/admin/failed_payout',
+      icon: CircleAlert,
     },
   ];
 

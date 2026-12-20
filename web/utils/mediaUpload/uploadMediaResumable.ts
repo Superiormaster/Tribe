@@ -15,6 +15,9 @@ import {
 import { UploadNetworkError } from "@/utils/mediaUpload/errors";
 import { uploadDebug } from "@/utils/mediaUpload/uploadDebug";
 import { uploadPart } from "@/utils/mediaUpload/uploadPart";
+import type {
+  CompleteResponse,
+} from "./uploadMedia";
 
 type UploadedPart = {
   part_number: number;
@@ -49,19 +52,6 @@ type MultipartSession = {
 
 type MultipartInitResponse = MultipartSession;
 type ResumeResponse = MultipartSession;
-
-type CompleteResponse = {
-  success: boolean;
-  id?: number;
-  media_id: string | number;
-  object_key: string;
-  original_url: string;
-  thumbnail_url?: string | null;
-  media_type?: string;
-  content_type?: string;
-  size: number;
-  status: string;
-};
 
 const MAX_RESUME_ATTEMPTS = 4;
 const RESUME_RETRY_BASE_DELAY = 1000;

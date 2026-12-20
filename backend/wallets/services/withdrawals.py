@@ -45,6 +45,54 @@ class InvalidBankAccountError(WithdrawalError):
 class WithdrawalAlreadyExistsError(WithdrawalError):
     """A duplicate withdrawal was detected."""
 
+def record_withdrawal_refund(withdrawal, reason, event):
+    """
+    Record one completed refund credit.
+
+    Must be called inside the same atomic transaction
+    that releases the wallet reservation.
+    """
+
+    existing = WalletTransaction.objects.filter(
+        withdrawal=withdrawal,
+        transaction_type="refund",
+        direction="credit",
+    ).first()
+
+    if existing:
+        raise WithdrawalError(
+            "A refund already exists for this withdrawal. "
+            "Reconciliation is required."
+        )
+
+    refund = create_transaction(
+        wallet=withdrawal.wallet,
+        transaction_type="refund",
+        direction="credit",
+        amount=withdrawal.amount,
+        description=f"Refund for withdrawal {withdrawal.reference}",
+        status="completed",
+        currency=withdrawal.currency,
+        withdrawal=withdrawal,
+        metadata={
+            "withdrawal_reference": withdrawal.reference,
+            "reason": reason or "Withdrawal funds released.",
+            "event": event,
+            "automatic": event == "automatic_expiry",
+        },
+    )
+
+    refund.completed_at = timezone.now()
+
+    refund.save(
+        update_fields=[
+            "completed_at",
+            "updated_at",
+        ]
+    )
+
+    return refund
+
 
 @transaction.atomic
 def create_withdrawal(
@@ -268,6 +316,32 @@ def cancel_withdrawal(
             "Only pending withdrawals can be cancelled."
         )
 
+    debit_entries = list(
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(
+            withdrawal=withdrawal,
+            transaction_type="withdrawal",
+            direction="debit",
+            status="pending",
+        )
+    )
+    
+    if len(debit_entries) != 1:
+        raise WithdrawalError(
+            "Original withdrawal debit is missing or duplicated. "
+            "Reconciliation is required."
+        )
+    
+    if WalletTransaction.objects.filter(
+        withdrawal=withdrawal,
+        transaction_type="refund",
+        direction="credit",
+    ).exists():
+        raise WithdrawalError(
+            "A refund already exists. Reconciliation is required."
+        )
+
     wallet = (
         Wallet.objects
         .select_for_update()
@@ -309,12 +383,20 @@ def cancel_withdrawal(
             "updated_at",
         ]
     )
+  
+    record_withdrawal_refund(
+        withdrawal,
+        reason,
+        event="withdrawal_cancellation",
+    )
 
     ledger_entries = (
         WalletTransaction.objects
         .select_for_update()
         .filter(
             withdrawal=withdrawal,
+            transaction_type="withdrawal",
+            direction="debit",
             status="pending",
         )
     )
@@ -509,6 +591,32 @@ def reject_withdrawal(
             "can be rejected."
         )
 
+    debit_entries = list(
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(
+            withdrawal=withdrawal,
+            transaction_type="withdrawal",
+            direction="debit",
+            status="pending",
+        )
+    )
+    
+    if len(debit_entries) != 1:
+        raise WithdrawalError(
+            "Original withdrawal debit is missing or duplicated. "
+            "Reconciliation is required."
+        )
+    
+    if WalletTransaction.objects.filter(
+        withdrawal=withdrawal,
+        transaction_type="refund",
+        direction="credit",
+    ).exists():
+        raise WithdrawalError(
+            "A refund already exists. Reconciliation is required."
+        )
+
     wallet = (
         Wallet.objects
         .select_for_update()
@@ -556,11 +664,19 @@ def reject_withdrawal(
         ]
     )
 
+    record_withdrawal_refund(
+        withdrawal,
+        reason,
+        event="withdrawal_rejection",
+    )
+
     ledger_entries = (
         WalletTransaction.objects
         .select_for_update()
         .filter(
             withdrawal=withdrawal,
+            transaction_type="withdrawal",
+            direction="debit",
             status="pending",
         )
     )
@@ -713,8 +829,18 @@ def mark_withdrawal_completed(
     ledger_entries = (
         WalletTransaction.objects
         .select_for_update()
-        .filter(withdrawal=withdrawal)
+        .filter(
+            withdrawal=withdrawal,
+            transaction_type="withdrawal",
+            direction="debit",
+        )
     )
+    
+    if ledger_entries.count() != 1:
+        raise WithdrawalError(
+            "Expected exactly one original withdrawal debit. "
+            "Reconciliation is required."
+        )
 
     for entry in ledger_entries:
         if entry.status == "completed":
@@ -796,17 +922,12 @@ def mark_approved_withdrawal_processing(
     return withdrawal
 
 @transaction.atomic
-def mark_withdrawal_failed(
-    withdrawal_id,
-    reason,
-):
+def mark_withdrawal_failed(withdrawal_id, reason):
     """
-    Mark a confirmed failed payout and release the reservation.
+    Mark a failed withdrawal and release its reservation.
 
-    Repeated calls do not refund the same withdrawal twice.
-
-    Do not call this when a payout's result is unknown.
-    Verify the provider's status first.
+    Only the original withdrawal debit is marked failed.
+    The refund credit remains completed.
     """
 
     try:
@@ -821,11 +942,24 @@ def mark_withdrawal_failed(
         )
 
     if withdrawal.status == "failed":
-        return withdrawal
+      refund_exists = WalletTransaction.objects.filter(
+          withdrawal=withdrawal,
+          transaction_type="refund",
+          direction="credit",
+      ).exists()
+  
+      if not refund_exists:
+          raise WithdrawalError(
+              "Withdrawal is marked failed but has no refund record. "
+              "Reconciliation is required."
+          )
+  
+      return withdrawal
 
     if withdrawal.status in (
         "completed",
         "cancelled",
+        "rejected",
     ):
         raise WithdrawalError(
             "This withdrawal can no longer be failed."
@@ -837,12 +971,50 @@ def mark_withdrawal_failed(
         .get(id=withdrawal.wallet_id)
     )
 
+    # Find and lock the original debit.
+    debit_entries = list(
+        WalletTransaction.objects
+        .select_for_update()
+        .filter(
+            withdrawal=withdrawal,
+            transaction_type="withdrawal",
+            direction="debit",
+        )
+    )
+
+    if len(debit_entries) != 1:
+        raise WithdrawalError(
+            "Expected exactly one original withdrawal debit. "
+            "Reconciliation is required."
+        )
+
+    debit = debit_entries[0]
+
+    if debit.status != "pending":
+        raise WithdrawalError(
+            "Original withdrawal debit is not pending. "
+            "Reconciliation is required."
+        )
+
+    # Prevent duplicate refunds.
+    if WalletTransaction.objects.filter(
+        withdrawal=withdrawal,
+        transaction_type="refund",
+        direction="credit",
+    ).exists():
+        raise WithdrawalError(
+            "A refund already exists. Reconciliation is required."
+        )
+
     if wallet.pending_balance < withdrawal.amount:
         raise WithdrawalError(
             "Wallet reservation is inconsistent. "
             "Please reconcile the wallet before releasing funds."
         )
 
+    now = timezone.now()
+
+    # Release the reserved amount.
     wallet.pending_balance = quantize_money(
         wallet.pending_balance - withdrawal.amount
     )
@@ -859,6 +1031,7 @@ def mark_withdrawal_failed(
         ]
     )
 
+    # Update withdrawal.
     withdrawal.status = "failed"
     withdrawal.failure_reason = reason or "Payout failed."
 
@@ -870,31 +1043,27 @@ def mark_withdrawal_failed(
         ]
     )
 
-    ledger_entries = (
-        WalletTransaction.objects
-        .select_for_update()
-        .filter(withdrawal=withdrawal)
+    # Update ONLY the original debit.
+    debit.status = "failed"
+
+    metadata = dict(debit.metadata or {})
+    metadata["failure_reason"] = reason or "Payout failed."
+
+    debit.metadata = metadata
+
+    debit.save(
+        update_fields=[
+            "status",
+            "metadata",
+            "updated_at",
+        ]
     )
 
-    for entry in ledger_entries:
-        entry.status = "failed"
-
-        entry_metadata = dict(
-            entry.metadata or {}
-        )
-
-        entry_metadata["failure_reason"] = (
-            reason or "Payout failed."
-        )
-
-        entry.metadata = entry_metadata
-
-        entry.save(
-            update_fields=[
-                "status",
-                "metadata",
-                "updated_at",
-            ]
-        )
+    # Create completed refund credit.
+    record_withdrawal_refund(
+        withdrawal,
+        reason,
+        event="payout_failure",
+    )
 
     return withdrawal

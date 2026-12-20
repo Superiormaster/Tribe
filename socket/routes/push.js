@@ -186,36 +186,72 @@ router.post("/call", async (req, res) => {
     token,
     call,
     recipientId,
-  } = req.body;
+  } = req.body || {};
 
   if (
-    !token ||
-    !call ||
-    typeof call !== "object" ||
-    call.type !== "incoming_call" ||
-    !call.callId
+  !token ||
+  !call ||
+  typeof call !== "object" ||
+  Array.isArray(call) ||
+  call.type !== "incoming_call" ||
+  !call.callId ||
+  !recipientId ||
+  !/^[1-9]\d*$/.test(String(recipientId))
   ) {
     return res.status(400).json({
       success: false,
       error: "Invalid incoming call payload.",
     });
   }
-
+  
   try {
+    const state = getUserState(recipientId);
+    
+    console.log("[CALL PUSH ROUTING]", {
+      callId: call.callId,
+      recipientId: String(recipientId),
+      state,
+    });
+    
+    // Foreground recipients receive the call
+    // through Socket.IO and the in-app overlay.
+    if (state === "foreground") {
+      console.log(
+        "[CALL PUSH SKIPPED] Recipient is foreground:",
+        recipientId
+      );
+    
+      return res.status(200).json({
+        success: true,
+        skipped: true,
+        reason: "recipient_foreground",
+        state,
+      });
+    }
+    
+    // Background and offline recipients receive FCM.
     const messageId = await sendCallPush(
       token,
       call
     );
-
+    
+    console.log("[CALL PUSH SENT]", {
+      callId: call.callId,
+      recipientId: String(recipientId),
+      state,
+      messageId,
+    });
+    
     return res.status(200).json({
       success: true,
+      skipped: false,
       messageId,
-      recipientId: String(recipientId || ""),
+      state,
     });
-
+  
   } catch (error) {
-    console.error("[Push] Call delivery failed:", {
-      callId: call.callId,
+    console.error("[CALL PUSH ROUTE ERROR]", {
+      callId: call?.callId,
       recipientId,
       code: error?.code,
       message: error?.message,

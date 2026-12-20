@@ -28,9 +28,11 @@ const userContext = useContext(UserContext);
 const currentUserId = Number(userContext?.user?.id);
 
 const {
-activeCall,
-callStatus,
-callDisplayMetadata,
+  activeCall,
+  callStatus,
+  callDisplayMetadata,
+  startMediaConnection,
+  incomingCallFallback,
 } = useCallContext();
 
 const {
@@ -43,7 +45,11 @@ const [processing, setProcessing] = useState(false);
 const actionLock = useRef(false);
 
 const isExternalIncomingScreen =
-pathname.startsWith("/call/incoming");
+  pathname.startsWith("/call/incoming");
+
+const isActiveCallScreen =
+  !!activeCall &&
+  pathname === `/call/${activeCall.id}`;
 
 // Only show calls initiated by another user.
 const isRecipient =
@@ -67,13 +73,38 @@ const handleAccept = useCallback(async () => {
     return;
   }
 
+  const acceptedCall = activeCall;
+
   actionLock.current = true;
   setProcessing(true);
 
   try {
-    await acceptIncomingCall(activeCall);
+    console.log(
+      "[INCOMING CALL] Accepting:",
+      acceptedCall.id
+    );
 
-    push(`/call/${activeCall.id}`);
+    // 1. Accept through Django.
+    const updatedCall = await acceptIncomingCall(acceptedCall);
+
+    if (
+      !updatedCall.is_active ||
+      !["ringing", "ongoing"].includes(updatedCall.status)
+    ) {
+      throw new Error(
+        `Call is no longer active: ${updatedCall.status}`
+      );
+    }
+    
+    push(`/call/${updatedCall.id}`);
+    
+    void startMediaConnection(updatedCall).catch((error) => {
+      console.error(
+        "[INCOMING CALL] LiveKit connection failed:",
+        error
+      );
+    });
+
   } catch (error) {
     console.error(
       "[GlobalIncomingCallOverlay] Accept failed:",
@@ -92,6 +123,7 @@ const handleAccept = useCallback(async () => {
   activeCall,
   isLoading,
   acceptIncomingCall,
+  startMediaConnection,
   push,
 ]);
 
@@ -126,8 +158,12 @@ isLoading,
 rejectIncomingCall,
 ]);
 
-if (!isIncoming || isExternalIncomingScreen) {
-return null;
+if (
+  !isIncoming ||
+  isExternalIncomingScreen ||
+  isActiveCallScreen
+) {
+  return null;
 }
 
 const isGroupCall =
@@ -159,6 +195,7 @@ callerAvatar={callerAvatar}
 callType={activeCall.call_type}
 callScope={activeCall.call_scope}
 subtitle={subtitle}
+acceptOnly={incomingCallFallback}
 disabled={processing || isLoading}
 onAccept={handleAccept}
 onReject={handleDecline}

@@ -32,42 +32,6 @@ module.exports = function privateChatSocket(
   console.log(
     `👤 Socket ${socket.id} joined ${USER_ROOM(socket.user.id)}`
   );
-  
-  // =========================
-  // UPDATE SOCKET ACCESS TOKEN
-  // =========================
-  
-  socket.on(
-    "update_access_token",
-    ({ accessToken } = {}) => {
-  
-      if (
-        !accessToken ||
-        typeof accessToken !== "string"
-      ) {
-        console.error(
-          "❌ Invalid socket access token update"
-        );
-  
-        return;
-      }
-  
-      if (
-        typeof socket.updateAccessToken !==
-        "function"
-      ) {
-        console.error(
-          "❌ socket.updateAccessToken unavailable"
-        );
-  
-        return;
-      }
-  
-      socket.updateAccessToken(
-        accessToken
-      );
-    }
-  );
 
   socket.on(
     "join_chat",
@@ -75,26 +39,30 @@ module.exports = function privateChatSocket(
       try {
         const res = await socket.api.get(
           `chats/${chatId}/`
+                );
+        console.log(
+          "CHAT DETAIL RESPONSE:",
+          {
+            userId: socket.user.id,
+            chatId,
+            keys: Object.keys(res.data || {}),
+            members: res.data?.members,
+            response: res.data,
+          }
         );
   
-        const members = res.data.members;
+        const members = Array.isArray(res.data?.members)
+          ? res.data.members
+          : [];
   
         const isMember = members.some(
-          (m) => m.id === socket.user.id
+          (m) => Number(m.id) === Number(socket.user.id)
         );
-  
-        if (!isMember) {
-          socket.emit(
-            "error",
-            "Not allowed in this chat"
-          );
-          return;
-        }
   
         // Cache permissions
         const detail =
           await socket.api.get(
-            `chats/chats/${chatId}/detail/`
+            `chats/${chatId}/detail/`
           );
   
         socket.chatPermissions =

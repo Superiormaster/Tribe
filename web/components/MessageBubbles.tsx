@@ -1106,6 +1106,9 @@ const MessageBubbles = React.forwardRef<
       {}
     );
   }, [timelineItems]);
+  
+  const groupedEntries =
+    Object.entries(grouped) as [string, TimelineItem[]][];
 
   return (
     <div
@@ -1121,8 +1124,8 @@ const MessageBubbles = React.forwardRef<
       className="flex flex-col h-full overflow-x-hidden overflow-y-auto py-5 px-2"
     >
 
-      {Object.entries(grouped).map(
-        ([date, msgs]: any) => (
+      {groupedEntries.map(
+        ([date, msgs]) => (
 
           <div key={date} className="mb-4 mt-12">
 

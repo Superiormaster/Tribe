@@ -58,6 +58,9 @@ from .views import (
     # Multi-account
     NormalLoginView,
     MultiAccountLogoutView,
+    DeleteAccountView,
+    ExternalDeleteAccountRequestView,
+    ConfirmAccountDeletionView,
 )
 
 router = DefaultRouter()
@@ -69,6 +72,21 @@ urlpatterns = [
     # -----------------------------
     path("login/", NormalLoginView.as_view(), name="login"),
     path("logout/", MultiAccountLogoutView.as_view(), name="logout"),
+    path(
+        "me/delete-account/",
+        DeleteAccountView.as_view(),
+        name="delete-account",
+    ),
+    path(
+        "external/delete-account/request/",
+        ExternalDeleteAccountRequestView.as_view(),
+        name="external-delete-account-request",
+    ),
+    path(
+        "confirm-account-deletion/",
+        ConfirmAccountDeletionView.as_view(),
+        name="confirm-account-deletion",
+    ),
     path("change-password/", change_password, name="change-password"),
     path("socket-auth/", socket_auth),
 

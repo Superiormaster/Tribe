@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { apiRequest } from "@/utils/api";
 
 import {
   Bell,
@@ -10,6 +11,7 @@ import {
   Moon,
   Shield,
   X,
+  Trash2,
 } from "lucide-react";
 
 import SettingsItem from "@/components/settings/SettingsItem";
@@ -40,6 +42,18 @@ export default function SettingsPage() {
     notificationPreferences,
     setNotificationPreferences,
   ] = useState<NotificationPreferences | null>(null);
+  
+  const [deleteAccountModal, setDeleteAccountModal] =
+    useState(false);
+  
+  const [deleteConfirmation, setDeleteConfirmation] =
+    useState("");
+  
+  const [deletingAccount, setDeletingAccount] =
+    useState(false);
+  
+  const [deleteError, setDeleteError] =
+    useState("");
 
   const [quietHoursModal, setQuietHoursModal] =
     useState(false);
@@ -239,6 +253,59 @@ export default function SettingsPage() {
       minute: "2-digit",
     });
   };
+  
+  // -----------------------------------------
+  // DELETE ACCOUNT
+  // -----------------------------------------
+  
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmation !== "DELETE") {
+      setDeleteError("Type DELETE to confirm.");
+      return;
+    }
+  
+    setDeletingAccount(true);
+    setDeleteError("");
+  
+    try {
+      const response = await apiRequest(
+        "api/users/me/delete-account/",
+        {
+          method: "DELETE",
+        }
+      );
+  
+      if (response?.error) {
+        throw new Error(response.error);
+      }
+  
+      // Close confirmation modal
+      setDeleteAccountModal(false);
+  
+      // Clear active account selection
+      localStorage.removeItem("active_account");
+  
+      // Notify the authentication system
+      window.dispatchEvent(
+        new Event("force-home")
+      );
+  
+      // Redirect to Tribe landing page
+      window.location.replace("/");
+  
+    } catch (error: any) {
+      console.error(
+        "[ACCOUNT DELETION]",
+        error
+      );
+  
+      setDeleteError(
+        error.message || "Account deletion failed."
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   return (
     <>
@@ -280,6 +347,33 @@ export default function SettingsPage() {
                 }
                 buttonText="Switch Account"
                 onClick={openSwitcher}
+              />
+            </div>
+          </section>
+
+          {/* ACCOUNT MANAGEMENT */}
+
+          <section>
+            <h2 className="text-2xl font-bold text-gray-700 dark:text-gray-300">
+              Account Management
+            </h2>
+          
+            <p className="mt-1 text-gray-500">
+              Manage or permanently remove your Tribe account.
+            </p>
+          
+            <div className="mt-4">
+              <SettingsItem
+                icon={
+                  <Trash2 className="text-red-600" />
+                }
+                title="Delete Account"
+                description="Delete your Tribe account and personal profile."
+                onClick={() => {
+                  setDeleteConfirmation("");
+                  setDeleteError("");
+                  setDeleteAccountModal(true);
+                }}
               />
             </div>
           </section>
@@ -488,6 +582,133 @@ export default function SettingsPage() {
               </button>
 
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE ACCOUNT MODAL */}
+
+      {deleteAccountModal && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 px-5"
+          onClick={() => {
+            if (!deletingAccount) {
+              setDeleteAccountModal(false);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl dark:bg-gray-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+      
+            {/* HEADER */}
+      
+            <div className="mb-5 flex items-center justify-between">
+      
+              <div className="flex items-center gap-3">
+      
+                <div className="rounded-full bg-red-100 p-3">
+                  <Trash2
+                    size={24}
+                    className="text-red-600"
+                  />
+                </div>
+      
+                <h3 className="text-xl font-bold text-gray-900 dark:text-white">
+                  Delete Account
+                </h3>
+      
+              </div>
+      
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteAccountModal(false)}
+                className="text-gray-500"
+              >
+                <X size={22} />
+              </button>
+      
+            </div>
+      
+            {/* WARNING */}
+      
+            <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">
+              Are you sure you want to delete your Tribe account?
+      
+              <br /><br />
+      
+              Your account will be disabled and your profile
+              information anonymised.
+      
+              <br /><br />
+      
+              You will no longer be able to log in using this account.
+            </p>
+      
+            {/* CONFIRMATION */}
+      
+            <label className="mb-2 mt-6 block text-sm font-semibold text-gray-800 dark:text-gray-200">
+              Type DELETE to confirm.
+            </label>
+      
+            <input
+              type="text"
+              value={deleteConfirmation}
+              onChange={(e) => {
+                setDeleteConfirmation(
+                  e.target.value.toUpperCase()
+                );
+      
+                setDeleteError("");
+              }}
+              placeholder="DELETE"
+              disabled={deletingAccount}
+              className="w-full rounded-xl border border-gray-300 bg-gray-50 px-4 py-3 text-gray-900 outline-none focus:border-red-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+            />
+      
+            {/* ERROR */}
+      
+            {deleteError && (
+              <p className="mt-3 text-sm text-red-600">
+                {deleteError}
+              </p>
+            )}
+      
+            {/* BUTTONS */}
+      
+            <div className="mt-6 flex gap-3">
+      
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteAccountModal(false)}
+                className="flex-1 rounded-xl bg-gray-100 py-4 font-semibold text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              >
+                Cancel
+              </button>
+      
+              <button
+                type="button"
+                disabled={
+                  deletingAccount ||
+                  deleteConfirmation !== "DELETE"
+                }
+                onClick={handleDeleteAccount}
+                className={`flex-1 rounded-xl py-4 font-bold text-white ${
+                  deleteConfirmation === "DELETE"
+                    ? "bg-red-600 hover:bg-red-700"
+                    : "bg-red-300"
+                }`}
+              >
+                {deletingAccount
+                  ? "Deleting..."
+                  : "Delete Account"}
+              </button>
+      
+            </div>
+      
           </div>
         </div>
       )}

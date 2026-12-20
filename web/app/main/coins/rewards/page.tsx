@@ -36,6 +36,13 @@ export default function TribeCoinRewardsPage() {
     rewards,
     loading,
     refresh,
+    transactionsPage,
+    transactionsCount,
+    transactionsPageSize,
+    transactionsTotalPages,
+    transactionsHasNext,
+    transactionsHasPrevious,
+    setTransactionsPage,
   } = useTribeCoins();
 
   const totalRewarded = useMemo(() => {
@@ -178,6 +185,13 @@ export default function TribeCoinRewardsPage() {
             loading={loading}
             onRefresh={refresh}
             onBack={back}
+            currentPage={transactionsPage}
+            totalPages={transactionsTotalPages}
+            totalTransactions={transactionsCount}
+            pageSize={transactionsPageSize}
+            hasNextPage={transactionsHasNext}
+            hasPreviousPage={transactionsHasPrevious}
+            onPageChange={setTransactionsPage}
           />
         </section>
 

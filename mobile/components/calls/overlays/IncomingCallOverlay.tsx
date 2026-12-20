@@ -1,7 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 
 import {
 ActivityIndicator,
+AppState,
 Image,
 Modal,
 Pressable,
@@ -9,6 +10,7 @@ Text,
 View,
 StyleSheet,
 } from "react-native";
+import { useAudioPlayer } from "expo-audio";
 
 import {
 Phone,
@@ -28,6 +30,7 @@ callerAvatar?: string | null;
 callType: "audio" | "video";
 callScope?: "private" | "group";
 subtitle?: string;
+acceptOnly?: boolean;
 disabled?: boolean;
 onAccept: () => void;
 onReject: () => void;
@@ -40,12 +43,165 @@ callerAvatar,
 callType,
 callScope = "private",
 subtitle,
+acceptOnly = false,
 disabled = false,
 onAccept,
 onReject,
 }: IncomingCallOverlayProps) {
 const [cameraPermission, requestCameraPermission] =
 useCameraPermissions();
+
+const ringtonePlayer = useAudioPlayer(
+  require("../../../assets/sounds/tribe-ringtone.wav")
+);
+
+const [isRinging, setIsRinging] = useState(visible);
+
+// =====================================================
+// RINGTONE
+// =====================================================
+
+useEffect(() => {
+  if (!visible) {
+    setIsRinging(false);
+  } else {
+    setIsRinging(true);
+  }
+}, [visible]);
+
+useEffect(() => {
+  try {
+    ringtonePlayer.loop = true;
+    ringtonePlayer.volume = 0.7;
+
+    if (visible && isRinging) {
+      ringtonePlayer.play();
+    } else {
+      safePauseRingtone();
+      safeResetRingtone();
+    }
+  } catch (error) {
+    console.warn(
+      "[IncomingCallOverlay] Ringtone playback error:",
+      error
+    );
+  }
+
+  // useAudioPlayer manages the native player's lifecycle.
+  // Do not manually pause or reset it during cleanup.
+}, [visible, isRinging, ringtonePlayer]);
+
+// =====================================================
+// APP FOREGROUND / BACKGROUND
+// =====================================================
+
+useEffect(() => {
+  const subscription = AppState.addEventListener(
+    "change",
+    (nextState) => {
+      try {
+        if (!visible || !isRinging) {
+          safePauseRingtone();
+          return;
+        }
+
+        if (nextState === "active") {
+          ringtonePlayer.play();
+        } else {
+          safePauseRingtone();
+        }
+      } catch (error) {
+        console.warn(
+          "[IncomingCallOverlay] AppState audio error:",
+          error
+        );
+      }
+    }
+  );
+
+  return () => subscription.remove();
+}, [visible, isRinging, ringtonePlayer]);
+
+// =====================================================
+// SAFE RINGTONE CONTROL
+// =====================================================
+
+const safePauseRingtone = () => {
+  try {
+    ringtonePlayer.pause();
+  } catch (error) {
+    console.warn(
+      "[IncomingCallOverlay] Ringtone pause skipped:",
+      error
+    );
+  }
+};
+
+const safeResetRingtone = () => {
+  try {
+    const result = ringtonePlayer.seekTo(0);
+
+    if (result && typeof result.catch === "function") {
+      result.catch((error) => {
+        console.warn(
+          "[IncomingCallOverlay] Ringtone reset failed:",
+          error
+        );
+      });
+    }
+  } catch (error) {
+    console.warn(
+      "[IncomingCallOverlay] Ringtone reset skipped:",
+      error
+    );
+  }
+};
+
+const stopRingtone = () => {
+  setIsRinging(false);
+
+  safePauseRingtone();
+  safeResetRingtone();
+};
+
+// =====================================================
+// ACCEPT CALL
+// =====================================================
+
+const handleAccept = () => {
+  console.log("[INCOMING CALL] Accept pressed");
+
+  stopRingtone();
+
+  // Audio errors must never prevent call acceptance.
+  try {
+    onAccept();
+  } catch (error) {
+    console.error(
+      "[INCOMING CALL] Accept handler failed:",
+      error
+    );
+  }
+};
+
+// =====================================================
+// REJECT CALL
+// =====================================================
+
+const handleReject = () => {
+  console.log("[INCOMING CALL] Reject pressed");
+
+  stopRingtone();
+
+  try {
+    onReject();
+  } catch (error) {
+    console.error(
+      "[INCOMING CALL] Reject handler failed:",
+      error
+    );
+  }
+};
 
 const isGroupCall = callScope === "group";
 const isVideoCall = callType === "video";
@@ -212,36 +368,44 @@ onRequestClose={() => {}}
       </View>
 
       {/* Accept and decline */}
-      <View className="w-full flex-row items-center justify-around">
-
-        {/* Decline */}
-        <View className="items-center">
-
-          <Pressable
-            onPress={onReject}
-            disabled={disabled}
-            accessibilityRole="button"
-            accessibilityLabel="Decline call"
-            className="h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-red-400/30 bg-red-600 disabled:opacity-50"
-          >
-            {disabled ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <PhoneOff size={28} color="#FFFFFF" />
-            )}
-          </Pressable>
-
-          <Text className="mt-4 text-sm font-medium text-white">
-            Decline
-          </Text>
-
-        </View>
-
+      <View
+        className={`w-full flex-row items-center ${
+          acceptOnly
+            ? "justify-center"
+            : "justify-around"
+        }`}
+      >
+      
+        {/* Decline - hidden for timeline fallback */}
+        {!acceptOnly && (
+          <View className="items-center">
+      
+            <Pressable
+              onPress={handleReject}
+              disabled={disabled}
+              accessibilityRole="button"
+              accessibilityLabel="Decline call"
+              className="h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-red-400/30 bg-red-600 disabled:opacity-50"
+            >
+              {disabled ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <PhoneOff size={28} color="#FFFFFF" />
+              )}
+            </Pressable>
+      
+            <Text className="mt-4 text-sm font-medium text-white">
+              Decline
+            </Text>
+      
+          </View>
+        )}
+      
         {/* Accept */}
         <View className="items-center">
-
+      
           <Pressable
-            onPress={onAccept}
+            onPress={handleAccept}
             disabled={disabled}
             accessibilityRole="button"
             accessibilityLabel="Accept call"
@@ -255,11 +419,11 @@ onRequestClose={() => {}}
               <Phone size={28} color="#FFFFFF" />
             )}
           </Pressable>
-
+      
           <Text className="mt-4 text-sm font-medium text-white">
             Accept
           </Text>
-
+      
         </View>
 
       </View>

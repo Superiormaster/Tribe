@@ -18,13 +18,14 @@ useCameraPermissions,
 } from "expo-camera";
 
 interface IncomingCallDesignProps {
-callerName: string;
-callerAvatar?: string | null;
-callType: "audio" | "video";
-callScope: "private" | "group";
+  callerName: string;
+  callerAvatar?: string | null;
+  callType: "audio" | "video";
+  callScope: "private" | "group";
+  disabled?: boolean;
 
-onAccept: () => void | Promise<void>;
-onDecline: () => void | Promise<void>;
+  onAccept: () => void | Promise<void>;
+  onDecline: () => void | Promise<void>;
 }
 
 export default function IncomingCallDesign({
@@ -32,6 +33,7 @@ callerName,
 callerAvatar,
 callType,
 callScope,
+disabled = false,
 onAccept,
 onDecline,
 }: IncomingCallDesignProps) {
@@ -88,27 +90,26 @@ requestCameraPermission,
 ]);
 
 const handleAction = async (
-action: "accept" | "decline"
+  action: "accept" | "decline"
 ) => {
-if (processing) return;
+  if (processing || disabled) return;
 
-setProcessing(action);
+  setProcessing(action);
 
-try {
-  if (action === "accept") {
-    await onAccept();
-  } else {
-    await onDecline();
+  try {
+    if (action === "accept") {
+      await onAccept();
+    } else {
+      await onDecline();
+    }
+  } catch (error) {
+    console.error(
+      "[IncomingCallDesign] Action failed:",
+      error
+    );
+
+    setProcessing(null);
   }
-} catch (error) {
-  console.error(
-    "[IncomingCallDesign] Action failed:",
-    error
-  );
-
-  setProcessing(null);
-}
-
 };
 
 const showCamera =
@@ -235,7 +236,7 @@ return (
         <View className="items-center">
 
           <Pressable
-            disabled={processing !== null}
+            disabled={disabled || processing !== null}
             onPress={() => handleAction("decline")}
             accessibilityRole="button"
             accessibilityLabel="Decline call"
@@ -260,7 +261,7 @@ return (
         <View className="items-center">
 
           <Pressable
-            disabled={processing !== null}
+            disabled={disabled || processing !== null}
             onPress={() => handleAction("accept")}
             accessibilityRole="button"
             accessibilityLabel="Accept call"

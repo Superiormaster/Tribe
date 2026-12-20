@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useLocalSearchParams } from "expo-router";
 
 import {
   ArrowLeft,
@@ -451,13 +452,15 @@ function SectionCard({
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
 
-interface WithdrawalDetailsPageProps {
-  id: string;
-}
+export default function WithdrawalDetailsPage() {
+  const params = useLocalSearchParams<{
+    id?: string | string[];
+  }>();
 
-export default function WithdrawalDetailsPage({
-  id: withdrawalId,
-}: WithdrawalDetailsPageProps) {
+  const withdrawalId = Array.isArray(params.id)
+    ? params.id[0]
+    : params.id;
+  
   const [withdrawal, setWithdrawal] =
     useState<WithdrawalDetails | null>(null);
 

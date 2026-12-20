@@ -88,7 +88,7 @@ async function loadPurchases() {
 
     const [premiumData, purchaseData] = await Promise.all([
       getMyPremiums(),
-      getCreatorPremiumPurchases() as Promise<CreatorPurchasesResponse>,
+      getCreatorPremiumPurchases(),
     ]);
 
     if (!cancelled) {
@@ -100,7 +100,23 @@ async function loadPurchases() {
 
       setPurchases(
         Array.isArray(purchaseData.purchases)
-          ? purchaseData.purchases
+          ? purchaseData.purchases.map((purchase) => ({
+              ...purchase,
+      
+              buyer:
+                typeof purchase.buyer === "number"
+                  ? {
+                      id: purchase.buyer,
+                    }
+                  : purchase.buyer,
+      
+              premium:
+                typeof purchase.premium === "number"
+                  ? {
+                      id: purchase.premium,
+                    }
+                  : purchase.premium,
+            }))
           : []
       );
 
