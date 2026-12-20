@@ -809,26 +809,28 @@ export default function CommunityBubbles({
               {/* REPLY PREVIEW */}
   
               {hasValidReply && (
-                <ReplyPreview
-                  reply={msg.reply_to}
-                  isCurrentUser={
-                    isCurrentUser
-                  }
-                  onClick={() => {
-                    const originalId =
-                      Number(
-                        msg.reply_to?.id
-                      );
-  
-                    if (!originalId) {
-                      return;
+                <View className="self-start w-full">
+                  <ReplyPreview
+                    reply={msg.reply_to}
+                    isCurrentUser={
+                      isCurrentUser
                     }
-  
-                    jumpToMessage?.(
-                      originalId
-                    );
-                  }}
-                />
+                    onClick={() => {
+                      const originalId =
+                        Number(
+                          msg.reply_to?.id
+                        );
+    
+                      if (!originalId) {
+                        return;
+                      }
+    
+                      jumpToMessage?.(
+                        originalId
+                      );
+                    }}
+                  />
+                </View>
               )}
   
               {/* VISUAL MEDIA */}

@@ -593,11 +593,13 @@ export default function PrivateBubble({
           ) : (
             <>
               {hasValidReply && (
-                <ReplyPreview
-                  reply={msg.reply_to}
-                  isCurrentUser={isCurrentUser}
-                  onClick={handleReplyJump}
-                />
+                <View className="self-start w-full">
+                  <ReplyPreview
+                    reply={msg.reply_to}
+                    isCurrentUser={isCurrentUser}
+                    onClick={handleReplyJump}
+                  />
+                </View>
               )}
 
               {isVisualMedia && (

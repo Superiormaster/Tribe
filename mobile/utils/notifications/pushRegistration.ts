@@ -40,7 +40,7 @@ export async function getFCMToken(): Promise<string | null> {
 
     return await tokenPromise;
   } catch (error) {
-    console.error(
+    console.warn(
       "[Push] Failed to get FCM token:",
       error
     );

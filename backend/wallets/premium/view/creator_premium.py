@@ -9,6 +9,14 @@ from rest_framework.pagination import PageNumberPagination
 from django.shortcuts import get_object_or_404
 from django.db.models import Sum
 from rest_framework.views import APIView
+from collections import defaultdict
+from decimal import Decimal
+
+from wallets.premium.services.creator_currency import (
+    convert_to_user_currency,
+)
+
+from wallets.utils.currency import quantize_money
 
 from wallets.premium.models import CreatorPremium, CreatorPremiumItem, CreatorPremiumPurchase
 
@@ -257,22 +265,49 @@ class CreatorPremiumPurchasesView(APIView):
         paid_purchases = purchases.filter(
             status=CreatorPremiumPurchase.STATUS_PAID
         )
-
-        stats = paid_purchases.aggregate(
-            total_sales=Sum("id"),
-            total_revenue=Sum("amount"),
-            total_trbc_revenue=Sum("trbc_amount"),
-        )
-
+    
         total_sales = paid_purchases.count()
-
-        total_revenue = (
-            stats["total_revenue"] or 0
-        )
-
-        total_trbc_revenue = (
-            stats["total_trbc_revenue"] or 0
-        )
+        
+        # Group revenue by original payment currency.
+        revenue_by_currency = defaultdict(Decimal)
+        
+        total_trbc_revenue = Decimal("0")
+        
+        for purchase in paid_purchases.iterator():
+        
+            source_currency = (
+                purchase.currency or "NGN"
+            ).upper()
+        
+            revenue_by_currency[source_currency] += (
+                Decimal(str(purchase.amount))
+            )
+        
+            total_trbc_revenue += Decimal(
+                str(purchase.trbc_amount or 0)
+            )
+        
+        
+        # Convert each currency group independently.
+        total_revenue = Decimal("0")
+        
+        for source_currency, amount in revenue_by_currency.items():
+        
+            converted = convert_to_user_currency(
+                amount=amount,
+                source_currency=source_currency,
+                user=request.user,
+            )
+        
+            # Never add amounts from different currencies.
+            if converted["currency"] != currency:
+                continue
+        
+            total_revenue += Decimal(
+                converted["amount"]
+            )
+    
+        total_revenue = quantize_money(total_revenue)
 
         serializer = CreatorPremiumPurchaseSerializer(
             purchases,

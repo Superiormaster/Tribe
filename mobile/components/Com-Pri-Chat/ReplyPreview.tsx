@@ -262,7 +262,7 @@ export default function ReplyPreview({
           : "border-indigo-500 bg-gray-100 dark:border-indigo-500 dark:bg-[#182229]"
       }`}
     >
-      <View className="min-h-[52px] flex-row">
+      <View className="min-h-[52px]">
         {/* LEFT CONTENT */}
         <View className="min-w-0 flex-1 px-3 py-2">
           {/* SENDER */}
@@ -275,7 +275,7 @@ export default function ReplyPreview({
             <Text
               numberOfLines={1}
               ellipsizeMode="tail"
-              className="flex-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
             >
               {senderName}
             </Text>
@@ -314,7 +314,7 @@ export default function ReplyPreview({
             <Text
               numberOfLines={2}
               ellipsizeMode="tail"
-              className="flex-1 text-xs text-gray-600 dark:text-gray-300"
+              className="text-xs text-gray-600 dark:text-gray-300"
             >
               {preview.text}
             </Text>

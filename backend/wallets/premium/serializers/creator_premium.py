@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from wallets.premium.services.creator_currency import convert_to_creator_currency
+from wallets.premium.services.creator_currency import (
+    convert_to_user_currency,
+)
 from wallets.premium.models import (
     CreatorPremium,
     CreatorPremiumItem,
@@ -239,18 +241,26 @@ class CreatorPremiumSerializer(serializers.ModelSerializer):
       return attrs
   
     def to_representation(self, instance):
-      data = super().to_representation(instance)
-  
-      converted = convert_to_creator_currency(
-          amount=instance.price,
-          source_currency=instance.currency,
-          creator=instance.creator,
-      )
-  
-      data["price"] = converted["amount"]
-      data["currency"] = converted["currency"]
-  
-      return data
+        data = super().to_representation(instance)
+    
+        request = self.context.get("request")
+    
+        viewer = (
+            request.user
+            if request and request.user.is_authenticated
+            else None
+        )
+    
+        converted = convert_to_user_currency(
+            amount=instance.price,
+            source_currency=instance.currency,
+            user=viewer,
+        )
+    
+        data["price"] = converted["amount"]
+        data["currency"] = converted["currency"]
+    
+        return data
 
 
 class CreatorPremiumPurchaseSerializer(
@@ -286,10 +296,18 @@ class CreatorPremiumPurchaseSerializer(
     def to_representation(self, instance):
         data = super().to_representation(instance)
     
-        converted = convert_to_creator_currency(
+        request = self.context.get("request")
+    
+        viewer = (
+            request.user
+            if request and request.user.is_authenticated
+            else instance.premium.creator
+        )
+    
+        converted = convert_to_user_currency(
             amount=instance.amount,
             source_currency=instance.currency,
-            creator=instance.premium.creator,
+            user=viewer,
         )
     
         data["amount"] = converted["amount"]
