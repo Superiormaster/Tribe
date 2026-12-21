@@ -210,15 +210,21 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
     ) -> ProviderResponse:
     
         if not self.base_url:
+    
             raise SportsProviderConfigurationError(
                 "Sports provider base URL is not configured."
             )
     
+        if not hasattr(self, "gateway_url"):
+    
+            raise SportsProviderConfigurationError(
+                "Sports gateway is not configured."
+            )
+    
         params = params or {}
     
-        url = (
-            f"{self.base_url}/"
-            f"{endpoint.lstrip('/')}"
+        endpoint = (
+            "/" + endpoint.lstrip("/")
         )
     
         max_attempts = 3
@@ -234,106 +240,129 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
             )
     
             if not reserved:
-
-              raise SportsProviderRequestError(
-                  "Daily internal sports provider "
-                  "quota has been reached."
-              )
+    
+                raise SportsProviderRequestError(
+                    "Daily internal sports provider "
+                    "quota has been reached."
+                )
     
             try:
     
-                response = self.session.request(
-                    method=method,
-                    url=url,
-                    params=params,
+                response = self.session.post(
+    
+                    url=(
+                        f"{self.gateway_url}"
+                        "/v1/sports/request"
+                    ),
+    
+                    headers={
+                        "X-Sports-Gateway-Secret": (
+                            self.gateway_secret
+                        ),
+                        "Accept": "application/json",
+                    },
+    
+                    json={
+                        "method": method,
+                        "path": endpoint,
+                        "params": params,
+                    },
+    
                     timeout=self.timeout,
                 )
     
             except requests.Timeout as exc:
     
                 raise SportsProviderRequestError(
-                    f"Sports provider timeout: "
-                    f"{endpoint}"
+                    f"Sports gateway timeout: {endpoint}"
                 ) from exc
     
             except requests.RequestException as exc:
     
                 raise SportsProviderRequestError(
-                    f"Sports provider request failed: "
-                    f"{endpoint}"
+                    f"Sports gateway request failed: {endpoint}"
                 ) from exc
     
-            if response.status_code == 429:
+            try:
     
-                if attempt >= max_attempts:
+                gateway_data = response.json()
+    
+            except ValueError as exc:
+    
+                raise SportsProviderResponseError(
+                    "Sports gateway returned invalid JSON."
+                ) from exc
+    
+            if not isinstance(gateway_data, dict):
+    
+                raise SportsProviderResponseError(
+                    "Sports gateway returned an unexpected response."
+                )
+    
+            if not response.ok or not gateway_data.get("ok"):
+    
+                message = (
+                    gateway_data.get("message")
+                    or "Sports gateway request failed."
+                )
+    
+                provider_status = gateway_data.get(
+                    "http_status"
+                )
+    
+                # Retry provider rate limits.
+                if (
+                    provider_status == 429
+                    and attempt < max_attempts
+                ):
+    
+                    retry_after = (
+                        gateway_data.get("retry_after")
+                        or 5
+                    )
     
                     try:
-                        data = response.json()
-                    except ValueError:
-                        data = None
+                        retry_after = int(retry_after)
+                    except (TypeError, ValueError):
+                        retry_after = 5
     
-                    raise SportsProviderRequestError(
-                        self._build_error_message(
-                            endpoint=endpoint,
-                            status_code=429,
-                            data=data,
-                        )
+                    retry_after = max(
+                        1,
+                        min(retry_after, 60),
                     )
     
-                retry_after = (
-                    response.headers.get(
-                        "Retry-After"
-                    )
+                    time.sleep(retry_after)
+    
+                    continue
+    
+                raise SportsProviderRequestError(
+                    f"Sports provider error on "
+                    f"{endpoint}: {message}"
                 )
     
-                try:
-                    retry_after = int(
-                        retry_after
-                    )
-                except (
-                    TypeError,
-                    ValueError,
-                ):
-                    retry_after = 5
+            data = gateway_data.get("data")
     
-                retry_after = max(
-                    1,
-                    min(
-                        retry_after,
-                        60,
-                    ),
+            if not isinstance(data, dict):
+    
+                raise SportsProviderResponseError(
+                    "API-Football returned an unexpected response."
                 )
     
-                print(
-                    "\n⚠️ SPORTS PROVIDER RATE LIMIT"
-                )
+            provider_headers = (
+                gateway_data.get("provider_headers")
+                or {}
+            )
     
-                print(
-                    f"Provider: {self.name}"
-                )
+            # Update the quota information using the
+            # original API-Football response headers.
     
-                print(
-                    f"Endpoint: {endpoint}"
-                )
+            self._update_rate_limits_from_headers(
+                provider_headers
+            )
     
-                print(
-                    f"Attempt: "
-                    f"{attempt}/{max_attempts}"
-                )
-    
-                print(
-                    f"Retrying in "
-                    f"{retry_after} seconds..."
-                )
-    
-                time.sleep(
-                    retry_after
-                )
-    
-                continue
-    
-            self._update_rate_limits(
-                response
+            provider_status = gateway_data.get(
+                "http_status",
+                response.status_code,
             )
     
             print(
@@ -341,7 +370,7 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
             )
     
             print(
-                "🏟️ SPORTS PROVIDER REQUEST"
+                "SPORTS PROVIDER REQUEST"
             )
     
             print(
@@ -349,132 +378,45 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
             )
     
             print(
-                f"URL: {url}"
+                f"Gateway endpoint: {endpoint}"
             )
     
             print(
-                f"Params: {params}"
+                f"Parameters: {params}"
             )
     
             print(
-                f"HTTP Status: "
-                f"{response.status_code}"
+                f"Provider HTTP Status: {provider_status}"
             )
     
             print(
-                f"Quota Remaining: "
-                f"{self.requests_remaining}"
+                f"Quota Remaining: {self.requests_remaining}"
             )
     
             print(
-                f"Quota Limit: "
-                f"{self.requests_limit}"
+                f"Quota Limit: {self.requests_limit}"
             )
     
             print(
-                f"Minute Remaining: "
-                f"{self.rate_limit_remaining}"
+                f"Minute Remaining: {self.rate_limit_remaining}"
             )
     
             print(
-                f"Minute Limit: "
-                f"{self.rate_limit_limit}"
+                f"Minute Limit: {self.rate_limit_limit}"
             )
     
             print(
                 "=" * 70
             )
     
-            try:
-    
-                data = response.json()
-    
-                print(
-                    "\n📦 API-FOOTBALL RESPONSE"
-                )
-    
-                if isinstance(data, dict):
-    
-                    print(
-                        f"Results: "
-                        f"{data.get('results')}"
-                    )
-    
-                    print(
-                        f"Errors: "
-                        f"{data.get('errors')}"
-                    )
-    
-                    print(
-                        f"Paging: "
-                        f"{data.get('paging')}"
-                    )
-    
-                    response_data = (
-                        data.get("response")
-                    )
-    
-                    if isinstance(
-                        response_data,
-                        list,
-                    ):
-    
-                        print(
-                            f"Response items: "
-                            f"{len(response_data)}"
-                        )
-    
-                        if response_data:
-    
-                            print(
-                                "First item:"
-                            )
-    
-                            print(
-                                response_data[0]
-                            )
-    
-                    else:
-    
-                        print(
-                            f"Response: "
-                            f"{response_data}"
-                        )
-    
-                else:
-    
-                    print(
-                        "Response type: "
-                        f"{type(data).__name__}"
-                    )
-    
-                    print(data)
-    
-                print(
-                    "=" * 70 + "\n"
-                )
-    
-            except ValueError as exc:
-    
-                raise SportsProviderResponseError(
-                    "Provider returned invalid JSON: "
-                    f"{endpoint}"
-                ) from exc
-    
-            if not response.ok:
-    
-                raise SportsProviderRequestError(
-                    self._build_error_message(
-                        endpoint=endpoint,
-                        status_code=response.status_code,
-                        data=data,
-                    )
-                )
-    
             return ProviderResponse(
+    
                 data=data,
-                status_code=response.status_code,
+    
+                status_code=provider_status,
+    
                 endpoint=endpoint,
+    
                 params=params,
     
                 requests_remaining=(
@@ -495,85 +437,68 @@ class HTTPBasedSportsProvider(BaseSportsProvider):
             )
     
         raise SportsProviderRequestError(
-            f"Sports provider request failed: "
-            f"{endpoint}"
+            f"Sports provider request failed: {endpoint}"
         )
 
-    def _update_rate_limits(
+    def _update_rate_limits_from_headers(
         self,
-        response: requests.Response,
+        headers: dict[str, Any],
     ) -> None:
     
-        remaining = response.headers.get(
+        def get_integer(name):
+    
+            value = headers.get(name)
+    
+            try:
+    
+                return (
+                    int(value)
+                    if value is not None
+                    else None
+                )
+    
+            except (TypeError, ValueError):
+    
+                return None
+    
+        self.requests_remaining = get_integer(
             "x-ratelimit-requests-remaining"
         )
     
-        limit = response.headers.get(
+        self.requests_limit = get_integer(
             "x-ratelimit-requests-limit"
         )
     
-        try:
-            self.requests_remaining = (
-                int(remaining)
-                if remaining is not None
-                else None
-            )
-        except (TypeError, ValueError):
-            self.requests_remaining = None
-    
-        try:
-            self.requests_limit = (
-                int(limit)
-                if limit is not None
-                else None
-            )
-        except (TypeError, ValueError):
-            self.requests_limit = None
-    
-        minute_remaining = response.headers.get(
+        self.rate_limit_remaining = get_integer(
             "X-RateLimit-Remaining"
         )
     
-        minute_limit = response.headers.get(
+        self.rate_limit_limit = get_integer(
             "X-RateLimit-Limit"
         )
     
-        try:
-            self.rate_limit_remaining = (
-                int(minute_remaining)
-                if minute_remaining is not None
-                else None
-            )
-        except (TypeError, ValueError):
-            self.rate_limit_remaining = None
-    
-        try:
-            self.rate_limit_limit = (
-                int(minute_limit)
-                if minute_limit is not None
-                else None
-            )
-        except (TypeError, ValueError):
-            self.rate_limit_limit = None
-    
-        # Persist provider quota information.
         SportsProviderQuotaService.update_provider_quota(
             self.name,
+    
             provider_remaining=(
                 self.requests_remaining
             ),
+    
             provider_limit=(
                 self.requests_limit
             ),
         )
     
-        # Persist fast-access provider quota data.
         SportsCache.set_provider_quota(
+    
             remaining=self.requests_remaining,
+    
             limit=self.requests_limit,
+    
             minute_remaining=(
                 self.rate_limit_remaining
             ),
+    
             minute_limit=(
                 self.rate_limit_limit
             ),
@@ -745,22 +670,36 @@ class APIFootballProvider(HTTPBasedSportsProvider):
         base_url: str | None = None,
         timeout: int | None = None,
     ):
+
         super().__init__(
-            api_key=api_key,
+            api_key=None,
             base_url=base_url,
             timeout=timeout,
         )
 
-        if not self.api_key:
+        self.gateway_url = getattr(
+            settings,
+            "SPORTS_GATEWAY_URL",
+            "",
+        ).rstrip("/")
+
+        self.gateway_secret = getattr(
+            settings,
+            "SPORTS_GATEWAY_SECRET",
+            "",
+        )
+
+        if not self.gateway_url:
+
             raise SportsProviderConfigurationError(
-                "API_FOOTBALL_KEY is not configured."
+                "SPORTS_GATEWAY_URL is not configured."
             )
 
-        self.session.headers.update(
-            {
-                "x-apisports-key": self.api_key,
-            }
-        )
+        if not self.gateway_secret:
+
+            raise SportsProviderConfigurationError(
+                "SPORTS_GATEWAY_SECRET is not configured."
+            )
 
     def get_competitions(self, **params) -> ProviderResponse:
       return self._request(
@@ -1006,15 +945,6 @@ class APIFootballProvider(HTTPBasedSportsProvider):
         )
 
 def get_sports_provider() -> BaseSportsProvider:
-    """
-    Return the configured sports provider.
-
-    The rest of the application should use this function:
-
-        provider = get_sports_provider()
-
-    rather than directly constructing APIFootballProvider.
-    """
 
     provider_name = getattr(
         settings,
@@ -1025,20 +955,17 @@ def get_sports_provider() -> BaseSportsProvider:
     if provider_name == "api-football":
 
         return APIFootballProvider(
-            api_key=getattr(
-                settings,
-                "API_FOOTBALL_KEY",
-                None,
-            ),
+
             base_url=getattr(
                 settings,
                 "API_FOOTBALL_BASE_URL",
                 "https://v3.football.api-sports.io",
             ),
+
             timeout=getattr(
                 settings,
                 "SPORTS_PROVIDER_TIMEOUT",
-                10,
+                30,
             ),
         )
 

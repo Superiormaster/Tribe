@@ -38,6 +38,7 @@ export function CurrencyProvider({
   children: ReactNode;
 }) {
   const { canCommunicate, isOnline } = useNetwork();
+  const fetchingRef = useRef(false);
 
   const [rates, setRates] =
     useState<CurrencyRatesResponse | null>(null);
@@ -63,23 +64,29 @@ export function CurrencyProvider({
     }: {
       initial?: boolean;
     } = {}) => {
-      if (!isOnline || !canCommunicate) {
+      if (
+        !isOnline ||
+        !canCommunicate ||
+        fetchingRef.current
+      ) {
         return;
       }
-
+  
+      fetchingRef.current = true;
+  
       if (initial) {
         setLoading(true);
       } else {
         setRefreshing(true);
       }
-
+  
       setError(null);
-
+  
       try {
         const response = await getCurrencyRates();
-
+  
         setRates(response);
-
+  
         if (response.provider_available === false) {
           setError(
             response.message ??
@@ -93,6 +100,7 @@ export function CurrencyProvider({
             : "Unable to load currency rates."
         );
       } finally {
+        fetchingRef.current = false;
         setLoading(false);
         setRefreshing(false);
       }

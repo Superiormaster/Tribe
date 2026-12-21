@@ -637,7 +637,10 @@ export function UserProvider({
   );
 
   return (
-    <>
+    <UserContext.Provider value={value}>
+  
+      {children}
+  
       {isInactive && (
         <LoadingScreen
           refreshOnComplete
@@ -646,11 +649,8 @@ export function UserProvider({
           }
         />
       )}
-
-      <UserContext.Provider value={value}>
-        {children}
-      </UserContext.Provider>
-    </>
+  
+    </UserContext.Provider>
   );
 }
 

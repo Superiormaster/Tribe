@@ -61,9 +61,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#f9fafb",
+          "backgroundColor": "#030712",
+          "image": "./assets/tribe.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#030712"
+            "backgroundColor": "#030712",
+            "image": "./assets/tribe.png"
           }
         }
       ],

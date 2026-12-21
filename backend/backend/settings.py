@@ -89,6 +89,16 @@ PAYOUT_GATEWAY_SECRET = os.getenv(
     "PAYOUT_GATEWAY_SECRET", ""
 )
 
+SPORTS_GATEWAY_URL = os.getenv(
+    "SPORTS_GATEWAY_URL",
+    "",
+).rstrip("/")
+
+SPORTS_GATEWAY_SECRET = os.getenv(
+    "SPORTS_GATEWAY_SECRET",
+    "",
+)
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 BREVO_API_KEY = os.getenv("BREVO_API_KEY")
 NODE_URL = os.getenv("NODE_URL", "").strip()
