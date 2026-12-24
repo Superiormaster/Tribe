@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from challenges.models import HeadToHeadMatch
 
-from .settlement import (
+from .solo_settlement import (
     SoloHeadToHeadSettlement,
 )
 
