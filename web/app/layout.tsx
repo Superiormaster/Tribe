@@ -5,54 +5,66 @@ import InstallButton from "@/components/InstallButton";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://tribe-app.app"
-  ),
-  
-  title: "Tribe",
+  metadataBase: new URL("https://www.tribe-app.app"),
+
+  title: {
+    default: "Tribe | Find Your Tribe",
+    template: "%s | Tribe",
+  },
+
   description:
-    "Find your tribe, join communities, chat, watch reels and make new friends.",
+    "Find your tribe. Connect with people, discover shared interests, join conversations, watch reels, enjoy sports and challenges, and build meaningful relationships.",
+
   applicationName: "Tribe",
+
   manifest: "/manifest.json",
-  themeColor: "#4f46e5",
+
+  verification: {
+    google: "Z0vn2-XyN-Tn3RM6cJTq8Mezl1xD3SrUXy6KOu7MOzY",
+  },
 
   alternates: {
-    canonical: "https://tribe-app.app",
+    canonical: "https://www.tribe-app.app",
   },
 
   openGraph: {
-    title: "Tribe",
+    title: "Tribe | Find Your Tribe",
+
     description:
-      "Find your tribe, join communities, chat, watch reels and make new friends.",
-    url: "https://tribe-app.app",
+      "Discover people, connect through shared interests, enjoy sports, challenges, messaging and creator experiences on Tribe.",
+
+    url: "https://www.tribe-app.app",
+
     siteName: "Tribe",
-    locale: "en_US",
+
+    locale: "en_NG",
+
     type: "website",
+
     images: [
       {
-        url: "https://tribe-app.app/advert_PWAFacebook.png",
+        url: "/advert_PWAFacebook.png",
         width: 1200,
         height: 1200,
         alt: "Tribe - Find Your Tribe",
-        type: "image/png",
       },
     ],
   },
 
   twitter: {
     card: "summary_large_image",
-    title: "Tribe",
+
+    title: "Tribe | Find Your Tribe",
+
     description:
-      "Find your tribe, join communities, chat, watch reels and make new friends.",
-    images: [
-      {
-        url: "https://tribe-app.app/advert_PWAFacebook.png",
-        width: 1200,
-        height: 1200,
-        alt: "Tribe - Find Your Tribe",
-        type: "image/png",
-      },
-    ],
+      "Find your tribe, connect with people and discover new experiences.",
+
+    images: ["/advert_PWAFacebook.png"],
+  },
+
+  robots: {
+    index: true,
+    follow: true,
   },
 };
 
@@ -75,8 +87,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   
         <InstallButton />
 
-        <script src="https://cdn.jsdelivr.net/npm/eruda"></script>
-        <script dangerouslySetInnerHTML={{ __html: "eruda.init();" }} />
+        {/*}<script src="https://cdn.jsdelivr.net/npm/eruda"></script>
+        <script dangerouslySetInnerHTML={{ __html: "eruda.init();" }} />*/}
 
       </body>
     </html>

@@ -4,7 +4,9 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: ["/", "/contact", "/terms", "/privacy"],
+
+      allow: "/",
+
       disallow: [
         "/api/",
         "/settings/",
@@ -12,8 +14,11 @@ export default function robots(): MetadataRoute.Robots {
         "/messages/",
         "/chat/",
         "/admin/",
+        "/main/",
       ],
     },
+
     sitemap: "https://www.tribe-app.app/sitemap.xml",
+    host: "https://www.tribe-app.app",
   };
 }
