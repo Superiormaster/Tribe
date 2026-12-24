@@ -21,7 +21,10 @@ interface UseCompetitionsReturn {
   refetch: () => Promise<void>;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
+
 
 export function useCompetitions(): UseCompetitionsReturn {
   const [competitions, setCompetitions] = useState<Competition[]>([]);

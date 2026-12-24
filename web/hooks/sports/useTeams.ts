@@ -80,7 +80,6 @@ export function useTeams({
           `${API_URL}api/sports/teams/?${params.toString()}`,
           {
             method: "GET",
-            credentials: "include",
             headers: {
               Accept: "application/json",
             },
