@@ -343,8 +343,55 @@ class GlobalLiveMatchMonitorView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Enqueue the controlled global refresh.
-        refresh_live_matches_global.delay()
+        # Check whether live matches already exist
+        # in Redis or PostgreSQL.
+
+        cached_matches = SportsCache.get_live_matches()
+
+        database_has_live_matches = (
+            Match.objects.filter(is_live=True).exists()
+        )
+
+        no_cached_matches = not cached_matches
+        no_database_matches = not database_has_live_matches
+
+        if no_cached_matches and no_database_matches:
+
+            # Prevent simultaneous registrations from
+            # dispatching duplicate initial refresh tasks.
+
+            enqueue_lock_key = SportsCache.key(
+                "live",
+                "global",
+                "initial-enqueue-lock",
+            )
+
+            acquired = cache.add(
+                enqueue_lock_key,
+                "1",
+                timeout=30,
+            )
+
+            if acquired:
+                try:
+                    result = refresh_live_matches_global.delay()
+
+                    print(
+                        "[GLOBAL LIVE MONITOR] Initial refresh queued | "
+                        f"Task ID: {result.id}",
+                        flush=True,
+                    )
+
+                except Exception as exc:
+                    cache.delete(enqueue_lock_key)
+
+                    print(
+                        "[GLOBAL LIVE MONITOR] Initial refresh enqueue failed | "
+                        f"Error: {exc}",
+                        flush=True,
+                    )
+
+                    raise
 
         return Response({
             "monitoring": True,
@@ -381,7 +428,8 @@ class GlobalLiveMatchHeartbeatView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        refresh_live_matches_global.delay()
+        # Heartbeat only renews viewer presence.
+        # It does not enqueue another refresh task.
 
         return Response({
             "monitoring": True,

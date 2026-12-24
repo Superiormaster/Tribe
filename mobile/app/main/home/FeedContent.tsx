@@ -1021,18 +1021,100 @@ export default function HomePage() {
 
   return (
     <View className="flex-1 bg-white dark:bg-gray-900">
+  
+      {/* FIXED FEED CONTROLS */}
+  
+      <View className="z-40 w-full border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-800 dark:bg-gray-900">
+        <View className="flex-row items-center justify-center rounded-full border border-gray-200 bg-white px-1 py-1 shadow-md dark:border-gray-800 dark:bg-gray-900">
+  
+          {/* ALL POSTS */}
+  
+          <Pressable
+            onPress={() => setFilter("all")}
+            className={[
+              "rounded-full px-4 py-2",
+              filter === "all"
+                ? "bg-indigo-600"
+                : "bg-transparent",
+            ].join(" ")}
+          >
+            <Text
+              className={[
+                "text-sm font-medium",
+                filter === "all"
+                  ? "text-white"
+                  : "text-gray-600 dark:text-gray-300",
+              ].join(" ")}
+            >
+              All Posts
+            </Text>
+          </Pressable>
+  
+          {/* TRIBES */}
+  
+          <Pressable
+            onPress={() => setFilter("tribes")}
+            className={[
+              "rounded-full px-4 py-2",
+              filter === "tribes"
+                ? "bg-indigo-600"
+                : "bg-transparent",
+            ].join(" ")}
+          >
+            <Text
+              className={[
+                "text-sm font-medium",
+                filter === "tribes"
+                  ? "text-white"
+                  : "text-gray-600 dark:text-gray-300",
+              ].join(" ")}
+            >
+              Tribes
+            </Text>
+          </Pressable>
+  
+          {/* REFRESH */}
+  
+          <Pressable
+            onPress={handleRefresh}
+            disabled={refreshingFeed}
+            accessibilityLabel="Refresh feed"
+            className={[
+              "h-9 w-9 items-center justify-center rounded-full",
+              refreshingFeed
+                ? "opacity-40"
+                : "active:bg-gray-100 dark:active:bg-gray-800",
+            ].join(" ")}
+          >
+            {refreshingFeed ? (
+              <ActivityIndicator
+                size="small"
+                color="#4f46e5"
+              />
+            ) : (
+              <RefreshCw
+                size={18}
+                color="#6b7280"
+              />
+            )}
+          </Pressable>
+  
+        </View>
+      </View>
+  
+      {/* SCROLLABLE FEED CONTENT */}
+  
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
-          paddingTop: 92,
+          paddingTop: 12,
           paddingBottom: 120,
         }}
         showsVerticalScrollIndicator={false}
         onScroll={handleFeedScroll}
         onContentSizeChange={(width, height) => {
           contentHeightRef.current = height;
-      
-          // Recheck pagination whenever feed content changes.
+  
           requestAnimationFrame(() => {
             checkLoadMore();
           });
@@ -1040,7 +1122,7 @@ export default function HomePage() {
         onLayout={(event) => {
           viewportHeightRef.current =
             event.nativeEvent.layout.height;
-      
+  
           checkLoadMore();
         }}
         scrollEventThrottle={16}
@@ -1055,77 +1137,6 @@ export default function HomePage() {
           />
         }
       >
-        {/* FEED CONTROLS */}
-
-        <View className="absolute left-0 right-0 top-0 z-40 mt-6 px-4 pt-3">
-          <View className="flex-row items-center justify-center rounded-full border border-gray-200 bg-white px-1 py-1 shadow-md dark:border-gray-800 dark:bg-gray-900">
-            <Pressable
-              onPress={() => setFilter("all")}
-              className={[
-                "rounded-full px-4 py-2",
-                filter === "all"
-                  ? "bg-indigo-600"
-                  : "bg-transparent",
-              ].join(" ")}
-            >
-              <Text
-                className={[
-                  "text-sm font-medium",
-                  filter === "all"
-                    ? "text-white"
-                    : "text-gray-600 dark:text-gray-300",
-                ].join(" ")}
-              >
-                All Posts
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setFilter("tribes")}
-              className={[
-                "rounded-full px-4 py-2",
-                filter === "tribes"
-                  ? "bg-indigo-600"
-                  : "bg-transparent",
-              ].join(" ")}
-            >
-              <Text
-                className={[
-                  "text-sm font-medium",
-                  filter === "tribes"
-                    ? "text-white"
-                    : "text-gray-600 dark:text-gray-300",
-                ].join(" ")}
-              >
-                Tribes
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleRefresh}
-              disabled={refreshingFeed}
-              accessibilityLabel="Refresh feed"
-              className={[
-                "h-9 w-9 items-center justify-center rounded-full",
-                refreshingFeed
-                  ? "opacity-40"
-                  : "active:bg-gray-100 dark:active:bg-gray-800",
-              ].join(" ")}
-            >
-              {refreshingFeed ? (
-                <ActivityIndicator
-                  size="small"
-                  color="#4f46e5"
-                />
-              ) : (
-                <RefreshCw
-                  size={18}
-                  color="#6b7280"
-                />
-              )}
-            </Pressable>
-          </View>
-        </View>
 
         {/* TRIBES SELECTOR */}
 
