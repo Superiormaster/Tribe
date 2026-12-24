@@ -24,7 +24,9 @@ interface UseTeamsReturn {
   refetch: () => Promise<void>;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
 
 export function useTeams({
   enabled = true,

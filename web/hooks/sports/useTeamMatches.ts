@@ -8,8 +8,9 @@ import {
 
 import type { Country } from "@/utils/sports/types/sports";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
 
 export interface TeamMatch {
   id: number;

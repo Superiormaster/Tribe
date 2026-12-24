@@ -38,7 +38,9 @@ interface PaginatedPlayersResponse {
   results?: Player[];
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
 const DEFAULT_PAGE_SIZE = 20;
 
 export function usePlayers({

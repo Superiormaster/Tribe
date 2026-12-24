@@ -16,7 +16,10 @@ import {
   getAnonymousViewerId
 } from "@/lib/sports/viewer";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || "";
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL || ""
+).replace(/\/+$/, "");
+
 
 const SPORTS_API_BASE = `${API_URL}api/sports`;
 
