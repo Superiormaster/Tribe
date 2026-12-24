@@ -89,11 +89,26 @@ class HeadToHeadSeasonListView(APIView):
         seasons = HeadToHeadSeason.objects.filter(
             status__in=PUBLIC_SEASON_STATUSES
         ).order_by("-id")
-
+    
+        user_seasons = []
+    
+        for season in seasons:
+            players = HeadToHeadSeasonLeaderboard.get_rankings(
+                season.id
+            )
+    
+            belongs_to_season = any(
+                player.user_id == request.user.id
+                for player in players
+            )
+    
+            if belongs_to_season:
+                user_seasons.append(season)
+    
         return Response({
             "seasons": [
                 serialize_season(season)
-                for season in seasons
+                for season in user_seasons
             ]
         })
 

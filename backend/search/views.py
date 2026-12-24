@@ -80,7 +80,11 @@ class GlobalSearchView(APIView):
 
             users_qs = (
                 User.objects
-                .filter(username__icontains=q)
+                .filter(
+                    username__icontains=q,
+                    is_active=True,
+                    is_deactivated=False,
+                )
                 .exclude(id__in=muted_ids)
                 .exclude(id__in=blocked_ids)
                 .exclude(id__in=blocked_me_ids)
@@ -193,6 +197,8 @@ class GlobalSearchView(APIView):
                     caption__icontains=q,
                     is_approved=True,
                     is_deleted=False,
+                    user__is_active=True,
+                    user__is_deactivated=False,
                 )
                 .exclude(user_id__in=muted_ids)
                 .exclude(user_id__in=blocked_ids)
@@ -250,6 +256,11 @@ class GlobalSearchView(APIView):
                 .filter(
                     Q(post__caption__icontains=q) |
                     Q(quote_text__icontains=q),
+                    user__is_active=True,
+                    user__is_deactivated=False,
+                    
+                    post__user__is_active=True,
+                    post__user__is_deactivated=False,
             
                     is_deleted=False,
                     post__is_approved=True,
@@ -321,6 +332,11 @@ class GlobalSearchView(APIView):
                 .filter(
                     Q(post__caption__icontains=q) |
                     Q(share_text__icontains=q),
+                    user__is_active=True,
+                    user__is_deactivated=False,
+                    
+                    post__user__is_active=True,
+                    post__user__is_deactivated=False,
             
                     is_deleted=False,
                     post__is_approved=True,
@@ -463,7 +479,9 @@ class GlobalSearchView(APIView):
 
         users = UserSearchSerializer(
             User.objects.filter(
-                username__icontains=q
+                username__icontains=q,
+                is_active=True,
+                is_deactivated=False,
             ).exclude(
                 id__in=muted_ids
             ).exclude(
@@ -494,6 +512,8 @@ class GlobalSearchView(APIView):
                 caption__icontains=q,
                 is_approved=True,
                 is_deleted=False,
+                user__is_active=True,
+                user__is_deactivated=False,
             )
             .exclude(user_id__in=muted_ids)
             .exclude(user_id__in=blocked_ids)
@@ -551,6 +571,11 @@ class GlobalSearchView(APIView):
             .filter(
                 Q(post__caption__icontains=q) |
                 Q(quote_text__icontains=q),
+                user__is_active=True,
+                user__is_deactivated=False,
+                
+                post__user__is_active=True,
+                post__user__is_deactivated=False,
         
                 is_deleted=False,
                 post__is_approved=True,
@@ -622,6 +647,11 @@ class GlobalSearchView(APIView):
             .filter(
                 Q(post__caption__icontains=q) |
                 Q(share_text__icontains=q),
+                user__is_active=True,
+                user__is_deactivated=False,
+                
+                post__user__is_active=True,
+                post__user__is_deactivated=False,
         
                 is_deleted=False,
                 post__is_approved=True,
@@ -750,6 +780,10 @@ def trending_search(request):
 
     trending = (
         SearchQuery.objects
+        .filter(
+            user__is_active=True,
+            user__is_deactivated=False,
+        )
         .exclude(query__isnull=True)
         .exclude(query__exact="")
         .values("query")
@@ -840,7 +874,11 @@ def search_suggestions(request):
 
     suggestions = (
         SearchQuery.objects
-        .filter(query__icontains=q)
+        .filter(
+            query__icontains=q,
+            user__is_active=True,
+            user__is_deactivated=False,
+        )
         .values("query")
         .annotate(count=Count("query"))
         .order_by("-count")[:5]

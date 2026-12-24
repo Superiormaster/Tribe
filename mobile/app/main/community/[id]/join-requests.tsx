@@ -164,14 +164,14 @@ export default function JoinRequestsPage() {
 
   if (loading) {
     return (
-      <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+      <View className="flex-1 bg-gray-50 dark:bg-gray-900">
         <Skeleton />
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-gray-50 dark:bg-gray-950">
+    <View className="flex-1 bg-gray-50 dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{

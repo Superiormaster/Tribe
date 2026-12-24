@@ -13,6 +13,7 @@ import {
   Images,
   Mic,
   FileImage,
+  FileText,
   Sticker,
   AtSign,
 } from "lucide-react";
@@ -59,6 +60,9 @@ export default function InboxChatBubble({
   
       case "audio":
         return <Mic {...props} />;
+  
+      case "file":
+        return <FileText {...props} />;
   
       case "gif":
         return <FileImage {...props} />;

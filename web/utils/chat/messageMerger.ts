@@ -331,6 +331,16 @@ export function mergeMessages(
                 : []
             ),
   
+      documents:
+        Array.isArray(incomingMessage.documents) &&
+        incomingMessage.documents.length > 0
+          ? incomingMessage.documents
+          : (
+              Array.isArray(existing.documents)
+                ? existing.documents
+                : []
+            ),
+
       reactions:
         Array.isArray(incomingMessage.reactions)
           ? incomingMessage.reactions
@@ -382,6 +392,7 @@ export function mergeMessages(
       merged.waveform = [];
   
       merged.files = [];
+      merged.documents = [];
   
       merged.media_type = "text";
       merged.media_source = null;

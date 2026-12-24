@@ -852,17 +852,40 @@ export default function CommunityBubbles({
               {/* DOCUMENT ATTACHMENTS */}
               {msg.media_type === "file" && (
                 <View className="mt-1">
-                  {(msg.files || files || []).map(
-                    (file: any, index: number) => (
-                      <FileAttachment
-                        key={`${file.name || "file"}-${index}`}
-                        isMe={
-                          isCurrentUser
-                        }
-                        file={file}
-                      />
-                    )
-                  )}
+                  {(() => {
+                    const documents = Array.isArray(msg.documents)
+                      ? msg.documents
+                      : [];
+              
+                    const localFiles = Array.isArray(msg.files)
+                      ? msg.files
+                      : Array.isArray(files)
+                        ? files
+                        : [];
+              
+                    const attachments =
+                      documents.length > 0
+                        ? documents
+                        : localFiles;
+              
+                    console.log("[COMMUNITY DOCUMENT RENDER]", {
+                      messageId: msg.id,
+                      documentCount: documents.length,
+                      localFileCount: localFiles.length,
+                      attachmentCount: attachments.length,
+                      documents,
+                    });
+              
+                    return attachments.map(
+                      (file: any, index: number) => (
+                        <FileAttachment
+                          key={`document-${file.document_id || file.id || file.name || index}`}
+                          isMe={isCurrentUser}
+                          file={file}
+                        />
+                      )
+                    );
+                  })()}
                 </View>
               )}
   

@@ -73,20 +73,6 @@ module.exports = function communitySocket(io, socket) {
   socket.activeCommunityId = null;
 
   socket.communityVisible = false;
-  
-  socket.onAny((event, ...args) => {
-    console.log(
-      "🔥🔥 SERVER RECEIVED:",
-      event,
-      JSON.stringify(
-        args,
-        (key, value) =>
-          typeof value === "function"
-            ? "[FUNCTION]"
-            : value
-      )
-    );
-  });
 
   const joinedCommunities = new Set();
   

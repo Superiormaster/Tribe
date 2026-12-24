@@ -80,25 +80,33 @@ class CommunityNestedSerializer(serializers.ModelSerializer):
         }
 
     def get_members_count(self, obj):
-      banned_users = CommunityBan.objects.filter(
-          community=obj
-      ).values_list("user_id", flat=True)
-      
-      count = CommunityMembership.objects.filter(
-          community=obj
-      ).exclude(
-          user_id__in=banned_users
-      ).count()
-  
-      owner_exists = CommunityMembership.objects.filter(
-          community=obj,
-          user=obj.owner
-      ).exists()
-  
-      if not owner_exists:
-          count += 1
-  
-      return count
+        banned_users = CommunityBan.objects.filter(
+            community=obj
+        ).values_list("user_id", flat=True)
+    
+        count = CommunityMembership.objects.filter(
+            community=obj,
+            user__is_active=True,
+            user__is_deactivated=False,
+        ).exclude(
+            user_id__in=banned_users
+        ).count()
+    
+        owner_exists = CommunityMembership.objects.filter(
+            community=obj,
+            user=obj.owner,
+            user__is_active=True,
+            user__is_deactivated=False,
+        ).exists()
+    
+        if (
+            obj.owner.is_active
+            and not obj.owner.is_deactivated
+            and not owner_exists
+        ):
+            count += 1
+    
+        return count
 
     def get_joined(self, obj):
         request = self.context.get("request")
@@ -286,25 +294,33 @@ class CommunitySerializer(serializers.ModelSerializer):
         return asset
   
     def get_members_count(self, obj):
-      banned_users = CommunityBan.objects.filter(
-          community=obj
-      ).values_list("user_id", flat=True)
-      
-      count = CommunityMembership.objects.filter(
-          community=obj
-      ).exclude(
-          user_id__in=banned_users
-      ).count()
-  
-      owner_exists = CommunityMembership.objects.filter(
-          community=obj,
-          user=obj.owner
-      ).exists()
-  
-      if not owner_exists:
-          count += 1
-  
-      return count
+        banned_users = CommunityBan.objects.filter(
+            community=obj
+        ).values_list("user_id", flat=True)
+    
+        count = CommunityMembership.objects.filter(
+            community=obj,
+            user__is_active=True,
+            user__is_deactivated=False,
+        ).exclude(
+            user_id__in=banned_users
+        ).count()
+    
+        owner_exists = CommunityMembership.objects.filter(
+            community=obj,
+            user=obj.owner,
+            user__is_active=True,
+            user__is_deactivated=False,
+        ).exists()
+    
+        if (
+            obj.owner.is_active
+            and not obj.owner.is_deactivated
+            and not owner_exists
+        ):
+            count += 1
+    
+        return count
   
     def get_my_role(self, obj):
       request = self.context.get("request")

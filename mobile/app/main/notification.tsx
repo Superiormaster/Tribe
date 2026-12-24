@@ -388,8 +388,8 @@ export default function NotificationsPage() {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingTop: 60,
-          paddingBottom: 40,
+          paddingTop: 20,
+          paddingBottom: 50,
         }}
         showsVerticalScrollIndicator={false}
       >

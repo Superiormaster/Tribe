@@ -14,11 +14,23 @@ export function prepareMessages(
     .filter(Boolean)
     .map((message): Message => ({
       ...message,
+
       files: restoreFiles(
-        Array.isArray(message.files) ? message.files : []
+        Array.isArray(message.files)
+          ? message.files
+          : []
       ),
+
+      documents: Array.isArray(
+        (message as any).documents
+      )
+        ? (message as any).documents
+        : [],
     }))
     .filter(isRenderableMessage);
 
-  return sortMessages(prepared, currentUserId);
+  return sortMessages(
+    prepared,
+    currentUserId
+  );
 }

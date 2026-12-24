@@ -363,12 +363,12 @@ export default function DiscoverCommunities() {
   }
 
   return (
-    <View className="flex-1 bg-white dark:bg-gray-950">
+    <View className="flex-1 bg-white dark:bg-gray-900">
       <ScrollView
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 24,
-          paddingTop: 32,
+          paddingTop: 45,
           paddingBottom: 32,
         }}
         showsVerticalScrollIndicator={false}

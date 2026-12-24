@@ -55,6 +55,7 @@ from .leaderboards import (
 
 from .cron_views import (
     sports_catalog_cron,
+    sports_initialization_cron,
     sports_recent_results_cron,
     sports_today_cron,
     sports_upcoming_cron,

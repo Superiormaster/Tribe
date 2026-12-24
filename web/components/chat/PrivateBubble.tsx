@@ -757,54 +757,115 @@ export default function PrivateBubble({
             
             {/* DOCUMENT ATTACHMENTS */}
             {msg.media_type === "file" && (
-              <div className="mt-1">
-                {(msg.files || files || [])
-                  .filter((file: any) => {
-                    const blob = file?.blob || {};
+              <div className="mt-1 flex flex-col gap-2">
+                {(() => {
+                  const documents = Array.isArray(msg.documents)
+                    ? msg.documents
+                    : [];
             
-                    const mediaType =
-                      file?.mediaType ||
-                      blob?.mediaType ||
-                      "";
+                  const localFiles = Array.isArray(msg.files)
+                    ? msg.files
+                    : Array.isArray(files)
+                      ? files
+                      : [];
             
-                    const mime =
-                      file?.mimeType ||
-                      file?.content_type ||
-                      file?.type ||
-                      blob?.mimeType ||
-                      blob?.content_type ||
-                      blob?.type ||
-                      "";
+                  // Prefer Django documents for messages received from the server.
+                  const sourceAttachments =
+                    documents.length > 0
+                      ? documents
+                      : localFiles;
             
-                    const extension = (
-                      file?.name ||
-                      file?.filename ||
-                      blob?.name ||
-                      blob?.filename ||
-                      ""
+                  // Exclude media that should use the normal media renderers.
+                  const attachments = sourceAttachments.filter(
+                    (file: any) => {
+                      const blob = file?.blob || {};
+            
+                      const mediaType = String(
+                        file?.mediaType ||
+                        file?.media_type ||
+                        blob?.mediaType ||
+                        blob?.media_type ||
+                        ""
+                      ).toLowerCase();
+            
+                      const mime = String(
+                        file?.mimeType ||
+                        file?.content_type ||
+                        file?.type ||
+                        blob?.mimeType ||
+                        blob?.content_type ||
+                        blob?.type ||
+                        ""
+                      ).toLowerCase();
+            
+                      const extension = String(
+                        file?.extension ||
+                        file?.name?.split(".").pop() ||
+                        file?.filename?.split(".").pop() ||
+                        blob?.name?.split(".").pop() ||
+                        blob?.filename?.split(".").pop() ||
+                        ""
+                      )
+                        .replace(/^\./, "")
+                        .toLowerCase();
+            
+                      const excludedMediaTypes = [
+                        "audio",
+                        "image",
+                        "video",
+                        "gif",
+                        "sticker",
+                      ];
+            
+                      const excludedExtensions = [
+                        "gif",
+                        "mp3",
+                        "wav",
+                        "m4a",
+                        "aac",
+                        "ogg",
+                        "opus",
+                        "mp4",
+                        "mov",
+                        "avi",
+                        "mkv",
+                        "webm",
+                        "jpg",
+                        "jpeg",
+                        "png",
+                        "webp",
+                        "heic",
+                        "heif",
+                      ];
+            
+                      return (
+                        !excludedMediaTypes.includes(mediaType) &&
+                        !mime.startsWith("audio/") &&
+                        !mime.startsWith("image/") &&
+                        !mime.startsWith("video/") &&
+                        !excludedExtensions.includes(extension)
+                      );
+                    }
+                  );
+            
+                  console.log("[WEB COMMUNITY DOCUMENT RENDER]", {
+                    messageId: msg.id,
+                    documentCount: documents.length,
+                    localFileCount: localFiles.length,
+                    attachmentCount: attachments.length,
+                    attachments,
+                  });
+            
+                  return attachments.map(
+                    (file: any, index: number) => (
+                      <FileAttachment
+                        key={`document-${file.document_id || file.id || file.name || index}`}
+                        isMe={isCurrentUser}
+                        file={file}
+                      />
                     )
-                      .split(".")
-                      .pop()
-                      ?.toLowerCase();
-            
-                    return (
-                      mediaType !== "audio" &&
-                      mediaType !== "image" &&
-                      mediaType !== "video" &&
-                      mediaType !== "sticker" &&
-                      !mime.startsWith("audio/") &&
-                      !mime.startsWith("image/gif") &&
-                      mime !== "gif" &&
-                      extension !== "gif"
-                    );
-                  })
-                  .map((file: any, index: number) => (
-                    <FileAttachment
-                      key={`${file.name || "file"}-${index}`}
-                      isMe={isCurrentUser}
-                      file={file}
-                    />
-                  ))}
+                  );
+                })()}
               </div>
             )}
         

@@ -46,6 +46,7 @@ from .views import (
 
     # Cron
     sports_catalog_cron,
+    sports_initialization_cron,
     sports_recent_results_cron,
     sports_today_cron,
     sports_upcoming_cron,
@@ -193,6 +194,12 @@ urlpatterns = [
         "internal/cron/sports/standings/",
         sports_standings_cron,
         name="sports-standings-cron",
+    ),
+
+    path(
+        "internal/cron/sports/initialize/",
+        sports_initialization_cron,
+        name="sports-initialization-cron",
     ),
 
     path(

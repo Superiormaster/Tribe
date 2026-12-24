@@ -93,12 +93,27 @@ hasFiles ||
 hasMediaAssets
 );
 
+const hasDocuments =
+  Array.isArray((message as any).documents) &&
+  (message as any).documents.some(
+    (document: any) =>
+      Boolean(
+        document?.url ||
+        document?.file_url ||
+        document?.download_url ||
+        document?.name ||
+        document?.id ||
+        document?.document_id
+      )
+  );
+
 return (
 hasText ||
 hasMedia ||
 hasFiles ||
 hasThumbnail ||
 hasMediaAssets ||
+hasDocuments ||
 hasVoice ||
 hasGif ||
 hasSticker

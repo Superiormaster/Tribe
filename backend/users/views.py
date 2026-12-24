@@ -2219,25 +2219,32 @@ def refresh_boost_handoff(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def connect_user(request, user_id):
-    user = request.user
-    target = User.objects.get(id=user_id)
 
-    # prevent duplicates
+    user = request.user
+
+    target = User.objects.filter(
+        id=user_id,
+        is_active=True,
+        is_deactivated=False,
+    ).first()
+
+    if not target:
+        return Response(
+            {"error": "User not found."},
+            status=404
+        )
+
+    if target == user:
+        return Response(
+            {"error": "You cannot connect with yourself."},
+            status=400
+        )
+
     obj, created = ConnectionRequest.objects.get_or_create(
         from_user=user,
         to_user=target,
         defaults={"status": "pending"}
     )
-
-    if created:
-
-        notif = create_notification(
-            type="connection_request",
-            recipient=target,
-            actors=[user],
-            post=None,
-            community=None
-        )
 
     return Response({
         "status": "request_sent" if created else "already_exists"
@@ -2277,15 +2284,23 @@ def cancel_connection(request, user_id):
 def get_connected_users(user):
     sent = ConnectionRequest.objects.filter(
         from_user=user,
-        status="accepted"
-    ).values_list("to_user", flat=True)
+        status="accepted",
+        to_user__is_active=True,
+        to_user__is_deactivated=False,
+    ).values_list("to_user_id", flat=True)
 
     received = ConnectionRequest.objects.filter(
         to_user=user,
-        status="accepted"
-    ).values_list("from_user", flat=True)
+        status="accepted",
+        from_user__is_active=True,
+        from_user__is_deactivated=False,
+    ).values_list("from_user_id", flat=True)
 
-    return User.objects.filter(id__in=list(sent) + list(received))
+    return User.objects.filter(
+        id__in=list(sent) + list(received),
+        is_active=True,
+        is_deactivated=False,
+    )
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -2348,7 +2363,10 @@ def discover_people(request):
     # =========================
     # BASE QUERYSET
     # =========================
-    users = User.objects.exclude(
+    users = User.objects.filter(
+        is_active=True,
+        is_deactivated=False,
+    ).exclude(
         id__in=excluded_ids
     ).exclude(
         id__in=muted_ids
@@ -2520,7 +2538,10 @@ def discover_connect(request):
     # =========================
     # FILTER USERS ON DB LEVEL
     # =========================
-    users = User.objects.exclude(
+    users = User.objects.filter(
+        is_active=True,
+        is_deactivated=False,
+    ).exclude(
         id__in=excluded_ids
     ).exclude(
         id__in=muted_ids
@@ -2620,7 +2641,9 @@ def sent_requests(request):
     requests = (
         ConnectionRequest.objects.filter(
             from_user=user,
-            status="pending"
+            status="pending",
+            to_user__is_active=True,
+            to_user__is_deactivated=False,
         )
         .select_related(
             "to_user",
@@ -2665,7 +2688,9 @@ def pending_requests(request):
     requests = (
         ConnectionRequest.objects.filter(
             to_user=user,
-            status="pending"
+            status="pending",
+            from_user__is_active=True,
+            from_user__is_deactivated=False,
         )
         .select_related(
             "from_user",
@@ -2706,7 +2731,17 @@ def pending_requests(request):
 @permission_classes([IsAuthenticated])
 def accept_connection(request, user_id):
     user = request.user
-    target = User.objects.get(id=user_id)
+    target = User.objects.filter(
+        id=user_id,
+        is_active=True,
+        is_deactivated=False,
+    ).first()
+    
+    if not target:
+        return Response(
+            {"error": "User not found."},
+            status=404
+        )
 
     try:
         conn = ConnectionRequest.objects.get(
@@ -2716,12 +2751,6 @@ def accept_connection(request, user_id):
         )
         conn.status = "accepted"
         conn.save()
-
-        notif = create_notification(
-            type="connection_accept",
-            recipient=target,
-            actors=[user]
-        )
 
         return Response({"status": "accepted"})
 
@@ -2794,30 +2823,42 @@ class StarViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=["get"])
     def my_stars(self, request):
-        stars = Star.objects.filter(star=request.user).select_related("starred_user").distinct()
-
+    
+        stars = Star.objects.filter(
+            star=request.user,
+            starred_user__is_active=True,
+            starred_user__is_deactivated=False,
+        ).select_related("starred_user").distinct()
+    
         data = [
             {
                 "id": s.starred_user.id,
                 "username": s.starred_user.username,
-                "avatar": getattr(s.starred_user, "avatar", ""),
+                "avatar": get_user_avatar(s.starred_user),
             }
             for s in stars
         ]
+    
         return Response(data)
 
     @action(detail=False, methods=["get"])
     def starred_me(self, request):
-        stars = Star.objects.filter(starred_user=request.user).select_related("star").distinct()
+    
+        stars = Star.objects.filter(
+            starred_user=request.user,
+            star__is_active=True,
+            star__is_deactivated=False,
+        ).select_related("star").distinct()
     
         data = [
             {
                 "id": s.star.id,
                 "username": s.star.username,
-                "avatar": getattr(s.star, "avatar", ""),
+                "avatar": get_user_avatar(s.star),
             }
             for s in stars
         ]
+    
         return Response(data)
 
     @action(detail=True, methods=["post"])
@@ -2829,6 +2870,15 @@ class StarViewSet(viewsets.ViewSet):
         except User.DoesNotExist:
             return Response({"error": "User not found"}, status=404)
     
+        if (
+            not target_user.is_active
+            or target_user.is_deactivated
+        ):
+            return Response(
+                {"error": "User not found."},
+                status=404
+            )
+
         if target_user == user:
             return Response({"error": "You cannot star yourself"}, status=400)
     
@@ -2864,13 +2914,6 @@ class StarViewSet(viewsets.ViewSet):
                 "star_id": star.id,
             },
         )
-
-        # NEW STAR → CREATE NOTIFICATION
-        create_notification(
-            type="star",
-            recipient=star.starred_user,
-            actors=[star.star]
-        )
     
         cache.delete(f"starred:{user.id}")
     
@@ -2896,8 +2939,14 @@ def get_starred_users(request):
     try:
         # ✅ 2. Query DB
         starred_ids = list(
-            Star.objects.filter(star=user)
-            .values_list("starred_user_id", flat=True)
+            Star.objects.filter(
+                star=user,
+                starred_user__is_active=True,
+                starred_user__is_deactivated=False,
+            ).values_list(
+                "starred_user_id",
+                flat=True
+            )
         )
 
         # ✅ 3. Store in cache (5m)

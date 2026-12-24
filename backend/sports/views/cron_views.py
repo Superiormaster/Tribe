@@ -313,6 +313,36 @@ def sports_standings_cron(request):
 
 @csrf_exempt
 @require_POST
+def sports_initialization_cron(request):
+    authorized, response = _authorize_sports_cron(request)
+    
+    if not authorized:
+        return response
+    
+    try:
+        _run_command(
+            "initialize_sports",
+            stale_after_minutes=60,
+        )
+    
+        return JsonResponse({
+            "ok": True,
+            "job": "initialize_sports",
+            "stale_after_minutes": 60,
+        })
+    
+    except Exception as exc:
+        return JsonResponse(
+            {
+                "ok": False,
+                "job": "initialize_sports",
+                "error": str(exc),
+            },
+            status=500,
+        )
+
+@csrf_exempt
+@require_POST
 def sports_historical_match_details_cron(request):
     authorized, response = _authorize_sports_cron(request)
 

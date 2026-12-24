@@ -209,6 +209,21 @@ export function mergeMessages(
         })
       : existingAssets;
 
+    // Preserve uploaded documents during message merging.
+    const incomingDocuments =
+      Array.isArray(incomingMessage.documents)
+        ? incomingMessage.documents
+        : [];
+    
+    const existingDocuments =
+      Array.isArray(existing.documents)
+        ? existing.documents
+        : [];
+    
+    merged.documents = incomingDocuments.length
+      ? incomingDocuments
+      : existingDocuments;
+  
     // Preserve a completed upload state.
     if (
       existing.status === "sent" &&

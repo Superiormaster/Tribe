@@ -1009,6 +1009,17 @@ export default function CommunityPage({
     }
   };
   
+  const handleCommunityChat = () => {
+    if (!community?.joined && !isOwner) {
+      toast.error(
+        "You need to join this community before accessing its chat."
+      );
+      return;
+    }
+  
+    push(`/main/community/${communityId}/chat`);
+  };
+  
   return (
     <div className="max-w-3xl mx-auto space-y-4 my-20 min-w-0 overflow-x-hidden">
 
@@ -1048,9 +1059,7 @@ export default function CommunityPage({
       <CommunityTabs
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        onChat={() =>
-          push(`/main/community/${communityId}/chat`)
-        }
+        onChat={handleCommunityChat}
       />
 
       {activeTab === "posts" && (

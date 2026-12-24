@@ -1,13 +1,21 @@
-import { useEffect, useContext, useState } from "react";
 import {
   ActivityIndicator,
+  Dimensions,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
+
+import {
+  useEffect,
+  useContext,
+  useState,
+  useRef,
+} from "react";
 import { ChevronDown, ChevronLeft } from "lucide-react-native";
 import { countries } from "countries-list";
 import {
@@ -1001,54 +1009,144 @@ function Dropdown({
   options: DropdownOption[];
   onSelect: (value: string) => void;
 }) {
+  const triggerRef = useRef<View>(null);
+
+  const [position, setPosition] = useState({
+    top: 0,
+    left: 0,
+    width: 0,
+  });
+
+  const [menuHeight, setMenuHeight] = useState(280);
+
   const isPlaceholder =
     value.startsWith("Select ") ||
     value === "Day" ||
     value === "Month" ||
     value === "Year";
 
+  const screenHeight = Dimensions.get("window").height;
+
+  const openDropdown = () => {
+    triggerRef.current?.measureInWindow(
+      (x, y, width, height) => {
+        const availableBelow =
+          screenHeight - (y + height) - 20;
+
+        const availableAbove = y - 20;
+
+        const desiredHeight = Math.min(
+          options.length * 48,
+          280
+        );
+
+        const showAbove =
+          availableBelow < Math.min(desiredHeight, 180) &&
+          availableAbove > availableBelow;
+
+        const calculatedHeight = Math.min(
+          desiredHeight,
+          showAbove ? availableAbove : availableBelow
+        );
+
+        const calculatedTop = showAbove
+          ? Math.max(10, y - calculatedHeight - 5)
+          : y + height + 5;
+
+        setPosition({
+          top: calculatedTop,
+          left: x,
+          width,
+        });
+
+        setMenuHeight(calculatedHeight);
+
+        setOpen(true);
+      }
+    );
+  };
+
   return (
-    <View className="relative z-50">
-      <Pressable
-        onPress={() => setOpen(!open)}
-        className="min-h-[48px] flex-row items-center justify-between rounded-lg border border-gray-300 bg-gray-100 px-4 dark:border-gray-700 dark:bg-gray-800"
-      >
-        <Text
-          numberOfLines={1}
-          className={[
-            "flex-1 text-sm",
-            isPlaceholder
-              ? "text-gray-400"
-              : "text-gray-900 dark:text-white",
-          ].join(" ")}
+    <>
+      {/* DROPDOWN TRIGGER */}
+
+      <View ref={triggerRef} collapsable={false}>
+        <Pressable
+          onPress={openDropdown}
+          className="min-h-[48px] flex-row items-center justify-between rounded-lg border border-gray-300 bg-gray-100 px-4 dark:border-gray-700 dark:bg-gray-800"
         >
-          {value}
-        </Text>
-
-        <ChevronDown size={18} color="#9ca3af" />
-      </Pressable>
-
-      {open ? (
-        <View className="absolute left-0 right-0 top-[52px] z-[9999] max-h-64 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900">
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator
+          <Text
+            numberOfLines={1}
+            className={[
+              "flex-1 text-sm",
+              isPlaceholder
+                ? "text-gray-400"
+                : "text-gray-900 dark:text-white",
+            ].join(" ")}
           >
-            {options.map((option) => (
-              <Pressable
-                key={option.value}
-                onPress={() => onSelect(option.value)}
-                className="border-b border-gray-100 px-4 py-3 dark:border-gray-800"
-              >
-                <Text className="text-sm text-gray-900 dark:text-gray-100">
-                  {option.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+            {value}
+          </Text>
+
+          <ChevronDown size={18} color="#9ca3af" />
+        </Pressable>
+      </View>
+
+      {/* DROPDOWN MODAL */}
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        statusBarTranslucent={false}
+        onRequestClose={() => setOpen(false)}
+      >
+        <View className="flex-1">
+          {/* BACKDROP */}
+
+          <Pressable
+            onPress={() => setOpen(false)}
+            className="absolute inset-0 bg-black/20"
+          />
+
+          {/* DROPDOWN MENU */}
+
+          <View
+            style={{
+              position: "absolute",
+              top: position.top,
+              left: position.left,
+              width: position.width,
+              height: menuHeight,
+              zIndex: 99999,
+              elevation: 30,
+            }}
+            className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-900"
+          >
+            <ScrollView
+              style={{ flex: 1 }}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+              persistentScrollbar
+            >
+              {options.map((option) => (
+                <Pressable
+                  key={option.value}
+                  onPress={() => {
+                    onSelect(option.value);
+                    setOpen(false);
+                  }}
+                  className="min-h-[48px] justify-center border-b border-gray-100 px-4 py-3 dark:border-gray-800"
+                >
+                  <Text className="text-sm text-gray-900 dark:text-gray-100">
+                    {option.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
         </View>
-      ) : null}
-    </View>
+      </Modal>
+    </>
   );
 }

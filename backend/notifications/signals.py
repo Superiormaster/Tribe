@@ -61,7 +61,7 @@ def create_connection_request_notification(sender, instance, created, **kwargs):
 
     elif instance.status == "accepted":
         create_notification(
-            type="connection_accepted",
+            type="connection_accept",
             recipient=instance.from_user,
             actors=[instance.to_user],
         )

@@ -188,7 +188,9 @@ def community_detail(request, community_id):
     )
 
     member_count = CommunityMembership.objects.filter(
-        community=community
+        community=community,
+        user__is_active=True,
+        user__is_deactivated=False,
     ).count()
 
     membership = CommunityMembership.objects.filter(

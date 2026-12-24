@@ -256,7 +256,7 @@ export default function DiscoverPeoplePage() {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 16,
-          paddingVertical: 24,
+          paddingVertical: 45,
           paddingBottom: 40,
         }}
         showsVerticalScrollIndicator={false}

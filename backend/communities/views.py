@@ -106,6 +106,10 @@ def can_manage_settings(user, community):
     return user == community.owner or get_user_role(user, community) == "admin"
 
 class CommunityViewSet(viewsets.ModelViewSet):
+    """queryset = Community.objects.filter(
+        owner__is_active=True,
+        owner__is_deactivated=False,
+    ).order_by('-created_at')"""
     queryset = Community.objects.all().order_by('-created_at')
     serializer_class = CommunitySerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -366,16 +370,18 @@ class CommunityViewSet(viewsets.ModelViewSet):
         muted_ids = CommunityMute.objects.filter(
             community=community,
         ).values_list("user_id", flat=True)
-        
+    
         banned_ids = CommunityBan.objects.filter(
             community=community
         ).values_list("user_id", flat=True)
-
+    
         memberships = CommunityMembership.objects.filter(
             community=community,
+            user__is_active=True,
+            user__is_deactivated=False,
         ).select_related("user")
     
-        # 🔥 SEARCH FILTER (LIVE TYPING)
+        # SEARCH FILTER (LIVE TYPING)
         if q:
             memberships = memberships.filter(
                 user__username__icontains=q
@@ -383,18 +389,27 @@ class CommunityViewSet(viewsets.ModelViewSet):
     
         data = []
     
-        # OWNER FIRST (ALWAYS INCLUDED)
-        if not q or community.owner.username.lower().find(q.lower()) != -1:
+        # OWNER FIRST (ONLY IF ACTIVE AND NOT DEACTIVATED)
+        owner = community.owner
+    
+        if (
+            owner.is_active
+            and not owner.is_deactivated
+            and (
+                not q
+                or q.lower() in owner.username.lower()
+            )
+        ):
             data.append({
-                "id": community.owner.id,
-                "username": community.owner.username,
-                "avatar": get_user_avatar(community.owner),
+                "id": owner.id,
+                "username": owner.username,
+                "avatar": get_user_avatar(owner),
                 "role": "owner",
             })
     
         for m in memberships:
     
-            # skip owner duplicate
+            # Skip owner duplicate
             if m.user_id == community.owner_id:
                 continue
     

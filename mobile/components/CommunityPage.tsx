@@ -1513,6 +1513,33 @@ export default function CommunityPage({
       );
     }
   };
+  
+  const handleCommunityChat = () => {
+    const isMember = members.some(
+      (member) => member.id === user?.id
+    );
+  
+    if (!isMember) {
+      Alert.alert(
+        "Join Community",
+        "You need to join this community before you can access its chat.",
+        [
+          {
+            text: "Cancel",
+            style: "cancel",
+          },
+          {
+            text: "Join Community",
+            onPress: onJoin,
+          },
+        ]
+      );
+  
+      return;
+    }
+  
+    push(`/main/community/${communityId}/chat`);
+  };
 
   /*
    * ---------------------------------------------------------
@@ -1620,11 +1647,7 @@ export default function CommunityPage({
             <CommunityTabs
               activeTab={activeTab}
               setActiveTab={setActiveTab}
-              onChat={() =>
-                push(
-                  `/main/community/${communityId}/chat`
-                )
-              }
+              onChat={handleCommunityChat}
             />
           </View>
 

@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import InitializeProfileMediaUploadView, CompleteProfileMediaUploadView, InitializeMediaUploadView, CompleteMediaUploadView, AbortMultipartUploadView, CompleteMultipartMediaUploadView, CancelMultipartUploadView, ResumeMultipartUploadView, MediaUploadDebugView, DocumentUploadView
+from .views import InitializeProfileMediaUploadView, CompleteProfileMediaUploadView, InitializeMediaUploadView, CompleteMediaUploadView, AbortMultipartUploadView, CompleteMultipartMediaUploadView, CancelMultipartUploadView, ResumeMultipartUploadView, MediaUploadDebugView, DocumentUploadView, DocumentDownloadView
 
 urlpatterns = [
 
@@ -19,6 +19,12 @@ urlpatterns = [
         "documents/upload/",
         DocumentUploadView.as_view(),
         name="document-upload",
+    ),
+  
+    path(
+        "documents/<str:document_id>/download/",
+        DocumentDownloadView.as_view(),
+        name="document-download",
     ),
 
     path(
