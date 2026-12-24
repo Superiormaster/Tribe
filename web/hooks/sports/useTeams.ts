@@ -79,7 +79,7 @@ export function useTeams({
         }
 
         const response = await fetch(
-          `${API_URL}api/sports/teams/?${params.toString()}`,
+          `${API_URL}/api/sports/teams/?${params.toString()}`,
           {
             method: "GET",
             headers: {

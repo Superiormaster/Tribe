@@ -110,7 +110,7 @@ export function useTeamMatches({
 
     try {
       const response = await fetch(
-        `${API_URL}api/sports/teams/${teamId}/matches/?page=${page}&page_size=${pageSize}`,
+        `${API_URL}/api/sports/teams/${teamId}/matches/?page=${page}&page_size=${pageSize}`,
         {
           method: "GET",
           credentials: "include",

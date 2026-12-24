@@ -20,7 +20,7 @@ const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || ""
 ).replace(/\/+$/, "");
 
-const SPORTS_API_BASE = `${API_URL}api/sports`;
+const SPORTS_API_BASE = `${API_URL}/api/sports`;
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | undefined>;

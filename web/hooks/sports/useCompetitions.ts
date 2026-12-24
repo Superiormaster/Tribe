@@ -57,7 +57,7 @@ export function useCompetitions(): UseCompetitionsReturn {
 
       try {
         const response = await fetch(
-          `${API_URL}api/sports/competitions/?page=${page}&page_size=20`,
+          `${API_URL}/api/sports/competitions/?page=${page}&page_size=20`,
           {
             method: "GET",
             headers: {
