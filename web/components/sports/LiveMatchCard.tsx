@@ -123,10 +123,18 @@ export default function LiveMatchCard({
 
             {/* Match minute */}
             <div className="mt-1.5 flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 dark:bg-indigo-950/40">
+              <CircleDot className="h-3 w-3 animate-pulse text-indigo-600 dark:text-indigo-400" />
+            
+              <span className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
+                LIVE
+              </span>
+            </div>
+            {/*}
+            <div className="mt-1.5 flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 dark:bg-indigo-950/40">
               <Activity className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
 
               <LiveMinute now={now} match={match} />
-            </div>
+            </div>*/}
           </div>
 
           <Team

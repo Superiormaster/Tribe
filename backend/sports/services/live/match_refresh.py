@@ -3,9 +3,7 @@ from __future__ import annotations
 from django.utils import timezone
 
 from sports.models import Match
-
 from sports.serializers import MatchListSerializer
-
 from sports.services.cache import SportsCache
 
 
@@ -27,17 +25,10 @@ class LiveMatchRefreshMixin:
         Determine provider refresh frequency from
         the number of active viewers.
 
-        High interest:
-            5+ viewers -> 2 minutes
-
-        Normal interest:
-            2-4 viewers -> 5 minutes
-
-        Low interest:
-            1 viewer -> 10 minutes
-
-        No viewers:
-            No provider refresh should occur.
+        5+ viewers: 2 minutes
+        2-4 viewers: 5 minutes
+        1 viewer: 10 minutes
+        0 viewers: no refresh is allowed.
         """
 
         viewers = self.get_live_viewer_count(match)
@@ -48,20 +39,27 @@ class LiveMatchRefreshMixin:
         if viewers >= 2:
             return self.NORMAL_REFRESH
 
-        if viewers == 1:
-            return self.LOW_INTEREST_REFRESH
-
         return self.LOW_INTEREST_REFRESH
+
+    @staticmethod
+    def _provider_response_is_successful(response) -> bool:
+        """
+        Reject unsuccessful or invalid provider responses.
+        """
+
+        return (
+            response is not None
+            and getattr(response, "success", False) is True
+        )
 
     def should_refresh_live_match(
         self,
         match: Match,
     ) -> bool:
 
-        if not match.is_live:
+        if not match.is_live or match.is_finished:
             return False
 
-        # No active viewers/monitor means no provider refresh.
         if not SportsCache.is_live_monitor_active(
             match.provider_id
         ):
@@ -72,18 +70,14 @@ class LiveMatchRefreshMixin:
         if viewer_count <= 0:
             return False
 
-        # Never synced before.
         if not match.last_provider_sync:
             return True
 
         elapsed = (
-            timezone.now()
-            - match.last_provider_sync
+            timezone.now() - match.last_provider_sync
         ).total_seconds()
 
-        interval = self.get_refresh_interval(match)
-
-        return elapsed >= interval
+        return elapsed >= self.get_refresh_interval(match)
 
     def get_live_match_fresh(
         self,
@@ -92,7 +86,7 @@ class LiveMatchRefreshMixin:
         """
         Return the freshest available live match snapshot.
 
-        match_id is always the local Django Match ID.
+        match_id is the local Django Match ID.
         Provider and Redis operations use match.provider_id.
         """
 
@@ -119,24 +113,37 @@ class LiveMatchRefreshMixin:
             if not self.should_refresh_live_match(match):
                 return cached
 
-        if not match.is_live:
-            return cached if cached is not None else MatchListSerializer(match).data
-
-        if not SportsCache.is_live_monitor_active(provider_match_id):
-            return cached if cached is not None else MatchListSerializer(match).data
+        if not match.is_live or match.is_finished:
+            return (
+                cached
+                if cached is not None
+                else MatchListSerializer(match).data
+            )
 
         if not self.should_refresh_live_match(match):
-            return cached if cached is not None else MatchListSerializer(match).data
+            return (
+                cached
+                if cached is not None
+                else MatchListSerializer(match).data
+            )
 
         if not self.provider.can_make_request(priority="live"):
-            return cached if cached is not None else MatchListSerializer(match).data
+            return (
+                cached
+                if cached is not None
+                else MatchListSerializer(match).data
+            )
 
         lock_token = SportsCache.acquire_live_refresh_lock(
             provider_match_id
         )
 
         if lock_token is None:
-            return cached if cached is not None else MatchListSerializer(match).data
+            return (
+                cached
+                if cached is not None
+                else MatchListSerializer(match).data
+            )
 
         try:
             match.refresh_from_db()
@@ -152,15 +159,24 @@ class LiveMatchRefreshMixin:
 
             try:
                 response = self.provider.get_live_match(
-                    provider_match_id
+                    provider_match_id,
+                    priority="live",
                 )
+
+                if not self._provider_response_is_successful(
+                    response
+                ):
+                    raise ValueError(
+                        "Provider returned an unsuccessful response."
+                    )
 
                 rows = self._extract_rows(response)
 
             except Exception as exc:
                 print(
-                    f"Live match provider refresh failed "
-                    f"for {provider_match_id}: {exc}"
+                    "[LIVE MATCH] Provider refresh failed "
+                    f"for {provider_match_id}: {exc}",
+                    flush=True,
                 )
 
                 cached = SportsCache.get_match(provider_match_id)
@@ -187,6 +203,11 @@ class LiveMatchRefreshMixin:
                     else MatchListSerializer(match).data
                 )
 
+            if not synced_match.is_live or synced_match.is_finished:
+                SportsCache.delete_match(provider_match_id)
+
+                return MatchListSerializer(synced_match).data
+
             data = MatchListSerializer(synced_match).data
 
             SportsCache.set_match(
@@ -210,7 +231,7 @@ class LiveMatchRefreshMixin:
         """
         Synchronize the main live score/status for one match.
 
-        match_id is always the local Django Match ID.
+        match_id is the local Django Match ID.
         """
 
         match = (
@@ -230,7 +251,9 @@ class LiveMatchRefreshMixin:
 
         provider_match_id = match.provider_id
 
-        if not SportsCache.is_live_monitor_active(provider_match_id):
+        if not SportsCache.is_live_monitor_active(
+            provider_match_id
+        ):
             return match
 
         if not self.provider.can_make_request(priority="live"):
@@ -242,12 +265,20 @@ class LiveMatchRefreshMixin:
                 priority="live",
             )
 
+            if not self._provider_response_is_successful(
+                response
+            ):
+                raise ValueError(
+                    "Provider returned an unsuccessful response."
+                )
+
             rows = self._extract_rows(response)
 
         except Exception as exc:
             print(
-                f"Live match provider refresh failed "
-                f"for {provider_match_id}: {exc}"
+                "[LIVE MATCH] Provider synchronization failed "
+                f"for {provider_match_id}: {exc}",
+                flush=True,
             )
             return match
 
@@ -284,7 +315,7 @@ class LiveMatchRefreshMixin:
                 "reason": "not_found",
             }
 
-        if not match.is_live:
+        if not match.is_live or match.is_finished:
             return {
                 "refreshed": False,
                 "reason": "not_live",
@@ -292,13 +323,17 @@ class LiveMatchRefreshMixin:
 
         provider_match_id = match.provider_id
 
-        if not SportsCache.is_live_monitor_active(provider_match_id):
+        if not SportsCache.is_live_monitor_active(
+            provider_match_id
+        ):
             return {
                 "refreshed": False,
                 "reason": "not_monitored",
             }
 
-        viewers = SportsCache.get_live_viewer_count(provider_match_id)
+        viewers = SportsCache.get_live_viewer_count(
+            provider_match_id
+        )
 
         if viewers <= 0:
             return {
@@ -339,19 +374,23 @@ class LiveMatchRefreshMixin:
         try:
             match.refresh_from_db()
 
-            if not match.is_live:
+            if not match.is_live or match.is_finished:
                 return {
                     "refreshed": False,
                     "reason": "not_live",
                 }
 
-            if not SportsCache.is_live_monitor_active(provider_match_id):
+            if not SportsCache.is_live_monitor_active(
+                provider_match_id
+            ):
                 return {
                     "refreshed": False,
                     "reason": "monitor_expired",
                 }
 
-            viewers = SportsCache.get_live_viewer_count(provider_match_id)
+            viewers = SportsCache.get_live_viewer_count(
+                provider_match_id
+            )
 
             if viewers <= 0:
                 return {
@@ -378,7 +417,14 @@ class LiveMatchRefreshMixin:
                 priority="live",
             )
 
-            # Pass the complete ProviderResponse.
+            if not self._provider_response_is_successful(
+                response
+            ):
+                return {
+                    "refreshed": False,
+                    "reason": "provider_error",
+                }
+
             rows = self._extract_rows(response)
 
             if not rows:
@@ -403,9 +449,16 @@ class LiveMatchRefreshMixin:
                 timeout=SportsCache.TTL_LIVE,
             )
 
-            SportsCache.set_live_matches(
-                self.get_cached_live_matches()
-            )
+            # Rebuild the global Redis snapshot using serialized data.
+            # Do not pass a Django QuerySet directly to SportsCache.
+            current_live_matches = self.get_cached_live_matches()
+
+            snapshot = MatchListSerializer(
+                current_live_matches,
+                many=True,
+            ).data
+
+            SportsCache.set_live_matches(snapshot)
 
             return {
                 "refreshed": True,
@@ -417,8 +470,9 @@ class LiveMatchRefreshMixin:
 
         except Exception as exc:
             print(
-                f"refresh_live_match_if_due failed "
-                f"for {provider_match_id}: {exc}"
+                "[LIVE MATCH] refresh_live_match_if_due failed "
+                f"for {provider_match_id}: {exc}",
+                flush=True,
             )
 
             return {

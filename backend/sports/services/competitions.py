@@ -551,6 +551,119 @@ class CompetitionService:
 
         return []
 
+    def sync_competition_from_fixture(
+        self,
+        league: dict[str, Any],
+    ) -> Competition | None:
+        """
+        Create or retrieve a competition using fixture data.
+    
+        Fixture responses contain country as a string,
+        unlike competition catalog responses.
+        """
+    
+        if not isinstance(league, dict):
+            return None
+    
+        provider_id = self._to_int(
+            league.get("id")
+        )
+    
+        if not provider_id:
+            return None
+    
+        name = self._clean_string(
+            league.get("name")
+        ) or f"Competition {provider_id}"
+    
+        country_name = self._clean_string(
+            league.get("country")
+        )
+    
+        country = None
+    
+        if country_name:
+            country, _ = Country.objects.get_or_create(
+                name=country_name,
+                defaults={
+                    "flag_url": self._clean_string(
+                        league.get("flag")
+                    ),
+                },
+            )
+    
+            if not country.flag_url:
+                flag_url = self._clean_string(
+                    league.get("flag")
+                )
+    
+                if flag_url:
+                    country.flag_url = flag_url
+                    country.save(
+                        update_fields=[
+                            "flag_url",
+                            "updated_at",
+                        ]
+                    )
+    
+        competition, created = (
+            Competition.objects.get_or_create(
+                provider_id=provider_id,
+                defaults={
+                    "name": name,
+                    "short_name": (
+                        self._clean_string(
+                            league.get("code")
+                        ) or name
+                    ),
+                    "type": self._clean_string(
+                        league.get("type")
+                    ),
+                    "logo_url": self._clean_string(
+                        league.get("logo")
+                    ),
+                    "country": country,
+                    "provider_data": league,
+                    "is_active": True,
+                },
+            )
+        )
+    
+        if not created:
+            update_fields = []
+    
+            if not competition.country_id and country:
+                competition.country = country
+                update_fields.append("country")
+    
+            if not competition.logo_url:
+                logo = self._clean_string(
+                    league.get("logo")
+                )
+    
+                if logo:
+                    competition.logo_url = logo
+                    update_fields.append("logo_url")
+    
+            if not competition.short_name:
+                short_name = (
+                    self._clean_string(
+                        league.get("code")
+                    ) or name
+                )
+    
+                competition.short_name = short_name
+                update_fields.append("short_name")
+    
+            if update_fields:
+                update_fields.append("updated_at")
+    
+                competition.save(
+                    update_fields=update_fields
+                )
+    
+        return competition
+
     @staticmethod
     def _clean_string(
         value: Any,

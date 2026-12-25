@@ -880,20 +880,22 @@ class APIFootballProvider(HTTPBasedSportsProvider):
   
     def get_live_matches(self, **params) -> ProviderResponse:
 
-      print("\n🔴 APIFOOTBALL get_live_matches()")
-      print(f"Parameters: {params}")
+        print("\n🔴 APIFOOTBALL get_live_matches()")
+        print(f"Parameters: {params}")
+    
+        return self._request(
+            "/fixtures",
+            params={
+                "live": "all",
+                **params,
+            },
+            priority="live",
+        )
   
-      return self._request(
-          "/fixtures",
-          params={
-              "live": "all",
-              **params,
-          },
-      )
-
     def get_live_match(
         self,
         match_id: int,
+        priority: str = "live",
         **params,
     ) -> ProviderResponse:
     
@@ -903,6 +905,7 @@ class APIFootballProvider(HTTPBasedSportsProvider):
                 "id": match_id,
                 **params,
             },
+            priority=priority,
         )
 
     def get_matches_by_ids(

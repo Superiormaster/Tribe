@@ -52,6 +52,123 @@ const API_URL = (
 const DEFAULT_PAGE_SIZE = 20;
 const GLOBAL_HEARTBEAT_INTERVAL = 30_000;
 
+// ============================================================
+// SHARED GLOBAL LIVE MONITOR
+// ============================================================
+
+let monitorSubscribers = 0;
+
+let monitorRegistered = false;
+
+let monitorStartPromise: Promise<void> | null = null;
+
+let monitorHeartbeatTimer:
+  | ReturnType<typeof setInterval>
+  | null = null;
+
+let monitorStopTimer:
+  | ReturnType<typeof setTimeout>
+  | null = null;
+
+const MONITOR_STOP_DELAY = 2_000;
+
+async function startSharedGlobalMonitor() {
+  if (monitorRegistered) {
+    return;
+  }
+
+  if (!monitorStartPromise) {
+    monitorStartPromise = (async () => {
+      await startGlobalLiveMonitor();
+
+      monitorRegistered = true;
+
+      if (monitorHeartbeatTimer) {
+        clearInterval(monitorHeartbeatTimer);
+      }
+
+      monitorHeartbeatTimer = setInterval(() => {
+        void heartbeatGlobalLiveMonitor().catch((error) => {
+          console.warn(
+            "[LIVE MONITOR] Heartbeat failed:",
+            error
+          );
+        });
+      }, GLOBAL_HEARTBEAT_INTERVAL);
+    })().finally(() => {
+      monitorStartPromise = null;
+    });
+  }
+
+  await monitorStartPromise;
+}
+
+async function stopSharedGlobalMonitor() {
+  if (monitorStopTimer) {
+    clearTimeout(monitorStopTimer);
+  }
+
+  monitorStopTimer = setTimeout(async () => {
+    monitorStopTimer = null;
+
+    if (monitorSubscribers > 0) {
+      return;
+    }
+
+    try {
+      if (monitorStartPromise) {
+        await monitorStartPromise;
+      }
+
+      if (monitorSubscribers > 0) {
+        return;
+      }
+
+      if (monitorHeartbeatTimer) {
+        clearInterval(monitorHeartbeatTimer);
+        monitorHeartbeatTimer = null;
+      }
+
+      if (monitorRegistered) {
+        await stopGlobalLiveMonitor();
+        monitorRegistered = false;
+      }
+    } catch (error) {
+      console.warn(
+        "[LIVE MONITOR] Stop failed:",
+        error
+      );
+    }
+  }, MONITOR_STOP_DELAY);
+}
+
+function subscribeToGlobalLiveMonitor() {
+  monitorSubscribers += 1;
+
+  if (monitorStopTimer) {
+    clearTimeout(monitorStopTimer);
+    monitorStopTimer = null;
+  }
+
+  void startSharedGlobalMonitor().catch((error) => {
+    console.warn(
+      "[LIVE MONITOR] Registration failed:",
+      error
+    );
+  });
+
+  return () => {
+    monitorSubscribers = Math.max(
+      0,
+      monitorSubscribers - 1
+    );
+
+    if (monitorSubscribers === 0) {
+      void stopSharedGlobalMonitor();
+    }
+  };
+}
+
 export function useLiveMatches({
   enabled = true,
   autoRefresh = true,
@@ -221,67 +338,16 @@ export function useLiveMatches({
   // ============================================================
   // GLOBAL LIVE VIEWER REGISTRATION
   // ============================================================
-
+  
   useEffect(() => {
     if (!enabled) {
       return;
     }
-
-    let mounted = true;
-    let registered = false;
-
-    let heartbeatTimer:
-      | ReturnType<typeof setInterval>
-      | null = null;
-
-    const registerViewer = async () => {
-      try {
-        await startGlobalLiveMonitor();
-
-        if (!mounted) {
-          await stopGlobalLiveMonitor().catch(
-            () => undefined
-          );
-          return;
-        }
-
-        registered = true;
-
-        heartbeatTimer = setInterval(() => {
-          void heartbeatGlobalLiveMonitor().catch(
-            (error) => {
-              console.warn(
-                "[LIVE MONITOR] Heartbeat failed:",
-                error
-              );
-            }
-          );
-        }, GLOBAL_HEARTBEAT_INTERVAL);
-      } catch (error) {
-        console.warn(
-          "[LIVE MONITOR] Registration failed:",
-          error
-        );
-      }
-    };
-
-    void registerViewer();
-
+  
+    const unsubscribe = subscribeToGlobalLiveMonitor();
+  
     return () => {
-      mounted = false;
-
-      if (heartbeatTimer) {
-        clearInterval(heartbeatTimer);
-      }
-
-      if (registered) {
-        void stopGlobalLiveMonitor().catch((error) => {
-          console.warn(
-            "[LIVE MONITOR] Stop request failed:",
-            error
-          );
-        });
-      }
+      unsubscribe();
     };
   }, [enabled]);
 

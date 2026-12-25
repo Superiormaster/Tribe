@@ -7,12 +7,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from sports.models import (
-    Competition,
     CompetitionSeason,
     Match,
     Team,
-    Country,
 )
+from sports.services.competitions import CompetitionService
 
 from .utils import MatchUtilsMixin
 
@@ -129,50 +128,20 @@ class MatchFixturesMixin(MatchUtilsMixin):
         if not home_team or not away_team:
             return None
 
-        competition_provider_id = self._to_int(
-            league.get("id")
+        competition_service = CompetitionService(
+            provider=self.provider
         )
-
-        if not competition_provider_id:
-            return None
-
+  
         competition = (
-            Competition.objects
-            .filter(
-                provider_id=competition_provider_id,
+            competition_service.sync_competition_from_fixture(
+                league
             )
-            .first()
         )
-
+  
         if not competition:
             return None
-
-        # Fill missing competition country using fixture data.
-        # Never overwrite an existing competition country.
-
-        if not competition.country_id:
-            country_name = self._clean_string(
-                league.get("country")
-            )
-
-            if country_name:
-                country, _ = Country.objects.get_or_create(
-                    name=country_name,
-                    defaults={
-                        "flag_url": self._clean_string(
-                            league.get("flag")
-                        ),
-                    },
-                )
-
-                competition.country = country
-
-                competition.save(
-                    update_fields=[
-                        "country",
-                        "updated_at",
-                    ]
-                )
+  
+        competition_provider_id = competition.provider_id
 
         season_value = self._to_int(
             league.get("season")
@@ -184,16 +153,15 @@ class MatchFixturesMixin(MatchUtilsMixin):
             season_provider_id = (
                 competition_provider_id * 1_000_000
             ) + season_value
-
+        
             season, _ = CompetitionSeason.objects.update_or_create(
                 competition=competition,
                 season=season_value,
                 defaults={
                     "provider_id": season_provider_id,
                     "name": str(season_value),
-                    "is_current": False,
                     "provider_data": {
-                        "competition": league.get("id"),
+                        "competition": competition_provider_id,
                         "season": season_value,
                     },
                 },

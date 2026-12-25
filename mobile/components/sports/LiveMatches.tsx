@@ -165,7 +165,7 @@ function LiveMatchRow({
             />
 
             <Text className="text-xs font-bold uppercase text-red-600 dark:text-red-400">
-              {minute}
+              Live{/*}{minute}*/}
             </Text>
           </View>
 

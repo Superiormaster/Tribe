@@ -53,6 +53,7 @@ from .views import (
     sports_cleanup_cron,
     sports_players_cron,
     sports_standings_cron,
+    sports_live_matches_cron,
     sports_popular_competitions_cron,
     sports_players_by_season_cron,
     sports_historical_match_details_cron,
@@ -152,6 +153,12 @@ urlpatterns = [
         "internal/cron/sports/recent-results/",
         sports_recent_results_cron,
         name="sports-recent-results-cron",
+    ),
+
+    path(
+        "internal/cron/sports/live-matches/",
+        sports_live_matches_cron,
+        name="sports-live-matches-cron",
     ),
 
     path(

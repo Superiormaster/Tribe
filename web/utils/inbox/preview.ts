@@ -7,7 +7,9 @@ export type PreviewIconType =
   | "audio"
   | "gif"
   | "sticker"
+  | "file"
   | null;
+
 
 
 export function getOfflinePreview(msg?: any) {
@@ -57,6 +59,12 @@ export function getOfflinePreview(msg?: any) {
         icon: "sticker" as PreviewIconType,
       };
 
+    case "file":
+      return {
+        text: `${prefix}${msg.file_name || msg.name || "Document"}`,
+        icon: "file" as PreviewIconType,
+      };
+
     default:
       return {
         text: `${prefix}${
@@ -98,6 +106,9 @@ function getReplyPreviewText(reply: any): string {
     case "sticker":
       return "Sticker";
 
+    case "file":
+      return reply.file_name || reply.name || "Document";
+  
     default:
       return (
         reply.text ??
@@ -130,6 +141,9 @@ export function getPreviewData(
   let text =
     chat.text ||
     chat.encrypted_text ||
+    chat.file_name ||
+    chat.last_file_name ||
+    chat.name ||
     "";
 
   let previewIcon:
@@ -159,6 +173,11 @@ export function getPreviewData(
     case "gif":
       text = "GIF";
       previewIcon = "gif";
+      break;
+
+    case "file":
+      text = "Document";
+      previewIcon = "file";
       break;
 
     case "sticker":

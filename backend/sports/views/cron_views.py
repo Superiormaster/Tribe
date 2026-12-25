@@ -5,6 +5,8 @@ from django.core.management import call_command
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from sports.tasks import sync_sports_fixtures
+from sports.tasks import scheduled_live_matches_refresh
 
 
 def _authorize_sports_cron(request):
@@ -51,90 +53,75 @@ def _run_command(command_name, **kwargs):
 @csrf_exempt
 @require_POST
 def sports_today_cron(request):
+
     authorized, response = _authorize_sports_cron(request)
 
     if not authorized:
         return response
 
-    try:
-        _run_command(
-            "sync_today_matches",
-        )
+    task = sync_sports_fixtures.delay(
+        mode="today",
+    )
 
-        return JsonResponse({
+    return JsonResponse(
+        {
             "ok": True,
+            "queued": True,
             "job": "sync_today_matches",
-        })
-
-    except Exception as exc:
-        return JsonResponse(
-            {
-                "ok": False,
-                "job": "sync_today_matches",
-                "error": str(exc),
-            },
-            status=500,
-        )
+            "task_id": task.id,
+        },
+        status=202,
+    )
 
 
 @csrf_exempt
 @require_POST
 def sports_upcoming_cron(request):
+
     authorized, response = _authorize_sports_cron(request)
 
     if not authorized:
         return response
 
-    try:
-        _run_command(
-            "sync_upcoming_matches",
-            days=1,
-        )
+    task = sync_sports_fixtures.delay(
+        mode="upcoming",
+        days=1,
+    )
 
-        return JsonResponse({
+    return JsonResponse(
+        {
             "ok": True,
+            "queued": True,
             "job": "sync_upcoming_matches",
             "days": 1,
-        })
-
-    except Exception as exc:
-        return JsonResponse(
-            {
-                "ok": False,
-                "job": "sync_upcoming_matches",
-                "error": str(exc),
-            },
-            status=500,
-        )
+            "task_id": task.id,
+        },
+        status=202,
+    )
 
 
 @csrf_exempt
 @require_POST
 def sports_recent_results_cron(request):
+
     authorized, response = _authorize_sports_cron(request)
 
     if not authorized:
         return response
 
-    try:
-        _run_command(
-            "sync_recent_results",
-        )
+    task = sync_sports_fixtures.delay(
+        mode="recent_results",
+    )
 
-        return JsonResponse({
+    return JsonResponse(
+        {
             "ok": True,
+            "queued": True,
             "job": "sync_recent_results",
-        })
-
-    except Exception as exc:
-        return JsonResponse(
-            {
-                "ok": False,
-                "job": "sync_recent_results",
-                "error": str(exc),
-            },
-            status=500,
-        )
+            "task_id": task.id,
+        },
+        status=202,
+    )
 
 
 @csrf_exempt
@@ -370,3 +357,44 @@ def sports_historical_match_details_cron(request):
             },
             status=500,
         )
+
+@csrf_exempt
+@require_POST
+def sports_live_matches_cron(request):
+    """
+    Scheduled global live-match refresh.
+
+    The external Cron Job calls this endpoint every 5 minutes.
+
+    This endpoint does not call API-Football directly.
+    It only queues a Celery task.
+
+    The Celery task determines whether:
+    - Matches are approaching kickoff.
+    - Matches are expected to be playing.
+    - A refresh is due.
+    - Daily live API quota is available.
+    """
+
+    authorized, response = _authorize_sports_cron(request)
+
+    if not authorized:
+        return response
+
+    try:
+        task = scheduled_live_matches_refresh.delay()
+
+        return JsonResponse({
+            "ok": True,
+            "queued": True,
+            "job": "scheduled_live_matches_refresh",
+            "task_id": task.id,
+        }, status=202)
+
+    except Exception as exc:
+
+        return JsonResponse({
+            "ok": False,
+            "job": "scheduled_live_matches_refresh",
+            "error": str(exc),
+        }, status=503)

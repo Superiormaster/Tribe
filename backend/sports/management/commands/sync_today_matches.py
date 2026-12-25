@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from sports.tasks import get_sports_sync_date
+from sports.tasks import sync_sports_fixtures
 
 
 class Command(BaseCommand):
@@ -24,12 +25,12 @@ class Command(BaseCommand):
 
         service = MatchService()
 
-        matches = service.sync_matches(
-            date_value=sync_date,
+        matches = sync_sports_fixtures.delay(
+            mode="today",
         )
 
         self.stdout.write(
-            f"Matches synchronized: {len(matches)}"
+            f"Matches synchronized: {(matches)}"
         )
 
         self.stdout.write(

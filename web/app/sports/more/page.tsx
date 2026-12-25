@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Trophy,
   Radio,
+  Target,
 } from "lucide-react";
 
 const MORE_ITEMS = [
@@ -40,6 +41,12 @@ const MORE_ITEMS = [
     description: "Find teams and view their latest matches.",
     href: "/sports/teams",
     icon: Users,
+  },
+  {
+    label: "Football Challenges",
+    description: "Stake football challenges to earn TRBC.",
+    href: "/challenges/football",
+    icon: Target,
   },
   {
     label: "Sports News",

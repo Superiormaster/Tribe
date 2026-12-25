@@ -127,6 +127,14 @@ export default function LiveMatchCard({
               {homeScore} - {awayScore}
             </Text>
 
+            <View className="mt-1.5 flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 dark:bg-indigo-950/40">
+              <CircleDot className="h-3 w-3 animate-pulse text-indigo-600 dark:text-indigo-400" />
+            
+              <Text className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
+                LIVE
+              </Text>
+            </Text>
+            {/*}
             <View className="mt-1.5 flex-row items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 dark:bg-indigo-950/40">
               <Activity
                 size={12}
@@ -137,7 +145,7 @@ export default function LiveMatchCard({
                 now={now}
                 match={match}
               />
-            </View>
+            </View>*/}
           </View>
 
           <Team

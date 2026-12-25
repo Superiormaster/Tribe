@@ -107,15 +107,9 @@ class LiveMatchesView(ListAPIView):
     """
     GET /api/sports/matches/live/
 
-    Paginated public live-match list.
+    Returns today's live matches only.
 
-    Redis
-        ↓
-    PostgreSQL
-    ↓
-    Response
-
-    This endpoint NEVER calls API-Football directly.
+    Does not call the external provider.
     """
 
     permission_classes = [AllowAny]
@@ -123,10 +117,14 @@ class LiveMatchesView(ListAPIView):
     pagination_class = FixturesPagination
 
     def get_queryset(self):
+        today = timezone.localdate()
+
         return (
             Match.objects
             .filter(
                 is_live=True,
+                is_finished=False,
+                kickoff_at__date=today,
             )
             .select_related(
                 "home_team",
@@ -317,17 +315,73 @@ class MatchLineupsView(APIView):
 class GlobalLiveMatchMonitorView(APIView):
     permission_classes = [AllowAny]
 
+    ENQUEUE_LOCK_TIMEOUT = 30
+
+    @classmethod
+    def queue_refresh(cls, force=False):
+        """
+        Queue one global refresh task.
+
+        The Redis enqueue lock prevents simultaneous
+        requests from dispatching duplicate tasks.
+        """
+
+        enqueue_lock_key = SportsCache.key(
+            "live",
+            "global",
+            "enqueue-lock",
+        )
+
+        acquired = cache.add(
+            enqueue_lock_key,
+            "1",
+            timeout=cls.ENQUEUE_LOCK_TIMEOUT,
+        )
+        print("Acquired", acquired)
+
+        if not acquired:
+            return False
+
+        try:
+            result = refresh_live_matches_global.delay(
+                force=force,
+            )
+
+            print(
+                "[GLOBAL LIVE MONITOR] Refresh queued | "
+                f"Force: {force} | "
+                f"Task ID: {result.id}",
+                flush=True,
+            )
+
+            return True
+
+        except Exception as exc:
+
+            cache.delete(enqueue_lock_key)
+
+            print(
+                "[GLOBAL LIVE MONITOR] Enqueue failed | "
+                f"Error: {exc}",
+                flush=True,
+            )
+
+            raise
+
     def post(self, request):
 
         viewer_id = request.headers.get("X-Viewer-ID")
 
         if not viewer_id:
             return Response(
-                {
-                    "detail": "Viewer ID is required."
-                },
+                {"detail": "Viewer ID is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # Check the viewer count BEFORE registering this viewer.
+        previous_viewers = (
+            SportsCache.get_global_live_viewer_count()
+        )
 
         service = LiveMatchService()
 
@@ -337,65 +391,30 @@ class GlobalLiveMatchMonitorView(APIView):
 
         if not registered:
             return Response(
-                {
-                    "detail": "Unable to register live viewer."
-                },
+                {"detail": "Unable to register live viewer."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Check whether live matches already exist
-        # in Redis or PostgreSQL.
+        # A transition from zero viewers to one viewer
+        # represents a new monitoring session.
+        #
+        # Always fetch fresh provider data for a new session,
+        # even if Redis/PostgreSQL contain old live matches.
 
-        cached_matches = SportsCache.get_live_matches()
+        if previous_viewers == 0:
 
-        database_has_live_matches = (
-            Match.objects.filter(is_live=True).exists()
-        )
+            self.queue_refresh(force=True)
 
-        no_cached_matches = not cached_matches
-        no_database_matches = not database_has_live_matches
-
-        if no_cached_matches and no_database_matches:
-
-            # Prevent simultaneous registrations from
-            # dispatching duplicate initial refresh tasks.
-
-            enqueue_lock_key = SportsCache.key(
-                "live",
-                "global",
-                "initial-enqueue-lock",
+            print(
+                "[GLOBAL LIVE MONITOR] New session started | "
+                f"Viewer: {viewer_id}",
+                flush=True,
             )
-
-            acquired = cache.add(
-                enqueue_lock_key,
-                "1",
-                timeout=30,
-            )
-
-            if acquired:
-                try:
-                    result = refresh_live_matches_global.delay()
-
-                    print(
-                        "[GLOBAL LIVE MONITOR] Initial refresh queued | "
-                        f"Task ID: {result.id}",
-                        flush=True,
-                    )
-
-                except Exception as exc:
-                    cache.delete(enqueue_lock_key)
-
-                    print(
-                        "[GLOBAL LIVE MONITOR] Initial refresh enqueue failed | "
-                        f"Error: {exc}",
-                        flush=True,
-                    )
-
-                    raise
 
         return Response({
             "monitoring": True,
             "scope": "global",
+            "new_session": previous_viewers == 0,
         })
 
 
@@ -408,9 +427,7 @@ class GlobalLiveMatchHeartbeatView(APIView):
 
         if not viewer_id:
             return Response(
-                {
-                    "detail": "Viewer ID is required."
-                },
+                {"detail": "Viewer ID is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -422,18 +439,36 @@ class GlobalLiveMatchHeartbeatView(APIView):
 
         if not active:
             return Response(
-                {
-                    "monitoring": False,
-                },
+                {"monitoring": False},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Heartbeat only renews viewer presence.
-        # It does not enqueue another refresh task.
+        queued = False
+
+        # Heartbeats happen every 30 seconds.
+        # Only enqueue when the configured interval is due.
+
+        if SportsCache.is_global_live_refresh_due():
+
+            try:
+                queued = GlobalLiveMatchMonitorView.queue_refresh(
+                    force=False,
+                )
+
+            except Exception:
+                return Response(
+                    {
+                        "monitoring": True,
+                        "refresh_queued": False,
+                        "detail": "Refresh could not be queued.",
+                    },
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
 
         return Response({
             "monitoring": True,
             "scope": "global",
+            "refresh_queued": queued,
         })
 
 
@@ -446,9 +481,7 @@ class GlobalLiveMatchStopView(APIView):
 
         if not viewer_id:
             return Response(
-                {
-                    "detail": "Viewer ID is required."
-                },
+                {"detail": "Viewer ID is required."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -460,6 +493,7 @@ class GlobalLiveMatchStopView(APIView):
 
         return Response({
             "monitoring": False,
+            "scope": "global",
         })
 
 class MatchDetailMonitorView(APIView):

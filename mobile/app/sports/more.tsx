@@ -9,6 +9,7 @@ import {
   CalendarDays,
   Trophy,
   Radio,
+  Target,
 } from "lucide-react-native";
 
 import {
@@ -42,6 +43,12 @@ const MORE_ITEMS = [
     description: "Find teams and view their latest matches.",
     href: "/sports/teams",
     icon: Users,
+  },
+  {
+    label: "Football Challenges",
+    description: "Stake football challenges to earn TRBC.",
+    href: "/challenges/football",
+    icon: Target,
   },
   {
     label: "Sports News",

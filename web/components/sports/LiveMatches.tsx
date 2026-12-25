@@ -129,7 +129,7 @@ function LiveMatchRow({
         <div className="flex w-16 shrink-0 flex-col items-center justify-center">
           <span className="flex items-center gap-1.5 text-xs font-bold uppercase text-red-600 dark:text-red-400">
             <CircleDot className="h-3.5 w-3.5 animate-pulse" />
-            {minute}
+            Live{/*{minute}*/}
           </span>
 
           <span className="mt-1 text-[11px] text-gray-400 dark:text-gray-500">

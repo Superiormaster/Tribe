@@ -261,9 +261,7 @@ function LiveHero({
           </Text>
 
           <Text className="mt-2 max-w-xl text-sm leading-6 text-gray-500 dark:text-gray-400">
-            Follow today's matches with live
-            scores, match status and updates in
-            real time.
+            Follow today's football matches with live scores and match updates, refreshed every 15 minutes so you can stay up to date with the action.
           </Text>
         </View>
 

@@ -11,6 +11,7 @@ import {
   Radio,
   Trophy,
   Users,
+  Target,
 } from "lucide-react";
 
 interface SportsMobileNavProps {
@@ -37,6 +38,11 @@ const NAV_ITEMS = [
     label: "Competitions",
     href: "/sports/competitions",
     icon: Trophy,
+  },
+  {
+    label: "Football Challenges",
+    href: "/challenges/football",
+    icon: Target,
   },
   {
     label: "Teams",

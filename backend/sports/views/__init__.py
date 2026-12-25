@@ -64,6 +64,7 @@ from .cron_views import (
     sports_popular_competitions_cron,
     sports_players_by_season_cron,
     sports_standings_cron,
+    sports_live_matches_cron,
     sports_historical_match_details_cron,
 )
 

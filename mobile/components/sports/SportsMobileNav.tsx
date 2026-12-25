@@ -16,6 +16,7 @@ import {
   Home,
   Radio,
   Trophy,
+  Target,
   Users,
 } from "lucide-react-native";
 
@@ -48,6 +49,11 @@ const NAV_ITEMS = [
     label: "Teams",
     href: "/sports/teams",
     icon: Users,
+  },
+  {
+    label: "Football Challenges",
+    href: "/challenges/football",
+    icon: Target,
   },
 ];
 
