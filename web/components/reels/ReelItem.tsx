@@ -1,6 +1,11 @@
 'use client';
 
-import { useRef, useEffect, useState } from "react";
+import {
+  useRef,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
 import { Heart, RefreshCw } from "lucide-react";
 import ReelSpinner from "@/components/Spinner";
 import { useSmartPostView } from "@/lib/useSmartPostView";
@@ -55,22 +60,26 @@ export default function ReelItem({
   const reelVideoRef=
     useRef<HTMLVideoElement>(null);
   
+  const handlePostViewed = useCallback(
+    (views: number) => {
+      reelsState.setReels((prev: any[]) =>
+        prev.map((r: any) =>
+          Number(r.id) === Number(reel.id)
+            ? {
+                ...r,
+                views_count: views,
+              }
+            : r
+        )
+      );
+    },
+    [reelsState.setReels, reel.id]
+  );
+  
   useSmartPostView({
     post: reel,
     ref: reelVideoRef,
-    onViewed: (views) => {
-
-        reelsState.setReels((prev: any) =>
-            prev.map((r: any) =>
-                r.id === reel.id
-                    ? {
-                          ...r,
-                          views_count: views,
-                      }
-                    : r
-            )
-        );
-    },
+    onViewed: handlePostViewed,
   });
 
   useSmartBoostView({

@@ -1086,8 +1086,13 @@ class PostViewSet(viewsets.ModelViewSet):
     def view(self, request, pk=None):
         post = self.get_object()
         user = request.user
+  
+        post = Post.objects.select_for_update().get(
+            pk=post.pk
+        )
+  
         MIN_QUALIFIED_WATCH_TIME = 3.0
-    
+  
         # Safely parse incoming values.
         try:
             watch_time = max(
