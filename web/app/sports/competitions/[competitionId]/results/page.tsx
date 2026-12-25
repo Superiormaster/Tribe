@@ -46,7 +46,9 @@ export default function CompetitionResultsPage({
     refetch: refetchStandings,
   } = useStandings({ competitionId });
 
-  const results = competitionMatchesData?.results ?? [];
+  const results = Array.isArray(competitionMatchesData?.results)
+    ? competitionMatchesData.results
+    : [];
 
   const loading = competitionLoading || matchesLoading;
   const error = competitionError || matchesError;
@@ -149,7 +151,11 @@ export default function CompetitionResultsPage({
                 </p>
 
                 <p className="mt-1 text-sm text-slate-400">
-                  {error}
+                  {typeof error === "string"
+                    ? error
+                    : error instanceof Error
+                      ? error.message
+                      : "Something went wrong. Please try again."}
                 </p>
 
                 <button
