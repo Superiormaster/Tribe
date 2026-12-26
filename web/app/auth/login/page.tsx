@@ -297,7 +297,7 @@ export default function LoginPage() {
 
         <div id="googleSignInDiv"></div>
 
-        {/* Google Play Store */}
+        {/* Google Play Store */}{/*
         <a
           href="#"
           target="_blank"
@@ -314,7 +314,7 @@ export default function LoginPage() {
               Google Play
             </p>
           </div>
-        </a>
+        </a>*/}
         
         <p className="text-sm text-gray-500 text-center">
           Don’t have an account?{" "}
