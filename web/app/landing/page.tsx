@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import Image from "next/image";
 import {
   CalendarDays,
@@ -19,9 +19,17 @@ import AppLink from "@/components/AppLink";
 import LoadingScreen from "@/components/LoadingScreen";
 import { UserContext } from "@/components/UserContext";
 import { useNavigation } from "@/utils/useNavigation";
+import { captureReferralCode } from "@/lib/referrals";
 
 export default function Home() {
   const { replace } = useNavigation();
+
+  // Capture referral code immediately when someone opens
+  // a referral link to the Tribe landing page.
+  useEffect(() => {
+    captureReferralCode();
+  }, []);
+  
   const { user, authReady, loadingUser } =
     useContext(UserContext)!;
 

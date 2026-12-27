@@ -66,8 +66,7 @@ class ReferralSummaryView(APIView):
             request.user
         )
 
-        serializer = ReferralSummarySerializer(data=summary)
-        serializer.is_valid(raise_exception=True)
+        serializer = ReferralSummarySerializer(summary)
 
         return Response(
             serializer.data,
@@ -227,8 +226,7 @@ class MyReferralCodeDetailsView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        serializer = ReferralCodeDetailsSerializer(data=details)
-        serializer.is_valid(raise_exception=True)
+        serializer = ReferralCodeDetailsSerializer(details)
 
         return Response(
             serializer.data,

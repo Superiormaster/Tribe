@@ -17,12 +17,20 @@ import {
   PenSquare,
   Sparkles,
 } from "lucide-react-native";
+import { useEffect } from "react";
+import { captureReferralCode } from "@/lib/referrals";
 
 import { tribe2, tiger } from "@/assets";
 import { useNavigation } from "@/utils/useNavigation";
 
 export default function Home() {
   const { replace } = useNavigation();
+
+  // Capture referral code immediately when someone opens
+  // a referral link to the Tribe landing page.
+  useEffect(() => {
+    captureReferralCode();
+  }, []);
 
   return (
     <View className="flex-1 bg-gray-100 dark:bg-gray-950">
