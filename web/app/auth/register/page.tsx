@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Eye, EyeOff } from 'lucide-react'
 import { useNavigation } from "@/utils/useNavigation"
+import { useSearchParams } from "next/navigation";
 import {
   captureReferralCode,
   getPendingReferralCode,
@@ -13,6 +14,17 @@ import { apiRequest } from '@/utils/api'
 export default function RegisterPage() {
 
   const { push } = useNavigation()
+  const searchParams = useSearchParams();
+
+  const rawNext = searchParams.get("next");
+  
+  const nextDestination =
+    rawNext &&
+    rawNext.startsWith("/") &&
+    !rawNext.startsWith("//") &&
+    !rawNext.includes("\\")
+      ? rawNext
+      : "";
 
   const [username,setUsername] = useState('')
   const [referralCode, setReferralCode] = useState<string | null>(null);
@@ -85,6 +97,9 @@ export default function RegisterPage() {
           ...(pendingCode
             ? { referral_code: pendingCode }
             : {}),
+          ...(nextDestination
+            ? { next: nextDestination }
+            : {}),
         },
       });
 
@@ -92,7 +107,15 @@ export default function RegisterPage() {
         clearPendingReferralCode();
       }
 
-      push(`/auth/verify-email?email=${encodeURIComponent(email)}`);
+      const verificationParams = new URLSearchParams({
+        email,
+      });
+      
+      if (nextDestination) {
+        verificationParams.set("next", nextDestination);
+      }
+      
+      push(`/auth/verify-email?${verificationParams.toString()}`);
 
     } catch (err: any) {
       console.log(err);
@@ -222,7 +245,14 @@ export default function RegisterPage() {
 
         <p className="text-sm text-center text-gray-500">
           Already have an account?
-          <a href="/auth/login" className="text-indigo-600 ml-1">
+          <a
+            href={
+              nextDestination
+                ? `/auth/login?next=${encodeURIComponent(nextDestination)}`
+                : "/auth/login"
+            }
+            className="text-indigo-600 ml-1"
+          >
             Login
           </a>
         </p>

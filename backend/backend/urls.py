@@ -41,6 +41,10 @@ urlpatterns = [
     path('api/', include('dashboard.urls')),
     path("api/challenges/", include("challenges.urls")),
     path('api/sports/', include('sports.urls')),
+    path(
+        "api/founding-creators/",
+        include("founding_creators.urls"),
+    ),
 ]
 
 # Serve media files in development

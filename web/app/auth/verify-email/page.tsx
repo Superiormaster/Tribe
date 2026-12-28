@@ -17,6 +17,16 @@ export default function VerifyEmailPage() {
 
   const email = searchParams.get('email')
   const code = searchParams.get('code')
+  const rawNext = searchParams.get('next')
+  
+  const nextDestination =
+    rawNext &&
+    rawNext.startsWith('/') &&
+    !rawNext.startsWith('//') &&
+    !rawNext.includes('\\') &&
+    !/[\u0000-\u001F]/.test(rawNext)
+      ? rawNext
+      : ''
 
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
@@ -78,7 +88,11 @@ export default function VerifyEmailPage() {
       setMessage('Email verified successfully.')
 
       setTimeout(async () => {
-        await handleOnboardingRedirect(push)
+        if (nextDestination) {
+          push(nextDestination)
+        } else {
+          await handleOnboardingRedirect(push)
+        }
       }, 1500)
     } catch (err: any) {
       setError(err?.message || 'Verification failed.')

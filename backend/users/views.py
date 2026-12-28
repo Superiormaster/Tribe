@@ -28,6 +28,7 @@ from wallets.tribe_coins.models import TribeCoinAccount
 from wallets.utils.rewards import TribeRewardService
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
+from urllib.parse import quote
 from django.core.cache import cache
 import logging
 import os
@@ -80,6 +81,26 @@ from communities.serializers import TribeDetailSerializer
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+def get_safe_internal_next(value):
+    """
+    Accept only safe internal frontend paths.
+    Prevent external and protocol-relative redirects.
+    """
+    if not isinstance(value, str):
+        return ""
+
+    value = value.strip()
+
+    if (
+        not value.startswith("/")
+        or value.startswith("//")
+        or "\\" in value
+        or any(ord(char) < 32 for char in value)
+    ):
+        return ""
+
+    return value
 
 class ConnectedUsersPagination(PageNumberPagination):
     page_size = 20
@@ -464,10 +485,15 @@ class RegisterView(generics.CreateAPIView):
     authentication_classes = []
 
     def post(self, request, *args, **kwargs):
-        # The referral code is optional.
+        # Optional referral code.
         referral_code = request.data.get("referral_code")
 
-        # Validate before creating an account.
+        # Preserve only a safe internal destination.
+        next_url = get_safe_internal_next(
+            request.data.get("next", "")
+        )
+
+        # Validate referral code.
         try:
             referral_code = validate_referral_code(referral_code)
         except DjangoValidationError as exc:
@@ -476,10 +502,10 @@ class RegisterView(generics.CreateAPIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Do not pass the referral field to RegisterSerializer.
-        # It is handled separately by the referral service.
+        # Remove custom fields before serializer validation.
         registration_data = request.data.copy()
         registration_data.pop("referral_code", None)
+        registration_data.pop("next", None)
 
         serializer = self.get_serializer(data=registration_data)
 
@@ -507,8 +533,12 @@ class RegisterView(generics.CreateAPIView):
 
         verification_url = (
             f"{settings.FRONTEND_URL}/auth/verify-email"
-            f"?code={user.verification_code}&email={user.email}"
+            f"?code={user.verification_code}"
+            f"&email={quote(user.email)}"
         )
+
+        if next_url:
+            verification_url += f"&next={quote(next_url, safe='/')}"
 
         send_verification_email(
             email=user.email,

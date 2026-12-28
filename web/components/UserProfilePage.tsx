@@ -7,6 +7,7 @@ import { useFeedSocket } from '@/lib/useFeedSocket';
 import { uploadProfileMedia } from "@/utils/r2";
 import { deletePostEverywhere } from '@/utils/deletePost';
 import { UserContext } from '@/components/UserContext';
+import FoundingBadge from "@/components/founding-creators/FoundingBadge";
 import { openChat as openPrivateChat } from "@/lib/inbox/openChat";
 import toast from "react-hot-toast";
 import { 
@@ -117,6 +118,7 @@ export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVide
   const name = decodeURIComponent(username).replace(/\s+/g, "_");
   const [profileUserId, setProfileUserId] = useState<number | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [isFoundingCreator, setIsFoundingCreator] = useState(false);
   const [avatarAssetId, setAvatarAssetId] =
     useState<string | null>(null);
   const [coverAssetId, setCoverAssetId] =
@@ -301,6 +303,31 @@ export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVide
       })
     );
   };
+  
+  useEffect(() => {
+    if (!profileUserId) return;
+  
+    const checkFoundingCreator = async () => {
+      try {
+        const data = await apiRequest(
+          `api/founding-creators/check/${profileUserId}/`
+        );
+  
+        setIsFoundingCreator(
+          data?.is_founding_creator === true
+        );
+      } catch (error) {
+        console.error(
+          "Failed to check founding creator status:",
+          error
+        );
+  
+        setIsFoundingCreator(false);
+      }
+    };
+  
+    checkFoundingCreator();
+  }, [profileUserId]);
   
   useEffect(() => {
     const loadPremiumStatus = async () => {
@@ -1615,6 +1642,9 @@ export default function UserProfilePage({ videoRef }: { videoRef?: (el: HTMLVide
           <a href={websiteUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600">
             {websiteHost}
           </a>
+        )}
+        {isFoundingCreator && (
+          <FoundingBadge size="sm" />
         )}
 
         <div className="flex gap-3">

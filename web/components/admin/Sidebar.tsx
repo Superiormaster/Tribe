@@ -46,6 +46,11 @@ export default function Sidebar({
       icon: Users,
     },
     {
+      name: 'Founding Creators',
+      path: '/admin/founder_creators',
+      icon: Users,
+    },
+    {
       name: 'Reports',
       path: '/admin/reports',
       icon: Flag,

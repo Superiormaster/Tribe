@@ -34,6 +34,17 @@ export default function LoginPage() {
   const initialEmail = searchParams.get("email");
   const [email, setEmail] = useState(initialEmail || '');
   const { push, replace } = useNavigation();
+  
+  const rawNext = searchParams.get("next");
+  
+  const nextDestination =
+    rawNext &&
+    rawNext.startsWith("/") &&
+    !rawNext.startsWith("//") &&
+    !rawNext.includes("\\") &&
+    !/[\u0000-\u001F]/.test(rawNext)
+      ? rawNext
+      : "";
 
   const { user, setUser, authReady, setAuthFailed } = useContext(UserContext)!
 
@@ -170,7 +181,11 @@ export default function LoginPage() {
       setActiveAccount(profile.email)
       saveAccount(profile, profile.auth_provider === "google" ? "google" : "password");
       try {
-          await handleOnboardingRedirect(push);
+          if (nextDestination) {
+            push(nextDestination);
+          } else {
+            await handleOnboardingRedirect(push);
+          }
       } catch (e) {
           console.error(e);
       }
@@ -221,7 +236,11 @@ export default function LoginPage() {
 
       // Redirect based on profile completeness
       try {
-          await handleOnboardingRedirect(push);
+          if (nextDestination) {
+            push(nextDestination);
+          } else {
+            await handleOnboardingRedirect(push);
+          }
       } catch (e) {
           console.error(e);
       }
@@ -318,7 +337,12 @@ export default function LoginPage() {
         
         <p className="text-sm text-gray-500 text-center">
           Don’t have an account?{" "}
-          <a href="/auth/register" className="text-indigo-600 ml-1">
+          <a 
+            href={
+              nextDestination
+                ? `/auth/register?next=${encodeURIComponent(nextDestination)}`
+                : "/auth/register"
+            } className="text-indigo-600 ml-1">
             Register
           </a>
         </p>

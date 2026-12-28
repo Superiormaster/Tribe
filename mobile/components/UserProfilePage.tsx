@@ -50,6 +50,7 @@ import Skeleton from "@/components/Skeleton";
 import PostCard from "@/components/PostCard";
 import ReelCard from "@/components/ReelCard";
 import RepostCard from "@/components/repost/RepostCard";
+import FoundingCreatorBadge from "@/components/badges/FoundingCreatorBadge";
 
 import {
 POST_DELETED_EVENT,
@@ -160,6 +161,7 @@ setUser,
 } = useContext(UserContext)!;
 
 const { openMediaPicker } = useMediaPicker();
+const [isFoundingCreator, setIsFoundingCreator] = useState(false);
 
 const usernameParam = params.username;
 
@@ -423,6 +425,31 @@ onCommentDeleted: (data) => {
 onCommentUpdated: () => {},
 
 });
+
+useEffect(() => {
+  if (!profileUserId) return;
+
+  const checkFoundingCreator = async () => {
+    try {
+      const data = await apiRequest(
+        `api/founding-creators/check/${profileUserId}/`
+      );
+
+      setIsFoundingCreator(
+        data?.is_founding_creator === true
+      );
+    } catch (error) {
+      console.error(
+        "Failed to check founding creator status:",
+        error
+      );
+
+      setIsFoundingCreator(false);
+    }
+  };
+
+  checkFoundingCreator();
+}, [profileUserId]);
 
 useEffect(() => {
   const loadPremiumStatus = async () => {
@@ -2286,6 +2313,10 @@ return (
               {websiteHost}
             </Text>
           </Pressable>
+        )}
+  
+        {isFoundingCreator && (
+          <FoundingCreatorBadge size="sm" />
         )}
     
         {/* Actions */}

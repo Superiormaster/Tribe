@@ -389,6 +389,7 @@ INSTALLED_APPS = [
     'referrals',
     'ads',
     'storages',
+    'founding_creators',
 ]
 
 # -----------------------------

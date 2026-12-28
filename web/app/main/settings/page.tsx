@@ -370,6 +370,7 @@ export default function SettingsPage() {
                 title="Delete Account"
                 description="Delete your Tribe account and personal profile."
                 onClick={() => {
+                  console.log("DELETE ACCOUNT CLICKED");
                   setDeleteConfirmation("");
                   setDeleteError("");
                   setDeleteAccountModal(true);
