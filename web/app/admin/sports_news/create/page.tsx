@@ -322,7 +322,7 @@ export default function CreateSportsNewsPage() {
         title: form.title.trim(),
         excerpt: form.excerpt.trim(),
         image: form.image || "",
-        superior_news_url: normalizedSuperiorNewsUrl,
+        superiorNewsUrl: normalizedSuperiorNewsUrl,
         category: form.category.trim(),
         tags,
         team: form.team
