@@ -141,7 +141,7 @@ export default function FeatureSlideshow() {
                 alt={`${currentSlide.title} screenshot from Tribe`}
                 fill
                 sizes="290px"
-                className="object-cover"
+                className="object-contain"
                 priority={activeSlide === 0}
               />
             </div>
