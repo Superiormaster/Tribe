@@ -40,7 +40,7 @@ export default function ShareSheet({
   const url = useMemo(() => {
     if (typeof window === "undefined") return "";
 
-    return `${window.location.origin}/post/${post?.id}`;
+    return `${window.location.origin}/main/home/${post?.id}`;
   }, [post]);
 
   if (!post) return null;

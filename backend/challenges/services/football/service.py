@@ -519,7 +519,7 @@ class FootballChallengeService:
 
         match = (
             Match.objects
-            .select_for_update()
+            .select_for_update(of=("self",))
             .select_related(
                 "home_team",
                 "away_team",

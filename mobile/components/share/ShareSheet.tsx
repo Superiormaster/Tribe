@@ -31,7 +31,7 @@ export default function ShareSheet({
   const url = useMemo(() => {
     if (!post?.id) return "";
 
-    return `https://tribe-app.app/post/${post.id}`;
+    return `https://tribe-app.app/main/home/${post.id}`;
   }, [post]);
 
   if (!post) return null;
