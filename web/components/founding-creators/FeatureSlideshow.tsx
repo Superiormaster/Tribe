@@ -3,6 +3,14 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import {
+  tribeSports,
+  tribeChallenges,
+  tribeFeed,
+  tribeChat,
+  tribeProfile,
+  tribeReels,
+} from "@/assets";
+import {
   ArrowLeft,
   ArrowRight,
   MessageCircle,
@@ -20,7 +28,7 @@ const slides = [
     subtitle: "Posts and conversations",
     description:
       "Discover posts, share your thoughts, engage with content and participate in conversations happening across Tribe.",
-    image: "/images/founding-creators/tribe-feed.jpg",
+    image: tribeFeed,
     icon: Newspaper,
   },
   {
@@ -28,7 +36,7 @@ const slides = [
     subtitle: "Bring your creativity to life",
     description:
       "Share videos, entertain people and express yourself through visual storytelling.",
-    image: "/images/founding-creators/tribe-reels.jpg",
+    image: tribeReels,
     icon: Video,
   },
   {
@@ -36,7 +44,7 @@ const slides = [
     subtitle: "Follow the action",
     description:
       "Explore sports experiences, follow live matches and connect with people through sporting conversations.",
-    image: "/images/founding-creators/tribe-sports.jpg",
+    image: tribeSports,
     icon: Trophy,
   },
   {
@@ -44,7 +52,7 @@ const slides = [
     subtitle: "Show what you can do",
     description:
       "Discover challenges, participate in activities and share your talents with other Tribe users.",
-    image: "/images/founding-creators/tribe-challenges.jpg",
+    image: tribeChallenges,
     icon: Sparkles,
   },
   {
@@ -52,7 +60,7 @@ const slides = [
     subtitle: "Conversations that connect",
     description:
       "Connect with people through direct conversations and messaging experiences.",
-    image: "/images/founding-creators/tribe-chat.jpg",
+    image: tribeChat,
     icon: MessageCircle,
   },
   {
@@ -60,7 +68,7 @@ const slides = [
     subtitle: "Build your identity",
     description:
       "Set up your profile, introduce yourself and give people a place to discover your content.",
-    image: "/images/founding-creators/tribe-profile.jpg",
+    image: tribeProfile,
     icon: Users,
   },
 ];
@@ -128,7 +136,7 @@ export default function FeatureSlideshow() {
 
             <div className="relative h-[460px] w-full max-w-[290px] overflow-hidden rounded-[2rem] border-[6px] border-gray-700 bg-[#080D19] shadow-2xl">
               <Image
-                key={currentSlide.image}
+                key={currentSlide.title}
                 src={currentSlide.image}
                 alt={`${currentSlide.title} screenshot from Tribe`}
                 fill
