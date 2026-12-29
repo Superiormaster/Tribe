@@ -83,7 +83,7 @@
       "@react-native-community/datetimepicker",
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
-      "./plugins/withCallKeepIOSOnly",
+      "./plugins/withCallKeepIOSOnly"
     ],
     "experiments": {
       "typedRoutes": true,

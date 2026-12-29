@@ -2,10 +2,19 @@ from django.db import migrations, models
 
 
 def convert_duration_to_float(apps, schema_editor):
-    with schema_editor.connection.cursor() as cursor:
+    """
+    Convert the old JSON/JSONB duration field to a float.
 
-        # The old JSON/JSONB field may be NOT NULL.
-        # Empty arrays such as [] will become NULL, so allow NULL first.
+    PostgreSQL requires explicit conversion.
+    SQLite skips this conversion because its migration
+    engine handles the subsequent AlterField operation.
+    """
+    connection = schema_editor.connection
+
+    if connection.vendor != "postgresql":
+        return
+
+    with connection.cursor() as cursor:
         cursor.execute("""
             ALTER TABLE media_mediaasset
             ALTER COLUMN duration DROP NOT NULL;
@@ -18,18 +27,14 @@ def convert_duration_to_float(apps, schema_editor):
                 CASE
                     WHEN duration IS NULL THEN NULL
 
-                    -- JSON number: 12.5
                     WHEN jsonb_typeof(duration) = 'number'
                         THEN (duration::text)::double precision
 
-                    -- JSON array: [12.5]
                     WHEN jsonb_typeof(duration) = 'array'
                          AND jsonb_array_length(duration) > 0
                          AND jsonb_typeof(duration->0) = 'number'
                         THEN (duration->>0)::double precision
 
-                    -- Empty arrays: []
-                    -- No duration available, so store NULL.
                     WHEN jsonb_typeof(duration) = 'array'
                          AND jsonb_array_length(duration) = 0
                         THEN NULL

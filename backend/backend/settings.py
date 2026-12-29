@@ -390,6 +390,7 @@ INSTALLED_APPS = [
     'ads',
     'storages',
     'founding_creators',
+    'diagnostics.apps.DiagnosticsConfig',
 ]
 
 # -----------------------------

@@ -27,9 +27,7 @@ function CaptionText({
 
   return (
     <Text
-      className={`text-sm text-white ${
-        expanded ? "" : "max-h-5"
-      }`}
+      className="text-sm text-white"
       numberOfLines={expanded ? undefined : 1}
       ellipsizeMode="tail"
     >
@@ -39,11 +37,7 @@ function CaptionText({
           /^www\./i.test(part);
 
         if (!isUrl) {
-          return (
-            <Text key={index}>
-              {part}
-            </Text>
-          );
+          return <Text key={index}>{part}</Text>;
         }
 
         const url = /^https?:\/\//i.test(part)
@@ -82,31 +76,26 @@ export default function ReelCaption({
       {/* Caption */}
       <View className="relative px-4 pb-3">
         {/* User + Star */}
-        <View className="flex-row items-center min-w-0">
+        <View className="flex-row items-center self-start">
           <Text
-            className="mr-2 flex-1 font-bold text-white"
+            className="mr-2 shrink font-bold text-white"
             numberOfLines={1}
             ellipsizeMode="tail"
           >
             @{reel.user?.username}
           </Text>
-
+        
           {reel.user?.id !== currentUser?.id && (
             <Pressable
-              onPress={() =>
-                toggleStar(reel.user.id)
-              }
-              className={`shrink-0 rounded-full px-3 py-1 ${
-                isStarred
-                  ? "bg-white"
-                  : "bg-black/30"
+              onPress={() => toggleStar(reel.user.id)}
+              hitSlop={8}
+              className={`rounded-full px-3 py-1 ${
+                isStarred ? "bg-white" : "bg-black/30"
               }`}
             >
               <Text
                 className={`text-xs font-medium ${
-                  isStarred
-                    ? "text-black"
-                    : "text-white"
+                  isStarred ? "text-black" : "text-white"
                 }`}
               >
                 {isStarred ? "⭐" : "⭐ Star"}
@@ -116,44 +105,26 @@ export default function ReelCaption({
         </View>
 
         {/* Caption */}
-        <View className="mt-2 max-w-[70%]">
-          <View className="flex-row items-end">
-            <View className="flex-1">
-              <CaptionText
-                text={reel.caption ?? ""}
-                expanded={expanded}
-              />
-            </View>
-
-            {reel.caption?.length > 60 &&
-              !expanded && (
-                <Pressable
-                  onPress={() =>
-                    setExpanded(true)
-                  }
-                  className="ml-1 shrink-0"
-                >
-                  <Text className="text-xs text-gray-300">
-                    more
-                  </Text>
-                </Pressable>
-              )}
-          </View>
-
-          {expanded &&
-            reel.caption?.length > 60 && (
+        {reel.caption?.length > 0 && (
+          <View className="mt-2 max-w-[85%]">
+            <CaptionText
+              text={reel.caption}
+              expanded={expanded}
+            />
+        
+            {reel.caption.length > 60 && (
               <Pressable
-                onPress={() =>
-                  setExpanded(false)
-                }
-                className="mt-1"
+                onPress={() => setExpanded(prev => !prev)}
+                hitSlop={8}
+                className="self-start mt-1"
               >
-                <Text className="text-xs text-gray-300">
-                  less
+                <Text className="text-xs font-semibold text-gray-300">
+                  {expanded ? "less" : "more"}
                 </Text>
               </Pressable>
             )}
-        </View>
+          </View>
+        )}
       </View>
     </View>
   );

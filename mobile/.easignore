@@ -33,6 +33,7 @@ yarn-error.*
 # local env files
 .env*.local
 mobile/.env
+mobile/.env.testing
 
 # typescript
 *.tsbuildinfo

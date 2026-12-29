@@ -56,7 +56,7 @@ Platform.OS === "android"
 ? require("../../modules/tribe-downloads").default
 : null;
 
-export default function FileAttachment({ file }: Props) {
+export default function FileAttachment({ file, onPress, isMe }: Props) {
 const [downloading, setDownloading] = useState(false);
 
 const blob = file?.blob || {};

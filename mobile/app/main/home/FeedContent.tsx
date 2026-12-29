@@ -1106,6 +1106,9 @@ export default function HomePage() {
   
       <ScrollView
         className="flex-1"
+        nestedScrollEnabled={true}
+        directionalLockEnabled={true}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingTop: 12,
           paddingBottom: 120,

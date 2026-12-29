@@ -110,6 +110,11 @@ export default function Sidebar({
       path: '/admin/failed_payout',
       icon: CircleAlert,
     },
+    {
+      name: 'Tribe App Errors',
+      path: '/admin/diagnostics',
+      icon: CircleAlert,
+    },
   ];
 
   const navItem =

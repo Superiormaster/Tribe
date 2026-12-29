@@ -45,6 +45,10 @@ urlpatterns = [
         "api/founding-creators/",
         include("founding_creators.urls"),
     ),
+    path(
+        "api/diagnostics/",
+        include("diagnostics.urls"),
+    ),
 ]
 
 # Serve media files in development

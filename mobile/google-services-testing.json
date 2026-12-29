@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "634230222704",
+    "project_id": "tribe-5648a",
+    "storage_bucket": "tribe-5648a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:634230222704:android:4e8f460566cfc99aa569b5",
+        "android_client_info": {
+          "package_name": "com.superiormasters.tribe.testing"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRdT-OKun3kQlxikdWWf30yGE4T7t1YOs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

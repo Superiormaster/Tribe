@@ -46,13 +46,21 @@ export default class GlobalError extends Component<
   ) {
 
     const diagnostic = {
-      type: "REACT_CRASH",
+      error_type: "REACT_ERROR",
 
-      message: error.message,
+      message: error.message || "React rendering error",
 
-      stack: error.stack,
+      stack_trace: [
+        error.stack || "",
+        errorInfo.componentStack || "",
+      ].join("\n\n").slice(0, 12000),
 
-      componentStack: errorInfo.componentStack,
+      is_fatal: true,
+
+      extra_data: {
+        source: "REACT_ERROR_BOUNDARY",
+        component: "GlobalError",
+      },
 
       timestamp: new Date().toISOString(),
     };
@@ -62,6 +70,29 @@ export default class GlobalError extends Component<
       JSON.stringify(diagnostic, null, 2)
     );
 
+    // Send the error to the central diagnostics system.
+    try {
+      const reporter = (
+        globalThis as any
+      ).__tribeReportDiagnostic;
+
+      if (typeof reporter === "function") {
+        Promise.resolve(
+          reporter(diagnostic)
+        ).catch((reportError) => {
+          console.error(
+            "[Diagnostics] React error reporting failed:",
+            reportError
+          );
+        });
+      }
+    } catch (reportError) {
+      // Never let diagnostics interfere with error recovery.
+      console.error(
+        "[Diagnostics] Reporting exception:",
+        reportError
+      );
+    }
   }
 
   handleReset = () => {

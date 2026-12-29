@@ -1912,148 +1912,162 @@ function PostCard({
         ]}
         className="px-3"
       >
-        {canReport && !isPostOwner && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="Report"
-              onPress={() => {
-                setMenuOpen(false);
-                setReportOpen(true);
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {!isPostOwner && !isBlocked && !isMuted && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="Mute User"
-              onPress={handleMute}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {!isPostOwner && !isBlocked && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="Block User"
-              onPress={handleBlock}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {onToggleCommunityPin && canPin && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label={
-                post.community_pinned
-                  ? "Unpin Post"
-                  : "Pin To Community"
-              }
-              onPress={() => {
-                setMenuOpen(false);
-                onToggleCommunityPin(post.id);
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {onToggleProfilePin && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label={
-                post.profile_pinned
-                  ? "Unpin Post"
-                  : "Pin Post"
-              }
-              onPress={() => {
-                setMenuOpen(false);
-                onToggleProfilePin(post.id);
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {canEdit && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="Edit"
-              icon={<Edit size={18} color="#6b7280" />}
-              onPress={() => {
-                setMenuOpen(false);
-                handlePostAction?.("edit", post.id);
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {onApprove && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="👍 Approve"
-              onPress={() => {
-                onApprove(post.id);
-                setMenuOpen(false);
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {onReject && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="👎 Reject"
-              onPress={() => {
-                onReject(post.id);
-                setMenuOpen(false);
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {canDelete && (
-          <View style={styles.repostContainer}>
-            <MenuItem
-              label="Delete"
-              icon={<Trash2 size={18} color="#ef4444" />}
-              onPress={() => {
-                setMenuOpen(false);
-    
-                if (isRepostContext && repostId) {
-                  handlePostAction?.("delete_repost", repostId);
-                } else {
-                  handlePostAction?.("delete", post.id);
-                }
-              }}
-              dark={isDark}
-            />
-          </View>
-        )}
-  
-        {canRepost &&
-          !post.community_pinned &&
-          !post.has_reposted && (
+        <ScrollView
+          style={{
+            height: 180,
+            flexGrow: 0,
+          }}
+          nestedScrollEnabled={true}
+          scrollEnabled={true}
+          showsVerticalScrollIndicator={true}
+          persistentScrollbar={true}
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          onStartShouldSetResponder={() => true}
+        >
+          {canReport && !isPostOwner && (
             <View style={styles.repostContainer}>
-              <RepostActions
-                onNormal={() => {
+              <MenuItem
+                label="Report"
+                onPress={() => {
                   setMenuOpen(false);
-                  handlePostAction?.("repost_normal", post.id);
+                  setReportOpen(true);
                 }}
-                onQuote={() => {
-                  setMenuOpen(false);
-                  handlePostAction?.("repost_quote", post.id);
-                }}
+                dark={isDark}
               />
             </View>
           )}
+  
+          {!isPostOwner && !isBlocked && !isMuted && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label="Mute User"
+                onPress={handleMute}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {!isPostOwner && !isBlocked && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label="Block User"
+                onPress={handleBlock}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {onToggleCommunityPin && canPin && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label={
+                  post.community_pinned
+                    ? "Unpin Post"
+                    : "Pin To Community"
+                }
+                onPress={() => {
+                  setMenuOpen(false);
+                  onToggleCommunityPin(post.id);
+                }}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {onToggleProfilePin && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label={
+                  post.profile_pinned
+                    ? "Unpin Post"
+                    : "Pin Post"
+                }
+                onPress={() => {
+                  setMenuOpen(false);
+                  onToggleProfilePin(post.id);
+                }}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {canEdit && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label="Edit"
+                icon={<Edit size={18} color="#6b7280" />}
+                onPress={() => {
+                  setMenuOpen(false);
+                  handlePostAction?.("edit", post.id);
+                }}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {onApprove && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label="👍 Approve"
+                onPress={() => {
+                  onApprove(post.id);
+                  setMenuOpen(false);
+                }}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {onReject && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label="👎 Reject"
+                onPress={() => {
+                  onReject(post.id);
+                  setMenuOpen(false);
+                }}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {canDelete && (
+            <View style={styles.repostContainer}>
+              <MenuItem
+                label="Delete"
+                icon={<Trash2 size={18} color="#ef4444" />}
+                onPress={() => {
+                  setMenuOpen(false);
+  
+                  if (isRepostContext && repostId) {
+                    handlePostAction?.("delete_repost", repostId);
+                  } else {
+                    handlePostAction?.("delete", post.id);
+                  }
+                }}
+                dark={isDark}
+              />
+            </View>
+          )}
+  
+          {canRepost &&
+            !post.community_pinned &&
+            !post.has_reposted && (
+              <View style={styles.repostContainer}>
+                <RepostActions
+                  onNormal={() => {
+                    setMenuOpen(false);
+                    handlePostAction?.("repost_normal", post.id);
+                  }}
+                  onQuote={() => {
+                    setMenuOpen(false);
+                    handlePostAction?.("repost_quote", post.id);
+                  }}
+                />
+              </View>
+            )}
+        </ScrollView>
       </View>
     );
   };
@@ -2261,25 +2275,14 @@ function PostCard({
         style={[
           styles.card,
           {
-            backgroundColor:
-              isDark
-                ? "#111827"
-                : "#ffffff",
-
-            borderBottomColor:
-              isDark
-                ? "#4b5563"
-                : "#d1d5db",
-
-            borderBottomWidth:
-              isEmbedded
-                ? 0
-                : 4,
-
-            padding:
-              isEmbedded
-                ? 0
-                : 16,
+            backgroundColor: isDark ? "#111827" : "#ffffff",
+            borderBottomColor: isDark ? "#4b5563" : "#d1d5db",
+            borderBottomWidth: isEmbedded ? 0 : 4,
+            padding: isEmbedded ? 0 : 16,
+        
+            // Keep the open menu above neighbouring posts.
+            zIndex: menuOpen ? 9999 : 1,
+            elevation: menuOpen ? 25 : 0,
           },
         ]}
       >
@@ -2553,13 +2556,22 @@ const styles =
     },
 
     header: {
-      flexDirection:
-        "row",
-      alignItems:
-        "center",
+      flexDirection: "row",
+      alignItems: "center",
       width: "100%",
       marginBottom: 12,
       minHeight: 44,
+      position: "relative",
+      zIndex: 100,
+    },
+
+    headerRight: {
+      marginLeft: 7,
+      alignItems: "flex-end",
+      justifyContent: "center",
+      position: "relative",
+      zIndex: 1000,
+      elevation: 20,
     },
 
     avatarButton: {
@@ -2684,14 +2696,6 @@ const styles =
       fontSize: 11,
       fontWeight:
         "700",
-    },
-
-    headerRight: {
-      marginLeft: 7,
-      alignItems:
-        "flex-end",
-      justifyContent:
-        "center",
     },
 
     timeRow: {
@@ -2874,21 +2878,35 @@ const styles =
       paddingRight: 12,
     },
 
+    menuAnchor: {
+      position: "relative",
+      alignItems: "flex-end",
+      zIndex: 9999,
+      elevation: 30,
+    },
+    
     menu: {
       width: 205,
       maxHeight: 430,
       borderRadius: 10,
       paddingVertical: 6,
-      elevation: 8,
-      shadowColor:
-        "#000000",
-      shadowOpacity:
-        0.2,
+      overflow: "hidden",
+      elevation: 30,
+      shadowColor: "#000000",
+      shadowOpacity: 0.3,
       shadowRadius: 8,
       shadowOffset: {
         width: 0,
         height: 3,
       },
+    },
+    
+    menuPopover: {
+      position: "absolute",
+      top: 35,
+      right: 0,
+      zIndex: 99999,
+      elevation: 35,
     },
 
     menuItem: {
@@ -2969,20 +2987,6 @@ const styles =
         "#dc2626",
       borderColor:
         "#dc2626",
-    },
-
-    menuAnchor: {
-      position: "relative",
-      alignItems: "flex-end",
-      zIndex: 1000,
-    },
-
-    menuPopover: {
-      position: "absolute",
-      top: 35,
-      right: 0,
-      zIndex: 10000,
-      elevation: 15,
     },
 
     reasonText: {

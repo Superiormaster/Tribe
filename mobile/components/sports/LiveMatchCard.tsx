@@ -133,8 +133,8 @@ export default function LiveMatchCard({
               <Text className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400">
                 LIVE
               </Text>
-            </Text>
-            {/*}
+            </View>
+            {/*
             <View className="mt-1.5 flex-row items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 dark:bg-indigo-950/40">
               <Activity
                 size={12}

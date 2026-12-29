@@ -47,8 +47,10 @@ import { AppearanceProvider } from
 import {
   GlobalMediaPickerProvider,
 } from "@/components/media/GlobalMediaPickerContext";
+
 import GlobalIncomingCallOverlay
   from "@/components/calls/GlobalIncomingCallOverlay";
+
 import GlobalOutgoingCallOverlay from
   "@/components/calls/GlobalOutgoingCallOverlay";
 
@@ -76,6 +78,49 @@ import NotificationToast from
 
 import ReferralCapture from
   "@/components/ReferralCapture";
+
+// =====================================================
+// DIAGNOSTICS HELPERS
+// =====================================================
+
+function reportLayoutDiagnostic(
+  error: unknown,
+  source: string
+) {
+  try {
+    const reporter = (
+      globalThis as any
+    ).__tribeReportDiagnostic;
+
+    if (typeof reporter !== "function") {
+      return;
+    }
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : String(error || "Unknown error");
+
+    const stackTrace =
+      error instanceof Error
+        ? error.stack || ""
+        : "";
+
+    Promise.resolve(
+      reporter({
+        error_type: "UNKNOWN",
+        message: message.slice(0, 2000),
+        stack_trace: stackTrace.slice(0, 12000),
+        extra_data: {
+          source,
+          component: "ROOT_LAYOUT",
+        },
+      })
+    ).catch(() => {});
+  } catch {
+    // Diagnostics must never interrupt app functionality.
+  }
+}
 
 // =====================================================
 // ANDROID INCOMING CALL ACTION HANDLER
@@ -202,6 +247,12 @@ function IncomingCallActionHandler() {
         "[Android Calls] Startup action failed:",
         error
       );
+
+      reportLayoutDiagnostic(
+        error,
+        "ANDROID_INCOMING_CALL_STARTUP"
+      );
+
     } finally {
       processing.current = false;
     }
@@ -215,7 +266,7 @@ function IncomingCallActionHandler() {
   useEffect(() => {
     // Process an action when Tribe starts.
     processPendingAction();
-  
+
     // Also process an action when Tribe returns
     // from the background.
     const subscription = AppState.addEventListener(
@@ -226,11 +277,73 @@ function IncomingCallActionHandler() {
         }
       }
     );
-  
+
     return () => {
       subscription.remove();
     };
   }, [processPendingAction]);
+
+  return null;
+}
+
+// =====================================================
+// DIAGNOSTICS SYNC HANDLER
+// =====================================================
+
+function DiagnosticsSyncHandler() {
+  const {
+    user,
+    authReady,
+    loadingUser,
+  } = useContext(UserContext) || {};
+
+  useEffect(() => {
+    if (
+      !authReady ||
+      loadingUser ||
+      !user
+    ) {
+      return;
+    }
+
+    const flushDiagnostics = () => {
+      try {
+        const flush = (
+          globalThis as any
+        ).__tribeFlushDiagnostics;
+
+        if (typeof flush === "function") {
+          Promise.resolve(
+            flush()
+          ).catch(() => {});
+        }
+      } catch {
+        // Diagnostics syncing must not interrupt Tribe.
+      }
+    };
+
+    // Upload queued reports after authentication.
+    flushDiagnostics();
+
+    // Retry queued reports whenever the app
+    // returns to the foreground.
+    const subscription = AppState.addEventListener(
+      "change",
+      (state) => {
+        if (state === "active") {
+          flushDiagnostics();
+        }
+      }
+    );
+
+    return () => {
+      subscription.remove();
+    };
+  }, [
+    user,
+    authReady,
+    loadingUser,
+  ]);
 
   return null;
 }
@@ -244,6 +357,9 @@ function AppContent() {
     <View style={{ flex: 1 }}>
 
       <IncomingCallActionHandler />
+
+      <DiagnosticsSyncHandler />
+
       <ReferralCapture />
 
       <NetworkBannerWrapper />

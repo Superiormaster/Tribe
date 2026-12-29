@@ -1,14 +1,14 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
 } from "react";
+
 import { DeviceEventEmitter } from "react-native";
-import {
-  useVideoPlayer,
-  VideoPlayer,
-} from "expo-video";
-import { useNetwork } from '@/components/networkConnection/NetworkContext';
+import { VideoPlayer } from "expo-video";
+
+import { useNetwork } from "@/components/networkConnection/NetworkContext";
 
 interface Props {
   reels: any[];
@@ -19,196 +19,247 @@ interface Props {
 export function useReelPlayer({
   reels,
   loadMore,
-  reelId,
 }: Props) {
   const {
     isOnline,
     serverReachable,
   } = useNetwork();
 
-  const containerRef =
-    useRef<any>(null);
-
   const PAGE_SIZE = 5;
 
-  const loadedVideos =
-    useRef(new Set<number>());
+  const containerRef = useRef<any>(null);
 
-  const videoRefs =
-    useRef(
-      new Map<number, VideoPlayer>()
-    );
+  // Videos that have successfully loaded.
+  // These can remain replayable when offline.
+  const loadedVideos = useRef(
+    new Set<number>()
+  );
 
-  const progressRefs =
-    useRef(
-      new Map<number, number>()
-    );
+  const videoRefs = useRef(
+    new Map<number, VideoPlayer>()
+  );
 
-  const [muted, setMuted] =
-    useState(false);
+  const progressRefs = useRef(
+    new Map<number, number>()
+  );
+
+  const activeIdRef = useRef<number | null>(null);
+
+  const [muted, setMuted] = useState(false);
 
   const [activeId, setActiveId] =
     useState<number | null>(null);
 
-  /*
-   * Register a video player.
-   *
-   * Your Reel component should call this
-   * when a video player is created.
-   */
-  const registerVideo = (
-    id: number,
-    player: VideoPlayer
-  ) => {
-    videoRefs.current.set(
-      id,
-      player
-    );
+  // -----------------------------------------------
+  // CONNECTION CHECK
+  // -----------------------------------------------
 
-    player.muted = true;
-  };
+  const canStream = isOnline && serverReachable;
 
-  /*
-   * Remove a video player.
-   */
-  const unregisterVideo = (
-    id: number
-  ) => {
-    videoRefs.current.delete(id);
-    progressRefs.current.delete(id);
-  };
-
-  /*
-   * Auto play / pause
-   *
-   * React Native does not have
-   * IntersectionObserver.
-   *
-   * The Reel item should tell this hook
-   * when it becomes visible.
-   */
-  const setVideoVisibility = (
-    id: number,
-    visible: boolean,
-    visibilityRatio = 1
-  ) => {
-    const video =
-      videoRefs.current.get(id);
-
-    if (!video) {
-      return;
-    }
-
-    if (
-      visible &&
-      visibilityRatio >= 0.8
-    ) {
-      video.play();
-
-      setActiveId(id);
-
-      video.muted = muted;
-    } else {
-      video.pause();
-
-      if (isOnline) {
-        try {
-          video.currentTime = 0;
-        } catch {}
+  const canPlayVideo = useCallback(
+    (id: number) => {
+      // Streaming is allowed when the server is reachable.
+      if (canStream) {
+        return true;
       }
 
-      video.muted = true;
-    }
-  };
+      // Offline playback is allowed for previously loaded videos.
+      return loadedVideos.current.has(id);
+    },
+    [canStream]
+  );
 
-  /*
-   * Infinite loading + preload next reel
-   */
-  useEffect(() => {
-    const index =
-      reels.findIndex(
-        (r) => r.id === activeId
-      );
+  // -----------------------------------------------
+  // REGISTER VIDEO
+  // -----------------------------------------------
 
-    if (
-      index !== -1 &&
-      index >= reels.length - 2 &&
-      reels.length >= PAGE_SIZE
-    ) {
-      loadMore();
-    }
+  const registerVideo = useCallback(
+    (id: number, player: VideoPlayer) => {
+      videoRefs.current.set(id, player);
 
-    const nextId =
-      reels[index + 1]?.id;
+      player.muted = true;
+    },
+    []
+  );
 
-    const next =
-      videoRefs.current.get(
-        nextId
-      );
+  // -----------------------------------------------
+  // UNREGISTER VIDEO
+  // -----------------------------------------------
 
-    if (
-      isOnline &&
-      serverReachable &&
-      next
-    ) {
-      try {
-        next.pause();
+  const unregisterVideo = useCallback(
+    (id: number) => {
+      videoRefs.current.delete(id);
+      progressRefs.current.delete(id);
+    },
+    []
+  );
 
-        next.muted = true;
+  // -----------------------------------------------
+  // SET ACTIVE REEL
+  // -----------------------------------------------
 
-        /*
-         * Reset the next video's position.
-         * Expo Video handles buffering automatically,
-         * so HTML's video.load() is not needed.
-         */
-        next.currentTime = 0;
-      } catch {}
-    }
-  }, [
-    activeId,
-    reels,
-    loadMore,
-    isOnline,
-    serverReachable,
-  ]);
-
-  /*
-   * Resume playback after reconnect
-   */
-  useEffect(() => {
-    const resume = () => {
-      if (!activeId) {
-        return;
-      }
-
-      const video =
-        videoRefs.current.get(
-          activeId
-        );
+  const activateReel = useCallback(
+    (id: number) => {
+      const video = videoRefs.current.get(id);
 
       if (!video) {
         return;
       }
 
+      // Do not attempt to stream a new video offline.
+      // Previously loaded videos remain playable.
+      if (!canPlayVideo(id)) {
+        return;
+      }
+
+      videoRefs.current.forEach(
+        (player, playerId) => {
+          try {
+            if (playerId === id) {
+              player.muted = muted;
+              player.play();
+            } else {
+              player.pause();
+              player.muted = true;
+
+              // IMPORTANT:
+              // Do not reset currentTime here.
+              // Keeping the position allows previously
+              // loaded videos to replay when offline.
+            }
+          } catch (error) {
+            console.warn(
+              "[REELS] Player activation error:",
+              playerId,
+              error
+            );
+          }
+        }
+      );
+
+      activeIdRef.current = id;
+      setActiveId(id);
+    },
+    [canPlayVideo, muted]
+  );
+
+  // -----------------------------------------------
+  // VIDEO VISIBILITY
+  // -----------------------------------------------
+
+  const setVideoVisibility = useCallback(
+    (
+      id: number,
+      visible: boolean,
+      visibilityRatio = 1
+    ) => {
+      const video = videoRefs.current.get(id);
+
+      if (!video) {
+        return;
+      }
+
+      if (
+        visible &&
+        visibilityRatio >= 0.8
+      ) {
+        activateReel(id);
+        return;
+      }
+
       try {
-        video.play();
+        video.pause();
+        video.muted = true;
+
+        // Never reset playback position here.
+        // Offline replay must remain possible.
       } catch {}
+    },
+    [activateReel]
+  );
+
+  // -----------------------------------------------
+  // INFINITE LOADING
+  // -----------------------------------------------
+
+  useEffect(() => {
+    if (activeId === null) {
+      return;
+    }
+
+    const index = reels.findIndex(
+      (reel) => reel.id === activeId
+    );
+
+    if (index === -1) {
+      return;
+    }
+
+    if (
+      index >= reels.length - 2 &&
+      reels.length >= PAGE_SIZE &&
+      canStream
+    ) {
+      loadMore();
+    }
+
+  }, [
+    activeId,
+    reels,
+    loadMore,
+    canStream,
+  ]);
+
+  // -----------------------------------------------
+  // NETWORK RECONNECTION
+  // -----------------------------------------------
+
+  useEffect(() => {
+    const resumeActiveVideo = () => {
+      const id = activeIdRef.current;
+
+      if (id === null) {
+        return;
+      }
+
+      const video = videoRefs.current.get(id);
+
+      if (!video) {
+        return;
+      }
+
+      // Previously loaded videos can play offline.
+      if (!canPlayVideo(id)) {
+        return;
+      }
+
+      try {
+        video.muted = muted;
+        video.play();
+      } catch (error) {
+        console.warn(
+          "[REELS] Failed to resume video:",
+          error
+        );
+      }
     };
 
     const subscription =
       DeviceEventEmitter.addListener(
         "network-reconnected",
-        resume
+        resumeActiveVideo
       );
 
     return () => {
       subscription.remove();
     };
-  }, [activeId]);
 
-  /*
-   * Global mute sync
-   */
+  }, [canPlayVideo, muted]);
+
+  // -----------------------------------------------
+  // GLOBAL MUTE SYNCHRONIZATION
+  // -----------------------------------------------
+
   useEffect(() => {
     const subscription =
       DeviceEventEmitter.addListener(
@@ -217,13 +268,12 @@ export function useReelPlayer({
           setMuted(value);
 
           videoRefs.current.forEach(
-            (video) => {
-              if (!video) {
-                return;
-              }
-
+            (video, id) => {
               try {
-                video.muted = value;
+                video.muted =
+                  id === activeIdRef.current
+                    ? value
+                    : true;
               } catch {}
             }
           );
@@ -235,71 +285,37 @@ export function useReelPlayer({
     };
   }, []);
 
-  /*
-   * Toggle mute
-   */
-  const toggleMute = () => {
-    const value = !muted;
+  // -----------------------------------------------
+  // TOGGLE MUTE
+  // -----------------------------------------------
 
-    setMuted(value);
+  const toggleMute = useCallback(() => {
+    setMuted((previous) => {
+      const value = !previous;
 
-    videoRefs.current.forEach(
-      (video) => {
-        if (!video) {
-          return;
-        }
-
-        try {
-          video.muted = value;
-        } catch {}
-      }
-    );
-
-    DeviceEventEmitter.emit(
-      "toggle-reel-mute",
-      value
-    );
-  };
-
-  /*
-   * Set active reel manually.
-   */
-  const activateReel = (
-    id: number
-  ) => {
-    const video =
-      videoRefs.current.get(id);
-
-    if (!video) {
-      setActiveId(id);
-      return;
-    }
-
-    videoRefs.current.forEach(
-      (player, playerId) => {
-        if (playerId === id) {
+      videoRefs.current.forEach(
+        (video, id) => {
           try {
-            player.muted = muted;
-            player.play();
-          } catch {}
-        } else {
-          try {
-            player.pause();
-            player.muted = true;
-
-            if (isOnline) {
-              player.currentTime = 0;
-            }
+            video.muted =
+              id === activeIdRef.current
+                ? value
+                : true;
           } catch {}
         }
-      }
-    );
+      );
 
-    setActiveId(id);
-  };
+      DeviceEventEmitter.emit(
+        "toggle-reel-mute",
+        value
+      );
+
+      return value;
+    });
+  }, []);
 
   return {
     containerRef,
+
     videoRefs,
     progressRefs,
     loadedVideos,
@@ -315,5 +331,7 @@ export function useReelPlayer({
 
     setVideoVisibility,
     activateReel,
+
+    canPlayVideo,
   };
 }
