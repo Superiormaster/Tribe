@@ -32,7 +32,8 @@ type UserPresence = {
 };
 
 export function useGlobalSocket(
-currentUser: any
+currentUser: any,
+socketEnabled: boolean
 ) {
 const socketRef = useRef<any>(null);
 
@@ -94,6 +95,7 @@ useRef<Promise<any> | null>(null);
   useCallback(
   async () => {
   if (
+  !socketEnabled ||
   !currentUser?.id ||
   !isOnline
   ) {
@@ -183,6 +185,7 @@ useRef<Promise<any> | null>(null);
   },
   [
   currentUser?.id,
+  socketEnabled,
   isOnline,
   ]
   );
@@ -190,6 +193,7 @@ useRef<Promise<any> | null>(null);
   const reconnect = useCallback(
   async () => {
   if (
+  !socketEnabled ||
   !isOnline ||
   !currentUser?.id
   ) {
@@ -266,6 +270,7 @@ useRef<Promise<any> | null>(null);
   [
   isOnline,
   currentUser?.id,
+  socketEnabled,
   finishReconnect,
   ensureGlobalSocket,
   ]
@@ -279,7 +284,7 @@ useRef<Promise<any> | null>(null);
       }) => {
         const accessToken = data?.accessToken;
   
-        if (!accessToken) {
+        if (!socketEnabled || !accessToken) {
           return;
         }
   
@@ -323,11 +328,30 @@ useRef<Promise<any> | null>(null);
     return () => {
       subscription.remove();
     };
-  }, []);
+  }, [socketEnabled]);
 
   useEffect(() => {
-  if (!currentUser?.id) {
-  return;
+    if (socketEnabled) {
+      return;
+    }
+
+    const socket = socketRef.current;
+
+    if (socket?.connected) {
+      console.log(
+        "🔒 GLOBAL SOCKET DISCONNECTED — AUTH NOT READY"
+      );
+
+      socket.disconnect();
+    }
+
+    socketRef.current = null;
+    setPresence(new Map());
+  }, [socketEnabled]);
+
+  useEffect(() => {
+  if (!socketEnabled || !currentUser?.id) {
+    return;
   }
 
 let recovering = false;
@@ -410,13 +434,14 @@ return () => {
 
 }, [
 currentUser?.id,
+socketEnabled,
 ensureGlobalSocket,
 isOnline,
 ]);
 
   useEffect(() => {
-  if (!currentUser?.id) {
-  return;
+  if (!socketEnabled || !currentUser?.id) {
+    return;
   }
 
 let mounted = true;
@@ -482,13 +507,14 @@ return () => {
 
 }, [
 currentUser?.id,
+socketEnabled,
 ensureGlobalSocket,
 isOnline,
 ]);
 
   useEffect(() => {
-  if (!currentUser?.id) {
-  return;
+  if (!socketEnabled || !currentUser?.id) {
+    return;
   }
 
 let stopped = false;
@@ -548,13 +574,14 @@ return () => {
 
 }, [
 currentUser?.id,
+socketEnabled,
 ensureGlobalSocket,
 isOnline,
 ]);
 
   useEffect(() => {
-  if (!currentUser?.id) {
-  return;
+  if (!socketEnabled || !currentUser?.id) {
+    return;
   }
 
 const interval =
@@ -606,6 +633,7 @@ return () => {
 
 }, [
 currentUser?.id,
+socketEnabled,
 isOnline,
 ]);
 
@@ -613,8 +641,8 @@ let appStateSubscription:
   ReturnType<typeof AppState.addEventListener> | null = null;
 
   useEffect(() => {
-  if (!currentUser?.id) {
-  return;
+  if (!socketEnabled || !currentUser?.id) {
+    return;
   }
 
 let mounted = true;
@@ -772,11 +800,9 @@ const init =
 
       const onConnect =
         async () => {
-          if (
-            !currentUser?.id
-          ) {
-            return;
-          }
+          if (!socketEnabled || !currentUser?.id) {
+    return;
+  }
 
           console.log(
             "🌍 Global socket connected"
@@ -1110,6 +1136,7 @@ return () => {
 
 }, [
 currentUser?.id,
+socketEnabled,
 ]);
 
 return {

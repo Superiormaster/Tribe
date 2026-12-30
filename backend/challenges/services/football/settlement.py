@@ -52,7 +52,7 @@ def settle_football_prediction(*, prediction_id):
 
     prediction = (
         FootballPrediction.objects
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("challenge", "match")
         .get(id=prediction_id)
     )
@@ -429,7 +429,7 @@ def settle_football_challenge(*, challenge_id):
 
     predictions = list(
         FootballPrediction.objects
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("match")
         .filter(challenge=challenge)
         .order_by("id")

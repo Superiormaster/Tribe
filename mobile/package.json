@@ -22,6 +22,7 @@
     "@react-native-community/datetimepicker": "8.4.4",
     "@react-native-community/netinfo": "11.4.1",
     "@react-native-firebase/app": "^26.4.0",
+    "@react-native-firebase/crashlytics": "^26.4.0",
     "@react-native-firebase/messaging": "^26.4.0",
     "@react-native-google-signin/google-signin": "^16.1.5",
     "@react-native-picker/picker": "2.11.1",

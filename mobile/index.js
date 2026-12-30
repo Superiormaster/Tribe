@@ -55,7 +55,14 @@ let lastUploadAttempt = 0;
 const diagnosticInfo = {
   platform: Platform.OS,
   app_version: "unknown",
-  build_variant: __DEV__ ? "development" : "production",
+  build_variant:
+    process.env.APP_VARIANT === "testing"
+      ? "testing"
+      : process.env.APP_VARIANT === "production"
+        ? "production"
+        : __DEV__
+          ? "development"
+          : "unknown",
   startup_stage: "ENTRY_STARTED",
   device_model: "unknown",
   os_version: String(Platform.Version || "unknown"),
@@ -212,6 +219,77 @@ async function saveDiagnostic(event = {}) {
 
   return entry;
 }
+
+// ============================================
+// AUTOMATIC CONSOLE ERROR CAPTURE
+// ============================================
+
+const originalConsoleError = console.error;
+
+let consoleErrorCaptureEnabled = true;
+
+console.error = (...args) => {
+  // Preserve normal development logging.
+  originalConsoleError.apply(console, args);
+
+  if (!consoleErrorCaptureEnabled) {
+    return;
+  }
+
+  try {
+    const errors = args.filter(
+      (item) => item instanceof Error
+    );
+
+    const message = args
+      .map((item) => {
+        if (item instanceof Error) {
+          return item.message;
+        }
+
+        if (typeof item === "string") {
+          return item;
+        }
+
+        try {
+          return JSON.stringify(item);
+        } catch {
+          return String(item);
+        }
+      })
+      .join(" ")
+      .slice(0, 2000);
+
+    const stack = errors
+      .map((error) => error.stack || "")
+      .filter(Boolean)
+      .join("\n");
+
+    // Ignore empty reports.
+    if (!message.trim()) {
+      return;
+    }
+
+    saveDiagnostic({
+      error_type: "JAVASCRIPT_ERROR",
+
+      message,
+
+      stack_trace: stack,
+
+      is_fatal: false,
+
+      extra_data: {
+        source: "console.error",
+        captured_arguments: args.length,
+      },
+    }).catch(() => {});
+    
+  } catch {
+    // Diagnostics must never interfere
+    // with normal application execution.
+  }
+};
 
 // --------------------------------------------
 // UPLOAD DIAGNOSTICS TO DJANGO
